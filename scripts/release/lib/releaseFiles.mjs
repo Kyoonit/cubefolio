@@ -26,7 +26,10 @@ export const installerName = (version) => `${PRODUCT.artifactName}-Setup-${versi
  * be offered the next stable one: electron-updater reads beta.yml of the latest release), a beta
  * build only the beta channel. The channel files come from writeChannelFiles.
  *
- * `summed` is the list SHA256SUMS.txt covers (every file but itself); `all` adds SHA256SUMS.txt.
+ * `summed` is the list SHA256SUMS.txt covers (every file but itself); `all` adds SHA256SUMS.txt and
+ * is what signing and verification check in the build folder. `published` is what the GitHub release
+ * holds (D-136): the installer and the files the updater reads, nothing else. SHA256SUMS.txt,
+ * build-info.json and the SBOM stay in the build folder as the maintainer's record of the build.
  */
 export function releaseFiles(version) {
   const channel = channelOfVersion(version)
@@ -34,7 +37,8 @@ export function releaseFiles(version) {
   const installer = installerName(version)
   const updateFiles = channel === 'stable' ? [CHANNEL_FILES.stable, CHANNEL_FILES.beta] : [CHANNEL_FILES.beta]
   const signatures = updateFiles.map((name) => `${name}${SIGNATURE_SUFFIX}`)
-  const summed = [installer, `${installer}.blockmap`, ...updateFiles, ...signatures, BUILD_INFO_FILE, SBOM_FILE]
+  const published = [installer, `${installer}.blockmap`, ...updateFiles, ...signatures]
+  const summed = [...published, BUILD_INFO_FILE, SBOM_FILE]
   return {
     version,
     channel,
@@ -42,6 +46,7 @@ export function releaseFiles(version) {
     blockmap: `${installer}.blockmap`,
     updateFiles,
     signatures,
+    published,
     summed,
     all: [...summed, SUMS_FILE],
   }

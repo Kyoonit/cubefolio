@@ -30,10 +30,11 @@ Maintainer's Windows PC, in the clone of Kyoonit/cubefolio (.mas-data/public-rep
   5. writes beta.yml, build-info.json and the dependency inventory (SBOM)
   6. signs the update files (Ed25519, key file outside the repository), writes SHA256SUMS.txt
   7. verifies everything above
-  8. creates the release and uploads its files (GitHub CLI, GH_TOKEN for this one command)
+  8. creates the release, uploads the installer and the update files, deletes the releases older
+     than the two newest (GitHub CLI, GH_TOKEN for this one command)
         │
         ▼
-GitHub Releases of Kyoonit/cubefolio   (installer, signed update files, release notes)
+GitHub Releases of Kyoonit/cubefolio   (two releases: installer, signed update files, notes)
         ▲
         │  HTTPS, no token
 Installed application (electron-updater): checks, downloads, verifies, installs
@@ -111,20 +112,30 @@ To try the chain without publishing anything, see `npm run test:update` in the d
 ## 3. Files of a release
 
 The list is written once, in `scripts/release/lib/releaseFiles.mjs`. Signing, verification and
-publication all read it, and publication uploads only these files (never the whole build folder,
-which also holds the unpacked application).
+publication all read it. **A release holds only the installer and the files the updater reads**
+(D-136): publication uploads these files, never the whole build folder (which also holds the
+unpacked application), and removes any other file from the release (a screenshot, a build record).
 
-| File | Role |
-|---|---|
-| `<Product>-Setup-X.Y.Z.exe` | NSIS installer (today `Cubefolio-Setup-X.Y.Z.exe`) |
-| `<Product>-Setup-X.Y.Z.exe.blockmap` | Differential download |
-| `latest.yml` | Update file of the `stable` channel: version, file, SHA-512 |
-| `latest.yml.sig` | Ed25519 signature of `latest.yml` |
-| `beta.yml` | Update file of the `beta` channel |
-| `beta.yml.sig` | Ed25519 signature of `beta.yml` |
-| `build-info.json` | What was built: commit, date, tool versions, agent fingerprints, update keys and feed accepted |
-| `sbom.cdx.json` | Dependency inventory (CycloneDX format) |
-| `SHA256SUMS.txt` | SHA-256 checksums of all the other files |
+| File | Published | Role |
+|---|---|---|
+| `<Product>-Setup-X.Y.Z.exe` | yes | NSIS installer (today `Cubefolio-Setup-X.Y.Z.exe`) |
+| `<Product>-Setup-X.Y.Z.exe.blockmap` | yes | Differential download |
+| `latest.yml` | yes (stable) | Update file of the `stable` channel: version, file, SHA-512 |
+| `latest.yml.sig` | yes (stable) | Ed25519 signature of `latest.yml` |
+| `beta.yml` | yes | Update file of the `beta` channel |
+| `beta.yml.sig` | yes | Ed25519 signature of `beta.yml` |
+| `build-info.json` | no | What was built: commit, date, tool versions, agent fingerprints, update keys and feed accepted |
+| `sbom.cdx.json` | no | Dependency inventory (CycloneDX format) |
+| `SHA256SUMS.txt` | no | SHA-256 checksums of all the other files |
+
+The last three stay in the build folder as the maintainer's record of the build: `release:verify`
+checks them. For users, the release page shows the SHA-256 of each published file next to its name.
+
+**Two releases at most** (D-136). After publishing, `release:publish` deletes every published
+release but the two newest; their tags stay, so the source of every version remains in Git. The
+installed application only ever reads the latest release. A user still on the previous version gets
+a differential download (its blockmap is in the release kept); an older one downloads the whole
+installer, which electron-updater does by itself when the old blockmap is missing.
 
 - A **stable** release carries `latest.yml` **and** `beta.yml` (with their signatures): a user of the
   beta channel is thus offered the next stable version (D-104).
@@ -387,9 +398,11 @@ npm run release:publish -- 1.0.0 --yes
   is never published. Its verification is always the production one, whatever the environment.
 - `release:publish --yes` runs the verification again, extracts the notes from `CHANGELOG.md`,
   creates the release in `Kyoonit/cubefolio` as a draft if it does not exist (a pre-release for a
-  beta), uploads **only** the files of section 3 that it lacks, checks that they are all there, then
-  publishes the draft. It can be run again after any failure: what is already uploaded with the
-  right size is not uploaded again.
+  beta), titled `Cubefolio X.Y.Z` or `Cubefolio X.Y.Z Beta N`, uploads **only** the published files
+  of section 3 that it lacks, removes any other file from the release, checks that they are all
+  there, then publishes the draft. Last, it deletes every published release but the two newest,
+  keeping their tags (section 3, D-136); a draft is never deleted. It can be run again after any
+  failure: what is already uploaded with the right size is not uploaded again.
 - The key file and the token stay outside the repository. Close the PowerShell session afterwards, or
   clear both variables:
 
@@ -399,23 +412,26 @@ npm run release:publish -- 1.0.0 --yes
 
 Check afterwards:
 
-1. the release exists on the Releases page of `Kyoonit/cubefolio`, with all the files of section 3;
+1. the Releases page of `Kyoonit/cubefolio` shows two releases at most, and the new one holds the
+   published files of section 3 and nothing else;
 2. an application installed in the previous version offers the update, installs it and restarts,
    with its settings, data and library intact.
 
 ### 6.1 README screenshots
 
-The README shows screenshots attached to a release (`screenshot-<name>.png`, today those of
-`v1.0.0-beta.1`). They show renders of the game, so they are never committed (I-4) and
-`release:publish` does not upload them. They are taken **in the development copy**, which holds the
-test that takes them: fill a library with the real game in the
-package, then photograph its window (`tests/packaged/screenshots.spec.ts`: English, a real window of
-1440 × 900, dark theme; the images land in `.mas-data/screenshots/`). The script writes the place of the
-window and the library into the settings folder of the run, and shows the folders of a `Demo` account
-instead of yours: it fails if your user folder is still on the screen.
+The README shows the screenshots of `docs/images/` (`explorer.png`, `dashboard.png`,
+`versions.png`, `collection.png`, `element.png`, `exports.png`, `settings.png`). They are the one
+exception to I-4 (D-136): the icons they show were rendered by the game, but they are screenshots of
+the application, a few hundred kilobytes in all. They are never release files (D-136).
+
+To take them again, fill a library with the real game in the package, then photograph its window
+(`tests/packaged/screenshots.spec.ts`: English, a real window of 1440 × 900, dark theme; the images
+land in `.mas-data/screenshots/`). The script writes the place of the window and the library into
+the settings folder of the run, and shows the folders of a `Demo` account instead of yours: it fails
+if your user folder is still on the screen.
 
 ```powershell
-$env:MAS_REAL_MC = "1"; $env:MAS_DATA_DIR = ".mas-data\shots\data"; $env:MAS_REAL_RUN_DIR = ".mas-data\shots\run"
+$env:MAS_REAL_MC = "1"; $env:MAS_DATA_DIR = ".mas-datashotsdata"; $env:MAS_REAL_RUN_DIR = ".mas-datashotsun"
 ```
 
 ```powershell
@@ -426,16 +442,9 @@ npx playwright test --project=packaged tests/packaged/packagedReal.spec.ts
 $env:MAS_SCREENSHOTS = "1"; npx playwright test --project=packaged tests/packaged/screenshots.spec.ts
 ```
 
-Then attach them to the release (`--clobber` replaces earlier copies):
-
-```powershell
-gh release upload v1.0.0-beta.1 (Get-ChildItem .mas-data\screenshots\screenshot-*.png).FullName --repo Kyoonit/cubefolio --clobber
-```
-
-To show the screenshots of a newer release, upload them to it and change the tag in the README's
-image addresses. `MAS_REAL_VERSION` picks the version rendered, and `MAS_PACKAGED_DIR` runs another
-package instead of `apps/desktop/dist/win-unpacked`, for example the one built in the clone,
-`.mas-data\public-repo\apps\desktop\dist\win-unpacked` (`docs/TEST_PLAN.md`).
+Then copy `.mas-data/screenshots/screenshot-<name>.png` to `docs/images/<name>.png` and commit them.
+`MAS_REAL_VERSION` picks the version rendered, and `MAS_PACKAGED_DIR` runs another package instead
+of `apps/desktop/dist/win-unpacked` (`docs/TEST_PLAN.md`).
 
 ## 7. Behaviour of the installed application
 
@@ -461,7 +470,7 @@ Decision D-102. The signature is always verified by the application, never by th
 needs no account. Consequence: at installation, Windows SmartScreen shows "Windows protected your
 PC". The user clicks "More info", then "Run anyway". `README.md` and `docs/USER_GUIDE.md` (section 2)
 explain these steps, with the command to compare the fingerprint
-(`certutil -hashfile <file> SHA256`) with `SHA256SUMS.txt`.
+(`certutil -hashfile <file> SHA256`) with the SHA-256 that the release page shows next to the file.
 
 Updates stay protected by the Ed25519 signature, which does not depend on this choice. If the product
 grows, the cheapest option that can be automated in GitHub Actions is Azure Artifact Signing,

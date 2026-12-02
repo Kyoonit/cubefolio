@@ -10,7 +10,7 @@ Transparent PNGs, version by version, kept up to date in a local library.
 <a href="https://github.com/Kyoonit/cubefolio/releases"><img alt="Download for Windows 10 / 11" src="https://img.shields.io/badge/Download-Windows%2010%20%2F%2011-22c55e?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-0ea5e9?style=for-the-badge"></a>
 
-<img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-explorer.png" alt="The Explorer: every rendered element of a collection" width="900">
+<img src="docs/images/explorer.png" alt="The Explorer: every rendered element of a collection" width="900">
 
 </div>
 
@@ -78,22 +78,21 @@ add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) 
 
 <table>
   <tr>
-    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-dashboard.png" alt="Dashboard"><br><b>Dashboard</b>: your collections, what is running and what needs attention.</td>
-    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-versions.png" alt="Versions"><br><b>Versions</b>: every Minecraft version, installed in Cubefolio's own folder.</td>
+    <td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><b>Dashboard</b>: your collections, what is running and what needs attention.</td>
+    <td width="50%"><img src="docs/images/versions.png" alt="Versions"><br><b>Versions</b>: every Minecraft version, installed in Cubefolio's own folder.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-collection.png" alt="New collection"><br><b>New collection</b>: pick a version and what to render.</td>
-    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-element.png" alt="Element details"><br><b>Element details</b>: the image, its identifiers and its history.</td>
+    <td width="50%"><img src="docs/images/collection.png" alt="New collection"><br><b>New collection</b>: pick a version and what to render.</td>
+    <td width="50%"><img src="docs/images/element.png" alt="Element details"><br><b>Element details</b>: the image, its identifiers and its history.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-exports.png" alt="Exports"><br><b>Exports</b>: ready-made profiles or your own.</td>
-    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-settings.png" alt="Settings"><br><b>Settings</b>: library, game, updates and storage.</td>
+    <td width="50%"><img src="docs/images/exports.png" alt="Exports"><br><b>Exports</b>: ready-made profiles or your own.</td>
+    <td width="50%"><img src="docs/images/settings.png" alt="Settings"><br><b>Settings</b>: library, game, updates and storage.</td>
   </tr>
 </table>
 
-Screenshots are attached to the [releases](https://github.com/Kyoonit/cubefolio/releases) rather
-than stored in Git: they show images rendered by Minecraft, and nothing from the game is kept in
-this repository.
+The icons in these screenshots were rendered by Minecraft itself. Apart from these screenshots, no
+game file, texture or render is kept in this repository.
 
 ## Download and install
 
@@ -103,7 +102,7 @@ this repository.
    You can choose the folder and add a desktop shortcut.
 3. **Windows SmartScreen**: the installer is not code-signed yet, so Windows may show "Windows
    protected your PC". Click **More info**, then **Run anyway**. You can first compare the file's
-   fingerprint with `SHA256SUMS.txt` from the same release:
+   fingerprint with the SHA-256 shown next to it on the release page:
    `certutil -hashfile Cubefolio-Setup-<version>.exe SHA256`.
 4. On first start, confirm that you own Minecraft: Java Edition and choose where your library
    lives (by default `Documents\Cubefolio Library`). Then create your first collection.

@@ -55,8 +55,8 @@ transparent PNG images in versioned collections that are updated differentially.
 
 ### Installing
 
-- Download `Cubefolio-Setup-1.0.0-beta.1.exe` and check it against `SHA256SUMS.txt`
-  (`certutil -hashfile Cubefolio-Setup-1.0.0-beta.1.exe SHA256`).
+- Download `Cubefolio-Setup-1.0.0-beta.1.exe` and, if you like, compare its fingerprint with the
+  SHA-256 shown next to it on this page (`certutil -hashfile Cubefolio-Setup-1.0.0-beta.1.exe SHA256`).
 - The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC":
   click "More info", then "Run anyway".
 - It installs for your Windows account only, without administrator rights.

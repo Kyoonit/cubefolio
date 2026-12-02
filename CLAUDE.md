@@ -21,7 +21,7 @@ documents section 11 points to for the area.
 | I-1 | **Real rendering.** Every image comes from the rendering engine of the Minecraft version concerned. No substitute renderer, no fallback image. Rendering impossible = explicit error. |
 | I-2 | **Historical fidelity.** A collection of version X only uses the game at version X. |
 | I-3 | **Isolation.** Never write to or modify the user's own Minecraft installation. |
-| I-4 | **Nothing from the game in Git or in the installer**: no jar, texture, render or capture. |
+| I-4 | **Nothing from the game in Git or in the installer**: no jar, texture, render or capture. Only exception: the screenshots of the application in `docs/images/` (D-136). |
 | I-5 | **Library integrity**: transactional writes, no automatic deletion, historical collections frozen. |
 | I-6 | **Explicit approval** before any change to a collection. |
 | I-7 | **No secrets**, no password asked for, never read another launcher's sessions. |

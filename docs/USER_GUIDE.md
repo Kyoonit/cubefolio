@@ -49,8 +49,8 @@ changed.
 
 1. Download `Cubefolio-Setup-<version>.exe` from the files of the latest release on the GitHub
    Releases page of `Kyoonit/cubefolio`. Releases marked "Pre-release" are betas.
-2. Optional, but recommended: compare the file's fingerprint with the one in the `SHA256SUMS.txt`
-   file of the same release. In a command prompt:
+2. Optional, but recommended: compare the file's fingerprint with the SHA-256 shown next to it on
+   the release page. In a command prompt:
    `certutil -hashfile Cubefolio-Setup-<version>.exe SHA256`.
 3. Run the file. Windows may show "Windows protected your PC". This message does not say the file is
    dangerous: it only says that Microsoft does not know the publisher yet, because the installer is

@@ -214,8 +214,8 @@ To try the chain without publishing anything, a build can be made with `MAS_UPDA
 ### Windows code signing
 
 The installer is **not signed** (D-17): Windows SmartScreen warns at installation. The integrity of
-updates does not depend on this choice (Ed25519 signature above). `SHA256SUMS.txt`, in every
-release, lets you check the downloaded file.
+updates does not depend on this choice (Ed25519 signature above). The release page shows the
+SHA-256 of every file, which lets you check the downloaded file.
 
 ## Known limitations
 

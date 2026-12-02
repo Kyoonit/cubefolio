@@ -3,10 +3,12 @@
 // Without --yes: a dry run. It prints the plan and runs nothing. With --yes, and GH_TOKEN in the
 // environment (never printed): verify (verify.mjs), extract the notes (notes.mjs), then on
 // PRODUCT.releases create the release as a draft when it is missing (pre-release for a beta), upload
-// ONLY the files of the release list that the release lacks (lib/releaseFiles.mjs, never the whole
-// build folder), check that all of them are there, and publish the draft. It can be run again after
-// any failure: what is already uploaded with the right size is not uploaded again, an upload that
-// stopped halfway is replaced, and nothing is created twice.
+// ONLY the published files of the release list that the release lacks (lib/releaseFiles.mjs: the
+// installer and the updater's files, never the whole build folder), remove any other file from the
+// release, check that all of them are there, publish the draft, and delete the published releases
+// older than the KEPT_RELEASES newest, keeping their tags (D-136). It can be run again after any
+// failure: what is already uploaded with the right size is not uploaded again, an upload that stopped
+// halfway is replaced, and nothing is created twice.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,15 +34,35 @@ export function runGh(args, options = {}) {
   return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
 }
 
+/** How many published releases stay on GitHub: the newest ones (D-136). Their tags always stay. */
+export const KEPT_RELEASES = 2
+
+/** The title of the release of `version`: "Cubefolio 1.0.0", or "Cubefolio 1.0.0 Beta 2" for a beta. */
+export function releaseTitle(version) {
+  const beta = /^(\d+\.\d+\.\d+)-beta\.(\d+)$/.exec(version)
+  return beta === null ? `${PRODUCT.name} ${version}` : `${PRODUCT.name} ${beta[1]} Beta ${beta[2]}`
+}
+
+/**
+ * The tags of the published releases to delete so that only `keep` stay: `current` and the newest
+ * others by publication date. A draft is never deleted (an unfinished run may still need it).
+ */
+export function releasesToDelete(releases, current, keep = KEPT_RELEASES) {
+  const others = releases
+    .filter((release) => !release.isDraft && release.tagName !== current)
+    .sort((a, b) => String(b.publishedAt ?? '').localeCompare(String(a.publishedAt ?? '')))
+  return others.slice(Math.max(0, keep - 1)).map((release) => release.tagName)
+}
+
 /** What would be published, from the version alone. */
 export function publishPlan(version) {
   const files = releaseFiles(version)
   return {
     tag: `v${version}`,
     repo: `${PRODUCT.releases.owner}/${PRODUCT.releases.repo}`,
-    title: `${PRODUCT.name} ${version}`,
+    title: releaseTitle(version),
     prerelease: files.channel === 'beta',
-    files: files.all,
+    files: files.published,
   }
 }
 
@@ -74,9 +96,12 @@ export async function main(argv, ctx) {
         `  3. gh release view ${plan.tag} ${target.join(' ')}; if missing: gh release create ${plan.tag} --draft${plan.prerelease ? ' --prerelease' : ''} ...`,
       )
       ctx.log(
-        `  4. gh release upload ${plan.tag} <missing files> ${target.join(' ')} (an unfinished upload is deleted first)`,
+        `  4. gh release upload ${plan.tag} <missing files> ${target.join(' ')} (an unfinished upload, and any file not listed above, is deleted first)`,
       )
       ctx.log(`  5. gh release edit ${plan.tag} --draft=false ${target.join(' ')} (publishes the draft)`)
+      ctx.log(
+        `  6. gh release delete <tag> ${target.join(' ')} --yes for every published release but the ${KEPT_RELEASES} newest (tags stay)`,
+      )
       if (testConfigFile(undefined, ctx.env) !== null)
         ctx.log('MAS_UPDATE_TEST_CONFIG is set: --yes would refuse to publish (a test build is never published)')
       return 0
@@ -93,13 +118,13 @@ export async function main(argv, ctx) {
     if (token === undefined || token === '')
       throw new ReleaseError('GH_TOKEN is not set: it must hold a token allowed to write the releases of ' + plan.repo)
 
-    ctx.log(`1/5 verifying ${dir}`)
+    ctx.log(`1/6 verifying ${dir}`)
     const productionEnv = { ...ctx.env }
     delete productionEnv.MAS_UPDATE_TEST_CONFIG
     const verified = await verifyMain(['--dir', dir, '--tag', plan.tag, '--root', root], { ...ctx, env: productionEnv })
     if (verified !== 0) throw new ReleaseError('verification failed: nothing was published')
 
-    ctx.log('2/5 release notes')
+    ctx.log('2/6 release notes')
     const notes = releaseNotes(readChangelog(root), version).body
     const notesFolder = mkdtempSync(join(tmpdir(), 'mas-notes-'))
     const notesFile = join(notesFolder, 'notes.md')
@@ -119,7 +144,7 @@ export async function main(argv, ctx) {
         if (result.status !== 0) throw new ReleaseError(`${what} failed: ${result.stderr.trim().split('\n')[0]}`)
       }
 
-      ctx.log(`3/5 release ${plan.tag} in ${plan.repo}`)
+      ctx.log(`3/6 release ${plan.tag} in ${plan.repo}`)
       let release = view()
       if (release === null) {
         const create = [
@@ -158,10 +183,15 @@ export async function main(argv, ctx) {
         return { good, broken, absent }
       }
 
+      // Any other file (a screenshot, a build record, a file of an older chain) leaves the release.
+      const extra = (release.assets ?? []).map((asset) => asset.name).filter((name) => !plan.files.includes(name))
       let { good, broken, absent } = state()
-      ctx.log(`4/5 files: ${good.length} already there, ${broken.length} to replace, ${absent.length} to upload`)
-      for (const name of broken)
+      ctx.log(
+        `4/6 files: ${good.length} already there, ${broken.length} to replace, ${absent.length} to upload, ${extra.length} to remove`,
+      )
+      for (const name of [...extra, ...broken])
         must(run(['release', 'delete-asset', plan.tag, name, ...target, '--yes']), `gh release delete-asset ${name}`)
+      if (extra.length > 0) ctx.log(`    removed ${extra.join(', ')}`)
       const upload = [...broken, ...absent]
       if (upload.length > 0) {
         must(
@@ -182,9 +212,19 @@ export async function main(argv, ctx) {
           run(['release', 'edit', plan.tag, ...target, '--draft=false', `--prerelease=${String(plan.prerelease)}`]),
           'gh release edit',
         )
-        ctx.log(`5/5 published ${plan.tag}`)
+        ctx.log(`5/6 published ${plan.tag}`)
       } else {
-        ctx.log('5/5 already published: nothing more to do')
+        ctx.log('5/6 already published')
+      }
+
+      // Only the newest releases stay on the page (D-136); the updater only ever reads the latest one.
+      const listed = run(['release', 'list', ...target, '--json', 'tagName,isDraft,publishedAt', '--limit', '200'])
+      must(listed, 'gh release list')
+      const old = releasesToDelete(JSON.parse(listed.stdout), plan.tag)
+      ctx.log(`6/6 older releases: ${old.length === 0 ? 'none to delete' : `${old.length} to delete`}`)
+      for (const tag of old) {
+        must(run(['release', 'delete', tag, ...target, '--yes']), `gh release delete ${tag}`)
+        ctx.log(`    deleted ${tag} (its tag stays)`)
       }
       return 0
     } finally {

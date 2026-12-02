@@ -512,7 +512,8 @@ Up-to-date options (research of 29/11/2026, sources in the wave 10 report, secti
 
 - **Provisional value: stay unsigned.** It is free, reversible and needs no account to create. The
   procedure to follow in front of SmartScreen is written for users in the public repository's
-  README, and the SHA-256 checksum of each file is published (`SHA256SUMS.txt`).
+  README, and the SHA-256 checksum of each file is published (`SHA256SUMS.txt`; since D-136, the
+  checksum GitHub shows next to each file of the release).
 - If the application grows: Artifact Signing, through a micro-enterprise, is the only inexpensive
   option that can be automated in GitHub Actions. It changes nothing else in the chain.
 
@@ -2903,7 +2904,8 @@ and the "all rights reserved" license of D-14.
 - **Exact README.** It presents the seven versions rendered today. Snapshots are listed by the
   catalog but not rendered (I-1): supporting them is a separate project.
 - **README screenshots kept out of Git (I-4).** They show renders of the game: they are uploaded as
-  files of the GitHub Release and the README displays them from there.
+  files of the GitHub Release and the README displays them from there. Replaced by D-136: they are
+  in `docs/images/`.
 - **Actions.** The public repository has GitHub Actions disabled from its creation (D-132); the
   workflows stay in the repository. On a public repository, GitHub Actions standard machines are
   free: re-enabling them remains at the owner's choice.
@@ -2956,6 +2958,34 @@ the disabled workflows.
   development copy before the next export, which would otherwise overwrite it.
 - **Rejected**: publishing the tests (the owner's choice), and a second private repository for them
   (one more repository to keep in step, for a single maintainer).
+
+### D-136 — Two clean releases: the installer and the updater's files, nothing else
+
+**Status: Accepted by the owner on 2 December 2026** ("only 2 releases must appear, the old ones
+are deleted automatically ... only the exe file, and the ones useful to the updater"). Amends D-13
+and the release files of D-104 and D-133.
+
+- **What a release holds**: the installer, its blockmap, the channel files (`beta.yml`, and
+  `latest.yml` for a stable version) and their Ed25519 signatures. `release:publish` uploads these
+  files only (`published` in `scripts/release/lib/releaseFiles.mjs`) and removes any other file from
+  the release, so a rerun cleans a release published by an earlier chain.
+- **What it no longer holds**: `SHA256SUMS.txt`, `build-info.json` and the SBOM stay in the build
+  folder as the maintainer's record, still checked by `release:verify`; GitHub itself shows the
+  SHA-256 of every file of a release.
+- **README screenshots in `docs/images/`, the one exception to I-4.** They are no longer release
+  files. The owner chose to keep them in Git (2 December 2026) rather than as GitHub attachments or a
+  README without pictures: seven screenshots of the application, about 1 MB, whose icons the game
+  rendered. Nothing else from the game enters Git; `npm run hygiene:check` still refuses any image
+  outside its allowed folders.
+- **Two releases at most.** After publishing, `release:publish` deletes every published release but
+  the two newest; their tags stay (the source of every version remains in Git), and a draft is
+  never deleted. The installed application only reads the latest release; a user on the previous
+  version keeps the differential download, an older one downloads the whole installer.
+- **Clear titles**: `Cubefolio 1.0.0` for a stable version, `Cubefolio 1.0.0 Beta 2` for a beta.
+  The file names stay those electron-updater expects (`Cubefolio-Setup-<version>.exe`, `beta.yml`,
+  `latest.yml`, `.blockmap`): renaming them would break the updates of the installed applications.
+- `tests/tooling/releasePublish.test.ts` checks the list, the removal of other files, the titles and
+  the deletion of the older releases against a simulated GitHub.
 
 ---
 
