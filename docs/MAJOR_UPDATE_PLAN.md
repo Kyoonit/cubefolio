@@ -1,0 +1,274 @@
+# Major update plan: audit and waves U1 to U7
+
+Written on 2 December 2026, wave U0 (audit). This document is the state of the major update that
+follows `1.0.0-beta.1`: what the audit found, the order of the work, and what each wave delivers.
+It is updated at the end of every wave. The new waves are named **U1 to U7** so that they are not
+confused with the development waves 00 to 11 that the decisions refer to.
+
+## 1. Status
+
+| Wave | Scope | Size | Status |
+|---|---|---|---|
+| U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
+| U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | In progress |
+| U2 | Updater hardening (the updater already exists) | Small | Planned |
+| U3 | Size presets, several sizes in one generation, live render feed | Medium | Planned |
+| U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
+| U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
+| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | Planned |
+| U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
+
+## 2. Audit
+
+### 2.1 What already exists and is reused
+
+Several items of the request are already in the application. They are extended, not rebuilt.
+
+| Request | Existing system | State found |
+|---|---|---|
+| 1.4 English only | D-134: one locale `en`, installer `en_US` only (`multiLanguageInstaller: false`) | Done; only small residues remain (U1) |
+| 2 Updater from GitHub | electron-updater, repository `Kyoonit/cubefolio` in `apps/desktop/src/shared/product.ts`, Ed25519-signed channel files, SHA-512 checked twice, retries with backoff, stable and beta channels, progress, release notes, manual check, install now or on exit, refused during a generation (D-100 to D-108, D-136) | About 80 % of the request; gaps listed in U2 |
+| 3.1 64 px | The collection size is a free integer from 16 to 2048 (`packages/contracts/src/collection.ts`); exports already offer 16 to 2048 | Only the window's lists start at 128 (`wizardLogic.ts:38`, `settingsLogic.ts:19`) |
+| 3.3 Live view of the renders | `studioObserver.ts` keeps the 24 latest rendered images, real throughput (`ratePerSecond`) and ETA, sent every 250 ms; the studio shows them as a strip | Real events exist; the visual and the stages are missing |
+| 4.1 Snapshots | Mojang's manifest (cache 10 min, dated offline copy, D-29), a "show snapshots" setting | Bug: the engine drops snapshots before they reach the window (`catalogCommands.ts:27,30`) |
+| 4.2 Recent versions | `fabric-26` builds one jar per version from source variants (`mc262`, `mc263`, `mc264`, D-57); 26.4-pre-2 already compiles | Weekly snapshot ids are not normalised for Fabric Loader (`build.gradle.kts:59-60`) |
+| 6 Mods and packs | Namespaced ids everywhere; the agent enumerates whole registries (mod content would appear); `resourcePacks: []` reserved in the profile; namespace-aware resource graph | Engine vanilla-only by design: shared instance per version, `mods/` wiped at each launch, only the client jar read |
+| 7.2 Comparator | Historical comparator (F-514), update preview, `reference compare` | Between collections only |
+| 7.3 Element sheet | Element sheet in the explorer (D-127) | No provenance fields yet |
+| 7.4 Metadata export | `export.json`, `index.json`, CSV and catalogue (part C of `ASSET_FORMAT.md`) | No environment or sizes fields |
+| 7.5 History | `history.json` 1.1 per collection (F-409, D-121) | No environment changes |
+| 7.6 Search | Engine index with one typo tolerated (D-83, D-125), namespaces accepted | No filters by source, mod or pack |
+
+### 2.2 Problems found
+
+| No. | Problem | Where | Wave |
+|---|---|---|---|
+| A-1 | Snapshots never reach the window: the "show snapshots" setting filters an already empty list | `apps/desktop/src/engine/catalogCommands.ts:27,30` | U1 |
+| A-2 | The element sheet stops being sticky as soon as it is taller than the window, and is never sticky under 64em (it moves above the grid) | `renderer/layout/Frame.tsx:55-56`, `styles/layout.css:95-114`, `inspectorPlacement.ts` | U1 |
+| A-3 | The search field sits higher than the collection select and the gallery button: the bar aligns the bottom of each block (`align-items: end`) and the search block ends with its hint line | `screens/explorer/explorer.css:14-47`, `ExplorerControls.tsx:44-81`, `components/Field.tsx` | U1 |
+| A-4 | No scroll lock behind modal dialogs; a tall dialog is moved to `scrollY + 16` and scrolls with the page; `ConfirmDialog` duplicates `useModalDialog` | `components/useModalDialog.ts`, `ShortcutsHelp.tsx`, `ConfirmDialog.tsx:48-75` | U1 |
+| A-5 | Renaming a collection changes its display name only; the folder is the id (`collections/<id>`, lowercase slug enforced by `CollectionPathSchema`); transactions work inside one collection folder and cannot rename it; `library.json` is written outside any journal | `contracts/src/library.ts:28`, `core/src/library/collection.ts:318-334`, `transaction.ts` | U1 |
+| A-6 | Three separate size lists in the window | `wizardLogic.ts:38`, `settingsLogic.ts:19`, `exportLogic.ts:36` | U3 |
+| A-7 | A collection stores one size; an export writes one size | `collection.ts:59`, `exportProfile.ts:38`, `exportManifest.ts:51` | U3 |
+| A-8 | `byRender` and `byCategory` of the studio snapshot are always empty | `studioObserver.ts:322-326` | U3 |
+| A-9 | The collection kind `snapshot` (a fixed-version collection) uses the same word as Minecraft snapshots | `contracts/src/library.ts` (`COLLECTION_KINDS`) | U4 |
+| A-10 | Nothing exists before 1.8: no family, no options preset, `resourceEpochFor` throws, legacy asset indexes (`virtual`, `map_to_resources`) are not handled | `families.ts`, `instanceManager.ts:48-68`, `resourceGraph.ts:46-56`, `installer.ts:95-107` | U5B |
+| A-11 | Instances are shared per version and family; `mods/` is wiped at each launch; the resource graph reads the client jar only; fingerprints carry no source identity | `instanceManager.ts:246-280`, `resourceReader.ts`, `fingerprinter.ts` | U6 |
+| A-12 | Updater: no fallback host, no stall watchdog on the download, `Retry-After` ignored, the "on exit" path skips the second SHA-512 check, no diagnosis after an installer that failed midway, the repository is written in two places | `apps/desktop/src/main/updater/`, `electron-builder.yml` | U2 |
+| A-13 | No automated check of any kind since D-137, including the "no internal scroll" and "no word broken across lines" checks the owner's interface rules call for | whole repository | Decision T-1 |
+| A-14 | Documentation drift: D-106 named the old data folders; `ROADMAP.md` still mentioned end-to-end tests | `docs/TECHNICAL_DECISIONS.md`, `ROADMAP.md` | Fixed in U0 |
+
+### 2.3 Conflicts between the request and the project's rules
+
+| No. | Conflict | Resolution proposed |
+|---|---|---|
+| C-1 | "Each wave has its own tests" against D-137 (automated tests retired on 2 December 2026) | Owner's decision T-1 (section 3) |
+| C-2 | "The shortcuts menu has its own vertical scroll" and "the preview always stays visible" against the rule "no internal scrolling, ever" | The shortcuts dialog is laid out in columns that fit common windows; in a window too short, the dialog's full-window layer scrolls while the page behind is locked (it replaces the page, it is not a frame inside it). The preview: only the preview block (image, name, main actions) is pinned, it always fits the window; the long details follow it in the page flow. No frame scrolls inside the page. |
+| C-3 | "Render every size" against I-1 (real rendering only) | The game renders each element once at the largest size chosen; smaller sizes are derived by the area averaging of D-92 (exact for integer ratios such as 128 → 64 → 32 → 16), never enlarged. D-92 already applies this to exports. |
+| C-4 | Importing mods (they run code) against I-3 and I-7 | One isolated environment per modded collection, an explicit warning before the first launch of an imported mod, and no claim that a separate folder is a sandbox |
+| C-5 | "A fallback when GitHub is unreachable" | Impossible without a second host. Proposed: an optional mirror feed serving the same signed files (the Ed25519 check makes a mirror unable to inject anything), empty until the owner has a host (decision T-3) |
+| C-6 | "Do not guess the new repository" | Not guessed: `Kyoonit/cubefolio` is recorded in `product.ts` and D-133 |
+| C-7 | "Remove the translation mechanisms" against `CLAUDE.md` section 8 (strings never hard-coded) | Keep i18next and `locales/en`; remove only the multi-language residues |
+
+## 3. Decisions taken by the owner (2 December 2026)
+
+| No. | Question | Options that were offered | Decision |
+|---|---|---|---|
+| T-1 | Tests for the new waves | (a) restore the whole archived suite; (b) a light suite; (c) keep D-137 as it is | **(b), local only.** Unit tests of the new core logic and layout checks ("no internal scroll", "no word broken across lines") on the simulated engine, no game data; real-game trials stay manual and recorded in the wave reports. Everything runs on the owner's PC: no GitHub Actions (D-132). Recorded in U1 as a decision that amends D-137. |
+| T-2 | Snapshot series to render first | the 26.3 series (`26.3-snapshot-1` to `26.3-rc-3`, 16 versions); the 26.4 series (`26.4-snapshot-1` to `26.4-pre-3`, 13 versions); both | **The 26.4 series first.** U4's asset change detection decides which of them get an agent. |
+| T-3 | Update mirror | none for now; a host the owner provides | **No mirror.** The code accepts one later; on failure, the application points to the release page. |
+
+## 4. Engineering decisions proposed
+
+Each is recorded as a numbered decision (D-138 onwards) in the commit that implements it.
+
+- **Folder named after the collection.** The id never changes. The folder becomes the display name
+  made safe for Windows (forbidden characters replaced, trailing dots and spaces trimmed, device
+  names suffixed, length capped). `library.json` goes to format 1.1 (additive: an old library stays
+  valid and its folders keep their names until the next rename). A library-level journal makes the
+  rename recoverable: lock, journal, one `rename` on the same volume, atomic rewrite of
+  `library.json`, journal closed; at opening, an open journal is finished or rolled back.
+- **Several sizes.** The game renders once at the largest size chosen (master image, in `LIBRARY`,
+  layout unchanged). The profile records the sizes wanted (`collection.json` 1.1, optional). Each
+  size is written to its own folder by the export (`<N>px/`, `export.json` 1.1, optional): a
+  single-size export stays identical to today's. A collection can keep its sized output in step
+  after every integration. Adding a size larger than the master means a regeneration, approved
+  first (I-6).
+- **Version support model.** A version row carries a status `supported`, `partial`, `not-yet` or
+  `error` with its reason. `partial` comes from a coverage declared in `agents.json` after a real
+  trial (inventory, block states, entities), never from a guess.
+- **Collection environment.** Packs, loader and mods are fields of the collection (format 1.1,
+  additive; a vanilla collection is unchanged). Imported files are kept by fingerprint under
+  `<data>\environments\`, never in the library or in Git. A modded collection gets its own instance;
+  vanilla collections keep the shared one.
+- **Layered resource sources.** Client jar, then mods, then packs, each with its identity. A vanilla
+  collection's fingerprints stay exactly the same, so no existing collection is re-rendered.
+- **Mod order and pack priority stay two mechanisms.** Packs: an ordered list chosen by the user,
+  the top one wins (Minecraft's rule). Fabric mods: no user load order, the loader resolves it; the
+  window shows the order applied, read-only.
+
+## 5. Order of the waves
+
+The requested order is kept, with four adjustments:
+
+1. **The snapshot list bug moves to U1.** It is a two-line fix, and snapshots then show the existing
+   "not supported" badge, which is true. The full status model stays in U4.
+2. **U2 shrinks to hardening**, since the updater exists.
+3. **U5 is split.** U5A adds versions after 1.8 with the existing adapters and the "on demand"
+   families; U5B opens versions before 1.8, a new era, and starts with a go or no-go trial.
+4. **U6 starts with resource packs.** They need no new loader and no new agent, and they lay the
+   foundations mods reuse: environment, own instance, layered sources, provenance, conflicts.
+   NeoForge comes last: it needs a new installer, new hosts and new agents.
+
+```text
+U1 ──> U2
+U1 ──> U3 ──────────────┐
+U1 ──> U4 ──> U5A ──> U5B
+            │           │
+            └──> U6A ──> U6B ──> U6C ──> U7
+```
+
+U3 and U4 do not depend on each other. U4's version support model is reused by U5 and U6 (mod
+compatibility statuses), and its asset change detection by U7's comparator.
+
+## 6. The waves in detail
+
+Every wave: a branch from `main`, decisions recorded, `npm run check`, the light test suite (T-1)
+extended with the wave's new logic, a build, a trial in the application (with the real game for
+anything that renders), a report that quotes the outputs, then the owner's validation before the
+next wave. Everything runs locally.
+
+### U1 — Interface fixes, folder rename, snapshots visible
+
+| Item | Work | Files |
+|---|---|---|
+| 1.1 Pinned preview | Split the element sheet: a preview block always pinned beside the grid (its image capped by the window height so it always fits), details following in the page flow. Under 64em, a compact pinned bar (thumbnail and name) under the context bar. A new selection shows at once (store D-127). | `layout/Frame.tsx`, `styles/layout.css`, `screens/explorer/*` |
+| 1.2 Aligned bar | One control row for the select, the search field and the gallery button: labels above, hint and suggestion below the whole row. No ad-hoc margins. | `explorer.css`, `ExplorerControls.tsx`, `components/Field.tsx` |
+| 1.3 Shortcuts dialog | Shared scroll lock for every modal dialog (page locked, `scrollbar-gutter` to avoid a jump, restored on close, nested dialogs counted); shortcuts in columns; overlay scroll only when the window is too short; close on Escape (exists), on the backdrop, focus returned to the opener; `ConfirmDialog` reuses `useModalDialog`. No focus indicator (owner's rule). | `components/useModalDialog.ts`, `ShortcutsHelp.tsx`, `ConfirmDialog.tsx`, `components.css` |
+| 1.4 English only | Remove the multi-language residues (`i18n/languages.ts`), check that no string outside `locales/en` is shown; keep reading an old `language` key in `settings.json` so old files still load | `renderer/i18n/`, `contracts/src/settings.ts` |
+| 1.5 Folder follows the name | Decision of section 4: name made safe, collision refused with a free name suggested (comparison without case), refusal while a generation, an integration, an export or a session holds the collection, retries then a clear message when Windows keeps a file open (Explorer window, antivirus), journal and recovery, new collections named the same way | `contracts/src/library.ts`, `collectionLayout.ts`, `core/src/library/*`, `engine/collectionCommands.ts`, `collectionIds.ts`, rename dialog |
+| 1.6 Snapshots listed | The engine sends snapshots; they show "not supported" until U4 | `engine/catalogCommands.ts` |
+| 1.7 Light test suite | Decision T-1, recorded as an amendment of D-137: Vitest for the core and contracts, Playwright layout checks on the simulated engine (each component from 280 to 900 px, each screen at 375, 768, 1024, 1280 and 1440 px, 150 % text: no internal scroll, no word broken across lines), one local command; first tests on the U1 changes (rename journal and recovery, safe folder names, scroll lock); `CONTRIBUTING.md` and `CLAUDE.md` updated | root `package.json`, `apps/desktop/`, `packages/core/`, docs |
+
+Trial: width sweep 280 to 900 px per component and 375, 768, 1024, 1280, 1440 px per screen, 150 %
+text; renames on a copy library under `.mas-data/`, including a rename with the folder open in
+Explorer and a cut during the rename.
+
+### U2 — Updater hardening
+
+| Item | Work |
+|---|---|
+| One source for the repository | `product.ts` alone; `npm run check` refuses a different `electron-builder.yml` |
+| Slow or cut connections | Watchdog on the installer download (no byte for 60 s: stop, resume from the cache) |
+| Rate limits | `Retry-After` honoured on 429 and 403, with its own message |
+| Integrity on the "on exit" path | SHA-512 checked again before the installer starts, as for "install now" |
+| Failed installation | A marker written before installing; at the next start, a version that did not change shows "the update did not finish", the installer log and the release page; data never touched |
+| Changelog | Release notes rendered from Markdown (safe subset, links opened outside), all versions between the installed one and the latest |
+| Discretion | A small indicator outside Settings when an update is available or ready |
+| Fallback | Optional mirror feed in `product.ts` (decision T-3) |
+
+Trial: a real update between two local test builds (D-103) and the generic test feed, with a cut
+download, a corrupted file and a failed installation.
+
+### U3 — Sizes, several sizes at once, live render feed
+
+| Item | Work |
+|---|---|
+| 3.1 Presets | One list in `packages/contracts` (16, 32, 48, 64, 128, 256, 512, 1024, 2048) used by the wizard, Settings and exports |
+| 3.2 Several sizes | Decision of section 4: several sizes selected in the wizard and the export; master rendered by the game at the largest; each smaller size derived one element at a time (memory bounded), its dimensions checked; folders `16px/`, `32px/`, `64px/`, `128px/`; single size unchanged |
+| 3.3 Live feed | A render feed driven by the engine's real events only: tiles appear when an image arrives, their speed follows the measured throughput, they stop when the renderer stops; counters planned, rendered, failed, remaining, rate, ETA; stages rendered, checked, integrated, exported when the engine reports them; a place for the source (vanilla now, pack or mod in U6); `byRender` and `byCategory` filled; "Reduce animations" setting and `prefers-reduced-motion`; transforms and opacity only, a bounded number of tiles |
+
+Trial: a real generation at 16, 32, 64 and 128 px on 26.3, dimensions and transparency checked on
+the written files, memory watched during the run.
+
+### U4 — Snapshots and recent versions
+
+| Item | Work |
+|---|---|
+| 4.1 Support model | Status and reason per version (section 4); list grouped by series and dated, filter stable, snapshots, all; the collection kind `snapshot` shown under another label (stored value unchanged) |
+| 4.2 Snapshot rendering | Fabric Loader's form of weekly ids (`26.4-snapshot-N`) found by a real launch and handled in `build.gradle.kts`; source variants per API break, found by compiling; `scripts/build-agents.mjs --try <version>` reports "compiles" or "needs adaptation"; Vulkan by default from 26.4 checked again (D-16); a snapshot is declared only after the real trial of `MAINTENANCE.md`; installer size measured as jars are added |
+| 4.3 Asset changes | `core/src/resources/assetDiff.ts` and `mas versions diff <a> <b>`, `mas versions scan --series <s>`: SHA-256 of each `assets/` file of the client jar and hashes of the asset index, compared with the previous snapshot; classes: no asset change, new assets, modified assets, needs a renderer adaptation; result cached and shown as a badge; downloads only from Mojang hosts, on demand |
+
+Order inside the wave: 4.1, then 4.3 (to know which snapshots change textures), then 4.2 on those.
+
+### U5 — Historical versions
+
+**U5A — after 1.8.** Versions added to the existing families where the code differs little (1.8.9;
+1.9.4, 1.10.2, 1.11.2; other 1.16.x, 1.20.x and 1.21.x), then the "on demand" families: 1.13 to
+1.14, 1.17 to 1.19.2, 1.20.5 to 1.21.4. One real trial per version.
+
+**U5B — before 1.8 (1.0 to 1.7.10).** A go or no-go trial first on 1.7.10 and 1.5.2. Then families
+by rendering era (expected: 1.7, 1.6, 1.3 to 1.5, 1.0 to 1.2; fixed by the trial). Engine work:
+legacy asset indexes (`virtual`, `map_to_resources`); launch through `launchwrapper` as Mojang's
+files describe it; option presets for the old option names; a texture-only resource epoch (before
+1.5, a whole `terrain.png` atlas is one dependency, so updates are coarser); element identity before
+registry names (only numeric ids before 1.7): a documented mapping to `namespace:path`, reusing the
+id mappings (F-307), the original numeric id kept; Ornithe's support of each version confirmed;
+LWJGL 2 on current Windows and graphics drivers. Statuses `partial` are expected (for example no
+entity portraits until proved).
+
+### U6 — Environments: resource packs, mods
+
+**Foundations (used by U6A to U6C).** Environment fields in `collection.json` 1.1; imported files
+under `<data>\environments\` by fingerprint; one instance per environment, `mods/` synchronised to
+the declared set instead of wiped, `resourcePacks` written in `options.txt` in priority order;
+layered resource sources; the winning source of each image recorded (optional `source` field of the
+index, format 1.1); an "Environment" screen per collection with Game version, Mods, Resource packs
+and Rendering, essentials first and details on demand.
+
+**U6A — Resource packs.** Import a ZIP or a folder; read `pack.mcmeta` (`pack_format`,
+`supported_formats`, `min_format` and `max_format`) against the version's pack format: compatible,
+partially compatible, incompatible; priority list; conflict view per asset (base source, overriding
+sources, winner, final texture); vanilla compared with the pack through the comparator. Limit
+stated: OptiFine-only features (connected textures, CIT, emissive) are not drawn by the game alone.
+
+**U6B — Fabric mods** on the versions that have a Fabric family. Import one or several jars (file
+picker and drag and drop); read `fabric.mod.json` (`depends`, `recommends`, `suggests`, `breaks`,
+`conflicts`, `environment`, nested jars) and the Java version of the classes; checks before any
+launch; launch with the mods and the agent; mod namespaces rendered (the agent already walks the
+whole registries); mods that replace the renderer (Sodium, Iris and similar) flagged as incompatible
+with capture; each element classed as present in the files, registered at load, generated at run
+time, dependent on the environment, or not renderable, with a failure code. Errors explained with
+the problem, the file, the expected and found versions, the effect on rendering and a solution;
+"Copy diagnostics" and access to the logs. A warning before the first launch of an imported mod.
+No automatic download of dependencies (new hosts would need review, D-37).
+
+**U6C — NeoForge**, then Forge only if needed (D-02 rejected old Forge). A new loader installer
+(NeoForge runs processors at installation), new hosts reviewed (`maven.neoforged.net`), new agents
+built for NeoForge per version family. `neoforge.mods.toml` and `mods.toml` are already read in U6B
+to say "loader not supported yet" instead of failing.
+
+### U7 — Optimisations and complements
+
+| Item | Work on top of what exists |
+|---|---|
+| 7.1 Render cache | Reuse across collections, keyed by source fingerprint, render settings and agent revision (today: reuse within one collection only); cleaning in Settings › Cache |
+| 7.2 Comparator | Any two versions or snapshots through U4's asset diff; columns for dimension and transparency changes |
+| 7.3 Element sheet | Provenance from U6: namespace, source, mod, overriding pack, date |
+| 7.4 Metadata | `export.json` gains environment and sizes |
+| 7.5 History | Environment changes since the previous generation |
+| 7.6 Search | Filters by namespace, source, mod, pack and version; speed checked on 20,000 elements |
+
+## 7. Migrations and regression risks
+
+| Change | Migration | Risk and protection |
+|---|---|---|
+| `library.json` 1.1 (folder names) | None: a 1.0 library stays valid | Windows keeps a file open: retries, then nothing changed; an older application cannot read a 1.1 library (no downgrade, D-108) |
+| `collection.json` 1.1 (sizes, environment) | Absent fields mean today's behaviour; rewritten on the first write only (as `history` 1.1) | Older readers accept any 1.x (`checkFormatHeader`) |
+| `export.json` 1.1 (sizes) | None | A single-size export must stay byte-identical: compared on a real export before and after |
+| Index 1.1 (`source`) | None | The SDK ignores unknown fields (B.3) |
+| Layered sources | Vanilla fingerprints unchanged | Checked by fingerprinting the owner's real collection before and after: zero difference |
+| Per-environment instances | Vanilla keeps the shared instance | Disk use grows with each modded collection; shown in Settings › Cache |
+| Shared modal scroll lock | — | Every dialog tried again (confirmation, rename, shortcuts, installation) |
+| More agent jars | — | Installer size measured at each addition |
+
+## 8. Working method
+
+- One wave per session, started from this document; one branch per wave from `main`.
+- Inside a wave, the shared contracts are fixed first, then independent sub-agents work on disjoint
+  files; an independent review runs before the report.
+- Nothing is "done" without `npm run check`, a build and a trial in the application, with the real
+  game for anything that renders (I-8). The wave report lists what was run and quotes the outputs,
+  what is partial, and what needs the owner.
+- `docs/MAINTENANCE.md` gains, wave by wave: adding a snapshot (U4), an era before 1.8 (U5B), a
+  loader (U6), an asset source (U6), a rendering feature (U3).

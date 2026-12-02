@@ -24,9 +24,12 @@ repository; the decisions they took are in [`docs/TECHNICAL_DECISIONS.md`](docs/
 
 ## Next
 
+The major update that follows `1.0.0-beta.1` is planned in waves U1 to U7, with the audit that led
+to them: [`docs/MAJOR_UPDATE_PLAN.md`](docs/MAJOR_UPDATE_PLAN.md).
+
 | Priority | Change |
 |---|---|
-| P1 | **More Minecraft versions, snapshots included.** Today every version without a capture agent, every snapshot and pre-release included, is listed but refused. |
+| P1 | **More Minecraft versions, snapshots included.** Today every version without a capture agent is refused, and snapshots and pre-releases do not reach the version list (fixed in wave U1). |
 | P1 | Windows 11 trial of the installer and of real rendering |
 | P2 | Resource packs: a library rendered with a pack, vanilla compared with a pack |
 | P2 | Equipped entities: armour, saddles, held items |
@@ -43,5 +46,5 @@ Full ranking: [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md), section 10.
 | Event | Procedure |
 |---|---|
 | New Minecraft version | [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md), "Adding a Minecraft version" |
-| New major version of Electron or Node.js | Dependency update on a dedicated branch, `npm run check` and the end-to-end tests |
+| New major version of Electron or Node.js | Dependency update on a dedicated branch, `npm run check`, a build and a trial of the installed application (D-137) |
 | Change to the export format | Rules of [`docs/ASSET_FORMAT.md`](docs/ASSET_FORMAT.md), part B.3 |

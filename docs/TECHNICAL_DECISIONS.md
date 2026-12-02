@@ -2209,11 +2209,11 @@ same commit. A fingerprint is never updated alone.
 - Uninstalling removes the application and its shortcuts. It keeps the settings, the downloaded
   data and the library (`deleteAppDataOnUninstall: false`).
 - An interactive uninstall asks a single question, with **No** by default: also delete the
-  settings (`%APPDATA%\Minecraft Asset Studio`) and the downloaded data
-  (`%LOCALAPPDATA%\MinecraftAssetStudio`: cache, game versions, thumbnails)? The question is never
+  settings (`%APPDATA%\Cubefolio`) and the downloaded data
+  (`%LOCALAPPDATA%\Cubefolio`: cache, game versions, thumbnails)? The question is never
   asked in silent mode or during an update.
 - **Limit.** On Yes, these two folders are deleted entirely (`RMDir /r`,
-  `apps/desktop/build/installer.nsh`). The default library (`Documents\Minecraft Asset Library`) is
+  `apps/desktop/build/installer.nsh`). The default library (`Documents\Cubefolio Library`) is
   outside these folders and is not touched. The application refuses to create or open a library in
   either of them (`folder-refused`, `apps/desktop/src/engine/folderPolicy.ts`, application
   folders). Only a library placed there outside the window, through the command line
