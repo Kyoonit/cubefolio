@@ -72,7 +72,6 @@ cubefolio/
 │       └── …
 ├── docs/                        Documentation
 ├── scripts/                     Repository tools (checks, agent build, release)
-├── tests/                       Cross-cutting tests: end to end, visual expectations, fixtures
 ├── assets/                      Application identity only
 └── .github/                     Issue and pull request templates, (disabled) workflows
 ```
@@ -90,11 +89,10 @@ The tree above is the target. What really exists (state of wave 05 for the rende
 | `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP); `minecraft` and `session` each have their own `README.md` |
 | `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status`, `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
 | `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0, read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
-| `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`), and their JUnit tests |
+| `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`) |
 | `agents/adapters` | Six families (wave 05), each proved only on the versions of `agents/dist/agents.json`: `fabric-26` (26.2 and 26.3, one jar per version), `fabric-1.21.5-1.21.11` (1.21.11), `fabric-1.19.3-1.20.4` (1.20.1) and `fabric-1.15-1.16` (1.16.5) on Fabric; `legacy-1.9-1.12` (1.12.2) and `legacy-1.8` (1.8) on Ornithe. Icons, block views and entity portraits (`docs/VERSION_COMPATIBILITY.md`) |
-| `tests/` | `fixtures/protocol` (examples shared by TS and Java), `fixtures/synthetic`, `tooling` (tests of the tooling), `real` (tests with the real game, `npm run test:mc`) |
 | `scripts/eslint/` | Local ESLint extension: rules `mas/boundaries` and `mas/filename-case` |
-| `apps/desktop` | Waves 07 to 10 (wave 09 adds export, wave 10 the application updates, the installer and the fuses, described in 3.6 and in section 7); wave 07: main process, bridge, engine and window (components, layout, texts, states, First run, Dashboard, Collections and Settings screens, simulated engine), described in 3.6 and in `apps/desktop/README.md`; interface tests in `tests/ui/` and `tests/e2e/` |
+| `apps/desktop` | Waves 07 to 10 (wave 09 adds export, wave 10 the application updates, the installer and the fuses, described in 3.6 and in section 7); wave 07: main process, bridge, engine and window (components, layout, texts, states, First run, Dashboard, Collections and Settings screens, simulated engine), described in 3.6 and in `apps/desktop/README.md` |
 
 The packages publish their TypeScript source: Node 24 runs it directly (type erasure),
 `tsc --build` is only used to check types.
@@ -133,7 +131,7 @@ export).
 - `exportProfile` (the five provided profiles and the rules for personal profiles), `spriteSheets`
   (`sprites.json`), `exportManifest` (`export.json`) and `exportCliOutput` (plan, result and profiles of
   `mas export`, problems of an export): wave 09. Contract 1.0 is frozen (D-97): the three public
-  schemas are pinned by fingerprint by `packages/contracts/test/frozenSchemas.test.ts`.
+  schemas were pinned by fingerprint by a test, since retired (D-137): changing one is a written decision.
 - `minecraftCache`: record of an installed Java runtime (`.mas-runtime.json`) and index of the
   loader profiles (`mas-loader-profiles.json`). These are internal cache files of the engine, with
   no published JSON schema (TEC-02, D-119). The formats of Mojang and of the loaders stay in
@@ -183,8 +181,8 @@ the `mas/boundaries` rule agree: no discrepancy found.
 `workflows` is the only folder that chains the others; none of them imports it. Everyone may
 import `contracts` and `platform`. Nothing imports `cli` or `apps/desktop`.
 
-The lint rule `mas/boundaries` (`scripts/eslint/mas-plugin.mjs`, tested by
-`tests/tooling/boundaries.test.ts`) checks these boundaries, and also:
+The lint rule `mas/boundaries` (`scripts/eslint/mas-plugin.mjs`, run by `npm run lint`)
+checks these boundaries, and also:
 
 - between packages: `core` and `sdk` import only `contracts` (in fact, the SDK imports it only in its tests: no runtime dependency, D-95); `cli` imports `contracts` and `core`;
   `contracts` imports no package of the repository; no package imports `apps/*`;
@@ -224,10 +222,10 @@ without `sharp` (D-91). The export writes into no library and therefore does not
 #### `library/`, `resources/`, `diff/`, `watch/` as wave 06 built them
 
 Only `library/transaction.ts` and `library/staging.ts` write into a library
-(`tests/tooling/libraryWrites.test.ts` checks it); everything else goes through them. `export/`
+(a test used to check it, retired with D-137); everything else goes through them. `export/`
 never writes into a library: it writes its destination, kept outside the library, and
 `settings.json`, only from `exporter.ts`, `destination.ts`, `zipWriter.ts` and `profiles.ts`
-(same test).
+(same rule).
 
 | File | Role | Main functions |
 |---|---|---|
@@ -429,7 +427,7 @@ banner), `i18n/` (one JSON file per namespace for the single language `en`; no l
 `shell/` (assembled structure, entry gates: start-up, first run, folder not found),
 `screens/` (`firstRun/`, `libraryMissing/`, `dashboard/`, `collections/`, `settings/`, and since
 wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `exports/` in wave 09),
-`testing/` (simulated engine, reserved for development and interface tests) and `dev/`
+`testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
 **Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 60 commands, each with a

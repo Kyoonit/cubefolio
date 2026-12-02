@@ -4,7 +4,7 @@
 // is only read, and checked against its SHA-256 before it is reduced.
 //
 // This module does not write itself (only library/transaction.ts and library/staging.ts may write
-// from these folders, tests/tooling/libraryWrites.test.ts): the caller hands it a writer that puts
+// from these folders): the caller hands it a writer that puts
 // the bytes in place atomically (temporary file, then rename), the engine's being atomicWriteFile.
 //
 // Limit: old thumbnails are never deleted. A thumbnail whose image left the collection (an element

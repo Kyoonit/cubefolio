@@ -10,7 +10,7 @@
 // ("gradlew <task> -Pminecraft_version=<v>", in that order): one jar and one manifest entry each, and
 // each descriptor must claim exactly its version. Without that line, one plain run.
 // Works when the repository path contains spaces; exits with the first failing build's code.
-// --root <folder> builds the agents of another tree (used by tests/tooling/buildAgents.test.ts).
+// --root <folder> builds the agents of another tree.
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'

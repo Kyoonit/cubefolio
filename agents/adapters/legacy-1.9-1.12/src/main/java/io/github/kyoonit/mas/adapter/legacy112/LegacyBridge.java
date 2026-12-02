@@ -37,7 +37,7 @@ import org.lwjgl.opengl.GL11;
 final class LegacyBridge implements GameBridge {
     static final String FAMILY = "legacy-1.9-1.12";
     static final String AGENT_VERSION = "0.5.0";
-    /** Must equal render_revision of gradle.properties (tests/tooling/legacyAgentFacts.test.ts). */
+    /** Must equal render_revision of gradle.properties. */
     static final long RENDER_REVISION = 1;
     static final String WORLD = "mas-studio-1.12.2";
     /** Superflat preset of 1.12.2: version 3, one bedrock layer, biome 1 (plains), no structures. */

@@ -1,5 +1,5 @@
 // Synthetic images of the simulated engine (wave 08): the ImageUrls of the development pages and of
-// `npm run test:ui`. Each address is a deterministic `data:image/svg+xml` drawing of abstract
+// the development pages (MAS_DEV_PAGE). Each address is a deterministic `data:image/svg+xml` drawing of abstract
 // shapes, never a texture or a render of the game: the shape follows the element (its variants
 // look alike), the colours follow the SHA-256 of the image (a modified element shows two different
 // images, current and pending). An image the simulated disk does not hold gets an address that

@@ -1,4 +1,4 @@
-// A MasBridge in memory, for `npm run test:ui` and the demonstration page (D-78): it answers every
+// A MasBridge in memory, for the development pages (MAS_DEV_PAGE) (D-78): it answers every
 // command of the contract, `main` ones included, and emits the events the main process and the
 // engine would, from a named scenario. Operations advance on timers. Every response and every
 // event is checked against the contract before it leaves; a mismatch is a defect of the

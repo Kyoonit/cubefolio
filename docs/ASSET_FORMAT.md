@@ -689,8 +689,8 @@ a clear message.
 **Contract 1.0 frozen on 28 November 2026** (D-97). It covers the three public formats: the index
 (`mas.asset-index` 1.0, part B), the export manifest (`mas.export` 1.0, C.2) and the sprite sheets
 (`mas.sprite-sheets` 1.0, C.4), whose schemas are published in `packages/contracts/schemas/` and
-copied into every export (`schema/` folder). A regression test
-(`packages/contracts/test/frozenSchemas.test.ts`) refuses any change to these three schemas as
+copied into every export (`schema/` folder). A regression test, since retired (D-137),
+refused any change to these three schemas as
 long as their version has not changed. Any change follows B.3: adding an optional field makes a
 minor (1.1), which SDK 1.x reads; any incompatible change makes a major (2.0), with a new `-v2`
 schema and an SDK 2.x.

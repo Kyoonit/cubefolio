@@ -110,15 +110,16 @@ output).
 
 ## Tests
 
-The JUnit test reads **the same files** as the vitest test: `tests/fixtures/protocol/*.json` (format
-described in `tests/fixtures/protocol/README.md`). It runs twice:
+The Java tests were retired (D-137) and are archived in the private repository
+`Kyoonit/minecraft-asset-studio` (commit 01b9ab9). The Gradle configuration keeps the two test tasks
+below; they ran the JUnit test of the codec on the protocol fixtures against two Gson versions:
 
 | Gradle task | Gson at run time |
 |---|---|
 | `test` | 2.2.4 (Minecraft 1.8, the oldest) |
 | `testLatestGson` | 2.15.0 (the most recent) |
 
-`gradlew check` runs both.
+`gradlew check` would run both; no test source remains in the repository.
 
 ## Commands
 
@@ -126,7 +127,6 @@ From the repository root (JDK 25 on the `PATH` or in `JAVA_HOME`; Gradle comes f
 wrapper):
 
 ```text
-npm run agents:test     gradlew check in each agent build
 npm run agents:build    gradlew build in each agent build
 ```
 
@@ -171,9 +171,6 @@ another, it produces **one jar per version**.
   shared). An unknown version fails the build, and `-Pminecraft_version=<v>` forces the choice.
   `fabric.mod.json` requires `minecraft` equal to the jar's version: the loader refuses a jar of
   another version, and the engine picks the jar by exact match.
-- Tests: `tests/tooling/buildAgents.test.ts` (two versions, two jars and two entries; invalid list
-  refused; descriptor of another version refused).
-
 ## Adapter convention (from wave 01)
 
 - One folder per family of versions in `agents/adapters/<family>` (examples: `fabric-26`,
@@ -210,7 +207,7 @@ During `gradlew build`, each adapter writes a **descriptor** `build/mas/agent.js
   `agents/dist/` is ignored by Git (invariant I-4).
 - The script fails, without writing a manifest, if a descriptor is missing or invalid, if the jar is
   absent, or if two agents claim the same game version. Without any adapter, the list is empty.
-  `npm run agents:test` writes no manifest. The script has no npm dependency (it runs without
+  The script has no npm dependency (it runs without
   `npm ci`).
 - The engine picks the agent with `loadAgentCatalog` (`packages/core/src/minecraft/agentCatalog.ts`):
   exact version match, SHA-256 and jar size verification before any use. A version without an agent
@@ -245,8 +242,7 @@ measurements, documentation, backup.
    `fabric-1.21.5-1.21.11` and `fabric-1.19.3-1.20.4`; `mas_agent_fabric_1_15_1_16`,
    `mas_agent_legacy_1_8` and `mas_agent_legacy_1_9_1_12` for the other three.
 6. **Inert agent**: without `mas.port` or `mas.token`, the mod's entry point writes
-   `[mas] agent inactive: no session properties` and does nothing (tested by "Inert agent",
-   `docs/TEST_PLAN.md`, section 3).
+   `[mas] agent inactive: no session properties` and does nothing.
 7. **Descriptor**: the `masDescriptor` task writes `build/mas/agent.json`; `verifyJar` checks the jar
    (adapter classes, `agents/common` classes, `catalog/assemblies.json`, `catalog/entities.json`).
    For a remapped Loom adapter (`fabric-1.19.3-1.20.4`, `fabric-1.15-1.16`), there is no refmap (Loom
@@ -259,9 +255,9 @@ measurements, documentation, backup.
 9. **Engine**: an entry in `OPTIONS_PRESETS` of `packages/core/src/minecraft/instanceManager.ts`.
    Without it, `UnknownFamilyError`. Nothing else on the engine side: installation, launch,
    rendering, check and comparison accept the version and the family as they are.
-10. **Visual expectations**: `tests/visual/expectations/<version>.json`, derived from the version's
-    jar (`tests/visual/README.md`, sections 1 and 4). The expectations test reads all files of the
-    folder.
+10. **Visual expectations** (optional): `tests/visual/expectations/<version>.json`, derived from the
+    version's jar, read by `mas render check` from the current folder when the file exists. The
+    repository no longer carries them (D-137).
 11. **Dependabot**: add `/agents/adapters/<family>` to the `directories` of the `gradle` ecosystem in
     `.github/dependabot.yml`.
 12. **Real proof**, locally: `mas versions install <v>`, `mas session smoke --version <v>`,
@@ -284,5 +280,5 @@ measurements, documentation, backup.
     - a work package's trials are done with `MAS_AGENTS_DIR` set to a folder of test jars, never on
       `agents/dist`; `gradlew --stop` stops the daemons of all packages (same Gradle version).
 14. **Documentation**: the family's row in `docs/VERSION_COMPATIBILITY.md` (sections 3 and 7, and an
-    entry in 5.5 for the particularities), `docs/RENDERING_GUIDE.md`, `docs/TEST_PLAN.md`,
+    entry in 5.5 for the particularities), `docs/RENDERING_GUIDE.md`,
     `docs/TECHNICAL_DECISIONS.md`, then this list of adapters.

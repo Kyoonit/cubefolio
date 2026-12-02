@@ -1,6 +1,6 @@
 // Translation files, one JSON file per namespace and language: locales/<language>/<namespace>.json.
 // A screen adds its namespace by adding its file (locales/en/, the only language, D-134); it is found
-// here without any other change. test/renderer/i18n/locales.test.ts checks that no value is empty.
+// here without any other change. No value may be empty.
 import type { Resource, ResourceKey } from 'i18next'
 import { APP_LANGUAGES } from './languages.ts'
 

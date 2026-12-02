@@ -1,6 +1,5 @@
 // `mas contact-sheet <session>`: one self-contained HTML page (no external resource, no script)
-// with every image of a render session on a checkerboard, for the human review of docs/TEST_PLAN.md,
-// section 4.4. Images load lazily, cards skip their layout off screen: thousands of images stay
+// with every image of a render session on a checkerboard, for human review. Images load lazily, cards skip their layout off screen: thousands of images stay
 // readable. Owner's rules (CLAUDE.md, section 7): no focus outline of any kind, and no frame that
 // scrolls inside the page (the grid wraps, long names break) from 280 to 1440 px and at 150 % text.
 import { mkdir, stat } from 'node:fs/promises'

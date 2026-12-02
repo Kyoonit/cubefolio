@@ -1,7 +1,7 @@
 // Refuses in the repository: game files, generated images, large files, secrets.
 // No dependency. Inspects the files tracked by Git (or the whole folder outside Git).
 //   node scripts/check-repo-hygiene.mjs [--root <folder>]
-// --root inspects another repository with the same rules (used by tests/tooling/hygiene.test.ts).
+// --root inspects another repository with the same rules.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -16,7 +16,7 @@ const root = rootArg === -1 ? join(dirname(fileURLToPath(import.meta.url)), '..'
 const MAX_BYTES = 1024 * 1024
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tga|ico)$/i
-const IMAGE_ALLOWED = [/^assets\/branding\//, /^apps\/desktop\/build\//, /^apps\/desktop\/resources\//, /^docs\/images\//, /^tests\/fixtures\/synthetic\//]
+const IMAGE_ALLOWED = [/^assets\/branding\//, /^apps\/desktop\/build\//, /^apps\/desktop\/resources\//, /^docs\/images\//]
 const JAR_ALLOWED = /(^|\/)gradle\/wrapper\/gradle-wrapper\.jar$/
 const BIG_ALLOWED = [/(^|\/)package-lock\.json$/, JAR_ALLOWED, /^apps\/desktop\/resources\/.*\.woff2$/]
 const FORBIDDEN_NAME = [
@@ -67,11 +67,8 @@ for (const file of files) {
   if (/\.jar$/i.test(file) && !JAR_ALLOWED.test(file)) problems.push(`${file} : .jar file refused (only the Gradle wrapper is allowed)`)
   if (IMAGE.test(file) && !IMAGE_ALLOWED.some((re) => re.test(file))) problems.push(`${file} : image outside the allowed folders (never a game image or a generated render in Git)`)
   if (size > MAX_BYTES && !BIG_ALLOWED.some((re) => re.test(file))) problems.push(`${file} : ${(size / MAX_BYTES).toFixed(1)} MB, above the 1 MB limit`)
-  // The sources of the synthetic test fixtures (made by us) may imitate the layout of a jar;
-  // the jars themselves are assembled at test time, never versioned.
-  const synthetic = file.startsWith('tests/fixtures/synthetic/')
   for (const [re, label] of FORBIDDEN_NAME) {
-    if (re.test(file) && !(synthetic && label === 'game file')) problems.push(`${file} : ${label}, not allowed in the repository`)
+    if (re.test(file)) problems.push(`${file} : ${label}, not allowed in the repository`)
   }
   if (TEXT.test(file) && size <= MAX_BYTES) {
     const text = readFileSync(join(root, file), 'utf8')

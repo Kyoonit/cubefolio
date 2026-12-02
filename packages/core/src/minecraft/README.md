@@ -134,4 +134,4 @@ refused.
 The tests of this folder run without Minecraft, against a local server that imitates the official
 hosts (`test/minecraft/support/officialTestServer.ts`) and synthetic version files. The real
 installation of 26.3 and 1.8 through `createMinecraftServices` and `prepareVersion` was done in wave
-02 (D-05); the real launch is proved by `npm run test:mc` (`docs/TEST_PLAN.md`, section 3).
+02 (D-05); the real launch was proved by the real-game tests until they were retired (D-137).

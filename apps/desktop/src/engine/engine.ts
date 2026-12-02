@@ -139,7 +139,7 @@ export function createEngine(options: EngineOptions): Engine {
         code: 'test-mode-refused',
         message: options.expectTestMode
           ? 'this engine is the test build (fake agent): it runs only with testMode true'
-          : 'the production engine refuses testMode: the fake agent exists only in the test build (npm run test:e2e)',
+          : 'the production engine refuses testMode: the fake agent exists only in the build on the fake agent (electron-vite build --mode e2e)',
       })
       return
     }

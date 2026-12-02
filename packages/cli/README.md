@@ -151,7 +151,7 @@ or absent (outside the session); code `1` for the last four.
 **`bench render`.** The sample's icons are taken in the game's creative order, then the others by
 identifier, and reused in turn if the game has fewer than `--count`. Throughput is given over all
 jobs and after warm-up (a tenth of the replies, 32 at most); memory comes from the agent's heartbeats
-(first, last, lowest, highest, slope per 1000 icons). Budget of `docs/TEST_PLAN.md`, section 6: 15
+(first, last, lowest, highest, slope per 1000 icons). Budget: 15
 icons per second at 512 px and supersampling 4 ("not applicable" for other settings), stable memory
 over 5000 icons (`--count 5000`). Images go to `<data>/sessions/bench-<date>/` and are not checked.
 Code `1` if the session fails, if no icon is rendered or if the game does not stop cleanly.
@@ -198,7 +198,7 @@ of its settings, so a session of another mode is a conflict for `bless` and is n
 **`contact-sheet`.** Portraits are grouped by entity (one title per entity, its variants and its
 cameras side by side); each card shows its camera.
 
-**`bench render --kinds entity`.** Budget of `docs/TEST_PLAN.md`: 5 portraits per second at 512 px
+**`bench render --kinds entity`.** Budget: 5 portraits per second at 512 px
 and supersampling 4 (`budget.perSecond`; the field was called `iconsPerSecond` in wave 03).
 `--kinds` takes a single kind, `inventory` (default) or `entity`.
 

@@ -1,6 +1,6 @@
 // Helpers shared by the release scripts (scripts/release/*.mjs): arguments, errors, hashes, the
 // context a script runs in. Every script exports `main(argv, ctx)` that returns an exit code and
-// never calls process.exit, so that tests/tooling/release*.test.ts can run it in process.
+// never calls process.exit, so that it can run in process.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync } from 'node:fs'

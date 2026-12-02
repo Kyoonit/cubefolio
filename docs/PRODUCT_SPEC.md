@@ -110,7 +110,7 @@ priority and the wave that delivers it. Context and reasons are in the project's
 The requirements that wave 08 was to deliver (F-211, F-306, F-405, F-409, F-504 to F-509, F-511,
 F-512, F-514 to F-516) were **delivered, pending the owner's check**. The screens as built are
 described in [UI_DESIGN.md](UI_DESIGN.md), section 6; the proofs in
-`TEST_PLAN.md`, section 2.6 (in the development copy, D-135).
+the archived test plan (D-137), section 2.6.
 
 | No. | State | Where and how |
 |---|---|---|
@@ -119,7 +119,7 @@ described in [UI_DESIGN.md](UI_DESIGN.md), section 6; the proofs in
 | F-405 | Delivered | Update review: accept, reject, skip, undo, per element or per group, by keyboard or mouse |
 | F-409 | Delivered | Reports screen: history of generations, updates and verifications, report opened in the window |
 | F-501 | Delivered | The eight sections are in the rail |
-| F-504 | Partial: revised memory budget met on the measurement, 894 MB at most in real use after the D-126 fix (#38) | Virtualised grid, search by name and identifier (one simple typo tolerated), combinable filters. At 5,000 elements, since wave 11 (D-114), scrolling runs at 119 to 120 frames per second with no frame over 32 ms and the first search takes 104 to 113 ms: these budgets are met. Memory meets the revised budget adopted on 29 November 2026: 680.6 MB at rest, 921.2 MB at most, of which 398 MB for the render page (TEST_PLAN, 2.6.1, D-114). In real use, with real collections, 1,471 MB at most remain above it (#38). |
+| F-504 | Partial: revised memory budget met on the measurement, 894 MB at most in real use after the D-126 fix (#38) | Virtualised grid, search by name and identifier (one simple typo tolerated), combinable filters. At 5,000 elements, since wave 11 (D-114), scrolling runs at 119 to 120 frames per second with no frame over 32 ms and the first search takes 104 to 113 ms: these budgets are met. Memory meets the revised budget adopted on 29 November 2026: 680.6 MB at rest, 921.2 MB at most, of which 398 MB for the render page (test plan 2.6.1, archived, D-114). In real use, with real collections, 1,471 MB at most remain above it (#38). |
 | F-505 | Delivered | Sheet in the inspector; history of an element across all collections |
 | F-506 | Delivered | Versions screen |
 | F-507 | Delivered, with the reservations below | Rendering Studio: client state, progress, errors, journal, latest renders, launch, clean stop, resume |
@@ -173,7 +173,7 @@ The requirements that wave 09 was to deliver (F-601 to F-609, and F-600 through 
 **delivered, pending the owner's check**, with the limits written below. The format is described in
 [ASSET_FORMAT.md](ASSET_FORMAT.md), parts C and D; the decisions in
 [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md), D-91 to D-99; the proofs in
-`TEST_PLAN.md`, section 2.7 (in the development copy, D-135).
+the archived test plan (D-137), section 2.7.
 
 | No. | State | Where and how |
 |---|---|---|
@@ -219,7 +219,7 @@ The five profiles were exported; the source library had the same fingerprint bef
 - **Launcher example.** `hemisphere-sd.ts` shows how the launcher's build script can read an export;
   it does not change the launcher's repository. It refuses an export whose inventory icons are spread
   over several sheets.
-- **`sprites-64` budget.** Met only outside coverage instrumentation (TEST_PLAN, section 6).
+- **`sprites-64` budget.** Met only outside coverage instrumentation (archived test plan, section 6).
 
 ## 7. Distribution and application updates
 
@@ -325,7 +325,7 @@ publication, and F-801 needs the `wave-NN-validated` tags, which only the owner 
 | F-204 | P0 | Delivered |
 | F-205 | P0 | Delivered |
 | F-206 | P0 | Delivered |
-| F-207 | P0 | Delivered: 26.3 and 1.8 pass `npm run test:mc` in wave 11 |
+| F-207 | P0 | Delivered: 26.3 and 1.8 passed the real-game tests in wave 11 |
 | F-208 | P0 | Delivered |
 | F-209 | P1 | Delivered for the versions in the `VERSION_COMPATIBILITY.md` table |
 | F-210 | P0 | Delivered |

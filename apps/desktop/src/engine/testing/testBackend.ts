@@ -1,5 +1,4 @@
-// TEST CODE ONLY (I-1, I-4): the backend of the test engine (npm run test:e2e) and of the engine
-// tests. An offline version catalog, a fake agent built for 26.3 and 26.2, a synthetic client jar
+// TEST CODE ONLY (I-1, I-4): the backend of the test engine (`electron-vite build --mode e2e`). An offline version catalog, a fake agent built for 26.3 and 26.2, a synthetic client jar
 // drawn by us instead of a download, and the fake game of @mas/core/testing, which draws each
 // element as a square of one colour. Nothing is downloaded and no game is launched. The synthetic
 // jar goes to <data>/e2e-synthetic/, never into the store of real versions. Never imported by the

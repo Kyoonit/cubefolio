@@ -2930,7 +2930,7 @@ images, like the app which must be English only"). Replaces the languages rule o
 
 **Status: Accepted by the owner on 2 December 2026** ("only the code and what is needed to rebuild
 it if I lose these files on my PC"). Amends D-133: the public repository leaves out the tests and
-the disabled workflows.
+the disabled workflows. **Replaced by D-137** (2 December 2026): one tree, the tests retired.
 
 - **Two trees.** The maintainer's development copy keeps everything: code, unit tests (Vitest),
   interface and end-to-end tests (Playwright), real-game tests, Java tests of the agents,
@@ -2987,6 +2987,41 @@ and the release files of D-104 and D-133.
 - `tests/tooling/releasePublish.test.ts` checks the list, the removal of other files, the titles and
   the deletion of the older releases against a simulated GitHub.
 
+### D-137 — One tree: the project folder is the public repository, the tests are retired
+
+**Status: Accepted by the owner on 2 December 2026** ("a huge clean-up of the original project
+folder, with all the tests and the textures that take a lot of space on my PC; this new repository
+must be very clean and professional, to share with the public"; then "everything, tests included").
+Replaces the two trees of D-135.
+
+- **One tree.** The owner's project folder is now a clone of `Kyoonit/cubefolio`: the same files,
+  the same history. There is no development copy and no export any more: `npm run release:export`
+  and `scripts/release/exportPublic.mjs` are removed.
+- **The automated tests are retired.** The unit tests (Vitest), the interface, end-to-end and
+  packaged tests (Playwright), the real-game tests (`test:mc`), the agents' Java tests, the
+  measurements and `docs/TEST_PLAN.md` are no longer in any working tree. The last tree that holds
+  them is the `main` branch of the archived private repository `Kyoonit/minecraft-asset-studio`
+  (commit `01b9ab9`, read-only). Vitest and Playwright leave the development dependencies;
+  `tsconfig.tooling.json` goes with them.
+- **What "tested" means now (I-8).** Before a commit: `npm run check` (lint, types, repository
+  hygiene, Markdown links). Before a release: `npm run agents:build`, `npm run dist`,
+  `release:verify` and `release:inspect` (which still refuse the fake agent and the test entry
+  points in the package), then a manual trial of the installed application with the real game on
+  every supported version that changed. Nothing is "done" before these were actually run; the
+  report says which ones and quotes their output.
+- **Kept on purpose**: the fake agent and the simulated engine (`@mas/core/testing`,
+  `apps/desktop/src/renderer/testing/`, `apps/desktop/src/engine/testing/`). They drive the
+  development pages (`MAS_DEV_PAGE`) and the build on the fake agent (`electron-vite build --mode
+  e2e`, written to `out-e2e/`), which let the window be tried without the game.
+- **Consequences.** A regression that a test used to catch is now caught by a person, or not at
+  all: the owner accepted it to keep a single, light tree. Adding a Minecraft version is checked by
+  rendering it in the application (`docs/MAINTENANCE.md`). Pull requests, Dependabot's included, are
+  merged in the public repository directly, since nothing has to be ported any more. Should the
+  tests come back, they are restored from the archive into this tree, in a decision that amends this
+  one.
+- **Rejected**: keeping the development copy next to the public clone (two trees to keep in step,
+  tens of gigabytes of test data on the owner's PC), and a second private repository for the tests.
+
 ---
 
 ## Part 3 — Tool versions at design time
@@ -3005,11 +3040,11 @@ versions: `package.json` and `package-lock.json` (pinned versions, no `^`).
 | electron-builder / electron-updater | 26 / 6.8 | 26.18.0 / 6.8.11 — wave 10 | Launcher |
 | React | 19 | 19.3.1 (`react`, `react-dom`), `@types/react` 19.3.0, `eslint-plugin-react-hooks` 7.1.1 — wave 07 | Launcher |
 | Tailwind CSS | 4 | 4.3.5 (`tailwindcss`, `@tailwindcss/vite`) — wave 07 | Launcher |
-| vitest / `@vitest/coverage-v8` | 5 | 5.1.2 / 5.1.2 | Launcher |
+| vitest / `@vitest/coverage-v8` | 5 | 5.1.2 / 5.1.2; removed with the tests (D-137) | Launcher |
 | zod | 4 | 4.6.7 | Launcher |
 | ESLint / typescript-eslint / `@eslint/js` | | 10.16.0 / 8.74.0 / 10.0.1 | Wave 00 |
 | Prettier | | 3.10.1 | Wave 00 |
-| Playwright (`@playwright/test`) | | 1.65.1, with Chrome or Edge installed for `test:ui` (D-78) — wave 07 | Wave 07 |
+| Playwright (`@playwright/test`) | | 1.65.1, with Chrome or Edge installed for `test:ui` (D-78) — wave 07; removed with the tests (D-137) | Wave 07 |
 | i18next / react-i18next | 26 / 17 | 26.7.2 / 17.1.13 — wave 07 | Launcher |
 | `@xmcl/core` / `@xmcl/installer` | 2.15 / 6.1 | 2.16.3 / 6.3.7, `@xmcl/unzip` forced to 2.1.2 (2.2.0 published broken) — wave 01 prototype; wave 02: only `@xmcl/core` 2.16.3 remains, `@xmcl/installer` removed from the engine (D-05) | Launcher |
 | `yauzl` / `@types/yauzl` | | 3.4.0 / 3.4.0: safe archive reading (`platform/archive.ts`) — wave 02 | Wave 02 |

@@ -9,7 +9,7 @@ import com.google.gson.JsonObject;
 /**
  * Encodes and decodes protocol lines. Mirrors decodeMessage and encodeMessage of
  * packages/contracts/src/agentProtocol.ts: both sides return the same verdict for every line of
- * tests/fixtures/protocol. Uses only the Gson API present in Gson 2.2.4 (Minecraft 1.8).
+ * the protocol fixtures. Uses only the Gson API present in Gson 2.2.4 (Minecraft 1.8).
  */
 public final class MessageCodec {
     /** Writes nulls ({@code "re": null} is required) and keeps characters such as '<' readable. */

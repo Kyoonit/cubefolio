@@ -1,5 +1,4 @@
-// tests/visual/expectations/<version>.json: what the witnesses must measure (docs/TEST_PLAN.md,
-// section 4.2). Measures, never images. Definitions of each measure: packages/core/src/imaging.
+// tests/visual/expectations/<version>.json: what the witnesses must measure. Measures, never images. Definitions of each measure: packages/core/src/imaging.
 import { z } from 'zod'
 import { CAMERA_PRESETS, GameIdSchema, RENDER_TYPES, VariantKeySchema } from './agentProtocol.ts'
 

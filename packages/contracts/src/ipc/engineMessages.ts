@@ -12,7 +12,7 @@ export const EngineInitSchema = z.object({
   /** agents/dist/ in development; the resources of the installed application later (wave 10). */
   agentsDir: z.string().min(1),
   /**
-   * Only for `npm run test:e2e`: the engine built from the test entry point (src/engine/testing/)
+   * Only for the build on the fake agent (electron-vite build --mode e2e): the engine built from the test entry point (src/engine/testing/)
    * renders with the fake agent. The production engine refuses `true`.
    */
   testMode: z.boolean(),

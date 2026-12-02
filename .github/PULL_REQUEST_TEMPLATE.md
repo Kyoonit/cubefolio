@@ -14,6 +14,7 @@
 ## Checks
 
 - [ ] `npm run check` passes locally
+- [ ] Built and tried in the application (with the real game when rendering changes)
 - [ ] No game file, no generated image and no secret in the diff
 - [ ] Documentation updated (`docs/`, `CHANGELOG.md`) when behaviour changes
 - [ ] Known limits are written down

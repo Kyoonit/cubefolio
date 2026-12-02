@@ -1,5 +1,5 @@
-// Test doubles of the engine, imported as @mas/core/testing: by the tests, and by the test entry
-// point of the desktop engine (apps/desktop/src/engine/testing/, npm run test:e2e). Never by
+// Test doubles of the engine, imported as @mas/core/testing: by the test entry
+// point of the desktop engine (apps/desktop/src/engine/testing/, electron-vite build --mode e2e). Never by
 // production code: src/index.ts does not export them and the desktop lint refuses the import
 // outside that entry point.
 export * from './fakeAgent.ts'

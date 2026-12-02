@@ -18,9 +18,6 @@
     },
     {
       "path": "apps/desktop/tsconfig.web.json"
-    },
-    {
-      "path": "tsconfig.tooling.json"
     }
   ]
 }

@@ -1,5 +1,5 @@
 // `mas bench render --version <v>`: throughput and agent memory of inventory icons (wave 03, D8) or
-// of entity portraits (--kinds entity, wave 04) with the real game (docs/TEST_PLAN.md, section 6).
+// of entity portraits (--kinds entity, wave 04) with the real game.
 // It drives one game session directly, with MAX_OUTSTANDING_JOBS jobs in flight, and measures the
 // answers; no quality check, no manifest.
 import { randomBytes } from 'node:crypto'
@@ -49,7 +49,7 @@ export const BENCH_USAGE = `Usage: mas bench render --version <version> [options
       default, fitted, by identifier and variant, reused in turn). Prints the throughput (images per
       second, over all jobs and after the warm-up), the render time the agent reported per image,
       and the agent's memory from its heartbeats (first, last, lowest, highest, slope per 1000
-      images). Budgets of docs/TEST_PLAN.md, section 6, at 512 px and supersample 4: ${ICON_RATE_BUDGET} icons or
+      images). Budgets at 512 px and supersample 4: ${ICON_RATE_BUDGET} icons or
       ${ENTITY_RATE_BUDGET} portraits per second, and a stable memory over 5000 icons (--count 5000). The images
       go to <data>/sessions/bench-<date>/ and are not checked. Exit code 1 when the session fails,
       no image is rendered, or the game does not stop cleanly.

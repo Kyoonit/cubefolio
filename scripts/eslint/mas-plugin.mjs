@@ -325,7 +325,7 @@ const filenameCase = {
     docs: { description: 'camelCase.ts files and PascalCase.tsx components' },
     schema: [],
     messages: {
-      ts: 'File name "{{name}}" must be camelCase (for example atomicWrite.ts, agentProtocol.test.ts).',
+      ts: 'File name "{{name}}" must be camelCase (for example atomicWrite.ts, agentProtocol.ts).',
       tsx: 'Component file name "{{name}}" must be PascalCase (for example CollectionCard.tsx).',
     },
   },

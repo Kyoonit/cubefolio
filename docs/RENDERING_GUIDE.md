@@ -111,8 +111,9 @@ COMP-02, issue #16). The means depends on the family:
 | `fabric-1.15-1.16`, `legacy-1.9-1.12` | Nothing to do: the item scene resolves the model without an entity, and the game then gives 0 |
 | `legacy-1.8` | The compass is an animated texture of 32 frames, chosen from the player. Right after each atlas assembly, it switches once to the frame the game gives at a half turn, frame 16, that of `compass_16` in 1.9 and later, then stops moving (`CompassSpriteMixin`, `TextureAtlasMixin`). The clock stays on frame 0, noon (`clock_00`) |
 
-Proof: the "needles" test of `npm run test:mc` (`tests/real/README.md`) renders these items in the
-studio world then in a fresh world, and compares 26.2 with 26.3, and 1.8 with 1.12.2.
+Proof: the "needles" real-game test (retired, D-137) rendered these items in the
+studio world then in a fresh world, and compared 26.2 with 26.3, and 1.8 with 1.12.2. To check by
+hand, render the compass and the clock in each version and compare the images.
 
 Wave 01: rendering is off-screen, without the world scene; the terrain (void or bedrock) therefore
 has no effect on the image. One world per Minecraft version (I-2). The game rules are set by the
@@ -484,7 +485,7 @@ diagnosis, never integrated.
 | Agent memory | Stable over 5,000 renders (buffers reused) |
 | Session start (version already installed) | Under 90 seconds to `ready` |
 
-Measured in waves 03 and 04, tracked in `TEST_PLAN.md`.
+Measured in waves 03 and 04 (figures in the archived test plan, D-137); `mas bench render` measures them again.
 
 Wave 03, agents 0.3.0, same machine (RTX 3080), `mas bench render`, 512 px, supersampling 4, 16
 jobs in flight:

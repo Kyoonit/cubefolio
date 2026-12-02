@@ -8,7 +8,7 @@
 # --- Node / TypeScript / Electron -------------------------------------
 node_modules/
 out/
-# Test build of the application (npm run test:e2e), separate from the production build.
+# Build of the application on the fake agent (electron-vite build --mode e2e), kept apart from out/.
 out-e2e/
 dist/
 coverage/
@@ -60,8 +60,8 @@ staging/
 # `library/` source folders.
 !packages/**/library/
 
-# Images are ignored everywhere, except in the allow-listed folders (application identity,
-# documentation diagrams, synthetic test images made by us, never taken from Minecraft).
+# Images are ignored everywhere, except in the allow-listed folders: the application's identity
+# and installer images, and the README screenshots of docs/images (D-136).
 *.png
 *.jpg
 *.jpeg
@@ -74,7 +74,6 @@ staging/
 !apps/desktop/build/**
 !apps/desktop/resources/**
 !docs/images/**
-!tests/fixtures/synthetic/**
 # Produced when the installer is built (scripts/release/generateNotices.mjs), never committed.
 apps/desktop/resources/licenses/THIRD_PARTY_NOTICES.txt
 

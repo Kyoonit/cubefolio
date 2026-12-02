@@ -1,5 +1,5 @@
 // TEST CODE ONLY (I-1, I-4): a small client jar drawn by us, nothing from the game, for the test
-// entry point of the desktop engine (npm run test:e2e) and the tests. It holds what the resource
+// entry point of the desktop engine (electron-vite build --mode e2e). It holds what the resource
 // graph reads: version.json, two models with their textures (stone as a cube, diamond as a flat
 // item) and the item definitions of the 1.21.4+ epoch. Elements without a model here are code
 // driven, as the engine treats them in a real jar. Written next to the store's other versions by

@@ -1,6 +1,5 @@
 // Transactions on a collection folder (decision D-12, docs/ASSET_FORMAT.md A.1 and A.6). With
-// staging.ts, the only module that writes into a library (wave 06, section 7; enforced by
-// tests/tooling/libraryWrites.test.ts). The model is described in README.md, next to this file.
+// staging.ts, the only module that writes into a library (wave 06, section 7). The model is described in README.md, next to this file.
 //
 //   prepare   read-only checks (paths, frozen, archive conflicts, disk), then the contents to write
 //             are placed under TEMP/<journal id>/ and flushed, each with its SHA-256

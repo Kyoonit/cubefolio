@@ -6,8 +6,8 @@ How the public repository `Kyoonit/cubefolio` is set up and kept. Contributors o
 ## 1. The repository
 
 `Kyoonit/cubefolio` is public and released under the MIT license ([LICENSE](../LICENSE)). It holds
-the source code, the issues and pull requests, and the GitHub Releases: installer, signed update
-files and release notes (D-133). The installed application reads these releases without a token to
+the source code, the issues and pull requests, and the GitHub Releases: the installer and the
+updater's signed files (D-133, D-136). The installed application reads these releases without a token to
 find its updates.
 
 ## 2. Settings
@@ -15,11 +15,11 @@ find its updates.
 | Setting | Value | Why |
 |---|---|---|
 | Default branch | `main` | Every change reaches it through a pull request |
-| GitHub Actions | Disabled (Settings → Actions → General) | D-132: checks run locally (`npm run check`, `npm run check:all`) and versions are published from the maintainer's PC. The workflows stay in `.github/workflows/` (`ci.yml`, `release.yml`) for a possible return; on a public repository the standard runners are free, so turning Actions back on is the maintainer's choice (D-133). |
+| GitHub Actions | Disabled (Settings → Actions → General) | D-132: checks run locally (`npm run check`) and versions are published from the maintainer's PC. The workflows stay in `.github/workflows/` (`ci.yml`, `release.yml`) for a possible return; on a public repository the standard runners are free, so turning Actions back on is the maintainer's choice (D-133). |
 | Private vulnerability reporting | On (Settings → Security) | [SECURITY.md](../SECURITY.md) sends security reports there, never to a public issue |
 
 With Actions off, nothing checks a pull request on GitHub. Before merging, run `npm run check` (and
-`npm run check:all` when the agents change) on the pull request's branch, and read the evidence its
+`npm run agents:build` when the agents change) on the pull request's branch, and read the evidence its
 author pasted in the pull request template. The `audit` job of `ci.yml` no longer runs either:
 `npm audit --audit-level=high` can be run locally before a release.
 
@@ -51,11 +51,14 @@ gh label create rendering --repo Kyoonit/cubefolio --description "A generated im
 
 ## 4. Releases
 
-The Releases page holds what `npm run release:publish` uploads: the files listed in
-[RELEASE_GUIDE.md](RELEASE_GUIDE.md), section 3, for each version tag `vX.Y.Z` or `vX.Y.Z-beta.N`.
-Release files are never uploaded or edited by hand, with one exception: the README screenshots,
-which show renders of the game and are therefore kept out of Git and served as release files (I-4,
-D-133). The whole procedure, signing key included, is in [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
+The Releases page holds what `npm run release:publish` uploads for each version tag `vX.Y.Z` or
+`vX.Y.Z-beta.N` (D-136): the installer `Cubefolio-Setup-<version>.exe`, its `.blockmap`, the channel
+files `beta.yml` (and `latest.yml` for a stable version) and their `.sig` signatures, nothing else.
+`SHA256SUMS.txt`, `build-info.json` and the SBOM stay in the maintainer's build folder. Only the two
+newest releases are kept: after publishing, `release:publish` deletes the older ones, whose tags
+stay. Release files are never uploaded or edited by hand. The README screenshots are not release
+files: they live in `docs/images/`, the one exception to I-4 (D-136). The whole procedure, signing
+key included, is in [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
 
 ## 5. Git rules
 

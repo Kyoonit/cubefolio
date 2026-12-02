@@ -43,19 +43,15 @@ export default defineConfig([
   },
   {
     // The window: browser globals and the rules of hooks (wave 07).
-    files: [
-      'apps/desktop/src/renderer/**/*.{ts,tsx}',
-      'apps/desktop/test/renderer/**/*.{ts,tsx}',
-      'tests/ui/**/*.{ts,tsx}',
-    ],
+    files: ['apps/desktop/src/renderer/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
   },
   {
     // No text written in the window's code (docs/UI_DESIGN.md, section 5): the development page
-    // and the tests are left out.
+    // is left out.
     files: ['apps/desktop/src/renderer/**/*.{ts,tsx}'],
-    ignores: ['apps/desktop/src/renderer/dev/**', '**/*.test.*'],
+    ignores: ['apps/desktop/src/renderer/dev/**'],
     rules: { 'mas/no-literal-ui-text': 'error' },
   },
   {

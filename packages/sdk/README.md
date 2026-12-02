@@ -132,12 +132,9 @@ On a library without sheets, the example stops and says what to do:
 
 ## Tests
 
-```text
-npx vitest run packages/sdk
-```
-
-Synthetic libraries and exports built in the tests (JSON written by the `@mas/contracts` functions,
-small PNGs made with `node:zlib`): no image of the game.
+The SDK tests were retired (D-137) and are archived in the private repository
+`Kyoonit/minecraft-asset-studio` (commit 01b9ab9). They used synthetic libraries and exports (JSON
+written by the `@mas/contracts` functions, small PNGs made with `node:zlib`): no image of the game.
 
 ## Limits
 

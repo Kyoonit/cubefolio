@@ -1,6 +1,5 @@
 // MAP, the protocol between the engine and the capture agent (docs/AGENT_PROTOCOL.md).
-// The Java codec in agents/common mirrors this file; both are tested against the same fixtures
-// (tests/fixtures/protocol/*.json) and must return the same verdict for every line.
+// The Java codec in agents/common mirrors this file; both must follow the same protocol fixtures and return the same verdict for every line.
 import { z } from 'zod'
 
 /** Protocol version spoken by this engine. */

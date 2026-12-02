@@ -25,7 +25,7 @@ documents section 11 points to for the area.
 | I-5 | **Library integrity**: transactional writes, no automatic deletion, historical collections frozen. |
 | I-6 | **Explicit approval** before any change to a collection. |
 | I-7 | **No secrets**, no password asked for, never read another launcher's sessions. |
-| I-8 | **No hidden failure.** Nothing is "done" without a test actually run. |
+| I-8 | **No hidden failure.** Nothing is "done" without a check actually run: `npm run check`, a build, a trial in the application (D-137). |
 | I-9 | **The repository is the project's memory.** Nothing essential lives only in a conversation. |
 | I-10 | **Stable, versioned export contract** ([`docs/ASSET_FORMAT.md`](docs/ASSET_FORMAT.md)). |
 
@@ -42,7 +42,7 @@ packages/cli        The `mas` command line
 packages/sdk        Reads an exported library (launchers, Herald)
 agents/common       Java 8 without Minecraft: protocol, transparency, framing, PNG
 agents/adapters/*   One standalone Gradle build per Minecraft version family
-docs/  scripts/  tests/
+docs/  scripts/
 ```
 
 Three contracts, and only three: window ⇄ engine IPC (`packages/contracts`), engine ⇄ agent
@@ -55,8 +55,10 @@ protocol ([`docs/AGENT_PROTOCOL.md`](docs/AGENT_PROTOCOL.md)), export format
 
 1. **Inspect before changing.** Read the code involved and the Git state first.
 2. **No needless rewrites.** Targeted fixes rather than rebuilding a module.
-3. **No fake data in production.** The fake agent and synthetic images are for tests only.
-4. **Test for real.** Test first for engine logic. Quote the output of the commands you ran.
+3. **No fake data in production.** The fake agent and synthetic images are for the development
+   pages and the build on the fake agent only.
+4. **Check for real.** Run `npm run check`, build what you changed and try it in the application
+   (with the real game for rendering). Quote the output of the commands you ran.
 5. **Record decisions** in [`docs/TECHNICAL_DECISIONS.md`](docs/TECHNICAL_DECISIONS.md), in the same
    commit as the code.
 6. **Protect the project.** No data deletion, no secrets, no destructive action.
@@ -76,31 +78,24 @@ Firm rules:
 
 ## 5. Commands
 
-The public repository leaves the tests out (D-135): the test and measurement commands below exist only
-in the development copy, whose `npm run release:export` writes the tree of the public repository.
+There are no automated test suites any more (D-137): they were retired with the development copy
+and remain only in the archived private repository `Kyoonit/minecraft-asset-studio`. A change is
+checked with `npm run check`, a build, and a trial in the application.
 
 | Command | Effect |
 |---|---|
-| `npm run check` | Lint, types, tests, repository hygiene and Markdown links. **Run before every commit.** |
-| `npm run check:all` | `check` plus the Java tests of the agents (needs JDK 25) |
-| `npm test` | Vitest tests of every workspace and of `tests/tooling`, with coverage |
+| `npm run check` | Lint, types, repository hygiene and Markdown links. **Run before every commit.** |
 | `npm run typecheck` | `tsc --build` on every package |
 | `npm run lint`, `npm run format` | ESLint (no warning tolerated) then `prettier --check`; `format` rewrites with Prettier |
 | `npm run hygiene:check` | Refuses jars, images outside the allow-list, large files, secret patterns |
 | `npm run docs:check` | Every relative link of the tracked Markdown files resolves |
-| `npm run schemas:build` | Regenerates the JSON schemas of `packages/contracts/schemas/` (a test refuses a stale schema) |
-| `npm run agents:build`, `npm run agents:test` | `gradlew build` / `gradlew check` of each agent build |
+| `npm run schemas:build` | Regenerates the JSON schemas of `packages/contracts/schemas/`; run it after changing a schema |
+| `npm run agents:build` | `gradlew build` of each capture agent build (needs JDK 25), then `agents/dist/agents.json` |
 | `npm run mas -- <command>` | The command line in development; see [`packages/cli/README.md`](packages/cli/README.md) |
-| `npm run test:mc -- --version <v>` | Tests with the real game (local only, `MAS_REAL_MC=1`, data in `.mas-data/test-mc/`); several versions: `--version 26.3,1.8` |
 | `npm run dev` | The application in development (electron-vite). `MAS_DEV_PAGE=components` opens the components page, `MAS_DEV_PAGE=app` the whole window on the simulated engine |
 | `npm run build` | Builds the application (`apps/desktop/out/`) |
-| `npm run test:ui` | Playwright interface tests on the development pages (needs Chrome or Edge) |
-| `npm run test:e2e` | Playwright end-to-end tests of the Electron application with the fake agent; `MAS_PERF_COUNTS=none` skips the 5,000-element explorer measurement |
-| `npm run perf:explorer`, `npm run perf:core` | Performance measurements of the explorer and of the engine (machine at rest) |
 | `npm run dist`, `npm run dist:dir` | Builds the NSIS installer (`apps/desktop/dist/`), or only the unpacked app |
-| `npm run test:packaged` | Builds `win-unpacked` and runs the Playwright tests of the real package |
-| `npm run test:update` | Local beta.1 → beta.2 update trial on `127.0.0.1` with a test key |
-| `npm run release:<step>` | Release chain run from the maintainer's PC: `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes`, `export`, `publish`; see [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) |
+| `npm run release:<step>` | Release chain run from the maintainer's PC: `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes`, `publish`; see [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) |
 
 A fresh clone has no capture agent jar: run `npm run agents:build` before `npm run dist`.
 
@@ -111,9 +106,8 @@ A fresh clone has no capture agent jar: run `npm run agents:build` before `npm r
   `Core`, `Agent`, `Desktop`, `CLI`, `SDK`, `Contracts`, `Docs`, `CI`, `Release`, `Deps` (Dependabot).
 - Before each commit: `npm run check`, `git status`, `git diff --staged`.
 - Never `push --force` to `main`, never rewrite pushed history, never `--no-verify`.
-- **GitHub Actions is not used** (D-132): the workflows in `.github/workflows/` are kept but
-  disabled. Checks run locally (`npm run check`, `npm run check:all`); releases are published from
-  the maintainer's PC ([`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md)).
+- **GitHub Actions is not used** (D-132): the repository has no workflow. Checks run locally
+  (`npm run check`); releases are published from the maintainer's PC ([`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md)).
 - Work inside the repository folder only; local trial data goes to `.mas-data/` (ignored by Git).
 
 ## 7. Interface: two permanent rules
@@ -122,8 +116,8 @@ A fresh clone has no capture agent jar: run `npm run agents:build` before `npm r
    `:focus, :focus-visible { outline: none; }`, `html { -webkit-tap-highlight-color: transparent; }`,
    and no replacement indicator.
 2. **No internal scrolling, ever**: only the page scrolls (exception: the navigation rail). Shrink,
-   wrap onto lines, then stack. An automatic test checks it from 280 to 900 px per component and at
-   375, 768, 1024, 1280 and 1440 px per screen.
+   wrap onto lines, then stack. Check it on the development pages (`npm run dev`) from 280 to 900 px
+   per component and at 375, 768, 1024, 1280 and 1440 px per screen.
 
 Details and other rules: [`docs/UI_DESIGN.md`](docs/UI_DESIGN.md).
 
@@ -147,7 +141,6 @@ files of `apps/desktop/src/renderer/i18n/locales/en/`, never hard-coded.
 | Adding a Minecraft version, maintenance | [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md) |
 | Export format and integration | [`docs/ASSET_FORMAT.md`](docs/ASSET_FORMAT.md) |
 | Interface | [`docs/UI_DESIGN.md`](docs/UI_DESIGN.md) |
-| Tests (development copy only, D-135) | `docs/TEST_PLAN.md` |
 | Publishing | [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) |
 | Building from source, contributing | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | What is planned | [`ROADMAP.md`](ROADMAP.md) |

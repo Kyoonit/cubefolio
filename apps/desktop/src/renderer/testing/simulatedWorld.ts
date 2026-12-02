@@ -1,4 +1,4 @@
-// The in-memory world of the simulated engine (`npm run test:ui`, the demonstration page): a
+// The in-memory world of the simulated engine (the development pages, MAS_DEV_PAGE): a
 // computer with synthetic folders, libraries and collections, and the builders that turn it into
 // the results of the contract. Synthetic data only: no image, no file, no game is read or written.
 // The index of a collection, its plans and its reports are built on first use (simulatedIndex.ts),

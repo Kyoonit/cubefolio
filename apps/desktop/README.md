@@ -15,7 +15,6 @@ engine process that runs `@mas/core`. Full architecture:
 | `src/renderer/` | The window: React 19, Tailwind 4; `styles/`, `components/`, `layout/`, `i18n/`, `state/`, `ipc/`, `navigation/`, `shell/` (assembled structure, first run), `screens/` (screens), `testing/` (simulated engine), `dev/` (development pages, never built) |
 | `src/shared/` | Constants shared by the main process and the window |
 | `resources/licenses/` | Licences of the fonts (Inter, JetBrains Mono) and icons (lucide) |
-| `test/` | vitest tests: `engine/`, `main/`, `preload/`, `renderer/` |
 
 The IPC contract is in `packages/contracts/src/ipc/`: it is authoritative, not this folder.
 
@@ -26,9 +25,7 @@ From the repository root:
 ```text
 npm run dev        development (electron-vite: Vite serves the window, hot reload)
 npm run build      production build into apps/desktop/out/
-npm run test:ui    interface tests (Playwright, Chrome or Edge installed)
-npm run test:e2e   builds apps/desktop/out-e2e/ (test engine, fake agent) then runs the Electron tests
-npm run perf:explorer   measures the explorer on 5,000 elements (`-- --count 5000,20000` adds 20,000)
+npm run build:e2e  builds apps/desktop/out-e2e/ (test engine, fake agent), from apps/desktop
 ```
 
 The workspace scripts are `dev`, `build` and `build:e2e` (`electron-vite build --mode e2e`, which
@@ -136,18 +133,8 @@ The simulated engine's images are synthetic drawings, never a texture or a rende
 
 ## Tests
 
-- `test/`: vitest tests of the main process, the bridge, the engine and the window, run by `npm test`
-  from the root.
-- `tests/ui/` (`npm run test:ui`): components of `dev/components.html` in frames of 280 to 900 px,
-  screens of `dev/app.html` on the simulated engine at 375, 768, 1024, 1280 and 1440 px, text at 100
-  and 150 %, two themes; no internal scrolling outside the rail, no focus outline. The `exports` part
-  of the sweep (`tests/ui/support/visits/exports.ts`) opens the summary, the result and the
-  replacement confirmation of an export, the explorer's one, the profiles and the form of a new
-  profile.
-- `tests/e2e/` (`npm run test:e2e`): Electron application built in `e2e` mode; security settings,
-  startup, full journey with the fake agent, engine killed during a generation, updates journey
-  (`updateJourney.spec.ts`), export of a generated collection then a new export at the same place,
-  the old one moved (`export.spec.ts`), explorer measurement at 5,000 elements (`explorerPerf.spec.ts`;
-  `MAS_PERF_COUNTS=none` removes it, `npm run perf:explorer` runs it alone). `real.spec.ts` and
-  `realUpdate.spec.ts` (real loop of a 26.2 → 26.3 update, with `MAS_DATA_DIR`, `MAS_CONFIG_DIR` and
-  `MAS_LIBRARY_DIR`) only run with `MAS_REAL_MC=1` (real game, production build).
+The automated tests of the window (Vitest in `test/`, Playwright interface and end-to-end tests) were
+retired (D-137) and are archived in the private repository `Kyoonit/minecraft-asset-studio` (commit
+01b9ab9). The window is checked by hand on the development pages (`MAS_DEV_PAGE=components` and
+`MAS_DEV_PAGE=app`, on the simulated engine) and on the build on the fake agent
+(`electron-vite build --mode e2e`, written to `out-e2e/`). `npm run check` still runs lint and types.

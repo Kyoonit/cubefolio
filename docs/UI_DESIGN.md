@@ -64,7 +64,7 @@ Section names are the tool's proper names. A sentence quotes them as they are: "
 Updates screen", "Explorer stays usable", never "Preferences", "Options", "Reports page" for another
 name, "Home" or "Browser" to name a screen.
 
-One term per notion, the same on every page (`apps/desktop/test/renderer/i18n/wording.test.ts`):
+One term per notion, the same on every page (a test used to check it, retired with D-137):
 
 | Notion | English |
 |---|---|
@@ -117,7 +117,7 @@ Snapshot, Custom).
 - **Icons**: a single family (lucide), 1.5 px stroke, through the `Icon` component.
 - **Motion**: 120 to 200 ms, ease-out; presence and position transitions. Colour feedback on hover and
   press (background, border, text) is also allowed, 200 ms at most. All motion is turned off under
-  `prefers-reduced-motion: reduce`, scrolling included (`tests/ui/motion.spec.ts`).
+  `prefers-reduced-motion: reduce`, scrolling included.
 - **State colours**: new, modified, removed always have the same colour **and** a label or an icon
   (never colour alone).
 

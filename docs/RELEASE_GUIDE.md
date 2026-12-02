@@ -3,27 +3,22 @@
 How a version of Cubefolio is built, signed and published to the GitHub Releases of
 `Kyoonit/cubefolio`, and how the installed application updates itself. Every command in this guide
 exists: the release chain lives in `scripts/release/` and runs through `npm run release:<step>`, with
-the steps `prepare`, `keys`, `export`, `build-info`, `sign`, `verify`, `inspect`, `notes` and
-`publish`.
+the steps `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes` and `publish`.
 
 **Status on 2 December 2026.** The production signing key is listed
 (`apps/desktop/src/main/updater/releaseKeys.json`, key `57779a9999140090`), and the first release is
 the pre-release `v1.0.0-beta.1` (D-131), built, signed and published from the maintainer's PC
-(section 6): GitHub Actions is not used (D-132). The public repository holds the code and its build,
-without the tests: it is exported from the maintainer's development copy, which keeps and runs the
-tests (D-135, section 5).
+(section 6): GitHub Actions is not used (D-132). The maintainer works in a clone of the public
+repository itself; there is no other copy and no automated test suite (D-137).
 
 ## 1. Overview (decisions D-133 and D-132)
 
 ```text
-Development copy on the maintainer's PC   (code and tests: check:all, release:prepare)
-        │  npm run release:export: the code without the tests (D-135)
-        ▼
 Kyoonit/cubefolio   (public: source code, issues, pull requests, GitHub Releases)
-        │  main, one commit per exported version, tag vX.Y.Z or vX.Y.Z-beta.N
+        │  main, tag vX.Y.Z or vX.Y.Z-beta.N
         ▼
-Maintainer's Windows PC, in the clone of Kyoonit/cubefolio (.mas-data/public-repo/)
-  1. npm ci, npm run check
+Maintainer's Windows PC, in the project folder (a clone of Kyoonit/cubefolio)
+  1. npm ci, npm run check, release:prepare
   2. builds the capture agents (Gradle)
   3. builds the application and the NSIS installer (npm run dist)
   4. inspects the package (nothing from the game, no fake agent)
@@ -41,18 +36,18 @@ Installed application (electron-updater): checks, downloads, verifies, installs
 ```
 
 The repository is written in one place in the code, `apps/desktop/src/shared/product.ts`
-(`PRODUCT.releases`), and copied into the `publish` entry of `apps/desktop/electron-builder.yml`;
-`tests/tooling/packagingConfig.test.ts` (development copy) checks that the two agree.
+(`PRODUCT.releases`), and copied into the `publish` entry of `apps/desktop/electron-builder.yml`:
+keep the two in agreement by hand when either changes.
 
 Why the releases sit in a public repository: an installed application cannot read the releases of a
 private repository without a token, and a token must never be shipped in the application (I-7). The
 same public repository holds the code and the releases (D-133, which replaced the two-repository plan
 of D-13).
 
-`.github/workflows/release.yml` stays in the development copy but is disabled, like every workflow
-(D-132), and the public repository leaves the workflows out (D-135): pushing a tag starts nothing.
-It describes the same chain on a Windows runner, should the maintainer turn GitHub Actions back on
-one day. No GitHub secret exists today, and none is needed.
+The repository has no GitHub workflow (D-132, D-137): pushing a tag starts nothing. The disabled
+workflows that described the same chain on a Windows runner remain in the archived private repository
+`Kyoonit/minecraft-asset-studio`, should GitHub Actions be turned back on one day. No GitHub secret
+exists today, and none is needed.
 
 ## 2. Maintainer's first steps
 
@@ -75,8 +70,8 @@ this order; each one depends on the previous one.
    id and the entry to copy.
 
 3. **Paste the printed entry: done.** It goes into the `keys` array of
-   `apps/desktop/src/main/updater/releaseKeys.json`, committed on a branch merged into `main` of the
-   development copy, then exported (section 5). This file holds public keys only. Each entry has exactly four fields: `keyId`,
+   `apps/desktop/src/main/updater/releaseKeys.json`, committed on a branch merged into `main`
+   (section 5). This file holds public keys only. Each entry has exactly four fields: `keyId`,
    `publicKey`, `addedAt` (date `YYYY-MM-DD`) and `note` (`ReleaseKeysSchema` in
    `packages/contracts/src/release.ts`). The release scripts and the application read this file
    through the same function: a missing or extra field, a `keyId` that does not match its key or a
@@ -91,23 +86,23 @@ this order; each one depends on the previous one.
 6. **First public round** (D-131). Every publication is public: publish only when the maintainer
    decides to.
    1. `v1.0.0-beta.1`: version 1.0.0-beta.1 is already set everywhere, and its public notes are the
-      `[1.0.0-beta.1]` section of `CHANGELOG.md`. Once the public key of step 3 is on `main`, export
-      and tag (section 5) and publish by section 6.
+      `[1.0.0-beta.1]` section of `CHANGELOG.md`. Once the public key of step 3 is on `main`, tag
+      (section 5) and publish by section 6.
 
       The pre-release is then online. Download it from the Releases page, install it, then choose
       **Settings → Updates → Channel: Beta** in the installed application. A fresh installation is on
       the `stable` channel, which never offers a pre-release: without this choice, beta.2 would never
-      be offered (the local test `npm run test:update` makes the same choice).
+      be offered.
 
    2. `v1.0.0-beta.2`: on a branch from `main`, a minimal visible change and its public section
       `[1.0.0-beta.2]` in `CHANGELOG.md`, committed; then `npm run release:prepare -- 1.0.0-beta.2`
-      (version commit), merge, export and tag `v1.0.0-beta.2` (section 5), and section 6. The
+      (version commit), merge and tag `v1.0.0-beta.2` (section 5), and section 6. The
       application installed in beta.1 must offer the update, download it, verify it, install it and
       restart.
    3. `v1.0.0` stable: the `[1.0.0]` section rewritten for the public, then sections 5 and 6.
 
-To try the chain without publishing anything, see `npm run test:update` in the development copy
-(`docs/TEST_PLAN.md`, section 2.8).
+To try the chain without publishing anything, run every step of section 6 except `release:publish`,
+or `release:publish` without `--yes`, which only prints what it would do.
 
 ## 3. Files of a release
 
@@ -215,13 +210,23 @@ The two offline copies exist to avoid this case.
 
 ## 5. Preparing a version
 
-A version is prepared in the maintainer's development copy, which holds the tests, then exported to
-the public repository, where it is tagged (D-135). The signing key of section 2 must exist.
+A version is prepared in the project folder, a clone of `Kyoonit/cubefolio` (D-137). The signing key
+of section 2 must exist. Never work directly on `main`: the version commit goes through a branch.
+The first time only, make the commits carry the maintainer's GitHub noreply address, so that no
+personal address is published:
 
-In the development copy, never work directly on `main`: the version commit goes through a branch.
+```powershell
+git config user.email "<id>+<login>@users.noreply.github.com"
+```
+
+Then, for each version:
 
 ```powershell
 git switch main
+```
+
+```powershell
+git pull
 ```
 
 ```powershell
@@ -229,8 +234,23 @@ git switch -c release/v1.0.0
 ```
 
 ```powershell
-npm run check:all
+npm run check
 ```
+
+**Try it before the version commit.** There is no automated test suite (D-137): build the agents and
+the unpacked application, then try it with the real game.
+
+```powershell
+npm run agents:build
+```
+
+```powershell
+npm run dist:dir
+```
+
+Start the application of `apps/desktop/dist/win-unpacked/`, then, on each supported version that the
+changes touch: create a collection, look at the images, preview and integrate an update, export.
+Write down what was tried and what failed; nothing is "done" without it (I-8).
 
 ```powershell
 npm run release:prepare -- 1.0.0
@@ -241,7 +261,7 @@ version in the `package.json` files of the root, `packages/contracts`, `packages
 `packages/cli` and `apps/desktop` (the SDK keeps its own version, D-101), with the internal references
 and `package-lock.json`. It checks that `CHANGELOG.md` has a section for this version, then creates
 the commit `Release: version 1.0.0`. It creates neither a tag nor a release. `--dry-run` shows what
-it would do without writing anything. Then merge the branch into `main` of the development copy:
+it would do without writing anything. Then merge the branch into `main`, tag it and push both:
 
 ```powershell
 git switch main
@@ -249,57 +269,6 @@ git switch main
 
 ```powershell
 git merge --no-ff release/v1.0.0
-```
-
-**Export.** The public tree is written into a clone of `Kyoonit/cubefolio` kept under
-`.mas-data/public-repo/` (ignored by Git). The first time only:
-
-```powershell
-git clone https://github.com/Kyoonit/cubefolio.git .mas-data/public-repo
-```
-
-```powershell
-git -C .mas-data/public-repo config user.email "<id>+<login>@users.noreply.github.com"
-```
-
-The second command makes the public commits carry the maintainer's GitHub noreply address, so that
-no personal address is published. Then, for each version:
-
-```powershell
-git -C .mas-data/public-repo pull
-```
-
-```powershell
-npm run release:export -- --out .mas-data/public-repo
-```
-
-`release:export` (`scripts/release/exportPublic.mjs`) requires a clean working tree in the
-development copy, and a clone under `.mas-data/` without uncommitted changes. It removes the clone's
-tracked files, then writes every tracked file of the
-development copy except the tests and the tools that only run them (`LEFT_OUT` in the script):
-`tests/`, the `test/` folders of the packages and of the application, the Java tests of the agents,
-the performance measurements, the real-game test runner, the local update trial,
-the Playwright configuration and its page build (`apps/desktop/vite.ui.config.ts`),
-`vitest.config.ts`, `docs/TEST_PLAN.md` and the disabled workflows. The
-`package.json` files lose the scripts that run tests, `check` becomes lint, types, hygiene and
-links, and `tsconfig.json` loses the Playwright project. The result is staged in the clone, with the
-executable mode of the `gradlew` scripts that a copy on Windows loses (`npm run hygiene:check`
-refuses a `gradlew` without it). A change made only in the public repository
-(a merged pull request) would be overwritten: port it to the development copy first
-(`CONTRIBUTING.md`, section 3.1).
-
-**Commit and tag in the clone.** Read the staged change, then commit it, tag it and push both:
-
-```powershell
-cd .mas-data/public-repo
-```
-
-```powershell
-git status
-```
-
-```powershell
-git commit -m "Release: version 1.0.0"
 ```
 
 ```powershell
@@ -313,8 +282,8 @@ git push origin main v1.0.0
 The tag marks the commit that is built and published. Push it before publishing: the release that
 `release:publish` creates is then attached to this tag, instead of a tag that GitHub would create
 from the latest commit of `main` when the draft is published. Pushing a tag starts nothing (GitHub
-Actions is disabled, D-132). Then build and publish this commit by section 6, **in the clone**: the
-installer is then built from exactly the source the public repository shows.
+Actions is disabled, D-132). Then build and publish this commit by section 6: the installer is built
+from exactly the source the public repository shows.
 
 ## 6. Manual publication from the maintainer's PC
 
@@ -322,10 +291,10 @@ installer is then built from exactly the source the public repository shows.
 maintainer's Windows PC, with the tools of `CONTRIBUTING.md` (Git, Node.js 24, JDK 25) and the GitHub
 CLI signed in. The private key is read from a file **outside the repository**, named by
 `MAS_UPDATE_SIGNING_KEY_FILE`. The version is the one already prepared by `release:prepare` and
-present in the `package.json` files. Every command below runs **in the clone of the public
-repository** (`.mas-data/public-repo/`, section 5), on its tagged commit of `main`, with a clean
-working tree (`git status` shows nothing to commit): `release:verify` refuses a build made from a
-tree with uncommitted changes. The tests already ran in the development copy (`check:all`, section 5).
+present in the `package.json` files. Every command below runs in the project folder, on the
+tagged commit of `main` (section 5), with a clean working tree (`git status` shows nothing to
+commit): `release:verify` refuses a build made from a tree with uncommitted changes. The manual trial
+of section 5 is done.
 
 ```powershell
 npm ci
@@ -424,27 +393,12 @@ The README shows the screenshots of `docs/images/` (`explorer.png`, `dashboard.p
 exception to I-4 (D-136): the icons they show were rendered by the game, but they are screenshots of
 the application, a few hundred kilobytes in all. They are never release files (D-136).
 
-To take them again, fill a library with the real game in the package, then photograph its window
-(`tests/packaged/screenshots.spec.ts`: English, a real window of 1440 × 900, dark theme; the images
-land in `.mas-data/screenshots/`). The script writes the place of the window and the library into
-the settings folder of the run, and shows the folders of a `Demo` account instead of yours: it fails
-if your user folder is still on the screen.
-
-```powershell
-$env:MAS_REAL_MC = "1"; $env:MAS_DATA_DIR = ".mas-datashotsdata"; $env:MAS_REAL_RUN_DIR = ".mas-datashotsun"
-```
-
-```powershell
-npx playwright test --project=packaged tests/packaged/packagedReal.spec.ts
-```
-
-```powershell
-$env:MAS_SCREENSHOTS = "1"; npx playwright test --project=packaged tests/packaged/screenshots.spec.ts
-```
-
-Then copy `.mas-data/screenshots/screenshot-<name>.png` to `docs/images/<name>.png` and commit them.
-`MAS_REAL_VERSION` picks the version rendered, and `MAS_PACKAGED_DIR` runs another package instead
-of `apps/desktop/dist/win-unpacked` (`docs/TEST_PLAN.md`).
+To take them again, by hand since D-137: start the application, fill a library with the real game,
+and photograph its window (English, a window of 1440 × 900, dark theme), one image per screen with
+the names above. Use a library in a neutral folder: no personal path or user name may appear on
+screen. Save them as PNG in `docs/images/`, keep them to a few hundred kilobytes in all
+(`npm run hygiene:check` refuses large files) and commit them. The script that took them
+automatically until D-137 remains in the archived private repository.
 
 ## 7. Behaviour of the installed application
 

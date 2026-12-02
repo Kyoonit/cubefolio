@@ -9,15 +9,12 @@ what a pull request must show.
 For the structure of the code, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); for the reasons
 behind it, [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md).
 
-**What the public repository holds (D-135).** The code and everything that builds it: the
-application, the packages, the capture agents, the build and release scripts, the documentation.
-The automated tests are not published: the unit tests (`tests/`, `packages/*/test/`,
-`apps/desktop/test/`, the Java tests of `agents/`), the Playwright tests, the measurements, the
-test plan (`docs/TEST_PLAN.md`) and the disabled GitHub workflows stay in the maintainer's
-development copy, which runs them before each release and exports the code here with
-`npm run release:export`. The documentation still names some of these files and commands: they
-belong to that copy. The test backends inside the code (`src/engine/testing`, `src/renderer/testing`,
-`session/testing`) stay: the development pages and the test build use them.
+**What this repository holds (D-137).** The code and everything that builds it: the application,
+the packages, the capture agents, the build and release scripts, the documentation. It has no
+automated test suite: a change is checked with `npm run check`, a build and a trial in the
+application. The fake agent and the simulated engine inside the code (`src/engine/testing`,
+`src/renderer/testing`, `session/testing`) are not tests: they drive the development pages and
+the build on the fake agent, so that the window can be tried without the game.
 
 ## 1. Build Cubefolio from source
 
@@ -142,24 +139,16 @@ example a first collection (`library init`, `versions install`, `collection crea
 
 | Command | Effect |
 |---|---|
-| `npm run check` | Lint (ESLint, no warning allowed, then Prettier), types, repository hygiene, relative links of the Markdown files; in the development copy, the vitest tests too. **Before every commit.** |
-| `npm run check:all` | Development copy only: `check`, then the Java tests of the agents |
-| `npm test` | Development copy only: vitest tests (packages and tooling), with coverage |
+| `npm run check` | Lint (ESLint, no warning allowed, then Prettier), types, repository hygiene, relative links of the Markdown files. **Before every commit.** |
 | `npm run typecheck` | Type check (`tsc --build`) |
 | `npm run lint` / `npm run format` | ESLint and Prettier check / Prettier rewrite |
 | `npm run hygiene:check` | Refuses jars, images outside the allow-list, large files and secret patterns in the tracked files |
 | `npm run docs:check` | Checks that every relative link of the Markdown files resolves |
 | `npm run schemas:build` | Regenerates the JSON schemas of `packages/contracts` after a format change |
-| `npm run agents:build` / `npm run agents:test` | `gradlew build` of each agent build / `gradlew check` (development copy only) |
+| `npm run agents:build` | `gradlew build` of each agent build (needs the JDK 25), then `agents/dist/agents.json` |
 | `npm run mas -- <command>` | The `mas` command line ([packages/cli/README.md](packages/cli/README.md)) |
-| `npm run test:mc -- --version <v>` | Development copy only: tests with the real game, on your machine only: downloads the game from Mojang into `.mas-data/test-mc/` (ignored by Git) |
 | `npm run dev` / `npm run build` | Application in development / build of the application (`apps/desktop/out/`) |
-| `npm run test:ui` | Development copy only: Playwright tests of the interface on the development pages, with Chrome or Edge installed |
-| `npm run test:e2e` | Development copy only: Playwright tests of the Electron application with the fake agent (`MAS_PERF_COUNTS=none` leaves out the explorer measurement) |
-| `npm run perf:explorer` | Development copy only: explorer measurement on a synthetic library |
-| `npm run perf:core` | Development copy only: time budgets of the engine, outside `npm test`: index, update plan, integration of 500 images, export (`-- --no-export` leaves it out) |
-| `npm run dist` / `npm run dist:dir` / `npm run test:packaged` | NSIS installer / unpacked package / tests of the real package (development copy only) |
-| `npm run test:update` | Development copy only: local update test (`127.0.0.1`, test key) |
+| `npm run dist` / `npm run dist:dir` | NSIS installer / unpacked package (`apps/desktop/dist/`) |
 | `npm run release:<step>` | Release chain, for the maintainer ([docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md)) |
 
 ## 3. Before opening a pull request
@@ -168,38 +157,29 @@ example a first collection (`library init`, `versions install`, `collection crea
 
 1. Work on a branch from `main`, never on `main` itself.
 2. Run `npm run check`: it must pass. `npm run format` fixes the formatting that Prettier refuses.
-3. Run `npm run check:all` when you touch the agents or anything Java (it needs the JDK 25).
-4. Interface changes: `npm run test:ui`, and `npm run test:e2e` when a workflow of the application
-   changes.
-5. A changed format in `packages/contracts`: `npm run schemas:build` (a test refuses a stale schema).
-6. Fill in the pull request template with the commands you actually ran and their result. No CI runs
-   on GitHub (D-132): this evidence is the check.
-7. The maintainer applies an accepted pull request to the development copy, runs the tests there,
-   and the change reaches this repository with the next export (D-135): the export replaces the
-   tracked files, so a change made only in the public repository would not survive it.
+3. Agents or anything Java: `npm run agents:build` (it needs the JDK 25), then render the versions
+   concerned in the application.
+4. Interface changes: try them on the development pages (`npm run dev` with
+   `MAS_DEV_PAGE=components` or `MAS_DEV_PAGE=app`) at the widths of section 4.5, then in the
+   application when a workflow changes.
+5. A changed format in `packages/contracts`: `npm run schemas:build`, and commit the regenerated
+   schemas with the change.
+6. Fill in the pull request template with the commands you actually ran, their result, and what you
+   tried by hand. No CI runs on GitHub (D-132): this evidence is the check.
 
 A change is done when, and only when:
 
-- automatic tests cover it and really pass (command output to show for it);
-- `npm run check` passes;
+- `npm run check` passes (command output to show for it);
+- what it changes was built and tried in the application, with the real game when rendering is
+  concerned;
 - the documentation it touches is up to date (never a document that describes code that no longer
   exists);
 - its known limits are written down in the pull request.
 
 ### 3.2 Run the checks on a machine at rest
 
-- `npm run check` takes about 4 to 5 minutes on a lightly loaded PC (260 s measured in the wave 11
-  audit) and up to 20 minutes on a PC loaded by other work (1,160 s). **Run it on a machine at
-  rest**: under heavy load, the 30 s timeout of a test (`testTimeout` in `vitest.config.ts`) can trip
-  with no fault in the code. Run such a failing file again on its own (`npx vitest run <file>`)
-  before looking into it.
-- The time budgets of the engine are not part of `npm test`: `npm run perf:core` measures them,
-  coverage off, with the same thresholds (`docs/TEST_PLAN.md`, section 6, in the development copy). It
-  also runs on a machine at rest: it reads the processor load for one second first and warns above
-  25 %. `npm run perf:explorer` runs on a machine at rest too.
-- A measurement never overwrites figures already written: each run writes a timestamped file
-  (`export-perf-<date>.json`, `explorer-<N>-<date>.json`) under `.mas-data/`, or in the folder given
-  by `MAS_PERF_OUT=<folder>`.
+`npm run check` takes a few minutes; under heavy load, the type check and ESLint's type-aware rules
+take much longer. Run it on a machine at rest before concluding that something is wrong.
 
 ## 4. Conventions
 
@@ -235,7 +215,7 @@ These rules never change; a change that breaks one is refused.
 | I-5 | **Library integrity**: transactional writes, no automatic deletion, historical collections frozen. |
 | I-6 | **Explicit validation** before any change to a collection. |
 | I-7 | **No secrets**: no password asked, no reading of another launcher's sessions. |
-| I-8 | **No hidden failure.** Nothing is "done" without a test that really ran. |
+| I-8 | **No hidden failure.** Nothing is "done" without a check that really ran: `npm run check`, a build, a trial in the application (D-137). |
 | I-9 | **The repository is the project's memory.** Nothing essential lives only in a conversation. |
 | I-10 | **Stable, versioned export contract** ([docs/ASSET_FORMAT.md](docs/ASSET_FORMAT.md)). |
 
@@ -251,8 +231,8 @@ These rules never change; a change that breaks one is refused.
 - Every archive read and every path coming from outside go through the safe functions of
   `platform/`.
 - Downloads: official hosts on an allow-list, fingerprint checked.
-- Test first for the engine's logic. No fake data in production: the fake agent and the synthetic
-  images serve the tests only.
+- No fake data in production: the fake agent and the synthetic images serve the development pages
+  and the build on the fake agent only; `npm run release:inspect` refuses them in a package.
 - A decision is written in [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md), in the same
   commit as the code.
 
@@ -264,13 +244,12 @@ Two rules hold on every screen ([docs/UI_DESIGN.md](docs/UI_DESIGN.md), section 
    `:focus, :focus-visible { outline: none; }` and `html { -webkit-tap-highlight-color: transparent; }`
    (`apps/desktop/src/renderer/styles/base.css`), and no replacement indicator: no ring, shadow or
    coloured border on focus. This departs on purpose from accessibility guidelines that recommend a
-   visible focus. `npm run test:ui` checks it (`tests/ui/support/focus.ts`).
+   visible focus.
 2. **No internal scrolling, ever**: only the page scrolls (one exception: the navigation rail). No
    frame scrolls inside the page, horizontally or vertically (tables, tabs, step bars, lists), at any
    width and at 150 % text size. In this order: shrink (margins, font, field width), wrap onto several
-   lines, then stack (table into cards, container queries). `npm run test:ui` checks it: each
-   component in containers 280 to 900 px wide, each screen at 375, 768, 1024, 1280 and 1440 px
-   (`tests/ui/components.spec.ts`, `tests/ui/screens.spec.ts`).
+   lines, then stack (table into cards, container queries). Check it on the development pages: each
+   component in containers 280 to 900 px wide, each screen at 375, 768, 1024, 1280 and 1440 px.
 
 ## 5. Adding a Minecraft version
 

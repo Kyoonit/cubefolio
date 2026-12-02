@@ -10,7 +10,7 @@
 //   - through a conditional or a logical expression:      {ok ? 'Yes' : 'No'}, title={name || 'None'}
 // Allowed: text without letters (·, —, /, 3), expressions (t('…'), a constant, a value from data).
 // Switched on for apps/desktop/src/renderer/** except the development page (src/renderer/dev/) and the
-// tests (eslint.config.js). Proved by tests/tooling/i18nRule.test.ts.
+// tests (eslint.config.js).
 
 const LETTER = /\p{L}/u
 

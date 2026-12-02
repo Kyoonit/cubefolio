@@ -108,11 +108,15 @@ by the user (D-06, D-36).
 
 ## Application window
 
-Settings in place in `apps/desktop/src/main/` and `src/preload/`. "Unit test": vitest in
-`apps/desktop/test/` (`npm run check`). "E2e test": `tests/e2e/security.spec.ts`, on the real
-Electron application (`npm run test:e2e`, `e2e` build with the fake agent).
+Settings in place in `apps/desktop/src/main/` and `src/preload/`. The "Proof" column names the
+tests that checked each rule until they were retired (D-137): "unit test" is a Vitest test of
+`apps/desktop/test/`, "e2e test" a Playwright test of the real Electron application on the `e2e`
+build with the fake agent. These tests no longer exist in this repository; they are kept in the
+archived private repository `Kyoonit/minecraft-asset-studio` (commit 01b9ab9). Today the rules are
+enforced by the code listed in "Where" and by `npm run check` (lint and types); none is re-proved
+automatically.
 
-| Setting | Where | Proof |
+| Setting | Where | Proof (until D-137) |
 |---|---|---|
 | `contextIsolation: true`, `sandbox: true` (and `app.enableSandbox()` before `ready`), `nodeIntegration`, `nodeIntegrationInWorker` and `nodeIntegrationInSubFrames` off, `webSecurity: true`, `allowRunningInsecureContent: false`, `webviewTag: false`, `navigateOnDragDrop`, `experimentalFeatures` and `enableWebSQL` off, `safeDialogs`, `devTools` in development only | `security.ts` (`windowWebPreferences`), `index.ts` | Unit test `security.test.ts` ("isolate, sandbox and strip the renderer"). E2e test "the window is isolated and sandboxed, without Node": reads back the `webPreferences` of the launched window, checks that the developer tools do not open, that the renderer process is sandboxed by the system (Windows, macOS) and that no Node global (`require`, `process`, `Buffer`, `ipcRenderer`…) exists in the page |
 | Navigation refused (`will-navigate`, `will-redirect`) outside the window's entry pages | `security.ts` (`hardenWindowContents`, `isAllowedNavigation`) | `security.test.ts` ("allow a navigation only to an entry page of the window", "refuse navigation, redirects, new windows and webviews"); e2e test "navigation and new windows are refused": the page address does not change |
@@ -194,8 +198,8 @@ Set at packaging by `apps/desktop/electron-builder.yml` (`electronFuses` section
 (`ERR_FILE_NOT_FOUND`), because a `file://` page can read inside an `asar` archive only with this
 privilege. Turning it off first requires serving the window through a dedicated protocol: this is
 not done. Protection relies on the `webPreferences` and the guards of the previous section (no remote
-page, strict content policy, navigation and requests refused). `npm run test:packaged` reads back
-the fuses of the real package.
+page, strict content policy, navigation and requests refused). Until D-137, `npm run test:packaged` read back
+the fuses of the real package; today they are set by the packaging configuration only.
 
 ### Package contents
 
@@ -253,6 +257,6 @@ SHA-256 of every file, which lets you check the downloaded file.
 - The CI workflow (`.github/workflows/ci.yml`, disabled since D-132; checks run locally) defines:
   `npm audit --audit-level=high`; a secret search by gitleaks in tracked files (binary verified by
   SHA-256); verification of the checksum of each `gradle-wrapper.jar` (`validate-wrappers`).
-- Downloads, archives, locks and the session have their tests without a real network or game
-  (`docs/TEST_PLAN.md`, section 2.2).
+- Downloads, archives, locks and the session were tested without a real network or game until the
+  tests were retired (D-137); today the safe functions of `platform/` enforce them.
 - A full security audit was carried out in wave 11, before version 1.0.

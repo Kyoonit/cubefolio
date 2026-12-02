@@ -3,8 +3,8 @@
 Contract between the engine (`packages/core/src/session`) and the capture agent loaded in the
 Minecraft client (`agents/`). Version described here: **1**. The schemas are authoritative:
 `packages/contracts` (TypeScript, zod, JSON schemas generated in `packages/contracts/schemas/`) and the
-package `io.github.kyoonit.mas.protocol` of `agents/common` (Java). The two are tested against each
-other with the same example files (`tests/fixtures/protocol/*.json`).
+package `io.github.kyoonit.mas.protocol` of `agents/common` (Java). Until D-137 the two were tested against each
+other with the same example files (archived with the tests); they now follow this document by review.
 
 Status: designed in November 2026, proved in wave 01 (minimal version). Wave 02 implements the
 handshake and the life cycle on both sides (section 6.1). Wave 03 freezes the protocol:
@@ -155,7 +155,7 @@ more `inventory` messages, whose `re` is the `id` of the `enumerate`.
 | `villagerLevels` | boolean | `false` | True: the "level" dimension of villagers is added to the variants. |
 
 Entity entries are built by `agents/common` (`catalog.EntityEntries`) from the family's
-catalogue (D-50, D-53). Shared examples: `tests/fixtures/protocol/enumerate.json`
+catalogue (D-50, D-53). Archived shared examples (`enumerate.json`):
 (`entities only`, `entities with optional variants`, `entityVariants null: the defaults`,
 `unknown tropical fish mode`, `entityVariants without includeBabies`).
 
@@ -233,7 +233,7 @@ the agent is working.
   returns it as is in `render.target.data`; the adapter applies the fragments (D-53).
 - In 1.8, the identifier is the registered name in lower case (D-48).
 
-Shared example: `tests/fixtures/protocol/inventory.json` (`entity entry`).
+Archived shared example (`inventory.json`): `entity entry`.
 
 **What the enumeration returns.**
 
@@ -300,8 +300,8 @@ is to be kept, the engine treats the enumeration as failed.
 | `out` | Path of the PNG, relative to the session folder (section 5.2). |
 | `scale` | Optional (wave 04), `blockstate` and `entity`: `{ "pixelsPerBlock": <number > 0> }`, fixed scale in final pixels per block (common scale of entities, D-46). Absent or `null`: the content is framed to fill the image. |
 
-Shared examples: `tests/fixtures/protocol/render.json` (`entity portrait from the front at a
-shared scale`, `side and back cameras`, `scale null: fitted`, `scale zero`, `unknown camera`).
+Archived shared examples (`render.json`): `entity portrait from the front at a
+shared scale`, `side and back cameras`, `scale null: fitted`, `scale zero`, `unknown camera`.
 
 ### 5.2 Where the agent writes
 

@@ -11,8 +11,11 @@ its own branch, never on `main`, with `npm run check` before each commit.
 The `npm run mas -- …` commands run the `mas` command line from the repository (it is not shipped
 with the installer). Without the `--library` option, it uses the library from `MAS_LIBRARY_DIR`,
 otherwise the one from the application's settings. The commands that launch the real game
-(`session smoke`, `render run`, `bench render`, `npm run test:mc`) and the Playwright tests
-(`test:ui`, `test:e2e`, `test:packaged`) run locally only, one run at a time.
+(`session smoke`, `render run`, `bench render`) and the manual trial of the installed application
+run locally only, one run at a time. There are no automated tests any more: they are retired
+([D-137](TECHNICAL_DECISIONS.md#d-137--one-tree-the-project-folder-is-the-public-repository-the-tests-are-retired)).
+What replaces them is `npm run check`, the agent build, the package checks and a look at the
+rendered images.
 
 ## 1. Schedule
 
@@ -21,8 +24,8 @@ otherwise the one from the application's settings. The commands that launch the 
 | **Each stable Minecraft version** | Support the version, then publish an application version that brings it | Section 2 |
 | Each useful snapshot or pre-release | Trial on a separate branch, no stable release | Section 2, special cases |
 | **Every Monday** | Review the Dependabot pull requests (npm, Gradle, GitHub Actions) | Section 3.1 |
-| **Every month** | `npm ci` then `npm run check:all` on `main`; `npm run mas -- doctor`; `npm run mas -- versions list` (new version? agent present?); read Electron's security fixes; verify a real library (section 6) | Sections 3, 6 |
-| **Every quarter** | Real-game regression run on the seven supported versions; `npm run test:packaged` and `npm run test:update`; `npm run perf:explorer`; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
+| **Every month** | `npm ci` then `npm run check` on `main`; `npm run mas -- doctor`; `npm run mas -- versions list` (new version? agent present?); read Electron's security fixes; verify a real library (section 6) | Sections 3, 6 |
+| **Every quarter** | Real-game regression trial on the seven supported versions (section 7); `npm run dist` then `npm run release:inspect` on the package; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
 | **Every year** | Check the offline copies of the signing key; decide on a key rotation; review decision D-17 (code signing); reread the Minecraft EULA and Mojang's usage guidelines; build the project from a fresh clone on a new machine (`README.md`) | Section 5 |
 
 Every check that finds a defect opens a fix branch. A decision that changes goes into
@@ -58,7 +61,7 @@ the **Dashboard** and the **Updates** section announce it too.
 ### 2.2 Procedure
 
 1. **Start clean.** Read `docs/VERSION_COMPATIBILITY.md`, `docs/RENDERING_GUIDE.md` and
-   `agents/README.md`. `git status` clean, `git pull`, `npm run check:all` passing. Create the
+   `agents/README.md`. `git status` clean, `git pull`, `npm run check` passing. Create the
    branch `fix/minecraft-<version>` from `main`.
 2. **Take stock**, and write it down in the pull request:
    - target version, release date, type (official manifest);
@@ -83,28 +86,30 @@ the **Dashboard** and the **Updates** section announce it too.
    verification section, D-130).
 5. **Catalogs**: new entities and variants in `entities.json`; new block assemblies; the group of
    each new entity.
-6. **Visual expectations**: `tests/visual/expectations/<version>.json` (a copy of the previous
-   version's file, plus the notable new elements as reference samples).
-7. **Proofs with the real game**:
-   - `npm run mas -- session smoke --version <version>`, then
-     `npm run test:mc -- --version <version>`;
-   - icon, block-view and entity reference samples;
+6. **Visual expectations** (optional): a `<version>.json` file, a copy of the previous version's
+   file plus the notable new elements as reference samples, for `render check --expectations`
+   (`packages/cli/README.md`). The automated tests that used to read it are retired.
+7. **Proofs with the real game**, by rendering the version with the `mas` command line (or in the
+   application) and looking at the images; nothing is checked automatically any more:
+   - `npm run mas -- session smoke --version <version>`;
+   - icon, block-view and entity reference samples, looked at in a contact sheet;
    - a full generation of the three kinds into a session folder (`npm run mas -- render run`,
      `render check`, `contact-sheet`); success rate, and every failure explained;
    - reproducibility, throughput, memory;
    - **regression check**: reference samples of the previous stable version and of the
-     `legacy-1.8` family, for example `npm run test:mc -- --version 26.3,1.8`.
+     `legacy-1.8` family, rendered again with `npm run mas -- render run` and compared with
+     `mas reference compare`.
 8. **Resource analyzer** (`packages/core/src/resources`): check that it reads the jar of the new
    version (format of item definitions and models). A new format it does not understand must give
-   `codeDriven`, never an ignored dependency; add the missing analysis and its tests on a synthetic
-   jar.
+   `codeDriven`, never an ignored dependency; add the missing analysis and check it by hand on the
+   new version's jar.
 9. **Differential update trial**, on a **test copy** of a collection, never on a real library:
    preview from the old version to the new one; the new elements listed must match Mojang's
    release notes.
 10. **Documentation**: `docs/VERSION_COMPATIBILITY.md` (families, proof table, open points),
     `docs/RENDERING_GUIDE.md` if rendering changed, `docs/TECHNICAL_DECISIONS.md` if a decision
     changes, `CHANGELOG.md`.
-11. **Pull request**: commits, push, pull request; `npm run check:all` passes locally, with its
+11. **Pull request**: commits, push, pull request; `npm run check` passes locally, with its
     output in the pull request (GitHub Actions is not used, D-132).
 
 ### 2.3 Special cases
@@ -142,10 +147,10 @@ Rules for accepting them:
 - Gson is excluded from Dependabot: version 2.2.4 is the one shipped with Minecraft 1.8 (D-23).
 - A new agent family adds its folder to the Gradle `directories` list in `.github/dependabot.yml`
   (the file says so).
-- GitHub Actions is not used (D-132): only the local output of `npm run check:all` counts.
+- GitHub Actions is not used (D-132): only the local output of `npm run check` counts.
 
 After merging an npm group: `npm ci`, then `npm run check`. After a Gradle group:
-`npm run agents:build` then `npm run agents:test`, and, if a build plugin (Loom, Ornithe) changed, a
+`npm run agents:build`, and, if a build plugin (Loom, Ornithe) changed, a
 real-game trial on one version of the family.
 
 ### 3.2 Electron, electron-builder, electron-updater
@@ -163,13 +168,16 @@ To change versions:
 1. Dedicated branch; change the version in `apps/desktop/package.json`; `npm install` to update
    `package-lock.json`, then `npm ci`.
 2. `npm run check`, then `npm run build`.
-3. Interface and end-to-end tests: `npm run test:ui`, `npm run test:e2e`.
-4. Real package: `npm run test:packaged`. It reads back the Electron fuses (`electronFuses` in
-   `apps/desktop/electron-builder.yml`): a fuse whose name or default changes shows up here.
-5. Update chain, if electron-updater or electron-builder changes: `npm run test:update` (local
-   beta.1 to beta.2 trial on `127.0.0.1`, test key).
-6. Package contents: `npm run dist`, then `npm run release:inspect -- apps/desktop/dist/win-unpacked`.
-7. Update part 3 of `docs/TECHNICAL_DECISIONS.md` and D-77.
+3. Try the window: `npm run dev` (`MAS_DEV_PAGE=app` for the whole window on the simulated
+   engine), then the installed application with the real game.
+4. Package contents: `npm run dist`, then
+   `npm run release:inspect -- apps/desktop/dist/win-unpacked`. Check by hand that the Electron
+   fuses (`electronFuses` in `apps/desktop/electron-builder.yml`) are as declared: a fuse whose
+   name or default changes shows up here.
+5. Update chain, if electron-updater or electron-builder changes: install the previous build,
+   publish the new one to a test location and check by hand that the application finds and applies
+   the update.
+6. Update part 3 of `docs/TECHNICAL_DECISIONS.md` and D-77.
 
 ### 3.3 Node.js
 
@@ -179,7 +187,7 @@ application uses the Node.js built into Electron. Declared version: 24 (`.nvmrc`
 reads `.nvmrc`.
 
 To change versions: change `.nvmrc` and `engines` together, install the version on the machine,
-`npm ci`, `npm run check:all`, then record the version in part 3 of
+`npm ci`, `npm run check`, then record the version in part 3 of
 `docs/TECHNICAL_DECISIONS.md`. Every quarter, compare the version in use with the end-of-support
 schedule published by Node.js.
 
@@ -198,8 +206,8 @@ Mojang declares for each version.
 
 ## 4. A broken agent family
 
-Signs: `npm run agents:test` fails, `npm run test:mc -- --version <v>` fails on a version that was
-already supported, or users see a session error on that version. Common causes: a build plugin or
+Signs: `npm run agents:build` fails, `npm run mas -- session smoke --version <v>` or a render fails
+on a version that was already supported, or users see a session error on that version. Common causes: a build plugin or
 a Maven repository removed, a loader version deleted, a change on Mojang's side.
 
 1. Find the version's family: `npm run mas -- versions list` (family column) or
@@ -214,8 +222,9 @@ a Maven repository removed, a loader version deleted, a change on Mojang's side.
      reason.
 4. Never a fallback: no agent from another family, no image from another version (I-1, I-2). As
    long as the family is broken, the application must refuse the version with a clear message.
-5. Prove it: `npm run agents:test`, `npm run test:mc -- --version <v>`, and a regression check of
-   the family's other versions. If the images change, increment `renderRevision`.
+5. Prove it: `npm run agents:build`, then render the version again (`npm run mas -- render run
+   --version <v>`), look at the images, and make a regression check of the family's other
+   versions. If the images change, increment `renderRevision`.
 6. Update the proof table (`docs/VERSION_COMPATIBILITY.md`, section 7) and `CHANGELOG.md`.
 
 If a download comes from a new host (a new loader repository, for example), add it to
@@ -332,27 +341,30 @@ it. The data folder is monitored with `npm run mas -- cache status`;
 
 ## 7. Quarterly real-game checks
 
-Run locally, one game session at a time, data under `.mas-data/test-mc/`:
+Run locally, one game session at a time, for each of the seven supported versions (26.3, 26.2,
+1.21.11, 1.20.1, 1.16.5, 1.12.2, 1.8):
 
 ```powershell
-npm run test:mc -- --version 26.3,26.2,1.21.11,1.20.1,1.16.5,1.12.2,1.8
+npm run mas -- session smoke --version 26.3
+npm run mas -- render run --version 26.3
+npm run mas -- contact-sheet <session>
 ```
 
-Then `npm run test:packaged` (real package), `npm run test:update` (update chain) and
-`npm run perf:explorer` (explorer with 5,000 elements; figures in `.mas-data/wave-08/perf/`).
-Compare the results with the previous run. A regression becomes a fix branch, and a line in
-`docs/TEST_PLAN.md` if a test was missing.
+Open the contact sheet and look at the images; `mas reference compare <session>` lists what changed
+against the local gallery. Then `npm run dist` and a manual trial of the installed application with
+the real game. Compare with the previous run. A regression becomes a fix branch. The automated
+real-game, package, update and performance runs are retired
+([D-137](TECHNICAL_DECISIONS.md#d-137--one-tree-the-project-folder-is-the-public-repository-the-tests-are-retired)).
 
 ## 8. Reference documents
 
 | Need | Document |
 |---|---|
 | Agent families and supported versions | `docs/VERSION_COMPATIBILITY.md` |
-| Building and testing the agents | `agents/README.md` |
+| Building the agents | `agents/README.md` |
 | Publishing a version, D-17 | `docs/RELEASE_GUIDE.md` |
 | Security model | `SECURITY.md` |
 | `mas` command line | `packages/cli/README.md` |
-| Test plan | `docs/TEST_PLAN.md` |
 | Decisions and tool versions | `docs/TECHNICAL_DECISIONS.md` |
 | Contributing | `CONTRIBUTING.md` |
 | User guide | `docs/USER_GUIDE.md` |

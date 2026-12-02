@@ -1,5 +1,4 @@
-// Visual expectations of the witness renders (tests/visual/expectations/<version>.json,
-// docs/TEST_PLAN.md, section 4.2): each witness's measures and relations, checked against the
+// Visual expectations of the witness renders (tests/visual/expectations/<version>.json): each witness's measures and relations, checked against the
 // images of a session. Measures and thresholds come from imaging/ (imageStats, compareImages).
 import { readFile } from 'node:fs/promises'
 import {

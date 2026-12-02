@@ -1,5 +1,5 @@
 // Measures of one image, for the engine's quality checks (docs/RENDERING_GUIDE.md, section 11)
-// and the visual expectations (tests/visual). One pass over the pixels.
+// and the visual expectations. One pass over the pixels.
 import { assertRgbaImage, type RgbaImage } from './png.ts'
 
 /** Smallest rectangle holding every pixel with alpha > 0, in pixels from the top left corner. */

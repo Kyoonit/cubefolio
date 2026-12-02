@@ -5,8 +5,7 @@ collections, their staging area (`NEW/`, `UPDATED/`), their archive and their me
 imports `platform/` and `@mas/contracts`.
 
 **Firm rule: only `transaction.ts` and `staging.ts` write into a library.** All the other modules of
-`library/`, `diff/`, `workflows/`, `resources/`, `watch/` and `export/` go through them. The test
-`tests/tooling/libraryWrites.test.ts` reads these folders with the TypeScript analyzer and refuses
+`library/`, `diff/`, `workflows/`, `resources/`, `watch/` and `export/` go through them. Until D-137, a test read these folders with the TypeScript analyzer and refused
 any disk-writing API elsewhere (`writeFile`, `rename`, `copyFile`, `cp`, `mkdir`, `rm`, `unlink`,
 `open` for writing, `createWriteStream`, `atomicWriteFile`...).
 
@@ -92,7 +91,7 @@ Additions to the text of D-12:
   touched, error `recovery-failed`, the journal stays open.
 - A failure during recovery is itself recovered at the next opening.
 
-The test `transactionFaults.test.ts` cuts a realistic integration at each of its 47 failure points
+Until D-137, the test `transactionFaults.test.ts` cut a realistic integration at each of its 47 failure points
 (before the journal, before and after each step, before each rename, including that of `index.json`,
 before and after the commit), in three variants (simple restart, damaged prepared contents, deleted
 prepared contents), then reopens the collection: the fingerprint of the tree is always exactly the

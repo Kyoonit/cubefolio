@@ -400,9 +400,9 @@ export const ReferenceCompareSchema = z
   .meta({ title: 'mas reference compare', description: 'Output of `mas reference compare <session> --json`.' })
 export type ReferenceCompare = z.infer<typeof ReferenceCompareSchema>
 
-/** Budget of docs/TEST_PLAN.md, section 6: inventory icons per second at 512 px, supersample 4. */
+/** Budget: inventory icons per second at 512 px, supersample 4. */
 export const ICON_RATE_BUDGET = 15
-/** Budget of docs/TEST_PLAN.md, section 6 (wave 04, E8): entity portraits per second at 512 px, supersample 4. */
+/** Budget (wave 04, E8): entity portraits per second at 512 px, supersample 4. */
 export const ENTITY_RATE_BUDGET = 5
 /** What `mas bench render` can measure, and the budget of each, per second. */
 export const BENCH_RENDERS = ['inventory', 'entity'] as const
