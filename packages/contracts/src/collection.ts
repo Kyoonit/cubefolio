@@ -1,0 +1,196 @@
+// collections/<id>/collection.json: the profile and the state of a collection (docs/ASSET_FORMAT.md,
+// A.5), with the rules of its kind.
+import { z } from 'zod'
+import {
+  CAMERA_PRESETS,
+  GLINT_MODES,
+  MAX_CANVAS_SIZE,
+  MIN_CANVAS_SIZE,
+  type RenderType,
+  TROPICAL_FISH_MODES,
+} from './agentProtocol.ts'
+import { FILE_FORMATS, formatVersionSchema, IsoDateSchema, MinecraftVersionSchema } from './assetFormat.ts'
+import { ASSET_CATEGORIES, type AssetCategory } from './assetIndex.ts'
+import { ReportPathSchema } from './collectionLayout.ts'
+import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
+import { ENTITY_SCALE_MODES, MAX_PADDING_PERCENT } from './renderSettings.ts'
+
+/** `tracks` of a current collection: it follows the latest stable version. */
+export const TRACKS_LATEST_RELEASE = 'latest-release'
+
+/**
+ * Upper bounds of the comparison settings: a looser threshold could call a changed image unchanged.
+ * Provisional, until the calibration on two real generations (docs/RENDERING_GUIDE.md, section 10).
+ */
+export const COMPARE_LIMITS = {
+  /** Largest difference of one channel (0-255) still read as equal. */
+  maxChannelDelta: 32,
+  /** Largest share of pixels, in percent, that may differ in an equivalent image. */
+  maxDifferentPixelsPercent: 5,
+  /** Share of the elements unchanged by fingerprint that are rendered again and compared. */
+  controlSamplePercent: 100,
+} as const
+
+/** A language code as the profile asks for it, lower case: `en_us`, `fr_fr`, `enws`. */
+export const LanguageCodeSchema = z.string().regex(/^[a-z][a-z0-9_]{1,15}$/)
+
+function unique<T>(values: readonly T[]): boolean {
+  return new Set(values).size === values.length
+}
+
+/**
+ * The render that produces the images of each category (A.3). Defined here so that the engine and
+ * the window (which cannot import core) share one table.
+ */
+export const CATEGORY_RENDER: { readonly [C in AssetCategory]: RenderType } = {
+  entities: 'entity',
+  blockstates: 'blockstate',
+  special: 'inventory',
+  redstone: 'inventory',
+  plants: 'inventory',
+  equipment: 'inventory',
+  blocks: 'inventory',
+  items: 'inventory',
+  other: 'inventory',
+}
+
+export const ProfileRenderSchema = z.object({
+  /** Side of every image, in pixels. */
+  size: z.int().min(MIN_CANVAS_SIZE).max(MAX_CANVAS_SIZE),
+  supersample: z.union([z.literal(1), z.literal(2), z.literal(4)]),
+  glint: z.enum(GLINT_MODES),
+  entityScale: z.enum(ENTITY_SCALE_MODES),
+  /** Cameras of the entity portraits; `default` adds nothing to the key and the file name. */
+  cameras: z.array(z.enum(CAMERA_PRESETS)).min(1).refine(unique, { message: 'a camera is listed twice' }),
+  /** Margin of block views and entity portraits, in percent of size; inventory icons keep the game's framing. */
+  paddingPercent: z.number().min(0).max(MAX_PADDING_PERCENT),
+})
+
+export const ProfileIncludeSchema = z.object({
+  inventory: z.boolean(),
+  blockstate: z.boolean(),
+  entity: z.boolean(),
+  /** `all`, or the categories kept (A.3). */
+  categories: z.union([
+    z.literal('all'),
+    z.array(z.enum(ASSET_CATEGORIES)).min(1).refine(unique, { message: 'a category is listed twice' }),
+  ]),
+  includeBabies: z.boolean(),
+  tropicalFish: z.enum(TROPICAL_FISH_MODES),
+})
+
+export const ProfileCompareSchema = z.object({
+  maxChannelDelta: z.int().min(0).max(COMPARE_LIMITS.maxChannelDelta),
+  maxDifferentPixelsPercent: z.number().min(0).max(COMPARE_LIMITS.maxDifferentPixelsPercent),
+  controlSamplePercent: z.number().min(0).max(COMPARE_LIMITS.controlSamplePercent),
+})
+
+export const CollectionProfileSchema = z
+  .object({
+    render: ProfileRenderSchema,
+    include: ProfileIncludeSchema,
+    /** Languages of the names, besides en_us which is always there. */
+    languages: z.array(LanguageCodeSchema).min(1).refine(unique, { message: 'a language is listed twice' }),
+    compare: ProfileCompareSchema,
+    /** Always empty in format 1.0: a collection renders the game's own resources only. */
+    resourcePacks: z.array(z.unknown()).max(0, { message: 'resource packs are not supported in format 1.0' }),
+  })
+  .superRefine((profile, ctx) => {
+    const { inventory, blockstate, entity } = profile.include
+    if (!inventory && !blockstate && !entity) {
+      ctx.addIssue({ code: 'custom', message: 'the profile renders nothing', path: ['include'] })
+    }
+  })
+export type CollectionProfile = z.infer<typeof CollectionProfileSchema>
+
+/** The profile of A.5: what a new collection gets unless told otherwise. */
+export const DEFAULT_COLLECTION_PROFILE: CollectionProfile = {
+  render: { size: 512, supersample: 4, glint: 'off', entityScale: 'fit', cameras: ['default'], paddingPercent: 4 },
+  include: {
+    inventory: true,
+    blockstate: true,
+    entity: true,
+    categories: 'all',
+    includeBabies: false,
+    tropicalFish: 'named',
+  },
+  languages: ['en_us'],
+  compare: { maxChannelDelta: 3, maxDifferentPixelsPercent: 0.1, controlSamplePercent: 2 },
+  resourcePacks: [],
+}
+
+export const LastGenerationSchema = z.object({
+  /** When the last generation or update was integrated. */
+  at: IsoDateSchema,
+  /** The render session that produced its images; null when nothing had to be rendered. */
+  session: z.string().min(1).nullable(),
+  /** Its integration report, relative to the collection folder. */
+  report: ReportPathSchema,
+})
+
+/** What collection.json holds, and the rules of A.5 that tie the fields together. */
+export function collectionProblems(collection: {
+  kind: (typeof COLLECTION_KINDS)[number]
+  frozen: boolean
+  minecraftVersion: string
+  tracks: string
+  revision: number
+  lastGeneration: unknown
+}): { message: string; path: string }[] {
+  const problems: { message: string; path: string }[] = []
+  if (collection.kind === 'current') {
+    if (collection.tracks !== TRACKS_LATEST_RELEASE) {
+      problems.push({ message: `a current collection tracks ${TRACKS_LATEST_RELEASE}`, path: 'tracks' })
+    }
+  } else if (collection.tracks !== collection.minecraftVersion) {
+    problems.push({
+      message: `a ${collection.kind} collection tracks its fixed version (minecraftVersion)`,
+      path: 'tracks',
+    })
+  }
+  if (collection.frozen && (collection.kind === 'current' || collection.kind === 'snapshot')) {
+    problems.push({ message: `a ${collection.kind} collection is never frozen`, path: 'frozen' })
+  }
+  if (collection.frozen && collection.revision === 0) {
+    problems.push({ message: 'a collection is frozen only after its first integration', path: 'frozen' })
+  }
+  if (collection.kind === 'historical' && collection.revision > 0 && !collection.frozen) {
+    problems.push({ message: 'a historical collection is frozen after its first integration', path: 'frozen' })
+  }
+  if ((collection.revision === 0) !== (collection.lastGeneration === null)) {
+    problems.push({
+      message: 'lastGeneration is null exactly until the first integration (revision 0)',
+      path: 'lastGeneration',
+    })
+  }
+  return problems
+}
+
+export const CollectionManifestSchema = z
+  .object({
+    format: z.literal(FILE_FORMATS.collection.format),
+    formatVersion: formatVersionSchema(1),
+    id: CollectionIdSchema,
+    /** Display name; renaming a collection changes this, never its id or its folder. */
+    name: z.string().min(1).max(200),
+    kind: z.enum(COLLECTION_KINDS),
+    /** Historical collections after their first integration, and custom ones by choice: read and verify only. */
+    frozen: z.boolean(),
+    /** Version of the content: the version of the last integration, or the one chosen at creation. */
+    minecraftVersion: MinecraftVersionSchema,
+    /** `latest-release` for a current collection, otherwise its fixed version. */
+    tracks: z.union([z.literal(TRACKS_LATEST_RELEASE), MinecraftVersionSchema]),
+    /** 0 at creation, plus one at each integration. */
+    revision: z.int().min(0),
+    profile: CollectionProfileSchema,
+    createdAt: IsoDateSchema,
+    /** null until the first integration. */
+    lastGeneration: LastGenerationSchema.nullable(),
+  })
+  .superRefine((collection, ctx) => {
+    for (const problem of collectionProblems(collection)) {
+      ctx.addIssue({ code: 'custom', message: problem.message, path: [problem.path] })
+    }
+  })
+  .meta({ title: 'MAS collection', description: 'collections/<id>/collection.json (mas.collection 1.x).' })
+export type CollectionManifest = z.infer<typeof CollectionManifestSchema>

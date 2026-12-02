@@ -1,0 +1,26 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/cli"
+    },
+    {
+      "path": "packages/sdk"
+    },
+    {
+      "path": "apps/desktop/tsconfig.node.json"
+    },
+    {
+      "path": "apps/desktop/tsconfig.web.json"
+    },
+    {
+      "path": "tsconfig.tooling.json"
+    }
+  ]
+}

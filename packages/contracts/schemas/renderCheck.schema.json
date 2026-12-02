@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "const": 1
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sessionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sessionDir": {
+      "type": "string",
+      "minLength": 1
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "supersample": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "size",
+        "supersample"
+      ]
+    },
+    "images": {
+      "type": "object",
+      "properties": {
+        "checked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "notRendered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "checked",
+        "passed",
+        "failed",
+        "notRendered"
+      ]
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^(inventory|blockstate|entity):[a-z0-9_.-]+:[a-z0-9_./-]+#[a-z0-9_.-]*(@(front|side|back))?$"
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[a-z0-9_-][a-z0-9_.@-]*(\\/[a-z0-9_-][a-z0-9_.@-]*)*\\.png$"
+          },
+          "checks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "missing_file",
+                "unreadable_png",
+                "dimensions",
+                "pixel_hash_mismatch",
+                "empty",
+                "clipped",
+                "missing_texture",
+                "no_transparency",
+                "outside_margin"
+              ]
+            }
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "file",
+          "checks",
+          "messages"
+        ]
+      }
+    },
+    "expectations": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "witness": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  },
+                  "failures": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "witness",
+                  "target",
+                  "passed",
+                  "failures"
+                ]
+              }
+            },
+            "notInSession": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "file",
+            "passed",
+            "failed",
+            "results",
+            "notInSession"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectationsNote": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "sessionId",
+    "sessionDir",
+    "settings",
+    "images",
+    "failures",
+    "expectations",
+    "expectationsNote",
+    "ok"
+  ],
+  "title": "mas render check",
+  "description": "Output of `mas render check <session> --json`."
+}

@@ -1,0 +1,391 @@
+{
+  "schema": "mas-entity-catalog/1",
+  "family": "fabric-1.21.5-1.21.11",
+  "groups": {
+    "minecraft:allay": "animal",
+    "minecraft:armadillo": "animal",
+    "minecraft:bat": "animal",
+    "minecraft:bee": "animal",
+    "minecraft:camel": "animal",
+    "minecraft:cat": "animal",
+    "minecraft:chicken": "animal",
+    "minecraft:cow": "animal",
+    "minecraft:donkey": "animal",
+    "minecraft:fox": "animal",
+    "minecraft:frog": "animal",
+    "minecraft:goat": "animal",
+    "minecraft:happy_ghast": "animal",
+    "minecraft:horse": "animal",
+    "minecraft:llama": "animal",
+    "minecraft:mooshroom": "animal",
+    "minecraft:mule": "animal",
+    "minecraft:ocelot": "animal",
+    "minecraft:panda": "animal",
+    "minecraft:parrot": "animal",
+    "minecraft:pig": "animal",
+    "minecraft:polar_bear": "animal",
+    "minecraft:rabbit": "animal",
+    "minecraft:sheep": "animal",
+    "minecraft:skeleton_horse": "animal",
+    "minecraft:sniffer": "animal",
+    "minecraft:strider": "animal",
+    "minecraft:trader_llama": "animal",
+    "minecraft:turtle": "animal",
+    "minecraft:wolf": "animal",
+
+    "minecraft:axolotl": "aquatic",
+    "minecraft:cod": "aquatic",
+    "minecraft:dolphin": "aquatic",
+    "minecraft:glow_squid": "aquatic",
+    "minecraft:nautilus": "aquatic",
+    "minecraft:pufferfish": "aquatic",
+    "minecraft:salmon": "aquatic",
+    "minecraft:squid": "aquatic",
+    "minecraft:tadpole": "aquatic",
+    "minecraft:tropical_fish": "aquatic",
+
+    "minecraft:blaze": "monster",
+    "minecraft:bogged": "monster",
+    "minecraft:breeze": "monster",
+    "minecraft:camel_husk": "monster",
+    "minecraft:cave_spider": "monster",
+    "minecraft:creaking": "monster",
+    "minecraft:creeper": "monster",
+    "minecraft:drowned": "monster",
+    "minecraft:elder_guardian": "monster",
+    "minecraft:enderman": "monster",
+    "minecraft:endermite": "monster",
+    "minecraft:evoker": "monster",
+    "minecraft:ghast": "monster",
+    "minecraft:giant": "monster",
+    "minecraft:guardian": "monster",
+    "minecraft:hoglin": "monster",
+    "minecraft:husk": "monster",
+    "minecraft:illusioner": "monster",
+    "minecraft:magma_cube": "monster",
+    "minecraft:parched": "monster",
+    "minecraft:phantom": "monster",
+    "minecraft:piglin": "monster",
+    "minecraft:piglin_brute": "monster",
+    "minecraft:pillager": "monster",
+    "minecraft:ravager": "monster",
+    "minecraft:shulker": "monster",
+    "minecraft:silverfish": "monster",
+    "minecraft:skeleton": "monster",
+    "minecraft:slime": "monster",
+    "minecraft:spider": "monster",
+    "minecraft:stray": "monster",
+    "minecraft:vex": "monster",
+    "minecraft:vindicator": "monster",
+    "minecraft:warden": "monster",
+    "minecraft:witch": "monster",
+    "minecraft:wither_skeleton": "monster",
+    "minecraft:zoglin": "monster",
+    "minecraft:zombie": "monster",
+    "minecraft:zombie_horse": "monster",
+    "minecraft:zombie_nautilus": "monster",
+    "minecraft:zombie_villager": "monster",
+    "minecraft:zombified_piglin": "monster",
+
+    "minecraft:villager": "villager",
+    "minecraft:wandering_trader": "villager",
+
+    "minecraft:copper_golem": "golem",
+    "minecraft:iron_golem": "golem",
+    "minecraft:snow_golem": "golem",
+
+    "minecraft:ender_dragon": "boss",
+    "minecraft:wither": "boss",
+
+    "minecraft:acacia_boat": "vehicle",
+    "minecraft:acacia_chest_boat": "vehicle",
+    "minecraft:bamboo_chest_raft": "vehicle",
+    "minecraft:bamboo_raft": "vehicle",
+    "minecraft:birch_boat": "vehicle",
+    "minecraft:birch_chest_boat": "vehicle",
+    "minecraft:cherry_boat": "vehicle",
+    "minecraft:cherry_chest_boat": "vehicle",
+    "minecraft:dark_oak_boat": "vehicle",
+    "minecraft:dark_oak_chest_boat": "vehicle",
+    "minecraft:jungle_boat": "vehicle",
+    "minecraft:jungle_chest_boat": "vehicle",
+    "minecraft:mangrove_boat": "vehicle",
+    "minecraft:mangrove_chest_boat": "vehicle",
+    "minecraft:oak_boat": "vehicle",
+    "minecraft:oak_chest_boat": "vehicle",
+    "minecraft:pale_oak_boat": "vehicle",
+    "minecraft:pale_oak_chest_boat": "vehicle",
+    "minecraft:spruce_boat": "vehicle",
+    "minecraft:spruce_chest_boat": "vehicle",
+    "minecraft:minecart": "vehicle",
+    "minecraft:chest_minecart": "vehicle",
+    "minecraft:command_block_minecart": "vehicle",
+    "minecraft:furnace_minecart": "vehicle",
+    "minecraft:hopper_minecart": "vehicle",
+    "minecraft:spawner_minecart": "vehicle",
+    "minecraft:tnt_minecart": "vehicle",
+
+    "minecraft:arrow": "projectile",
+    "minecraft:breeze_wind_charge": "projectile",
+    "minecraft:dragon_fireball": "projectile",
+    "minecraft:egg": "projectile",
+    "minecraft:ender_pearl": "projectile",
+    "minecraft:experience_bottle": "projectile",
+    "minecraft:fireball": "projectile",
+    "minecraft:firework_rocket": "projectile",
+    "minecraft:fishing_bobber": "projectile",
+    "minecraft:lingering_potion": "projectile",
+    "minecraft:llama_spit": "projectile",
+    "minecraft:shulker_bullet": "projectile",
+    "minecraft:small_fireball": "projectile",
+    "minecraft:snowball": "projectile",
+    "minecraft:spectral_arrow": "projectile",
+    "minecraft:splash_potion": "projectile",
+    "minecraft:trident": "projectile",
+    "minecraft:wind_charge": "projectile",
+    "minecraft:wither_skull": "projectile",
+
+    "minecraft:armor_stand": "decoration",
+    "minecraft:end_crystal": "decoration",
+    "minecraft:glow_item_frame": "decoration",
+    "minecraft:item_frame": "decoration",
+    "minecraft:leash_knot": "decoration",
+    "minecraft:mannequin": "decoration",
+    "minecraft:painting": "decoration",
+
+    "minecraft:area_effect_cloud": "other",
+    "minecraft:block_display": "other",
+    "minecraft:evoker_fangs": "other",
+    "minecraft:experience_orb": "other",
+    "minecraft:eye_of_ender": "other",
+    "minecraft:falling_block": "other",
+    "minecraft:interaction": "other",
+    "minecraft:item": "other",
+    "minecraft:item_display": "other",
+    "minecraft:lightning_bolt": "other",
+    "minecraft:marker": "other",
+    "minecraft:ominous_item_spawner": "other",
+    "minecraft:player": "other",
+    "minecraft:text_display": "other",
+    "minecraft:tnt": "other"
+  },
+  "entities": {
+    "minecraft:sheep": {
+      "dimensions": [{ "name": "color", "discover": "dye_color", "nbt": "{Color:$value}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:shulker": {
+      "dimensions": [{ "name": "color", "discover": "shulker_color", "nbt": "{Color:$value}" }]
+    },
+    "minecraft:cat": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:cat_variant", "nbt": "{variant:\"$value\"}" }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:wolf": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:wolf_variant", "nbt": "{variant:\"$value\"}" }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:frog": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:frog_variant", "nbt": "{variant:\"$value\"}" }
+      ]
+    },
+    "minecraft:axolotl": {
+      "dimensions": [{ "name": "variant", "discover": "axolotl_variant", "nbt": "{Variant:$value}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:parrot": {
+      "dimensions": [{ "name": "variant", "discover": "parrot_variant", "nbt": "{Variant:$value}" }]
+    },
+    "minecraft:rabbit": {
+      "dimensions": [{ "name": "variant", "discover": "rabbit_variant", "nbt": "{RabbitType:$value}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:fox": {
+      "dimensions": [{ "name": "variant", "discover": "fox_variant", "nbt": "{Type:\"$value\"}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:llama": {
+      "dimensions": [{ "name": "variant", "discover": "llama_variant", "nbt": "{Variant:$value}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:trader_llama": {
+      "dimensions": [{ "name": "variant", "discover": "llama_variant", "nbt": "{Variant:$value}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:mooshroom": {
+      "dimensions": [{ "name": "variant", "discover": "mooshroom_variant", "nbt": "{Type:\"$value\"}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:panda": {
+      "dimensions": [
+        { "name": "gene", "discover": "panda_gene", "nbt": "{MainGene:\"$value\",HiddenGene:\"$value\"}" }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:horse": {
+      "dimensions": [{ "name": "coat", "discover": "horse_coat", "nbt": "{Variant:$value}" }],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:villager": {
+      "dimensions": [
+        { "name": "type", "discover": "registry:minecraft:villager_type", "nbt": "{VillagerData:{type:\"$value\"}}" },
+        {
+          "name": "profession",
+          "discover": "registry:minecraft:villager_profession",
+          "nbt": "{VillagerData:{profession:\"$value\"}}"
+        },
+        {
+          "name": "level",
+          "option": "villagerLevels",
+          "values": [
+            { "key": "novice", "nbt": "{VillagerData:{level:1}}" },
+            { "key": "apprentice", "nbt": "{VillagerData:{level:2}}" },
+            { "key": "journeyman", "nbt": "{VillagerData:{level:3}}" },
+            { "key": "expert", "nbt": "{VillagerData:{level:4}}" },
+            { "key": "master", "nbt": "{VillagerData:{level:5}}" }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:zombie_villager": {
+      "dimensions": [
+        { "name": "type", "discover": "registry:minecraft:villager_type", "nbt": "{VillagerData:{type:\"$value\"}}" },
+        {
+          "name": "profession",
+          "discover": "registry:minecraft:villager_profession",
+          "nbt": "{VillagerData:{profession:\"$value\"}}"
+        },
+        {
+          "name": "level",
+          "option": "villagerLevels",
+          "values": [
+            { "key": "novice", "nbt": "{VillagerData:{level:1}}" },
+            { "key": "apprentice", "nbt": "{VillagerData:{level:2}}" },
+            { "key": "journeyman", "nbt": "{VillagerData:{level:3}}" },
+            { "key": "expert", "nbt": "{VillagerData:{level:4}}" },
+            { "key": "master", "nbt": "{VillagerData:{level:5}}" }
+          ]
+        }
+      ],
+      "baby": "{IsBaby:1b}"
+    },
+    "minecraft:cow": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:cow_variant", "nbt": "{variant:\"$value\"}" }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:pig": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:pig_variant", "nbt": "{variant:\"$value\"}" }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:chicken": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:chicken_variant", "nbt": "{variant:\"$value\"}" }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:tropical_fish": {
+      "dimensions": [
+        {
+          "name": "variant",
+          "option": "tropicalFish:named",
+          "discover": "tropical_fish_named",
+          "nbt": "{Variant:$value}"
+        },
+        {
+          "name": "variant_all",
+          "option": "tropicalFish:all",
+          "discover": "tropical_fish_all",
+          "nbt": "{Variant:$value}"
+        }
+      ]
+    },
+    "minecraft:slime": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            { "key": "1", "nbt": "{Size:0}" },
+            { "key": "2", "nbt": "{Size:1}" },
+            { "key": "4", "nbt": "{Size:3}" }
+          ]
+        }
+      ]
+    },
+    "minecraft:magma_cube": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            { "key": "1", "nbt": "{Size:0}" },
+            { "key": "2", "nbt": "{Size:1}" },
+            { "key": "4", "nbt": "{Size:3}" }
+          ]
+        }
+      ]
+    },
+    "minecraft:phantom": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            { "key": "1", "nbt": "{size:1}" },
+            { "key": "2", "nbt": "{size:2}" },
+            { "key": "4", "nbt": "{size:4}" }
+          ]
+        }
+      ]
+    },
+    "minecraft:creeper": {
+      "dimensions": [
+        {
+          "name": "power",
+          "values": [
+            { "key": "normal", "nbt": "{powered:0b}" },
+            { "key": "charged", "nbt": "{powered:1b}" }
+          ]
+        }
+      ]
+    },
+    "minecraft:painting": {
+      "dimensions": [
+        { "name": "variant", "discover": "registry:minecraft:painting_variant", "nbt": "{variant:\"$value\"}" }
+      ]
+    },
+
+    "minecraft:armadillo": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:bee": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:camel": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:dolphin": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:donkey": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:glow_squid": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:goat": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:happy_ghast": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:hoglin": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:mule": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:nautilus": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:ocelot": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:polar_bear": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:skeleton_horse": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:sniffer": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:squid": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:strider": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:turtle": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:zombie_horse": { "dimensions": [], "baby": "{Age:-24000}" },
+    "minecraft:drowned": { "dimensions": [], "baby": "{IsBaby:1b}" },
+    "minecraft:husk": { "dimensions": [], "baby": "{IsBaby:1b}" },
+    "minecraft:piglin": { "dimensions": [], "baby": "{IsBaby:1b}" },
+    "minecraft:zoglin": { "dimensions": [], "baby": "{IsBaby:1b}" },
+    "minecraft:zombie": { "dimensions": [], "baby": "{IsBaby:1b}" },
+    "minecraft:zombified_piglin": { "dimensions": [], "baby": "{IsBaby:1b}" }
+  }
+}

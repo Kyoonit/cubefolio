@@ -1,0 +1,19 @@
+/* The missing-library screen: the error and its actions, then a note or two under it. */
+.mas-library-missing {
+  display: grid;
+  gap: var(--mas-space-4);
+}
+
+.mas-library-missing__note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mas-space-2);
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-library-missing__note > .mas-icon {
+  flex: none;
+  margin-block-start: 0.15em;
+}

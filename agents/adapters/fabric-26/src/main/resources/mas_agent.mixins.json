@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.fabric26.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "BlockModelRenderStateAccessor",
+    "ChristmasChestMixin",
+    "FramerateLimitTrackerMixin",
+    "ItemLayerAccessor",
+    "ItemStackRenderStateAccessor",
+    "MinecraftMixin",
+    "NeedleRestMixin",
+    "SpriteAnimationMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

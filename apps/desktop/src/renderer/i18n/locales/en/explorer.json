@@ -1,0 +1,329 @@
+{
+  "description": "Every element of a collection, as the game rendered it: search, filter, and open the sheet of one.",
+  "toolbar": {
+    "collection": "Collection",
+    "collectionOption": "{{name}} ({{version}})",
+    "noVersion": "no version",
+    "frozen": "Frozen"
+  },
+  "search": {
+    "label": "Search",
+    "placeholder": "Name or identifier",
+    "hint": "Ctrl+K or / places the cursor here. One typo per word is tolerated.",
+    "corrected": "Some words were matched despite a typo.",
+    "didYouMean": "Did you mean “{{text}}”?"
+  },
+  "filters": {
+    "title": "Filters",
+    "titleCount_one": "Filters ({{count, number}} set)",
+    "titleCount_other": "Filters ({{count, number}} set)",
+    "inForce": "Filters in force",
+    "add": "Add a value…",
+    "none": "No other value",
+    "any": "Either",
+    "choice": "{{value}} ({{number}})",
+    "names": {
+      "types": "Type",
+      "renders": "Render",
+      "categories": "Category",
+      "tabs": "Creative tab",
+      "addedIn": "Version added",
+      "addedFrom": "Added from",
+      "addedTo": "Added until",
+      "lastUpdate": "At the latest update",
+      "statuses": "Status",
+      "variants": "Variants",
+      "entityGroups": "Entity group"
+    }
+  },
+  "values": {
+    "types": { "block": "Block", "item": "Item", "entity": "Entity" },
+    "renders": { "inventory": "Inventory icon", "blockstate": "Block view", "entity": "Entity portrait" },
+    "categories": {
+      "entities": "Entities",
+      "blockstates": "Block states",
+      "special": "Special",
+      "redstone": "Redstone",
+      "plants": "Plants",
+      "equipment": "Equipment",
+      "blocks": "Blocks",
+      "items": "Items",
+      "other": "Other"
+    },
+    "statuses": { "active": "Active", "removed": "Removed" },
+    "lastUpdate": { "new": "New", "updated": "Modified" },
+    "variants": { "with": "With variants", "without": "Without variants" },
+    "entityGroups": {
+      "animal": "Animals",
+      "aquatic": "Aquatic",
+      "monster": "Monsters",
+      "villager": "Villagers",
+      "golem": "Golems",
+      "vehicle": "Vehicles",
+      "projectile": "Projectiles",
+      "decoration": "Decorations",
+      "boss": "Bosses",
+      "other": "Other"
+    }
+  },
+  "view": {
+    "sort": "Sort by",
+    "sorts": { "game": "Game order", "name": "Name", "id": "Identifier" },
+    "size": "Thumbnail size",
+    "sizes": { "sm": "Small", "md": "Medium", "lg": "Large" },
+    "group": "Group the variants under their element"
+  },
+  "results": {
+    "count_one": "{{count, number}} element",
+    "count_other": "{{count, number}} elements",
+    "countGrouped_one": "{{count, number}} element, variants grouped",
+    "countGrouped_other": "{{count, number}} elements, variants grouped",
+    "toSheet": "Go to the sheet",
+    "toGrid": "Back to the element in the grid"
+  },
+  "group": {
+    "heading": "The variants of one element",
+    "leave": "Show every element"
+  },
+  "grid": {
+    "label": "Elements of {{name}}",
+    "loading": "Loading the elements",
+    "fileMissing": "File missing",
+    "unavailable": "No thumbnail",
+    "variants_one": "{{count, number}} variant",
+    "variants_other": "{{count, number}} variants"
+  },
+  "missing": {
+    "heading": "Some images are missing from the disk",
+    "body": "Their files were moved or deleted outside the application. Verifying the library lists every missing or damaged file, without changing anything.",
+    "verify": "Verify the library",
+    "started": "The verification is running; its report will be in Reports.",
+    "refused": "The verification could not start"
+  },
+  "gallery": {
+    "title": "Entity gallery",
+    "description": "The entities of the collection by group, their variants folded.",
+    "open": "Entity gallery",
+    "leave": "All elements",
+    "groupLabel": "Entities: {{group}}",
+    "count_one": "{{count, number}} entity",
+    "count_other": "{{count, number}} entities"
+  },
+  "running": {
+    "render": {
+      "heading": "Images are being rendered for this collection",
+      "body": "Explorer stays usable. The new images appear here once they are integrated."
+    },
+    "integrate": {
+      "heading": "Images are being integrated into this collection",
+      "body": "The grid is read again when the integration ends."
+    },
+    "verify": {
+      "heading": "This collection is being verified",
+      "body": "Nothing is changed; the report will be in Reports."
+    },
+    "other": {
+      "heading": "An operation runs on this collection",
+      "body": "Explorer stays usable."
+    },
+    "count": "{{done}} of {{total}}"
+  },
+  "states": {
+    "listFailed": "The collections could not be read",
+    "searchFailed": "The search failed",
+    "noCollection": {
+      "title": "No collection yet",
+      "body": "Create a collection: the game renders its elements, then they appear here.",
+      "action": "Create a collection"
+    },
+    "notGenerated": {
+      "title": "This collection has never been generated",
+      "body": "Its elements appear here after its first generation and integration."
+    },
+    "empty": {
+      "title": "This collection holds no element",
+      "body": "Its generation produced no image. Its profile tells what it renders."
+    },
+    "openCollection": "Open the collection",
+    "noResult": {
+      "title": "No element matches",
+      "body": "No element passes every filter in force.",
+      "withText": "No element matches “{{text}}” with the filters in force.",
+      "clearText": "Clear the search",
+      "clearFilters": "Clear the filters"
+    },
+    "noEntity": {
+      "title": "No entity to show"
+    }
+  },
+  "sheet": {
+    "title": "Sheet",
+    "none": "Select an element to see its sheet: its image at full size, what is known of it, and its other versions.",
+    "loading": "Loading the sheet",
+    "failed": "The sheet could not be read",
+    "noVariant": "No variant",
+    "unknown": "Unknown",
+    "never": "Never",
+    "notApplicable": "Not applicable",
+    "noTab": "In no creative tab",
+    "noFingerprint": "Not recorded",
+    "pixels": "{{width}} × {{height}} px",
+    "collectionLine": "{{name}}, Minecraft {{version}}",
+    "addedLine": "{{version}}, on {{date}}",
+    "removed": "Removed in {{version}}",
+    "frozen": "Frozen collection",
+    "fileMissing": "File missing",
+    "missingHeading": "The image file is missing",
+    "missingBody": "The index lists this image, but its file is not on the disk. Verifying the library says what is missing or damaged.",
+    "copyId": "Copy the identifier",
+    "copyKey": "Copy the key",
+    "copiedId": "Identifier copied.",
+    "copiedKey": "Key copied.",
+    "copyFailed": "The clipboard refused the copy.",
+    "openFile": "Open the file",
+    "openFolder": "Show in its folder",
+    "openArchived": "Open",
+    "archivedIn": "Image of {{version}}",
+    "fileFailed": "The file could not be opened",
+    "notOpened": "The system did not open it.",
+    "showGroup": "Show these variants in the grid",
+    "sections": {
+      "element": "Element",
+      "versions": "Versions",
+      "legacy": "Historical data",
+      "fingerprints": "Fingerprints",
+      "archived": "Earlier images",
+      "regenerate": "Regenerate"
+    },
+    "fields": {
+      "id": "Identifier",
+      "key": "Key",
+      "variant": "Variant",
+      "english": "English name",
+      "type": "Type",
+      "render": "Render",
+      "category": "Category",
+      "tabs": "Creative tabs",
+      "stack": "Stack size",
+      "size": "Dimensions",
+      "entityGroup": "Entity group",
+      "camera": "Camera",
+      "collection": "Collection",
+      "renderedWith": "Rendered with",
+      "verifiedWith": "Verified with",
+      "addedIn": "Added in",
+      "updatedIn": "Updated in",
+      "removedIn": "Removed in",
+      "numericId": "Numeric identifier",
+      "meta": "Metadata value",
+      "unlocalized": "Unlocalized name",
+      "sha256": "SHA-256 of the file",
+      "pixelHash": "Pixel fingerprint",
+      "fingerprint": "Source fingerprint",
+      "status": "Status",
+      "file": "File"
+    },
+    "variants": {
+      "title_one": "Variant ({{count, number}})",
+      "title_other": "Variants ({{count, number}})",
+      "explain": "Choose a variant to see its sheet.",
+      "pick": "Choose the variant to compare with this one.",
+      "choose": "Variant {{variant}}",
+      "compare": "Compare with another variant",
+      "stopCompare": "Stop choosing",
+      "pages": "Pages of the variants"
+    },
+    "regenerate": {
+      "action": "Regenerate this element",
+      "explain": "Renders it again with Minecraft {{version}}. The new image waits for your review before it replaces this one.",
+      "blocked": {
+        "frozen": "A frozen collection is read and verified only: it is never regenerated.",
+        "running": "An operation runs on this collection: wait for its end.",
+        "removed": "This element was removed from the game: there is nothing to render.",
+        "neverIntegrated": "The collection has never been integrated: generate it first.",
+        "staged": "Images already wait in the staging area of this collection: integrate or discard them first.",
+        "license": "Confirm in Settings that you own Minecraft: Java Edition to render.",
+        "other": "The engine does not offer it:"
+      },
+      "confirmTitle": "Regenerate {{name}}?",
+      "confirmBody": "Minecraft {{version}} renders this element again in a game session.",
+      "affects": {
+        "render": "A new image of this element is rendered.",
+        "staging": "It waits in the staging area of the collection, for review in Updates."
+      },
+      "untouched": {
+        "image": "The image of the collection stays until you accept and integrate the new one.",
+        "others": "No other element is touched."
+      },
+      "confirm": "Regenerate",
+      "startedHeading": "The element is being rendered again",
+      "startedBody": "Follow it in the activity bar. Its new image will wait for review in Updates.",
+      "review": "Open the review",
+      "refused": "The regeneration was refused"
+    }
+  },
+  "across": {
+    "title": "In the other versions",
+    "loading": "Looking for the element in the other collections",
+    "failed": "The other collections could not be read",
+    "alone": "The library has no other collection.",
+    "version": "Minecraft {{version}}",
+    "noVersion": "No version",
+    "absentShort": "Absent",
+    "removedIn": "Removed in {{version}}",
+    "compare": "Compare",
+    "open": "Open there",
+    "history": "See its whole history",
+    "pages": "Pages of the collections",
+    "states": {
+      "current": "This collection",
+      "mapped": "Absent under this identifier; known here as {{id}}.",
+      "absent": "Absent from this version.",
+      "not-generated": "This collection has never been generated.",
+      "unreadable": "This collection cannot be read:"
+    }
+  },
+  "compare": {
+    "title": "Comparison",
+    "titleOf": "Comparison: {{name}}",
+    "description": "Keys 1 to 4 change the mode; +, - and 0 change the zoom.",
+    "loading": "Loading the two images",
+    "failed": "An image of the comparison could not be read",
+    "side": "{{collection}}, {{variant}}",
+    "before": "Left image",
+    "after": "Right image",
+    "reasonVariants": "two variants of one element ({{left}} and {{right}})",
+    "reasonVersions": "the same element in Minecraft {{left}} and {{right}}",
+    "openInExplorer": "Open in Explorer"
+  },
+  "history": {
+    "title": "History of {{id}}",
+    "description": "Its image in every collection, from the oldest version. Choose two points to compare them.",
+    "loading": "Looking for the element in every collection",
+    "failed": "The history could not be read",
+    "renders": "Render",
+    "renderCamera": "{{render}}, {{camera}}",
+    "timeline": "History of {{name}}",
+    "pickFirst": "Choose a first version, then a second: their comparison opens.",
+    "pickSecond": "{{version}} is chosen: choose the version to compare it with.",
+    "collections": "Collections",
+    "mapping": "{{from}} became {{to}} ({{source}}).",
+    "sources": {
+      "flattening": "the flattening of 1.13",
+      "rename": "a rename",
+      "manual": "a mapping added by hand"
+    },
+    "states": {
+      "found": "Present.",
+      "changed": "Modified",
+      "back": "Back after an absence",
+      "removed": "Removed"
+    },
+    "none": {
+      "title": "No collection holds this element",
+      "body_one": "The only collection of the library does not hold it.",
+      "body_other": "None of the {{count, number}} collections of the library holds it.",
+      "action": "Back to Explorer"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+name: Bug
+description: Incorrect behaviour of the application, the engine or the command line
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Application version (or commit)
+    validations:
+      required: true
+  - type: input
+    id: minecraft
+    attributes:
+      label: Minecraft version and collection concerned
+      placeholder: "26.3 — Vanilla Current"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and actual result
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log excerpt
+      description: Remove any personal path or token before pasting.
+      render: text

@@ -1,0 +1,17 @@
+{
+  "name": "@mas/contracts",
+  "version": "1.0.0-beta.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Single source of every Cubefolio format: zod schemas, TypeScript types and generated JSON schemas.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ipc": "./src/ipc/index.ts",
+    "./ipc/channels": "./src/ipc/channels.ts",
+    "./schemas/*": "./schemas/*"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

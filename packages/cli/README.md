@@ -1,0 +1,341 @@
+# @mas/cli: the `mas` command
+
+The Cubefolio command line. It calls `@mas/core` and contains no engine logic of its own.
+
+In development, from the repository root:
+
+```text
+npm run mas -- --version
+npm run mas -- doctor
+npm run mas -- doctor --json
+```
+
+## Basic commands (wave 00)
+
+| Command | Effect |
+|---|---|
+| `mas --version` (`-v`) | Prints the version (`--json`: `{"name":"mas","version":"…"}`) |
+| `mas --help` (`-h`) | Prints the help |
+| `mas doctor` | Checks Node.js, npm, Java, Git, the folders (settings, data, library), path length on Windows, disk space, and reports the graphics card |
+| `mas doctor --json` | Same report as JSON, conforming to `DoctorReportSchema` (`packages/contracts/src/doctor.ts`, schema `packages/contracts/schemas/doctorReport.schema.json`) |
+
+Exit codes: `0` success, `1` a blocking prerequisite is missing or the command failed, `2` wrong
+usage.
+
+The command line's output is in English (a tool for development and automation).
+
+## `mas doctor` checks
+
+| Identifier | Failure (`fail`) if | Warning (`warn`) if |
+|---|---|---|
+| `node` | Node.js < 24 | |
+| `npm` | npm missing or < 11 | |
+| `java` | Java missing or < 17 (`JAVA_HOME` first, otherwise `java` from the `PATH`) | Java < 25 (JDK recommended) |
+| `git` | Git missing | |
+| `configDir`, `dataDir`, `libraryDir` | folder impossible to create or write, or a file in its place | |
+| `pathLength` | | on Windows, data folder longer than 100 characters |
+| `diskSpace` | less than 1 GiB free | less than 10 GiB free, or space impossible to measure |
+| `settings` | `settings.json` unreadable or invalid (never reset) | |
+| `gpu` | never: information only | |
+
+Folders follow the order `MAS_*` variable > `settings.json` > platform default
+(`docs/ARCHITECTURE.md`).
+
+## Versions, Java, session and cache (wave 02)
+
+All these commands accept `--json` and `--help`. A `--json` output is validated by its schema from
+`packages/contracts/src/cliOutput.ts` before being written (JSON schemas in
+`packages/contracts/schemas/`). Only the result goes to standard output; progress, session states
+and warnings go to standard error.
+
+| Command | Effect | `--json` schema |
+|---|---|---|
+| `mas versions list [--snapshots]` | Versions of Mojang's catalog (released versions only, unless `--snapshots`), with the agent family and whether a built agent exists. Cached catalog: warning. | `VersionsListSchema` |
+| `mas versions install <v> [--accept-license-ownership]` | Prepares the version (jar, libraries, resources, Java, mod loader, agent) in the studio's store, with progress by phase | `VersionInstallSchema` |
+| `mas versions status <v>` | State of the version (`complete`, `partial`, `absent`), agent, Java, instance folder. Checks the presence and size of files, not their hash. | `VersionStatusSchema` |
+| `mas java list` | Java runtimes installed in the data folder | `JavaListSchema` |
+| `mas session smoke --version <v> [--accept-license-ownership]` | Prepares the version, launches the game with the agent, waits for `ready`, prints the capabilities, the registries, the studio world and the durations, then stops the game cleanly | `SessionSmokeSchema` (without the session token) |
+| `mas cache status` | Bytes and files of each part of the data folder: `store`, `runtimes`, `instances`, `sessions`, `catalog` | `CacheStatusSchema` |
+| `mas cache clean [--version <v>] [--runtimes] [--instances] [--sessions] [--yes]` | Deletes the chosen parts (see below) | `CacheCleanSchema` |
+
+Placed after a command, `--version` is that command's option (`mas session smoke --version 26.3`);
+only `mas --version` at the head prints the command line's version. The global options (`--json`,
+`-v`, `-h`) are only read at the head of the line.
+
+**Licence.** `versions install` and `session smoke` refuse (code 1, nothing is downloaded) as long as
+`settings.json` does not contain `licenseOwnership`. The `--accept-license-ownership` option attests
+that the user owns Minecraft: Java Edition and records it once and for all
+(`{"acceptedAt": "<ISO date>", "via": "cli"}`), without touching the other settings.
+
+**Version without an agent.** A version that no agent covers is refused with the message of
+`UnsupportedVersionError`, code 1, before any download and any launch.
+
+**Interruption.** Ctrl+C during `versions install` or `session smoke` stops the preparation or the
+game (process tree included) and exits with code `130`; `SIGTERM` exits with `143`. A second signal
+exits immediately.
+
+**`cache clean`.** `--version` or at least one part (`--runtimes`, `--instances`, `--sessions`) is
+required. `--version <v>` deletes that version's folders in the store (base version and the loader
+profiles that inherit from it), never the shared libraries or resources. Rules:
+
+- without `--yes`, nothing is deleted: the command lists what it would delete and exits with code `1`
+  ("rerun with --yes"); in JSON, `confirmed` is `false`, `removed` and `freedBytes` describe what
+  would be deleted. If there is nothing to delete: "Nothing to remove.", code `0`;
+- with `--yes`, `confirmed` is `true`, `removed` and `freedBytes` describe what was deleted;
+- nothing is deleted outside the data folder (real paths checked); a link or junction is deleted as a
+  link, its target is never followed or touched;
+- refused (code `1`, nothing deleted) as long as a session holds an instance's lock; the cleanup
+  itself takes these locks for the time of the deletion;
+- with `--sessions`, refused likewise as long as a render holds the lock of its session folder
+  (`session.lock`), which it keeps from start to end, game relaunches included: a running session is
+  never deleted, even between two game launches. A lock left by a dead process is taken over, with a
+  warning. Nothing is ever deleted automatically: the `sessions/` folder grows until this explicit
+  cleanup, and `cache status` gives its size.
+
+Exit codes: `0` success, `1` failure or refusal, `2` wrong usage (unknown option, missing argument),
+`130` interruption by Ctrl+C, `143` stop by `SIGTERM`.
+
+In development, with throwaway folders:
+
+```text
+MAS_DATA_DIR=<folder> MAS_CONFIG_DIR=<folder> node packages/cli/src/main.ts versions list
+```
+
+## Rendering (wave 03)
+
+Same conventions as above: `--json` validated by its schema from `cliOutput.ts`, `--help`, progress
+on standard error. `<session>` is a session identifier (a folder of `<data>/sessions/`) or the path
+of a session folder.
+
+| Command | Effect | `--json` schema |
+|---|---|---|
+| `mas render run --version <v> [--kinds inventory,blockstate,entity] [--filter <patterns>] [--size 512] [--supersample 4] [--glint off\|frozen]` | Launches the game with the agent, enumerates the items (icons, `inventory`) and the blocks (block views, `blockstate`), renders each element with at most 16 jobs in flight, checks each file and keeps the session in `<data>/sessions/<session>/` (`session.json`, `images/`, `rejected/`) | `RenderRunSchema` |
+| `mas render run --resume <session>` | Resumes an interrupted session; images already rendered and verified are kept | `RenderRunSchema` |
+| `mas render check <session> [--expectations <file>\|none]` | Redoes the quality checks of each rendered image, then measures the witnesses against `tests/visual/expectations/<version>.json` (current folder) if it exists, or against the given file; `none` skips them | `RenderCheckSchema` |
+| `mas contact-sheet <session> [--filter <patterns>] [--out <file>]` | Writes a standalone HTML page (no network) of all the images on a checkerboard, grouped by render, with name, identifier, variant and the reason for a missing image; by default `<session>/contact-sheet.html` | `ContactSheetSchema` |
+| `mas reference bless <session> [--filter <patterns>] [--replace]` | Copies the session's images, checks passed again, into the local gallery `<data>/references/<version>/` (never into the repository) | `ReferenceBlessSchema` (index: `ReferenceGallerySchema`) |
+| `mas reference compare <session> [--filter <patterns>]` | Compares each reference of the version with the session's image | `ReferenceCompareSchema` |
+| `mas bench render --version <v> [--kinds inventory\|entity] [--count 500] [--size 512] [--supersample 4]` | Throughput, render time per icon and agent memory on a sample of icons, 16 jobs in flight | `BenchRenderSchema` |
+
+**Filter.** `--filter` takes comma-separated patterns (`*` any sequence of characters, `?` one
+character), compared with the identifier (`minecraft:oak_door`), its path (`oak_door`) and, for a
+pattern that contains `__`, with `<path>__<variant>` (`potion__swiftness`). Same syntax for all
+commands; it is compiled by the engine (`compileRenderFilter`).
+
+**`render run`.** A crash relaunches the game; an element that makes it crash three times is
+quarantined. Ctrl+C stops the game (code `130`) and prints the resume command. Code `1` if two
+elements would have the same file name (nothing is rendered), if the session fails (error code, logs
+and resume command on standard error) or if a job failed or is quarantined; elements without a
+visual (`empty_render`, for example) do not cause a failure. The render options and `--resume`
+exclude each other (code `2`).
+
+**`render check`.** The visual expectations hold for the size and supersampling written in their
+file: a session rendered with other settings, or of another version, is an explicit error. Code `1`
+if an image fails a check or if a witness misses its expectations. A missing expectations file is
+reported (`expectationsNote`), without failure.
+
+**`contact-sheet`.** The page follows the two permanent interface rules: no focus outline (click,
+touch, keyboard, light and dark) and no internal scrolling, from 280 to 1440 px wide and at 150 %
+text. The tests check it in an already installed Chrome or Edge without a window (DevTools protocol,
+nothing is downloaded; `MAS_TEST_BROWSER` designates another one); without a browser, these tests are
+skipped and say so.
+
+**Reference gallery.** A reference never changes silently: if an image differs from its reference, or
+if the session has other render settings, nothing is written and the conflicts are listed (code
+`1`); `--replace` replaces them and keeps each replaced file in `<gallery>/superseded/<date>/`. A
+running or empty session, or one with an image that fails its checks, is refused. `compare` classifies
+each reference: identical, within the reproducibility tolerance (at most 0.1 % of pixels differing by
+more than 3/255), different, incomparable (other dimensions), missing (not rendered by the session)
+or absent (outside the session); code `1` for the last four.
+
+**`bench render`.** The sample's icons are taken in the game's creative order, then the others by
+identifier, and reused in turn if the game has fewer than `--count`. Throughput is given over all
+jobs and after warm-up (a tenth of the replies, 32 at most); memory comes from the agent's heartbeats
+(first, last, lowest, highest, slope per 1000 icons). Budget of `docs/TEST_PLAN.md`, section 6: 15
+icons per second at 512 px and supersampling 4 ("not applicable" for other settings), stable memory
+over 5000 icons (`--count 5000`). Images go to `<data>/sessions/bench-<date>/` and are not checked.
+Code `1` if the session fails, if no icon is rendered or if the game does not stop cleanly.
+
+## Entity portraits (wave 04)
+
+| Command | Effect | `--json` schema |
+|---|---|---|
+| `mas render run --version <v> --kinds entity [--cameras default,front,side,back] [--entity-scale fit\|shared] [--include-babies] [--tropical-fish named\|all\|none] [--villager-levels]` | Also renders entities (`entity`, absent from the default kinds): one job per entity entry and per camera | `RenderRunSchema` |
+| `mas bench render --version <v> --kinds entity [--count 500]` | Throughput and memory on a sample of portraits (camera `default`, framing `fit`, by identifier and variant) | `BenchRenderSchema` |
+
+**Entity options.** They go into `settings.entity` of the request and are refused (code `2`) if
+`--kinds` does not contain `entity`. `--cameras` is sorted in the order `default, front, side, back`,
+without duplicates; a camera other than `default` adds `@<camera>` to the key and file name
+(`entity:minecraft:zombie#@side`, `images/entity/zombie@side.png`). `--entity-scale shared` first
+measures each entity (128 px, supersampling 1, framing `fit`, images in `measure/images/entity/`),
+then renders all entities at the scale of the largest. Entities of the `other` group (effects and
+technical entities: lightning bolt, primed TNT, falling block...) are neither measured nor rendered
+at this scale: each is framed alone, its `scale.pixelsPerBlock` says so (D-55). For each
+measurement, `pixelsPerBlock` at 128 px is carried to the requested size taking the margin into
+account: `ppb × (size − 2·margin(size)) / (128 − 2·margin(128))`, where
+`margin(t) = round(t × padding.entity / 100)`; the shared scale is the minimum of these values ×
+`SHARED_SCALE_SAFETY` (0.98). It is written in `session.json`
+(`sharedScale: { pixelsPerBlock, measured, largest }`); a failed measurement is excluded, and a
+resumption does not measure again. Without any measured entity, portraits are framed (`fit`) with a
+warning. `--include-babies`, `--tropical-fish` (`named` by default) and `--villager-levels` choose
+the optional variants sent to the enumeration (`entityVariants`). With `--resume`, an entity option
+that contradicts the session is refused.
+
+**`render run` output.** Fields added to the JSON: `noVisual` (keys of elements without a visual,
+`empty_render`), `successRate` (rendered / (total − without visual), `null` if nothing is left),
+`identicalVariants` (groups of variants of the same entity, same camera, same `pixelHash` and same
+`pixelsPerBlock`: `{ id, camera, pixelHash, pixelsPerBlock, keys }`; a sign of a wrong variant
+catalog, not an error) and `sharedScale`. The text adds the lines "Success rate", "Without visual"
+with its keys, "Entities", "Shared scale" and "Identical variants".
+
+**`render check`, `reference bless`.** A portrait's checks receive its margin (check
+`outside_margin`); a witness's key includes its camera. Entity witnesses hold for `fit` framing: a
+common-scale session lists them under "Not in this session" (D-55). The reference gallery records
+each entry's camera (`camera`, `default` for the galleries of wave 03); the entity scale mode is part
+of its settings, so a session of another mode is a conflict for `bless` and is not comparable for
+`compare`.
+
+**`contact-sheet`.** Portraits are grouped by entity (one title per entity, its variants and its
+cameras side by side); each card shows its camera.
+
+**`bench render --kinds entity`.** Budget of `docs/TEST_PLAN.md`: 5 portraits per second at 512 px
+and supersampling 4 (`budget.perSecond`; the field was called `iconsPerSecond` in wave 03).
+`--kinds` takes a single kind, `inventory` (default) or `entity`.
+
+## Libraries, collections and differences (wave 06)
+
+All take `--json` (output validated by its schema from `packages/contracts`, published in
+`packages/contracts/schemas/`) and `--library <folder>` (relative to the current folder). Without
+`--library`, the library is the one from the settings, as for `doctor`: `MAS_LIBRARY_DIR`, then
+`libraryDir` of `settings.json`, then `Documents/Cubefolio Library`. A folder without a library gives
+code `1` and says what to do (`mas library init` or `--library`).
+
+| Command | Effect | `--json` schema |
+|---|---|---|
+| `mas library init` | Creates a library (`library.json`, `collections/`) in an absent or empty folder; refuses a folder that already contains something | `LibraryInitSchema` |
+| `mas library verify [--collection <id>]` | Verifies each collection (or one): index files, readable PNGs, SHA-256 and pixels, dimensions and profile resolution, images outside the index, duplicate keys and paths, inconsistent entries, transactions left open. Repairs nothing: lists the findings, writes the report (`REPORTS/<id>.json` and `.html`) and a history line, frozen collection included, and suggests the actions | `LibraryVerifySchema` |
+| `mas collection create <id> --type current\|historical\|snapshot\|custom --version <v> [profile options]` | Creates an empty collection (revision 0) with its profile, validated first | `CollectionCreateSchema` |
+| `mas collection list` | The collections: kind, version, revision, frozen, staging area, name; undeclared folders | `CollectionListSchema` |
+| `mas collection show <id>` | `collection.json`, the profile, the index elements (active, removed), the staging area, the last 10 operations of the history | `CollectionShowSchema` |
+| `mas collection rename <id> <name>` | Changes the displayed name, never the identifier or the folder; refused on a frozen collection | `CollectionRenameSchema` |
+| `mas collection duplicate <source> <new-id> [--name <name>] [--type <kind>]` | Copies file by file; the copy of a frozen collection stays frozen unless it becomes `current` or `snapshot` | `CollectionDuplicateSchema` |
+| `mas collection regenerate --collection <id> (--keys <key,…> \| --category <category,…>) [--accept-license-ownership]` | Renders the requested elements again (keys and categories add up), with the collection's version, into its staging area; the rest is that of an update (`show`, `accept`, `integrate`). Refused on a collection never integrated (revision 0) | `UpdatePreviewSchema` (`operation: regenerate`) |
+| `mas update preview --collection <id> [--collection <id>…] [--version <v>] [--full] [--accept-license-ownership]` | Update plan (generation for a collection at revision 0), render of only what changed into `NEW/` and `UPDATED/`, HTML report; `LIBRARY/` untouched. Prints the counters per class and the report path. Several `--collection`: a queue, a refusal does not stop the next one. Ctrl+C stops cleanly (code `130`), the same command resumes | `UpdatePreviewSchema` |
+| `mas update show --collection <id> [--version <v>]` | The pending plan: mode, counters per class, elements to decide (50 per class in text, all in JSON), alerts, report, preview stale or not (latest stable version of the manifest, read for a `current` collection only) | `UpdateShowSchema` |
+| `mas update accept\|reject --collection <id> (<keys or patterns> \| --all-new \| --all-updated) [--version <v>]` | Decision on new and modified elements; a pattern contains `*` or `?` and applies to the key or the path (put it in quotes). An unknown key, or one outside the new and modified elements, gives code `1`. A rejected element stays in the staging area, outside the index | `UpdateDecideSchema` |
+| `mas update integrate --collection <id> [--yes] [--version <v>]` | Integrates the accepted elements in a transaction, replaced images archived in `ARCHIVE/`. Without `--yes`, says what would be done, touches nothing and exits with `1` | `UpdateIntegrateSchema` (`confirmed`) |
+| `mas update discard --collection <id> [--yes] [--version <v>]` | Empties the version's staging area (images, plan, difference images) without touching `LIBRARY/`; without `--yes`, says what it contains, touches nothing and exits with `1` | `UpdateDiscardSchema` (`confirmed`) |
+| `mas watch check` | Latest stable version of Mojang's manifest compared with each `current` collection; downloads nothing else, modifies nothing (apart from resuming a journal left open) | `WatchCheckSchema` |
+| `mas find <identifier>` | The identifier in each collection (found, absent from this version, nothing integrated yet), then the mapping lines that name it | `FindSchema` |
+| `mas mappings list --collection <id>` | The mapping table (`METADATA/id-mappings.json`) of a collection | `MappingsListSchema` |
+| `mas mappings add --collection <id> <old> <new> --source flattening\|rename\|manual [--note <text>]` | Adds a line, in a transaction with its history line; refused on a frozen collection | `MappingsChangeSchema` |
+| `mas mappings remove --collection <id> <old> <new>` | Removes a line; the history keeps what it said | `MappingsChangeSchema` |
+
+The syntax `--collection <id>` is that of the actions the engine suggests (`mas collection
+regenerate --collection <id> --keys "<key>"`, `mas update preview --collection <id>`...), so a
+suggested action can be copied as is.
+
+**Update (`update`, `collection regenerate`).** `--version` of `show`, `accept`, `reject`,
+`integrate` and `discard` designates the pending version when several are; without it, it is the
+only one awaiting a decision. A frozen collection (historical after its first integration) refuses
+them all, with the reason, before any game preparation. `preview` and `regenerate` prepare each
+version only once (licence: `--accept-license-ownership`, as for `render run`); a refusal that does
+not need the game (frozen collection, version of a non-`current` collection, regeneration at
+revision 0) is given without downloading anything. An interrupted generation resumes the same render
+session; a preview interrupted after its plan is resumed (`resumed: true`). Ctrl+C during
+`integrate --yes` lets the transaction finish. Codes: `0` done, `1` refused, failed or not
+confirmed, `2` usage, `130`/`143` interrupted.
+
+**Resumption at startup (6.7).** Each library command, except `library init` and `library verify`,
+begins by replaying or undoing the transaction an interruption left open in a collection, and writes
+it to standard error: `mas: collection "<id>": the transaction <j>, left open by an interruption,
+was replayed to its end` (or `could not be finished and was undone`). A collection held by another
+process is left as is (warning); a journal that can be neither replayed nor undone is reported and
+left for examination, the collection then refuses any modification. `library verify` resumes
+nothing: an open transaction is one of the findings it reports.
+
+**`collection create`.** `--type` and `--version` are required. The profile options, all optional,
+start from the kind's default profile: `--size` (16 to 2048 px), `--supersample 1|2|4`,
+`--glint off|frozen`, `--padding <percentage>`, `--kinds inventory,blockstate,entity`,
+`--categories all|<category,…>`, `--cameras default,front,side,back`, `--entity-scale fit|shared`,
+`--include-babies`, `--tropical-fish named|all|none`, `--languages en_us,fr_fr`,
+`--max-channel-delta`, `--max-different-pixels` (percentage), `--control-sample` (percentage). The
+profile is validated before any write by `validateProfile`: a version a capture agent can render
+(otherwise code `1`, nothing is created), size limits, categories whose render type is selected,
+languages, comparison thresholds. Warnings (size that is not a multiple of 16...) go to standard
+error and into `warnings` of the JSON. A malformed option value (`--supersample 3`, `--size big`,
+unknown kind, invalid identifier) is a usage error (code `2`), before any reading of the library.
+
+**`--categories` filters after the render.** An element's category is decided after the enumeration
+(category already known to the collection, library corrections), so the first generation (`update
+preview` of a collection never integrated) renders all the elements of the selected types
+(`--kinds`), then only keeps the chosen categories. Later previews only render the kept elements. An
+image of a discarded element that fails its checks is reported on standard error, with the element's
+key (`warning: the image of inventory:minecraft:farmland# failed its checks (missing_texture)`), but
+does not enter the collection's tally, which only counts the kept elements (`failed 0` is then
+exact).
+
+**Frozen collection.** A `historical` collection is frozen by its first integration; `rename`,
+`mappings add|remove` and any modification are refused with the engine's explanation ("the collection
+"<id>" is frozen, … it can only be read and verified") and code `1`. It stays readable (`show`,
+`find`, `mappings list`) and verifiable (`library verify`, which only adds its report and a history
+line to it).
+
+**Exit codes.** `0`: the command succeeded. `2`: usage error. `1`: engine error (frozen collection,
+identifier already taken, library not found...), and also: `library verify` with at least one
+finding, an undeclared folder, an unverified collection or an unwritten report; `watch check` when
+the manifest can be read neither from the network nor from the saved copy (offline, the copy is read
+with a warning, code `0`) or when a `collection.json` is unreadable; `find` when a collection or a
+mapping table could not be read (incomplete answer). "Absent from this version" is not an error.
+
+**`find` and `mappings`.** An identifier is written `<namespace>:<path>` in lower case, `#<variant>`
+for a variant; without a namespace, `minecraft:` is implied (`stone`, `wool#meta-14`). An upper-case
+letter or an invalid form is a usage error. `find` only reads (startup resumption aside); each
+element found gives its key, its status, its versions and the absolute path of its image. No mapping
+is invented: without a line, the answer is "no known mapping". `mappings add` of a line already
+present writes nothing (`changed: false`); the same pair with another source or note is refused
+(remove it first).
+
+## Export (wave 09)
+
+Exports a collection to a standalone folder or a ZIP file, according to an export profile (five
+provided profiles: `launcher`, `herald`, `archive`, `web`, `sprites-64`; personal profiles are those
+of `settings.json`, `exports.profiles`). The library is only read. The format written is that of
+`docs/ASSET_FORMAT.md`, parts C and D.
+
+| Command | Effect | `--json` schema |
+|---|---|---|
+| `mas export run --collection <id> --profile <name> --out <folder> [--zip] [--replace] [--dry-run] [--library <folder>]` | Exports. Relative `--out`: resolved from the current folder. It must be absent or empty. `--zip` writes a single `<folder>.zip` file whatever the profile (the `archive` profile does it by itself). Readable progress on standard error (not with `--json`); Ctrl+C cancels and leaves nothing that looks like a valid export (code `130`). | `ExportRunSchema` |
+| `mas export run ... --dry-run` | Writes nothing: elements, image size, files, estimated size, state of the destination and blocking problems | `ExportPlanSchema` |
+| `mas export profiles list` | The provided profiles, then the personal ones by name | `ExportProfilesListSchema` |
+| `mas export profiles show <name>` | A whole profile; unknown name: error, code `1` | `ExportProfileShowSchema` |
+
+```text
+npm run mas -- export profiles list
+npm run mas -- export run --collection current --profile web --out ./export/web --dry-run
+npm run mas -- export run --collection current --profile launcher --out ./export/launcher
+npm run mas -- export run --collection current --profile archive --out ./export/archive --json
+npm run mas -- export run --collection current --profile launcher --out ./export/launcher --replace
+```
+
+**`--replace`.** Without it, a destination that already contains a previous export (`export.json` of
+format `mas.export`, in the folder or in the ZIP) is refused. With it, the old export is MOVED aside,
+as `<name>.replaced-<YYYYMMDD-HHMMSS>`, then sent to the Windows Recycle Bin if it is on a fixed
+local drive; otherwise it stays aside (D-93). It is never permanently deleted. The message says where
+it is; with `--json`, `previous` gives the `.replaced-…` path and `previousExport` says `place`
+(`recycle-bin`, `aside`, or `unconfirmed` if it disappeared without Windows confirming the Recycle
+Bin) and, outside the Recycle Bin, `reason`. Any other non-empty destination stays refused
+(`destination-not-empty`). Nothing is written in the library, nor in a folder that contains it, nor
+in the user's Minecraft folder or a folder that contains it (`destination-in-minecraft`, I-3, D-110).
+
+**Warnings.** With `--json`, `warnings` gives each warning in English, and `warningDetails` (absent
+before 2026-11-29) the same warning, in the same order, as a code and values: `left-out` (`count`,
+`profile`), chosen elements left out by the profile's filters. A reader that does not know a code
+shows the text of `warnings` (D-123).
+
+**Exit codes.** `0`: exported (or plan without problems). `1`: the export cannot or could not be
+done: unknown profile or collection, problem of an `ExportError` (code in brackets, then at most 10
+problems and, for each, at most 10 element keys with their total), or `--dry-run` with at least one
+problem (the plan is still printed, on standard output). `2`: usage error (`--collection`,
+`--profile` or `--out` missing, unknown subcommand, `--replace` with `--dry-run`). `130`:
+interrupted. Errors go to standard error, as text, also with `--json`, like the other commands.

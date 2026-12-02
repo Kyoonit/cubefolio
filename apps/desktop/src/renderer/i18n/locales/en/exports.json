@@ -1,0 +1,304 @@
+{
+  "action": "Export",
+  "unavailable": {
+    "notGenerated": "The collection has never been generated: there is nothing to export yet."
+  },
+  "panel": {
+    "title": "Export {{name}}",
+    "description": "An export is a standalone copy for another program: the images, export.json and index.json, in a folder or a ZIP file. The collection is never changed.",
+    "close": "Close",
+    "scope": {
+      "label": "What to export",
+      "only": "Exported: {{scope}}.",
+      "collection": "the whole collection",
+      "selected": "The selected element",
+      "results_one": "The results of the search ({{count, number}} element)",
+      "results_other": "The results of the search ({{count, number}} elements)",
+      "resultsAll": "The results of the search"
+    },
+    "profile": {
+      "label": "Profile",
+      "hint": "Profiles are managed in Settings, Export profiles.",
+      "loading": "Reading the export profiles",
+      "failed": "The export profiles could not be read"
+    },
+    "parent": {
+      "label": "Destination folder",
+      "hint": "The folder that receives the export.",
+      "placeholder": "D:\\Exports",
+      "choose": "Choose a folder",
+      "missing": "Choose the destination folder.",
+      "relative": "Give a full path, starting with the drive (such as D:\\Exports).",
+      "failed": "The folder could not be chosen"
+    },
+    "folderName": {
+      "label": "Name of the export",
+      "hint": "A folder of this name is created in the destination folder. It follows the profile until you change it.",
+      "hintZip": "A ZIP file of this name is created in the destination folder (.zip is added when missing).",
+      "missing": "Give a name.",
+      "invalid": "A name cannot hold \\ / : * ? \" < > |, nor end with a dot or a space, nor be a name Windows keeps (CON, NUL…).",
+      "tooLong": "At most 200 characters."
+    },
+    "zip": {
+      "label": "One ZIP file",
+      "description": "Writes a single .zip file instead of a folder. The profile's choice: {{value}}.",
+      "yes": "a ZIP file",
+      "no": "a folder"
+    },
+    "submit": "Export",
+    "replace": "Replace the previous export",
+    "startFailed": "The export could not start"
+  },
+  "summary": {
+    "title": "Summary",
+    "waiting": "Choose a destination folder and a name to see what the export will write.",
+    "planning": "Computing the summary",
+    "failed": "The summary could not be computed",
+    "assets": "Elements",
+    "files": "Files",
+    "size": "Estimated size",
+    "imageSize": "Image size",
+    "imageSizeValue": "{{size}} px",
+    "imageSizeUnknown": "Unknown",
+    "destination": "Destination",
+    "state": {
+      "missing": "Will be created",
+      "empty": "Empty folder",
+      "previous-export": "A previous export is there",
+      "not-empty": "Holds other files",
+      "unwritable": "Cannot be written"
+    },
+    "stateHint": {
+      "missing": "The export creates it.",
+      "empty": "The export is written into it.",
+      "previous-export": "Once you confirm, it goes to the Recycle Bin, never deleted for good.",
+      "not-empty": "An export never writes over other files: choose another name or folder.",
+      "unwritable": "Choose another folder."
+    },
+    "ready": "Ready to export. Nothing has been written yet.",
+    "readyReplace": "Ready to export once you confirm the replacement. Nothing has been written yet.",
+    "blocked_one": "{{count, number}} problem keeps the export from running:",
+    "blocked_other": "{{count, number}} problems keep the export from running:",
+    "keys_one": "{{count, number}} element concerned: {{keys}}",
+    "keys_other": "{{count, number}} elements concerned: {{keys}}",
+    "keysMore_one": "{{count, number}} element concerned: {{keys}} and {{more, number}} more",
+    "keysMore_other": "{{count, number}} elements concerned: {{keys}} and {{more, number}} more"
+  },
+  "problem": {
+    "unknown-profile": "This profile no longer exists. Choose another one.",
+    "invalid-profile": "This profile breaks a rule. Fix it in Settings, Export profiles.",
+    "not-generated": "The collection has never been generated: there is nothing to export yet.",
+    "unknown-keys": "Some chosen elements are no longer in the collection.",
+    "nothing-selected": "The filters of the profile leave no element to export.",
+    "upscale": "The profile asks for images larger than those of the collection, and an export never enlarges an image. Choose a profile with a smaller size or the source size.",
+    "missing-images": "Images of the collection are missing or damaged. Verify the collection first.",
+    "path-collision": "Two elements would get the same file name.",
+    "destination-not-empty": "The destination holds other files. Choose another name or folder.",
+    "destination-unwritable": "The destination cannot be written. Choose another folder.",
+    "destination-in-minecraft": "The destination is in the Minecraft folder or holds it, and the studio never writes there. Choose a folder outside it.",
+    "not-enough-space": "The disk of the destination does not have enough free space.",
+    "source-changed": "The collection changed while it was exported. Export again.",
+    "write-failed": "A file could not be written (disk full, file locked).",
+    "cancelled": "The export was cancelled before its end."
+  },
+  "confirm": {
+    "title": "Replace the previous export?",
+    "description": "{{path}} holds an export made earlier. It is renamed with the date and time, the new export takes its place, then the previous one goes to the Recycle Bin. On a network share or a removable drive, it stays next to the new one.",
+    "moved": "The previous export is renamed …replaced-<date>-<time>, then sent to the Recycle Bin",
+    "written": "The new export is written in its place",
+    "untouchedPrevious": "The files of the previous export: nothing is deleted for good",
+    "untouchedCollection": "The collection and the library",
+    "confirm": "Replace"
+  },
+  "progress": {
+    "count_one": "{{count, number}} element",
+    "count_other": "{{count, number}} elements",
+    "of": "{{done}} of {{total}}",
+    "stopping": "Stopping",
+    "beside": "The export only reads the collection: you can keep working, even generate or update it.",
+    "cancel": "Cancel the export",
+    "cancelFailed": "The export could not be cancelled",
+    "confirm": {
+      "title": "Cancel the export?",
+      "description": "The export stops; what it began writing is removed, so that nothing that looks like a valid export is left.",
+      "stops": "The running export stops",
+      "collection": "The collection and the library",
+      "previous": "A previous export at the destination",
+      "keep": "Keep exporting"
+    }
+  },
+  "result": {
+    "done": "Done",
+    "title_one": "{{count, number}} element exported",
+    "title_other": "{{count, number}} elements exported",
+    "written": "Written",
+    "duration": "Duration",
+    "folder": "Folder of the export",
+    "zipFile": "ZIP file of the export",
+    "previous": "The previous export was moved, not deleted:",
+    "previousRecycled": "The previous export is in the Recycle Bin, as:",
+    "previousUnconfirmed": "The previous export is no longer next to the new one, but Windows did not confirm that it is in the Recycle Bin. Look for it there, as:",
+    "previousAside": "The previous export stays next to the new one, not deleted:",
+    "previousWhy": {
+      "unsupported-platform": "This system has no Recycle Bin the studio can use. Delete it yourself when you no longer need it.",
+      "not-local-drive": "It is on a network share or a removable drive, where Windows would delete it for good instead of keeping it in the Recycle Bin. Delete it yourself when you no longer need it.",
+      "not-recyclable": "Windows would have deleted it for good (Recycle Bin turned off, or too small for it), so it was kept. Delete it yourself when you no longer need it.",
+      "recycle-failed": "It could not be sent to the Recycle Bin. Delete it yourself when you no longer need it."
+    },
+    "warnings": "Notes",
+    "warning": {
+      "left-out_one": "The filters of the profile {{profile}} leave out {{count, number}} chosen element.",
+      "left-out_other": "The filters of the profile {{profile}} leave out {{count, number}} chosen elements."
+    },
+    "open": "Open the folder",
+    "openZip": "Show the ZIP file",
+    "openFailed": "The export could not be opened",
+    "notOpened": "The export could not be opened: it is no longer there.",
+    "again": "Export again",
+    "failed": "The export did not finish",
+    "cancelled": "The export was cancelled",
+    "noReason": "The engine gave no reason.",
+    "untouched": "The collection is unchanged, and nothing that looks like a valid export was left."
+  },
+  "profiles": {
+    "personal": "{{name}}",
+    "personalLabelled": "{{label}} ({{name}})",
+    "builtIn": {
+      "launcher": {
+        "label": "Launcher",
+        "description": "For the interface of the launcher: 256 px images, PNG and JSON."
+      },
+      "herald": {
+        "label": "Herald",
+        "description": "For Herald: 512 px images, PNG and JSON."
+      },
+      "archive": {
+        "label": "Archive",
+        "description": "To keep: the images at their source size, PNG, JSON and CSV, in one ZIP file."
+      },
+      "web": {
+        "label": "Web",
+        "description": "For sites and tools: 128 px images, PNG, JSON and a catalogue page."
+      },
+      "sprites-64": {
+        "label": "Sprite sheets 64 px",
+        "description": "Sheets of 64 px tiles on 32 columns, one series per render, with the 64 px images and index.json."
+      }
+    }
+  },
+  "describe": {
+    "sizeSource": "Source size",
+    "size": "{{size}} px",
+    "formats": {
+      "png": "PNG",
+      "json": "JSON",
+      "csv": "CSV",
+      "sprites": "Sprite sheets",
+      "catalogue": "Catalogue page"
+    },
+    "zip": "ZIP file",
+    "folder": "Folder"
+  },
+  "settings": {
+    "title": "Export profiles",
+    "description": "What an export writes: the size of the images, the formats, the elements kept. The provided profiles are fixed; yours are kept in settings.json.",
+    "loading": "Reading the export profiles",
+    "failed": "The export profiles could not be read",
+    "personalTitle": "Your profiles",
+    "none": "No profile of your own yet. Create one, or duplicate a provided profile.",
+    "create": "New profile",
+    "builtInTitle": "Provided profiles",
+    "builtInNote": "They cannot be changed. Duplicate one to make it your own.",
+    "builtIn": "Provided",
+    "edit": "Edit",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "copyLabel": "Copy of {{name}}",
+    "saveFailed": "The profile was not saved",
+    "untouched": "Your profiles are as they were.",
+    "deleteFailed": "The profile was not deleted",
+    "confirm": {
+      "title": "Delete the profile {{name}}?",
+      "description": "The profile is removed from your settings. It cannot be chosen any more for an export.",
+      "affects": "The profile {{name}}, in settings.json",
+      "exports": "The exports already made with it",
+      "others": "The other profiles and the collections",
+      "confirm": "Delete the profile"
+    }
+  },
+  "form": {
+    "createTitle": "New export profile",
+    "editTitle": "Edit the profile {{name}}",
+    "name": {
+      "label": "Name",
+      "hint": "Lower case letters, digits and hyphens. The command line uses it: mas export run --profile <name>."
+    },
+    "label": {
+      "label": "Displayed name",
+      "hint": "Optional."
+    },
+    "size": {
+      "label": "Image size",
+      "source": "Source size (as rendered)",
+      "hint": "Never larger than the images of the collection: an export does not enlarge them."
+    },
+    "layout": {
+      "label": "Folders",
+      "category": "One folder per category",
+      "flat": "All in one folder",
+      "type": "One folder per type"
+    },
+    "formats": {
+      "legend": "What the export writes",
+      "png": "PNG images",
+      "json": "index.json (the list of the elements)",
+      "csv": "CSV table",
+      "sprites": "Sprite sheets",
+      "catalogue": "Catalogue page (HTML)"
+    },
+    "zip": {
+      "label": "One ZIP file",
+      "description": "Writes a single .zip file instead of a folder (it can be changed at each export)."
+    },
+    "sprites": {
+      "legend": "Sprite sheets",
+      "tile": "Tile size (px)",
+      "columns": "Columns",
+      "maxSheetSize": "Largest side of a sheet (px)",
+      "groupBy": "Series of sheets",
+      "grouping": {
+        "render": "One per render",
+        "type": "One per type",
+        "none": "One for all"
+      }
+    },
+    "include": {
+      "types": "Types kept",
+      "renders": "Renders kept",
+      "categories": "Categories kept",
+      "statuses": "Statuses kept",
+      "variants": "Keep the variants",
+      "variantsHint": "Unticked, only the elements without a variant are exported."
+    },
+    "languages": {
+      "label": "Languages of the names",
+      "hint": "Codes separated by commas, such as fr_fr, de_de. Empty keeps those of the collection; en_us is always kept."
+    },
+    "save": "Save the profile",
+    "errors": {
+      "nameMissing": "Give a name.",
+      "nameFormat": "Lower case letters, digits and inner hyphens, at most 48 characters.",
+      "nameBuiltIn": "{{name}} is the name of a provided profile.",
+      "nameTaken": "A profile is already named {{name}}.",
+      "labelLength": "At most 80 characters.",
+      "formatsMissing": "Choose at least one format.",
+      "needsPng": "{{formats}} list the exported images: keep the PNG images.",
+      "wholeNumber": "A whole number from {{min}} to {{max}}.",
+      "spritesTooWide": "{{columns}} columns of {{tile}} px exceed the largest side of a sheet ({{max}} px).",
+      "includeMissing": "Keep at least one value.",
+      "languageFormat": "{{code}} is not a language code (such as fr_fr).",
+      "languageTwice": "{{code}} is listed twice.",
+      "schema": "The profile is not valid: {{message}}"
+    }
+  }
+}

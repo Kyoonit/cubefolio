@@ -1,0 +1,2155 @@
+/*
+ * Classes of the components of src/renderer/components/ (imported in the components layer, so a
+ * Tailwind utility on a component wins). Every value comes from tokens.css.
+ *
+ * Rules kept here: no style on :focus or :focus-visible (no focus indicator of any kind, base.css);
+ * no overflow: auto or scroll (only the page scrolls); container queries in em, so that 150 % text
+ * stacks earlier; motion only on presence and position, 120 to 200 ms.
+ */
+
+/* ---------------------------------------------------------------- motion */
+@keyframes mas-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes mas-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes mas-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@keyframes mas-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+}
+
+.mas-spin {
+  animation: mas-spin 0.9s linear infinite;
+}
+
+/* ---------------------------------------------------------------- icon */
+.mas-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  inline-size: var(--mas-icon);
+  block-size: var(--mas-icon);
+}
+
+.mas-icon--sm {
+  inline-size: var(--mas-icon-sm);
+  block-size: var(--mas-icon-sm);
+}
+
+.mas-icon--lg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+/* ---------------------------------------------------------------- button */
+.mas-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mas-space-2);
+  max-inline-size: 100%;
+  min-block-size: var(--mas-control-height);
+  padding: 0.3125rem var(--mas-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--mas-radius-control);
+  font: inherit;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    border-color var(--mas-duration-fast) var(--mas-ease-out),
+    color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-button__label {
+  min-inline-size: 0;
+}
+
+.mas-button--sm {
+  gap: var(--mas-space-1);
+  min-block-size: var(--mas-control-height-sm);
+  padding: 0.1875rem var(--mas-space-2);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-button--primary {
+  background: var(--mas-accent);
+  color: var(--mas-on-accent);
+}
+
+.mas-button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mas-accent) 86%, var(--mas-text));
+}
+
+.mas-button--secondary {
+  border-color: var(--mas-line-strong);
+  background: var(--mas-surface-raised);
+  color: var(--mas-text);
+}
+
+.mas-button--secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mas-surface-raised) 92%, var(--mas-text));
+}
+
+.mas-button--quiet {
+  background: transparent;
+  color: var(--mas-text-muted);
+}
+
+.mas-button--quiet:hover:not(:disabled) {
+  background: var(--mas-hover);
+  color: var(--mas-text);
+}
+
+.mas-button--danger {
+  background: var(--mas-danger);
+  color: var(--mas-on-danger);
+}
+
+.mas-button--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mas-danger) 86%, var(--mas-text));
+}
+
+.mas-button:active:not(:disabled) {
+  background-image: linear-gradient(var(--mas-pressed), var(--mas-pressed));
+}
+
+.mas-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mas-button[data-loading] {
+  cursor: progress;
+}
+
+.mas-button--icon {
+  padding: 0;
+  inline-size: var(--mas-control-height);
+}
+
+.mas-button--icon.mas-button--sm {
+  inline-size: var(--mas-control-height-sm);
+}
+
+.mas-button--icon[aria-pressed='true'] {
+  background: var(--mas-selected);
+  color: var(--mas-text);
+}
+
+/* ---------------------------------------------------------------- fields */
+.mas-field {
+  display: grid;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-field__label {
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-field__hint,
+.mas-field__error {
+  margin: 0;
+  font-size: var(--mas-text-xs);
+  color: var(--mas-text-muted);
+}
+
+.mas-field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mas-space-1);
+  color: var(--mas-danger);
+}
+
+.mas-field__error .mas-icon {
+  margin-block-start: 0.0625rem;
+}
+
+.mas-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--mas-control-height);
+  padding: 0.25rem var(--mas-space-3);
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface);
+  color: var(--mas-text);
+  font: inherit;
+  font-size: var(--mas-text-sm);
+  transition: border-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+/* One row, growing in height when the value wraps: never a scrollbar or hidden text inside. */
+.mas-input--text {
+  display: block;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  padding-block: calc((var(--mas-control-height) - 1lh - 2px) / 2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mas-input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--mas-line-strong) 70%, var(--mas-text));
+}
+
+.mas-input::placeholder {
+  color: var(--mas-text-faint);
+}
+
+.mas-input[aria-invalid='true'] {
+  border-color: var(--mas-danger);
+}
+
+.mas-input:disabled,
+.mas-input:read-only:not(select) {
+  background: var(--mas-surface-raised);
+  color: var(--mas-text-muted);
+}
+
+.mas-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.mas-field[data-disabled] .mas-field__label {
+  color: var(--mas-text-muted);
+}
+
+.mas-select {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.mas-select__control {
+  appearance: none;
+  padding-inline-end: 2rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.mas-select__chevron {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--mas-space-3);
+  margin-block: auto;
+  color: var(--mas-text-muted);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- checkbox */
+.mas-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-check__box {
+  position: relative;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-block-start: 0.125rem;
+}
+
+.mas-check__input {
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface);
+  cursor: pointer;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    border-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-check__input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--mas-line-strong) 60%, var(--mas-text));
+}
+
+.mas-check__input:checked,
+.mas-check__input:indeterminate {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent);
+}
+
+.mas-check__mark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  color: var(--mas-on-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-check__input:checked + .mas-check__mark,
+.mas-check__input:indeterminate + .mas-check__mark {
+  opacity: 1;
+}
+
+.mas-check__text {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.mas-check__label {
+  font-size: var(--mas-text-sm);
+  cursor: pointer;
+}
+
+.mas-check__description,
+.mas-switch__description {
+  font-size: var(--mas-text-xs);
+  color: var(--mas-text-muted);
+}
+
+.mas-check[data-disabled],
+.mas-switch[data-disabled] {
+  opacity: 0.55;
+}
+
+.mas-check[data-disabled] :is(.mas-check__input, .mas-check__label) {
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------- switch */
+.mas-switch {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mas-space-4);
+  min-inline-size: 0;
+}
+
+.mas-switch__text {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.mas-switch__label {
+  font-size: var(--mas-text-sm);
+}
+
+.mas-switch__control {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 2.25rem;
+  block-size: 1.25rem;
+  margin-block-start: 0.0625rem;
+  padding: 0;
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-surface-raised);
+  cursor: pointer;
+  transition:
+    background-color var(--mas-duration) var(--mas-ease-out),
+    border-color var(--mas-duration) var(--mas-ease-out);
+}
+
+.mas-switch__thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: calc(1.25rem - 6px);
+  block-size: calc(1.25rem - 6px);
+  border-radius: 50%;
+  background: var(--mas-text-muted);
+  transition:
+    transform var(--mas-duration) var(--mas-ease-out),
+    background-color var(--mas-duration) var(--mas-ease-out);
+}
+
+.mas-switch__control[aria-checked='true'] {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent);
+}
+
+.mas-switch__control[aria-checked='true'] .mas-switch__thumb {
+  transform: translateX(1rem);
+  background: var(--mas-on-accent);
+}
+
+.mas-switch__control:disabled {
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------- confirmation dialog */
+.mas-dialog {
+  box-sizing: border-box;
+  inline-size: min(34rem, calc(100vw - 2rem));
+  max-inline-size: none;
+  max-block-size: none;
+  /* Centred in the window (the reset of the base layer sets every margin to 0). */
+  margin: auto;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+  color: var(--mas-text);
+  box-shadow: var(--mas-shadow-overlay);
+}
+
+/* Taller than the window (150 % text, narrow window): placed in the page from where it was opened,
+   so the page scrolls to the rest of it; the dialog itself never scrolls. */
+.mas-dialog[data-tall] {
+  position: absolute;
+  inset-block: var(--mas-dialog-top, 1rem) auto;
+  margin-block: 0 1rem;
+}
+
+.mas-dialog[open] {
+  animation: mas-enter var(--mas-duration-slow) var(--mas-ease-out);
+}
+
+.mas-dialog::backdrop {
+  background: var(--mas-backdrop, rgb(0 0 0 / 0.5));
+}
+
+.mas-dialog__body {
+  display: grid;
+  gap: var(--mas-space-4);
+  padding: var(--mas-space-6);
+}
+
+.mas-dialog__title {
+  margin: 0;
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+}
+
+.mas-dialog__description {
+  margin: 0;
+  color: var(--mas-text-muted);
+}
+
+.mas-dialog__lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--mas-space-3);
+}
+
+.mas-impact {
+  padding: var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface-raised);
+}
+
+.mas-impact__title {
+  display: flex;
+  align-items: center;
+  gap: var(--mas-space-2);
+  margin: 0 0 var(--mas-space-2);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-impact--affects .mas-impact__title .mas-icon {
+  color: var(--mas-changed);
+}
+
+.mas-dialog--danger .mas-impact--affects .mas-impact__title .mas-icon {
+  color: var(--mas-danger);
+}
+
+.mas-impact--untouched .mas-impact__title .mas-icon {
+  color: var(--mas-accent);
+}
+
+.mas-impact__list {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding-inline-start: 1.1em;
+  font-size: var(--mas-text-sm);
+  color: var(--mas-text-muted);
+}
+
+.mas-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mas-space-2);
+  padding-block-start: var(--mas-space-2);
+}
+
+/* ---------------------------------------------------------------- notification */
+.mas-note {
+  --mas-tone: var(--mas-info);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--mas-space-3);
+  padding: var(--mas-space-3) var(--mas-space-3) var(--mas-space-3) var(--mas-space-4);
+  border: 1px solid var(--mas-line);
+  border-inline-start: 3px solid var(--mas-tone);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface-raised);
+  box-shadow: var(--mas-shadow-overlay);
+  animation: mas-enter var(--mas-duration-slow) var(--mas-ease-out);
+}
+
+.mas-note--success {
+  --mas-tone: var(--mas-success);
+}
+
+.mas-note--warning {
+  --mas-tone: var(--mas-warning);
+}
+
+.mas-note--error {
+  --mas-tone: var(--mas-danger);
+}
+
+.mas-note__icon {
+  margin-block-start: 0.125rem;
+  color: var(--mas-tone);
+}
+
+.mas-note__text {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.mas-note__title {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-note__message {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+  color: var(--mas-text-muted);
+}
+
+.mas-note__action {
+  margin-block-start: var(--mas-space-2);
+}
+
+.mas-note-stack {
+  position: fixed;
+  z-index: 40;
+  inset-inline-end: var(--mas-space-4);
+  inset-block-end: calc(var(--mas-activity-height, 0px) + var(--mas-space-4));
+  display: grid;
+  gap: var(--mas-space-2);
+  inline-size: min(24rem, calc(100vw - var(--mas-rail-width) - 2rem));
+  max-inline-size: calc(100vw - 2 * var(--mas-space-4));
+}
+
+/* ---------------------------------------------------------------- status badge */
+.mas-badge {
+  --mas-tone: var(--mas-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  max-inline-size: 100%;
+  padding: 0.0625rem 0.5rem 0.0625rem 0.375rem;
+  border-radius: var(--mas-radius-pill);
+  background: color-mix(in srgb, var(--mas-tone) 12%, transparent);
+  color: var(--mas-tone);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.mas-badge__label {
+  min-inline-size: 0;
+}
+
+.mas-badge--new,
+.mas-badge--info {
+  --mas-tone: var(--mas-new);
+}
+
+.mas-badge--changed,
+.mas-badge--warning,
+.mas-badge--paused {
+  --mas-tone: var(--mas-changed);
+}
+
+.mas-badge--removed,
+.mas-badge--error {
+  --mas-tone: var(--mas-removed);
+}
+
+.mas-badge--ok,
+.mas-badge--running {
+  --mas-tone: var(--mas-accent);
+}
+
+/* ---------------------------------------------------------------- progress */
+.mas-progress {
+  --mas-tone: var(--mas-accent);
+  display: grid;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-progress--danger {
+  --mas-tone: var(--mas-danger);
+}
+
+.mas-progress--neutral {
+  --mas-tone: var(--mas-text-muted);
+}
+
+.mas-progress__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--mas-space-3);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-progress__label {
+  min-inline-size: 0;
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-progress__value {
+  color: var(--mas-text-muted);
+}
+
+.mas-progress__track {
+  position: relative;
+  block-size: 0.375rem;
+  overflow: clip;
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-neutral-soft);
+}
+
+.mas-progress__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--mas-tone);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--mas-duration-slow) var(--mas-ease-out);
+}
+
+.mas-progress__track[data-indeterminate] .mas-progress__fill {
+  inline-size: 35%;
+  transform: none;
+  animation: mas-indeterminate 1.4s ease-in-out infinite;
+}
+
+/* ---------------------------------------------------------------- skeleton */
+.mas-skeleton {
+  display: block;
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-neutral-soft);
+  animation: mas-pulse 1.6s ease-in-out infinite;
+}
+
+.mas-skeleton--text {
+  block-size: 0.75em;
+}
+
+.mas-skeleton--block {
+  block-size: 6rem;
+  border-radius: var(--mas-radius-surface);
+}
+
+.mas-skeleton--thumb {
+  inline-size: 100%;
+  max-inline-size: 8rem;
+  aspect-ratio: 1;
+}
+
+.mas-skeleton-lines {
+  display: grid;
+  gap: 0.625em;
+}
+
+.mas-skeleton-lines > .mas-skeleton:last-child:not(:first-child) {
+  inline-size: 60%;
+}
+
+.mas-skeleton-group__shapes {
+  display: grid;
+  gap: var(--mas-space-4);
+}
+
+/* ---------------------------------------------------------------- empty and error states */
+.mas-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--mas-space-3);
+  padding: var(--mas-space-8) var(--mas-space-6);
+  border: 1px dashed var(--mas-line-strong);
+  border-radius: var(--mas-radius-surface);
+  text-align: center;
+}
+
+.mas-state__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-neutral-soft);
+  color: var(--mas-text-muted);
+}
+
+.mas-state__text {
+  display: grid;
+  gap: var(--mas-space-1);
+  max-inline-size: 36rem;
+  min-inline-size: 0;
+}
+
+.mas-state__title {
+  margin: 0;
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+}
+
+.mas-state__description {
+  margin: 0;
+  color: var(--mas-text-muted);
+}
+
+.mas-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--mas-space-2);
+}
+
+.mas-state--error {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-items: start;
+  column-gap: var(--mas-space-4);
+  padding: var(--mas-space-6);
+  border: 1px solid color-mix(in srgb, var(--mas-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--mas-danger) 6%, var(--mas-surface));
+  text-align: start;
+}
+
+.mas-state--error.mas-state--inline {
+  padding: var(--mas-space-4);
+  column-gap: var(--mas-space-3);
+}
+
+.mas-state--error .mas-state__icon {
+  grid-row: span 3;
+  background: var(--mas-removed-soft);
+  color: var(--mas-danger);
+}
+
+.mas-state--error .mas-state__actions {
+  grid-column: 2;
+  justify-content: flex-start;
+}
+
+.mas-state__untouched {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mas-space-2);
+  margin: var(--mas-space-1) 0 0;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-state__untouched .mas-icon {
+  margin-block-start: 0.125rem;
+  color: var(--mas-accent);
+}
+
+.mas-state__detail {
+  grid-column: 2;
+  justify-self: stretch;
+  min-inline-size: 0;
+  font-size: var(--mas-text-xs);
+}
+
+.mas-state__summary {
+  inline-size: fit-content;
+  color: var(--mas-text-muted);
+  cursor: pointer;
+}
+
+.mas-state__summary:hover {
+  color: var(--mas-text);
+}
+
+.mas-state__code {
+  margin: var(--mas-space-2) 0 0;
+  color: var(--mas-text-muted);
+}
+
+.mas-state__pre {
+  margin: var(--mas-space-2) 0 0;
+  padding: var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-bg);
+  color: var(--mas-text);
+  font-size: var(--mas-text-xs);
+  line-height: var(--mas-leading);
+}
+
+/* An error state too narrow for two columns puts its icon above. */
+.mas-error-box {
+  container-type: inline-size;
+  inline-size: 100%;
+}
+
+@container (width < 22em) {
+  .mas-state--error {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mas-state--error .mas-state__icon {
+    grid-row: auto;
+  }
+
+  .mas-state--error :is(.mas-state__actions, .mas-state__detail) {
+    grid-column: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- data list (table, then cards) */
+.mas-datalist {
+  container-type: inline-size;
+  inline-size: 100%;
+}
+
+.mas-datalist__table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-datalist__th {
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border-block-end: 1px solid var(--mas-line);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+  text-align: start;
+  vertical-align: bottom;
+}
+
+.mas-datalist__td {
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border-block-end: 1px solid var(--mas-line);
+  vertical-align: middle;
+}
+
+.mas-datalist__cell--end {
+  text-align: end;
+}
+
+.mas-datalist__td--primary {
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-datalist__label {
+  display: none;
+}
+
+.mas-datalist__row {
+  transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-datalist__row--open {
+  position: relative;
+  cursor: pointer;
+}
+
+.mas-datalist__row--open:hover {
+  background: var(--mas-hover);
+}
+
+.mas-datalist__row[data-selected] {
+  background: var(--mas-selected);
+}
+
+.mas-datalist__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The whole row is the target of the button of its primary cell. */
+.mas-datalist__open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* Cards: the same declarations for the three breakpoints (narrow, medium, wide lists). */
+@container (width < 30em) {
+  .mas-datalist--stack-sm :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
+    display: block;
+  }
+
+  .mas-datalist--stack-sm .mas-datalist__head {
+    display: none;
+  }
+
+  .mas-datalist--stack-sm tbody {
+    display: grid;
+    gap: var(--mas-space-2);
+  }
+
+  .mas-datalist--stack-sm .mas-datalist__row {
+    padding: var(--mas-space-2) var(--mas-space-3);
+    border: 1px solid var(--mas-line);
+    border-radius: var(--mas-radius-surface);
+  }
+
+  .mas-datalist--stack-sm .mas-datalist__td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--mas-space-3);
+    padding: 0.1875rem 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .mas-datalist--stack-sm .mas-datalist__td--primary {
+    padding-block-end: var(--mas-space-1);
+  }
+
+  .mas-datalist--stack-sm .mas-datalist__label {
+    display: inline;
+    color: var(--mas-text-muted);
+    font-size: var(--mas-text-xs);
+    font-family: var(--mas-font-sans);
+  }
+}
+
+@container (width < 44em) {
+  .mas-datalist--stack-md :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
+    display: block;
+  }
+
+  .mas-datalist--stack-md .mas-datalist__head {
+    display: none;
+  }
+
+  .mas-datalist--stack-md tbody {
+    display: grid;
+    gap: var(--mas-space-2);
+  }
+
+  .mas-datalist--stack-md .mas-datalist__row {
+    padding: var(--mas-space-2) var(--mas-space-3);
+    border: 1px solid var(--mas-line);
+    border-radius: var(--mas-radius-surface);
+  }
+
+  .mas-datalist--stack-md .mas-datalist__td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--mas-space-3);
+    padding: 0.1875rem 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .mas-datalist--stack-md .mas-datalist__td--primary {
+    padding-block-end: var(--mas-space-1);
+  }
+
+  .mas-datalist--stack-md .mas-datalist__label {
+    display: inline;
+    color: var(--mas-text-muted);
+    font-size: var(--mas-text-xs);
+    font-family: var(--mas-font-sans);
+  }
+}
+
+@container (width < 58em) {
+  .mas-datalist--stack-lg :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
+    display: block;
+  }
+
+  .mas-datalist--stack-lg .mas-datalist__head {
+    display: none;
+  }
+
+  .mas-datalist--stack-lg tbody {
+    display: grid;
+    gap: var(--mas-space-2);
+  }
+
+  .mas-datalist--stack-lg .mas-datalist__row {
+    padding: var(--mas-space-2) var(--mas-space-3);
+    border: 1px solid var(--mas-line);
+    border-radius: var(--mas-radius-surface);
+  }
+
+  .mas-datalist--stack-lg .mas-datalist__td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--mas-space-3);
+    padding: 0.1875rem 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .mas-datalist--stack-lg .mas-datalist__td--primary {
+    padding-block-end: var(--mas-space-1);
+  }
+
+  .mas-datalist--stack-lg .mas-datalist__label {
+    display: inline;
+    color: var(--mas-text-muted);
+    font-size: var(--mas-text-xs);
+    font-family: var(--mas-font-sans);
+  }
+}
+
+/* ---------------------------------------------------------------- image on a checkerboard */
+.mas-checker {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  overflow: clip;
+  border-radius: var(--mas-radius-control);
+}
+
+/* The transparency checkerboard alone, for every box that shows an image (thumbnails, stages). */
+.mas-checker,
+.mas-checkerboard {
+  background-color: var(--mas-checker-b);
+  background-image: conic-gradient(
+    var(--mas-checker-a) 25%,
+    transparent 0 50%,
+    var(--mas-checker-a) 0 75%,
+    transparent 0
+  );
+  background-size: 1rem 1rem;
+}
+
+.mas-checker__image {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+  user-select: none;
+}
+
+.mas-checker__image[data-enlarged] {
+  image-rendering: pixelated;
+}
+
+.mas-checker__broken {
+  color: var(--mas-text-faint);
+}
+
+/* ---------------------------------------------------------------- segmented control */
+.mas-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: 2px;
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface);
+}
+
+.mas-segmented__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mas-space-1);
+  max-inline-size: 100%;
+  min-block-size: calc(var(--mas-control-height) - 6px);
+  padding: 0.1875rem var(--mas-space-3);
+  border: 0;
+  border-radius: calc(var(--mas-radius-control) - 2px);
+  background: transparent;
+  color: var(--mas-text-muted);
+  font: inherit;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-segmented__option:hover:not(:disabled) {
+  background: var(--mas-hover);
+  color: var(--mas-text);
+}
+
+.mas-segmented__option[aria-pressed='true'] {
+  background: var(--mas-selected);
+  color: var(--mas-text);
+}
+
+.mas-segmented__option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mas-segmented__label {
+  min-inline-size: 0;
+  /* Last resort when a single word is wider than the whole band. */
+  overflow-wrap: anywhere;
+}
+
+.mas-segmented--sm .mas-segmented__option {
+  min-block-size: calc(var(--mas-control-height-sm) - 6px);
+  padding: 0.125rem var(--mas-space-2);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-segmented__option--icon {
+  padding-inline: 0;
+  inline-size: calc(var(--mas-control-height) - 6px);
+}
+
+.mas-segmented--sm .mas-segmented__option--icon {
+  padding-inline: 0;
+  inline-size: calc(var(--mas-control-height-sm) - 6px);
+}
+
+/* ---------------------------------------------------------------- filter chips */
+.mas-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-chips__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mas-space-1);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: var(--mas-control-height-sm);
+  padding: 0.125rem 0.125rem 0.125rem var(--mas-space-3);
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-surface-raised);
+  font-size: var(--mas-text-xs);
+  line-height: 1.3;
+}
+
+.mas-chip__text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-chip__label {
+  color: var(--mas-text-muted);
+}
+
+.mas-chip__value {
+  color: var(--mas-text);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-chip__remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mas-radius-pill);
+  background: transparent;
+  color: var(--mas-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-chip__remove:hover {
+  background: var(--mas-hover);
+  color: var(--mas-text);
+}
+
+/* ---------------------------------------------------------------- pagination */
+.mas-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mas-space-2) var(--mas-space-4);
+  min-inline-size: 0;
+}
+
+.mas-pages__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-pages__page {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-inline-size: var(--mas-control-height-sm);
+  min-block-size: var(--mas-control-height-sm);
+  padding: 0 var(--mas-space-1);
+  border: 1px solid transparent;
+  border-radius: var(--mas-radius-control);
+  background: transparent;
+  color: var(--mas-text);
+  font: inherit;
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+}
+
+button.mas-pages__page {
+  cursor: pointer;
+  transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+button.mas-pages__page:hover {
+  background: var(--mas-hover);
+}
+
+.mas-pages__page--current {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent-soft);
+}
+
+.mas-pages__gap {
+  min-inline-size: 1.25rem;
+  color: var(--mas-text-faint);
+  font-size: var(--mas-text-xs);
+  text-align: center;
+}
+
+.mas-pages__summary {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+/* ---------------------------------------------------------------- thumbnail */
+/* Fixed size: image box of 64, 96 or 128 px, the name on two lines of the small text. */
+.mas-thumb {
+  --mas-thumb-image: 96px;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--mas-space-1);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--mas-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--mas-radius-control);
+  color: var(--mas-text);
+  transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-thumb--sm {
+  --mas-thumb-image: 64px;
+}
+
+.mas-thumb--lg {
+  --mas-thumb-image: 128px;
+}
+
+.mas-thumb[data-selected] {
+  border-color: var(--mas-accent);
+  background: var(--mas-selected);
+}
+
+.mas-thumb__frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: min(100%, var(--mas-thumb-image));
+  aspect-ratio: 1;
+  border-radius: var(--mas-radius-control);
+}
+
+.mas-thumb__image {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+  user-select: none;
+}
+
+.mas-thumb__image[data-enlarged] {
+  image-rendering: pixelated;
+}
+
+.mas-thumb__missing {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--mas-space-1);
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--mas-space-1);
+  border: 1px dashed var(--mas-line-strong);
+  border-radius: inherit;
+  background: var(--mas-surface);
+  color: var(--mas-text-faint);
+  font-size: var(--mas-text-xs);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.mas-thumb__badges {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-inline-size: calc(100% - 4px);
+}
+
+.mas-thumb__badges .mas-badge {
+  padding: 0 0.3125rem 0 0.25rem;
+  background: color-mix(in srgb, var(--mas-tone) 22%, var(--mas-surface));
+  line-height: 1.3;
+}
+
+.mas-thumb__badges .mas-thumb__badge--icon {
+  padding: 0.125rem;
+}
+
+.mas-thumb__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 2.5em;
+  overflow: hidden;
+  font-size: var(--mas-text-xs);
+  line-height: 1.25;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.mas-thumb[data-lines='1'] .mas-thumb__name {
+  -webkit-line-clamp: 1;
+  min-block-size: 1.25em;
+}
+
+/* While loading: the same boxes, shapes only. The bar of the name keeps the two lines' height. */
+.mas-thumb__name-skeleton {
+  inline-size: 70%;
+  block-size: 0.75em;
+  margin-block: 0.875em;
+  font-size: var(--mas-text-xs);
+}
+
+.mas-thumb--loading .mas-thumb__frame {
+  inline-size: min(100%, var(--mas-thumb-image));
+}
+
+/* ---------------------------------------------------------------- virtual grid */
+/* The grid reserves every row's height; only the rows in the window are drawn (absolutely placed).
+   The hidden sizer has the size of one cell: a Thumbnail of the grid's size. */
+.mas-vgrid {
+  --mas-vgrid-image: 96px;
+  --mas-vgrid-cell-inline: calc(var(--mas-vgrid-image) + 2 * var(--mas-space-2) + 2px);
+  --mas-vgrid-cell-block: calc(
+    var(--mas-vgrid-image) + 2 * var(--mas-space-2) + 2px + var(--mas-space-1) + 2.5 * var(--mas-text-xs)
+  );
+  position: relative;
+  display: block;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-vgrid--sm {
+  --mas-vgrid-image: 64px;
+}
+
+.mas-vgrid--lg {
+  --mas-vgrid-image: 128px;
+}
+
+.mas-vgrid__sizer {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--mas-vgrid-cell-inline);
+  max-inline-size: 100%;
+  block-size: var(--mas-vgrid-cell-block);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mas-vgrid__row {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  gap: var(--mas-space-2);
+}
+
+.mas-vgrid__cell {
+  display: flex;
+  min-inline-size: 0;
+  block-size: var(--mas-vgrid-cell-block);
+  border-radius: var(--mas-radius-control);
+  /* The keyboard brings the active cell into the window, clear of the bars fixed over the page. */
+  scroll-margin-block: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px) + var(--mas-space-2))
+    calc(var(--mas-activity-height, 0px) + var(--mas-notes-height, 0px) + var(--mas-space-2));
+}
+
+.mas-vgrid__cell > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.mas-vgrid[role='listbox'] .mas-vgrid__cell {
+  cursor: pointer;
+}
+
+.mas-vgrid[role='listbox'] .mas-vgrid__cell:hover > .mas-thumb {
+  background: var(--mas-hover);
+}
+
+.mas-vgrid__cell[aria-selected='true'] > .mas-thumb {
+  border-color: var(--mas-accent);
+  background: var(--mas-selected);
+}
+
+/* ---------------------------------------------------------------- zoom stage, image viewer */
+.mas-viewer {
+  display: grid;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-viewer__frame {
+  position: relative;
+  min-inline-size: 0;
+}
+
+/* The image moves inside its stage by a transform; the stage clips it: nothing scrolls. */
+.mas-zoom-stage {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  min-block-size: 10rem;
+  max-block-size: 70vh;
+  overflow: clip;
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.mas-zoom-stage[data-zoom-off] {
+  cursor: default;
+}
+
+.mas-zoom-stage[data-dragging] {
+  cursor: grabbing;
+}
+
+.mas-zoom-stage__layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  max-inline-size: none;
+  max-block-size: none;
+  transform-origin: center;
+  image-rendering: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mas-zoom-stage__layer--contain {
+  object-fit: contain;
+}
+
+.mas-zoom-stage__layer[data-enlarged] {
+  image-rendering: pixelated;
+}
+
+.mas-viewer__status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--mas-space-2);
+  margin: 0;
+  padding: var(--mas-space-4);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+  text-align: center;
+  pointer-events: none;
+}
+
+.mas-viewer__status > span {
+  padding: 0.125rem var(--mas-space-2);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface);
+}
+
+.mas-zoombar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-zoombar__select {
+  max-inline-size: 100%;
+}
+
+.mas-zoombar__select .mas-select__control {
+  inline-size: auto;
+  max-inline-size: 100%;
+  min-block-size: var(--mas-control-height-sm);
+  padding-block: 0;
+  padding-inline-start: var(--mas-space-2);
+  font-size: var(--mas-text-xs);
+}
+
+/* ---------------------------------------------------------------- image comparator */
+.mas-compare {
+  container-type: inline-size;
+  display: grid;
+  /* One column that never grows past the box (an implicit track would take the widest content). */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-compare__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mas-space-2);
+}
+
+.mas-compare__reason {
+  margin: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border-inline-start: 3px solid var(--mas-changed);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-changed-soft);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-compare__reason-label {
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-compare__panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mas-space-3);
+}
+
+.mas-compare__pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.mas-compare__pane .mas-zoom-stage {
+  aspect-ratio: 1;
+  max-block-size: 60vh;
+}
+
+.mas-compare__caption {
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-compare__single {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-compare__sides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--mas-space-3);
+  margin: 0;
+  color: var(--mas-text-faint);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-compare__sides [data-shown] {
+  color: var(--mas-text);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-compare__clip {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mas-compare__divider {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  background: var(--mas-accent);
+  pointer-events: none;
+}
+
+.mas-compare__slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-1);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-compare__range {
+  inline-size: 100%;
+  margin: 0;
+  accent-color: var(--mas-accent);
+}
+
+.mas-compare__blinkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2);
+}
+
+.mas-compare__showing,
+.mas-compare__note {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-compare__count {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-compare__count-total {
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-compare__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-3);
+  margin: 0;
+  padding: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  list-style: none;
+}
+
+.mas-compare__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mas-space-1);
+}
+
+.mas-compare__swatch {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: var(--mas-radius-control);
+}
+
+.mas-compare__swatch--added {
+  background: var(--mas-new);
+}
+
+.mas-compare__swatch--removed {
+  background: var(--mas-removed);
+}
+
+.mas-compare__swatch--changed {
+  background: var(--mas-changed);
+}
+
+.mas-compare__swatch--same {
+  background: color-mix(in srgb, var(--mas-text-muted) 35%, transparent);
+}
+
+.mas-compare__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mas-space-4);
+}
+
+.mas-compare__meta-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: start;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-compare__meta-side > .mas-props {
+  justify-self: stretch;
+}
+
+.mas-compare__meta-title {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-strong);
+}
+
+@container (width < 30em) {
+  .mas-compare__panes,
+  .mas-compare__meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A very narrow comparator: the mode buttons keep their words, not their icons. */
+@container (width < 9em) {
+  .mas-compare__toolbar .mas-segmented__option > .mas-icon {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- timeline */
+.mas-timeline {
+  --mas-timeline-image: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-timeline--md {
+  --mas-timeline-image: 96px;
+}
+
+.mas-timeline--lg {
+  --mas-timeline-image: 128px;
+}
+
+.mas-timeline__entry {
+  flex: 0 0 auto;
+  inline-size: calc(var(--mas-timeline-image) + 2 * var(--mas-space-2) + 2px);
+  max-inline-size: 100%;
+}
+
+.mas-timeline__button {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mas-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.mas-timeline__button:hover > .mas-thumb:not([data-selected]) {
+  background: var(--mas-hover);
+}
+
+.mas-timeline__entry[data-absent] .mas-thumb__name {
+  color: var(--mas-text-faint);
+}
+
+/* ---------------------------------------------------------------- keyboard shortcuts */
+.mas-dialog--shortcuts {
+  inline-size: min(36rem, calc(100vw - 2rem));
+}
+
+.mas-kbd {
+  display: inline-block;
+  box-sizing: border-box;
+  min-inline-size: 1.6em;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--mas-line-strong);
+  border-block-end-width: 2px;
+  border-radius: 4px;
+  background: var(--mas-surface-raised);
+  color: var(--mas-text);
+  font-size: var(--mas-text-xs);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.mas-shortcuts {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-4);
+}
+
+.mas-shortcuts__group {
+  display: grid;
+  gap: var(--mas-space-2);
+}
+
+.mas-shortcuts__title {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-shortcuts__list {
+  display: grid;
+  gap: var(--mas-space-2);
+  margin: 0;
+}
+
+.mas-shortcuts__row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--mas-space-3);
+  align-items: baseline;
+}
+
+.mas-shortcuts__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1);
+}
+
+.mas-shortcuts__combo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.mas-shortcuts__plus,
+.mas-shortcuts__or {
+  color: var(--mas-text-faint);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-shortcuts__description {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+@container (width < 22em) {
+  .mas-shortcuts__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mas-space-1);
+  }
+}
+
+/* ---------------------------------------------------------------- screen header */
+.mas-screen-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--mas-space-4);
+  margin-block-end: var(--mas-space-6);
+}
+
+.mas-screen-header__text {
+  display: grid;
+  gap: var(--mas-space-1);
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+}
+
+.mas-screen-header__title {
+  margin: 0;
+  font-size: var(--mas-text-xl);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+  letter-spacing: -0.01em;
+}
+
+.mas-screen-header__description {
+  margin: 0;
+  max-inline-size: 48rem;
+  color: var(--mas-text-muted);
+}
+
+.mas-screen-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2);
+  margin-block-start: var(--mas-space-1);
+}
+
+.mas-screen-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2);
+  max-inline-size: 100%;
+}
+
+/* ---------------------------------------------------------------- wizard steps */
+.mas-steps {
+  container-type: inline-size;
+  inline-size: 100%;
+}
+
+.mas-steps__position {
+  margin: 0 0 var(--mas-space-2);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-steps__list {
+  display: flex;
+  gap: var(--mas-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-steps__step {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.mas-steps__item,
+.mas-steps__button {
+  display: flex;
+  align-items: center;
+  gap: var(--mas-space-2);
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: transparent;
+  color: var(--mas-text-muted);
+  font: inherit;
+  font-size: var(--mas-text-sm);
+  text-align: start;
+}
+
+.mas-steps__button {
+  cursor: pointer;
+  transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-steps__button:hover {
+  background: var(--mas-hover);
+}
+
+.mas-steps__marker {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-pill);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-steps__label {
+  min-inline-size: 0;
+}
+
+.mas-steps__step--done :is(.mas-steps__item, .mas-steps__button) {
+  color: var(--mas-text);
+}
+
+.mas-steps__step--done .mas-steps__marker {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent);
+  color: var(--mas-on-accent);
+}
+
+.mas-steps__step--current .mas-steps__item {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent-soft);
+  color: var(--mas-text);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-steps__step--current .mas-steps__marker {
+  border-color: var(--mas-accent);
+  color: var(--mas-accent);
+}
+
+@container (width < 34em) {
+  .mas-steps__list {
+    flex-direction: column;
+  }
+}
+
+/* ---------------------------------------------------------------- property list */
+.mas-props {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--mas-space-2);
+  inline-size: 100%;
+  margin: 0;
+}
+
+.mas-props__pair {
+  display: grid;
+  grid-template-columns: minmax(6rem, 2fr) minmax(0, 3fr);
+  gap: var(--mas-space-3);
+  align-items: baseline;
+}
+
+.mas-props__label {
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-props__value {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+@container (width < 17em) {
+  .mas-props__pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- startup screen */
+.mas-startup {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--mas-space-2);
+  min-block-size: 100dvh;
+  padding: var(--mas-space-6);
+  color: var(--mas-text-muted);
+  text-align: center;
+}
+
+.mas-startup__name {
+  margin: var(--mas-space-2) 0 0;
+  color: var(--mas-text);
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-startup__text {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+/* ---------------------------------------------------------------- reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .mas-progress__track[data-indeterminate] .mas-progress__fill {
+    inline-size: 100%;
+    opacity: 0.4;
+    animation: none;
+  }
+
+  .mas-skeleton,
+  .mas-spin {
+    animation: none;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.adapter.fabric121.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ChristmasChestMixin",
+    "FramerateLimitTrackerMixin",
+    "ItemLayerAccessor",
+    "ItemStackRenderStateAccessor",
+    "MinecraftMixin",
+    "NeedleRestMixin",
+    "SpriteAnimationMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

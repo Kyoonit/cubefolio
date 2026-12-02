@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "mas.sprite-sheets"
+    },
+    "formatVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$"
+    },
+    "tile": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "columns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "sheets": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}-(0|[1-9][0-9]{0,5})\\.png$"
+          },
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "file",
+          "group",
+          "width",
+          "height",
+          "count"
+        ]
+      }
+    },
+    "sprites": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "sheet": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "w": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "h": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "sheet",
+          "index",
+          "x",
+          "y",
+          "w",
+          "h"
+        ]
+      }
+    }
+  },
+  "required": [
+    "format",
+    "formatVersion",
+    "tile",
+    "columns",
+    "sheets",
+    "sprites"
+  ],
+  "title": "MAS sprite sheets",
+  "description": "sheets/sprites.json of a Minecraft Asset Studio export (mas.sprite-sheets 1.x, docs/ASSET_FORMAT.md, C.4)."
+}

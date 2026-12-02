@@ -1,0 +1,144 @@
+/*
+ * Design tokens of the window (docs/UI_DESIGN.md, section 4), defined once and used everywhere:
+ * by the component classes (components.css, layout.css) and by Tailwind (index.css, @theme).
+ *
+ * Themes switch at once through an attribute on <html>:
+ *   data-theme="dark" | "light"   forced by the user;
+ *   data-theme="system" or none   follows Windows (prefers-color-scheme).
+ * Dark is the base, so a window that cannot read the system preference stays dark.
+ *
+ * Sizes are in rem so that 150 % text grows the whole layout; borders and radii stay in px.
+ */
+
+:root {
+  /* ---- colours, dark */
+  --mas-bg: #0f1115;
+  --mas-surface: #171a20;
+  --mas-surface-raised: #1f232b;
+  --mas-line: #2a2f39;
+  --mas-line-strong: #3a414e;
+  --mas-text: #eceef2;
+  --mas-text-muted: #9aa1ad;
+  --mas-text-faint: #6f7684;
+  --mas-accent: #34c27a;
+  --mas-on-accent: #07140d;
+  --mas-new: #4c9aff;
+  --mas-changed: #f0b429;
+  --mas-removed: #f2706a;
+  --mas-on-danger: #1d0605;
+  --mas-hover: rgb(255 255 255 / 0.05);
+  --mas-pressed: rgb(255 255 255 / 0.09);
+  --mas-selected: color-mix(in srgb, var(--mas-accent) 16%, transparent);
+  --mas-backdrop: rgb(4 5 8 / 0.62);
+  --mas-checker-a: #1a1d24;
+  --mas-checker-b: #22262e;
+  --mas-shadow-overlay: 0 0.75rem 2rem rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.04);
+  color-scheme: dark;
+
+  /* ---- colours derived from the roles above, the same in both themes */
+  --mas-danger: var(--mas-removed);
+  --mas-warning: var(--mas-changed);
+  --mas-info: var(--mas-new);
+  --mas-success: var(--mas-accent);
+  --mas-accent-soft: color-mix(in srgb, var(--mas-accent) 14%, transparent);
+  --mas-new-soft: color-mix(in srgb, var(--mas-new) 14%, transparent);
+  --mas-changed-soft: color-mix(in srgb, var(--mas-changed) 14%, transparent);
+  --mas-removed-soft: color-mix(in srgb, var(--mas-removed) 14%, transparent);
+  --mas-neutral-soft: color-mix(in srgb, var(--mas-text-muted) 14%, transparent);
+
+  /* ---- spacing scale: 4, 8, 12, 16, 24, 32, 48 px at 100 % text */
+  --mas-space-1: 0.25rem;
+  --mas-space-2: 0.5rem;
+  --mas-space-3: 0.75rem;
+  --mas-space-4: 1rem;
+  --mas-space-6: 1.5rem;
+  --mas-space-8: 2rem;
+  --mas-space-12: 3rem;
+
+  /* ---- radii: controls and surfaces */
+  --mas-radius-control: 4px;
+  --mas-radius-surface: 8px;
+  --mas-radius-pill: 999px;
+
+  /* ---- typography: Inter for the interface, JetBrains Mono for ids and logs (both embedded) */
+  --mas-font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --mas-font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --mas-text-xs: 0.75rem;
+  --mas-text-sm: 0.8125rem;
+  --mas-text-base: 0.875rem;
+  --mas-text-md: 1rem;
+  --mas-text-lg: 1.25rem;
+  --mas-text-xl: 1.5rem;
+  --mas-leading-tight: 1.25;
+  --mas-leading: 1.45;
+  --mas-weight-regular: 400;
+  --mas-weight-medium: 500;
+  --mas-weight-strong: 600;
+
+  /* ---- motion: 120 to 200 ms, decelerating; zero under prefers-reduced-motion (base.css) */
+  --mas-duration-fast: 120ms;
+  --mas-duration: 160ms;
+  --mas-duration-slow: 200ms;
+  --mas-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- window structure (layout.css) */
+  --mas-rail-width: 6rem;
+  --mas-inspector-width: 20rem;
+  /* Height of the title bar: the Windows title bar overlay when there is one (Electron). */
+  --mas-titlebar-height: env(titlebar-area-height, 2.25rem);
+  --mas-control-height: 2rem;
+  --mas-control-height-sm: 1.625rem;
+  --mas-icon: 1rem;
+  --mas-icon-sm: 0.875rem;
+}
+
+/* Light: forced by the user, or asked by Windows while the user follows the system. */
+:root[data-theme='light'] {
+  --mas-bg: #f6f6f4;
+  --mas-surface: #ffffff;
+  --mas-surface-raised: #fbfbfa;
+  --mas-line: #e4e4e0;
+  --mas-line-strong: #cfcfc9;
+  --mas-text: #16181d;
+  --mas-text-muted: #5b616c;
+  --mas-text-faint: #868b94;
+  --mas-accent: #15803d;
+  --mas-on-accent: #ffffff;
+  --mas-new: #1d5fd1;
+  --mas-changed: #a16207;
+  --mas-removed: #b42318;
+  --mas-on-danger: #ffffff;
+  --mas-hover: rgb(22 24 29 / 0.045);
+  --mas-pressed: rgb(22 24 29 / 0.08);
+  --mas-backdrop: rgb(22 24 29 / 0.38);
+  --mas-checker-a: #ededea;
+  --mas-checker-b: #ffffff;
+  --mas-shadow-overlay: 0 0.75rem 2rem rgb(22 24 29 / 0.14), 0 0 0 1px rgb(22 24 29 / 0.06);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']):not([data-theme='light']) {
+    --mas-bg: #f6f6f4;
+    --mas-surface: #ffffff;
+    --mas-surface-raised: #fbfbfa;
+    --mas-line: #e4e4e0;
+    --mas-line-strong: #cfcfc9;
+    --mas-text: #16181d;
+    --mas-text-muted: #5b616c;
+    --mas-text-faint: #868b94;
+    --mas-accent: #15803d;
+    --mas-on-accent: #ffffff;
+    --mas-new: #1d5fd1;
+    --mas-changed: #a16207;
+    --mas-removed: #b42318;
+    --mas-on-danger: #ffffff;
+    --mas-hover: rgb(22 24 29 / 0.045);
+    --mas-pressed: rgb(22 24 29 / 0.08);
+    --mas-backdrop: rgb(22 24 29 / 0.38);
+    --mas-checker-a: #ededea;
+    --mas-checker-b: #ffffff;
+    --mas-shadow-overlay: 0 0.75rem 2rem rgb(22 24 29 / 0.14), 0 0 0 1px rgb(22 24 29 / 0.06);
+    color-scheme: light;
+  }
+}

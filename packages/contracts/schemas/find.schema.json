@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "const": 1
+    },
+    "library": {
+      "type": "string",
+      "minLength": 1
+    },
+    "query": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+    },
+    "variant": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_.-]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "collections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "collectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "current",
+              "historical",
+              "snapshot",
+              "custom"
+            ]
+          },
+          "minecraftVersion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "found",
+              "absent",
+              "not-generated",
+              "unreadable"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transactionOpen": {
+            "type": "boolean"
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "^[a-z0-9_-][a-z0-9_.@-]*(\\/[a-z0-9_-][a-z0-9_.@-]*)*\\.png$"
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "render": {
+                  "type": "string",
+                  "enum": [
+                    "inventory",
+                    "blockstate",
+                    "entity"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "entities",
+                    "blockstates",
+                    "special",
+                    "redstone",
+                    "plants",
+                    "equipment",
+                    "blocks",
+                    "items",
+                    "other"
+                  ]
+                },
+                "variant": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z0-9_.-]+$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "removed"
+                  ]
+                },
+                "renderedWith": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+                },
+                "verifiedWith": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+                },
+                "addedIn": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "updatedIn": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "removedIn": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "path",
+                "file",
+                "render",
+                "category",
+                "variant",
+                "name",
+                "status",
+                "renderedWith",
+                "verifiedWith",
+                "addedIn",
+                "updatedIn",
+                "removedIn"
+              ]
+            }
+          }
+        },
+        "required": [
+          "collectionId",
+          "name",
+          "kind",
+          "minecraftVersion",
+          "revision",
+          "state",
+          "message",
+          "transactionOpen",
+          "elements"
+        ]
+      }
+    },
+    "mappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "flattening",
+              "rename",
+              "manual"
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matched": {
+            "type": "string",
+            "enum": [
+              "from",
+              "to"
+            ]
+          },
+          "other": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "listedIn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9._-]*$"
+            }
+          },
+          "otherFoundIn": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "collectionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9._-]*$"
+                },
+                "minecraftVersion": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+                  }
+                }
+              },
+              "required": [
+                "collectionId",
+                "minecraftVersion",
+                "keys"
+              ]
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "source",
+          "note",
+          "matched",
+          "other",
+          "listedIn",
+          "otherFoundIn"
+        ]
+      }
+    },
+    "mappingsMessage": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "mappingProblems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "collectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "collectionId",
+          "message"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "library",
+    "query",
+    "id",
+    "variant",
+    "collections",
+    "mappings",
+    "mappingsMessage",
+    "mappingProblems"
+  ],
+  "title": "mas find",
+  "description": "Output of `mas find --json`."
+}

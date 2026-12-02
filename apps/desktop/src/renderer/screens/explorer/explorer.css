@@ -1,0 +1,441 @@
+/*
+ * The explorer, its comparison and the history of an element (wave 08, sections 6.1 and 6.2).
+ * Only the page scrolls: every bar wraps, then stacks, from 280 px up and at 150 % text. No focus
+ * outline (base.css), and no state that would stand in for one. The shared page parts are in
+ * ../collections/screens.css.
+ */
+
+/* The grid takes the whole width of the content, not the reading width of the other pages. */
+.mas-explorer {
+  --mas-explorer-cell-sm: calc(64px + 2 * var(--mas-space-2) + 2px);
+  --mas-explorer-cell-md: calc(96px + 2 * var(--mas-space-2) + 2px);
+  --mas-explorer-cell-lg: calc(128px + 2 * var(--mas-space-2) + 2px);
+  max-inline-size: none;
+}
+
+/* ---- the bar: collection, search, gallery */
+
+.mas-explorer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-3) var(--mas-space-4);
+  align-items: end;
+  min-inline-size: 0;
+}
+
+.mas-explorer-bar__collection {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2);
+  align-items: end;
+  min-inline-size: 0;
+}
+
+.mas-explorer-bar__collection > * {
+  min-inline-size: 0;
+}
+
+.mas-explorer-bar__collection > :first-child {
+  flex: 1 1 12rem;
+}
+
+.mas-explorer-search {
+  display: grid;
+  flex: 3 1 18rem;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-explorer-bar__mode {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-explorer-search__corrected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* ---- filters: a panel that folds, its fields in as many columns as fit */
+
+.mas-explorer-filters {
+  min-inline-size: 0;
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-explorer-filters__summary {
+  display: flex;
+  gap: var(--mas-space-2);
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--mas-control-height);
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border-radius: var(--mas-radius-surface);
+  font-weight: var(--mas-weight-medium);
+  list-style: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-explorer-filters__summary::-webkit-details-marker {
+  display: none;
+}
+
+.mas-explorer-filters__summary:hover {
+  background: var(--mas-hover);
+}
+
+.mas-explorer-filters[open] > .mas-explorer-filters__summary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  border-block-end: 1px solid var(--mas-line);
+}
+
+.mas-explorer-filters__body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--mas-space-3) var(--mas-space-4);
+  align-items: end;
+  padding: var(--mas-space-3);
+}
+
+.mas-explorer-filters__body > * {
+  min-inline-size: 0;
+}
+
+.mas-explorer-date {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/* ---- view: sort, size, grouping */
+
+.mas-explorer-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-3) var(--mas-space-6);
+  align-items: end;
+  min-inline-size: 0;
+}
+
+.mas-explorer-view > * {
+  min-inline-size: 0;
+}
+
+.mas-explorer-view__size {
+  display: grid;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-explorer-view__label {
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-explorer-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2) var(--mas-space-4);
+  align-items: center;
+  justify-content: space-between;
+  min-inline-size: 0;
+}
+
+.mas-explorer-status > p {
+  margin: 0;
+}
+
+/* The sheet is beside the grid on a wide frame: no need for a way to it. */
+@container mas-frame (width >= 64em) {
+  .mas-explorer-tosheet {
+    display: none;
+  }
+}
+
+/* The sheet in the page, above the grid, when the inspector would come after the whole grid. */
+.mas-explorer-inline {
+  display: grid;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  padding-block-start: var(--mas-space-2);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+  /* Its top stays clear of the title bar and the context bar when the page jumps to it. */
+  scroll-margin-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px) + var(--mas-space-4));
+}
+
+.mas-explorer-inline > .mas-page__actions {
+  padding-inline: var(--mas-space-4);
+}
+
+/* The card already draws the edge: a thinner padding leaves the sheet the width it has under the content. */
+.mas-explorer-inline > .mas-inspector {
+  padding: 0 var(--mas-space-4) var(--mas-space-4);
+}
+
+/* ---- the grid and its cells */
+
+.mas-explorer-grid .mas-vgrid__cell {
+  position: relative;
+}
+
+.mas-explorer-cell__variants {
+  position: absolute;
+  inset-block-start: var(--mas-space-1);
+  inset-inline-end: var(--mas-space-1);
+  padding: 0 var(--mas-space-1);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-surface-raised);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.mas-explorer-skeleton {
+  --mas-explorer-cell: var(--mas-explorer-cell-md);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--mas-explorer-cell)), 1fr));
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-explorer-skeleton--sm {
+  --mas-explorer-cell: var(--mas-explorer-cell-sm);
+}
+
+.mas-explorer-skeleton--lg {
+  --mas-explorer-cell: var(--mas-explorer-cell-lg);
+}
+
+.mas-explorer-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-6);
+  min-inline-size: 0;
+}
+
+/* ---- the sheet */
+
+.mas-explorer-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-4);
+  min-inline-size: 0;
+}
+
+.mas-explorer-sheet__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2);
+}
+
+.mas-explorer-sheet__archived {
+  display: grid;
+  gap: var(--mas-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-explorer-sheet__archived > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.mas-explorer-variants {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--mas-explorer-cell-sm)), 1fr));
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-explorer-variants > li {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.mas-explorer-variants__button {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mas-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.mas-explorer-variants__button > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.mas-explorer-variants__button:hover:not(:disabled) > .mas-thumb {
+  background: var(--mas-hover);
+}
+
+.mas-explorer-variants__button:active:not(:disabled) > .mas-thumb {
+  background: var(--mas-pressed);
+}
+
+.mas-explorer-variants__button:disabled {
+  cursor: default;
+}
+
+/*
+ * The frame of a variant has a definite width, never `min(100%, …)`: with `aspect-ratio: 1`, a
+ * percentage width under this nesting (grid list, flex item, flex button, grid thumbnail) made the
+ * page's layout keep 300 to 450 MiB more on the first sheet with variants, until the window closed
+ * (PERF-02, measured with Electron 44). Same size: the box of the thumbnail, at most its cell.
+ */
+.mas-explorer-variants .mas-thumb .mas-thumb__frame {
+  inline-size: var(--mas-thumb-image);
+  max-inline-size: 100%;
+}
+
+/* ---- in the other versions */
+
+.mas-explorer-across {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  container: mas-across / inline-size;
+}
+
+.mas-explorer-across__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-explorer-across__row {
+  display: grid;
+  grid-template-areas:
+    'image text'
+    'image state'
+    'actions actions';
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--mas-space-1) var(--mas-space-3);
+  align-items: start;
+  padding-block: var(--mas-space-2);
+}
+
+/* Too narrow for the image and the text side by side (375 px, 150 % text): the image goes on top. */
+@container mas-across (width < 16em) {
+  .mas-explorer-across__row {
+    grid-template-areas:
+      'image'
+      'text'
+      'state'
+      'actions';
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mas-explorer-across__row + .mas-explorer-across__row {
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-explorer-across__image {
+  display: flex;
+  grid-area: image;
+  inline-size: var(--mas-explorer-cell-sm);
+}
+
+.mas-explorer-across__image > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.mas-explorer-across__text {
+  display: grid;
+  grid-area: text;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.mas-explorer-across__state {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: state;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.mas-explorer-across__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: actions;
+  gap: var(--mas-space-2);
+}
+
+/* ---- comparison and history */
+
+.mas-explorer-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+
+.mas-explorer-history__list,
+.mas-explorer-history__mappings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-explorer-history__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-3);
+  align-items: baseline;
+  min-inline-size: 0;
+  padding-block: var(--mas-space-2);
+  overflow-wrap: anywhere;
+}
+
+.mas-explorer-history__row + .mas-explorer-history__row {
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-explorer-history__mappings {
+  gap: var(--mas-space-1);
+  margin-block-start: var(--mas-space-3);
+}

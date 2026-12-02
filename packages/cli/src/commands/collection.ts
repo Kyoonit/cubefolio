@@ -1,0 +1,461 @@
+// `mas collection create|list|show|rename|duplicate|regenerate` (wave 06, section 6.2): the
+// collections of a library. The profile is validated at creation (supported version, resolution,
+// categories, variants, languages, comparison thresholds); a frozen collection refuses every change
+// with the engine's explanation. `regenerate` goes the update path (update.ts).
+import {
+  ASSET_CATEGORIES,
+  CAMERA_PRESETS,
+  CLI_OUTPUT_SCHEMA_VERSION,
+  COLLECTION_KINDS,
+  CollectionCreateSchema,
+  CollectionDuplicateSchema,
+  CollectionIdSchema,
+  CollectionListSchema,
+  type CollectionManifest,
+  type CollectionProfile,
+  CollectionProfileSchema,
+  CollectionRenameSchema,
+  CollectionShowSchema,
+  COMPARE_LIMITS,
+  ENTITY_SCALE_MODES,
+  GLINT_MODES,
+  MAX_CANVAS_SIZE,
+  MIN_CANVAS_SIZE,
+  RENDER_TYPES,
+  TRACKS_LATEST_RELEASE,
+  TROPICAL_FISH_MODES,
+  type CollectionKind,
+} from '@mas/contracts'
+import {
+  collectionFolder,
+  collectionListOutput,
+  collectionShowOutput,
+  createCollection,
+  defaultProfile,
+  duplicateCollection,
+  openLibrary,
+  profileErrors,
+  readCollectionManifest,
+  renameCollection,
+  validateProfile,
+} from '@mas/core'
+import {
+  choiceOption,
+  clock,
+  LIBRARY_OPTION,
+  libraryFolder,
+  listOption,
+  numberOption,
+  openLibraryFolder,
+  warningsTo,
+  yesNo,
+} from './libraryShared.ts'
+import {
+  EXIT_FAILURE,
+  EXIT_OK,
+  fields,
+  openServices,
+  parseCommand,
+  printJson,
+  table,
+  UsageError,
+  type CommandContext,
+} from './shared.ts'
+import { regenerateCommand } from './update.ts'
+
+export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|duplicate|regenerate> [options]
+
+  mas collection create <id> --type ${COLLECTION_KINDS.join('|')} --version <version> [--name <name>]
+                        [--size 512] [--supersample 1|2|4] [--glint ${GLINT_MODES.join('|')}] [--padding <percent>]
+                        [--kinds ${RENDER_TYPES.join(',')}] [--categories all|<category,...>]
+                        [--cameras ${CAMERA_PRESETS.join(',')}] [--entity-scale ${ENTITY_SCALE_MODES.join('|')}]
+                        [--include-babies] [--tropical-fish ${TROPICAL_FISH_MODES.join('|')}] [--languages en_us,fr_fr]
+                        [--max-channel-delta 3] [--max-different-pixels 0.1] [--control-sample 2]
+                        [--library <folder>] [--json]
+      Creates an empty collection (revision 0) with its profile, validated first: a version the
+      studio can render, ${MIN_CANVAS_SIZE} to ${MAX_CANVAS_SIZE} px, renders that each keep a category, languages,
+      comparison thresholds (at most ${COMPARE_LIMITS.maxChannelDelta} per channel, ${COMPARE_LIMITS.maxDifferentPixelsPercent} % of the pixels). Options left out keep
+      the default profile. Its first generation is "mas update preview --collection <id>".
+  mas collection list [--library <folder>] [--json]
+      The collections of the library, with their kind, version, revision and staging area.
+  mas collection show <id> [--library <folder>] [--json]
+      collection.json, the profile, the elements of the index, the staging area and the history.
+  mas collection rename <id> <name> [--library <folder>] [--json]
+      Changes the display name; never the id nor the folder. Refused on a frozen collection.
+  mas collection duplicate <source> <new-id> [--name <name>] [--type <kind>] [--library <folder>] [--json]
+      Copies a collection, file by file, into a new one (staging area and journals stay behind).
+      The copy of a frozen collection stays frozen unless it becomes current or snapshot.
+  mas collection regenerate --collection <id> (--keys <key,...> | --category <category,...>)
+                            [--accept-license-ownership] [--library <folder>] [--json]
+      Renders the elements asked for again, with the version of the collection, into its staging
+      area: then "mas update show", "accept|reject" and "integrate", as for an update.
+
+  Categories: ${ASSET_CATEGORIES.join(', ')}.
+  Every command first replays or undoes a transaction left open by an interruption (on stderr).
+`
+
+const CREATE_OPTIONS = {
+  ...LIBRARY_OPTION,
+  type: { type: 'string' },
+  version: { type: 'string' },
+  name: { type: 'string' },
+  size: { type: 'string' },
+  supersample: { type: 'string' },
+  glint: { type: 'string' },
+  padding: { type: 'string' },
+  kinds: { type: 'string' },
+  categories: { type: 'string' },
+  cameras: { type: 'string' },
+  'entity-scale': { type: 'string' },
+  'include-babies': { type: 'boolean' },
+  'tropical-fish': { type: 'string' },
+  languages: { type: 'string' },
+  'max-channel-delta': { type: 'string' },
+  'max-different-pixels': { type: 'string' },
+  'control-sample': { type: 'string' },
+} as const
+
+function collectionId(text: string, what: string): string {
+  const parsed = CollectionIdSchema.safeParse(text)
+  if (!parsed.success) {
+    throw new UsageError(
+      `${what} "${text}" is not a collection id: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`,
+      COLLECTION_USAGE,
+    )
+  }
+  return parsed.data
+}
+
+function kindOption(text: string): CollectionKind {
+  return choiceOption('type', text, COLLECTION_KINDS, COLLECTION_USAGE)
+}
+
+function nameOption(text: string): string {
+  const name = text.trim()
+  if (name === '' || name.length > 200) throw new UsageError('a name holds 1 to 200 characters', COLLECTION_USAGE)
+  return name
+}
+
+type CreateValues = {
+  readonly [K in keyof typeof CREATE_OPTIONS]?:
+    ((typeof CREATE_OPTIONS)[K] extends { type: 'boolean' } ? boolean : string) | undefined
+}
+
+/** The default profile, with what the options change. The engine validates the result. */
+function profileFrom(kind: CollectionKind, values: CreateValues): unknown {
+  const base = defaultProfile(kind)
+  const render: Record<string, unknown> = { ...base.render }
+  const include: Record<string, unknown> = { ...base.include }
+  const compare: Record<string, unknown> = { ...base.compare }
+  const profile: Record<string, unknown> = { ...base, render, include, compare }
+  const usage = COLLECTION_USAGE
+  if (values.size !== undefined) render['size'] = numberOption('size', values.size, usage, true)
+  if (values.supersample !== undefined) {
+    render['supersample'] = Number(choiceOption('supersample', values.supersample, ['1', '2', '4'], usage))
+  }
+  if (values.glint !== undefined) render['glint'] = choiceOption('glint', values.glint, GLINT_MODES, usage)
+  if (values.padding !== undefined) render['paddingPercent'] = numberOption('padding', values.padding, usage)
+  if (values.cameras !== undefined) {
+    render['cameras'] = listOption(values.cameras).map((camera) =>
+      choiceOption('cameras', camera, CAMERA_PRESETS, usage),
+    )
+  }
+  if (values['entity-scale'] !== undefined) {
+    render['entityScale'] = choiceOption('entity-scale', values['entity-scale'], ENTITY_SCALE_MODES, usage)
+  }
+  if (values.kinds !== undefined) {
+    const kinds = listOption(values.kinds).map((kind) => choiceOption('kinds', kind, RENDER_TYPES, usage))
+    if (kinds.length === 0) throw new UsageError('--kinds names no render', usage)
+    for (const render of RENDER_TYPES) include[render] = kinds.includes(render)
+  }
+  if (values.categories !== undefined) {
+    const categories = listOption(values.categories)
+    include['categories'] =
+      categories.length === 1 && categories[0] === 'all'
+        ? 'all'
+        : categories.map((category) => choiceOption('categories', category, ASSET_CATEGORIES, usage))
+  }
+  if (values['include-babies'] === true) include['includeBabies'] = true
+  if (values['tropical-fish'] !== undefined) {
+    include['tropicalFish'] = choiceOption('tropical-fish', values['tropical-fish'], TROPICAL_FISH_MODES, usage)
+  }
+  if (values.languages !== undefined) profile['languages'] = listOption(values.languages)
+  if (values['max-channel-delta'] !== undefined) {
+    compare['maxChannelDelta'] = numberOption('max-channel-delta', values['max-channel-delta'], usage, true)
+  }
+  if (values['max-different-pixels'] !== undefined) {
+    compare['maxDifferentPixelsPercent'] = numberOption('max-different-pixels', values['max-different-pixels'], usage)
+  }
+  if (values['control-sample'] !== undefined) {
+    compare['controlSamplePercent'] = numberOption('control-sample', values['control-sample'], usage)
+  }
+  return profile
+}
+
+function describeProfile(profile: CollectionProfile): string {
+  const { render, include, compare } = profile
+  const renders = RENDER_TYPES.filter((type) => include[type])
+  const categories = include.categories === 'all' ? 'all' : include.categories.join(', ')
+  return fields([
+    [
+      'Render',
+      `${render.size} px, supersample ${render.supersample}, glint ${render.glint}, padding ${render.paddingPercent} %`,
+    ],
+    ['Renders', `${renders.join(', ')}; categories ${categories}`],
+    [
+      'Entities',
+      `cameras ${render.cameras.join(', ')}, scale ${render.entityScale}, babies ${yesNo(include.includeBabies)}, tropical fish ${include.tropicalFish}`,
+    ],
+    ['Languages', profile.languages.join(', ')],
+    [
+      'Comparison',
+      `at most ${compare.maxChannelDelta} per channel, ${compare.maxDifferentPixelsPercent} % of the pixels; control sample ${compare.controlSamplePercent} %`,
+    ],
+  ])
+}
+
+function describeManifest(manifest: CollectionManifest, dir: string): string {
+  const tracks =
+    manifest.tracks === TRACKS_LATEST_RELEASE ? 'follows the latest release' : `fixed at ${manifest.tracks}`
+  const last = manifest.lastGeneration
+  return fields([
+    ['Name', manifest.name],
+    ['Kind', `${manifest.kind} (${tracks})`],
+    ['Version', manifest.minecraftVersion],
+    ['Revision', String(manifest.revision)],
+    ['Frozen', manifest.frozen ? 'yes (read and verify only)' : 'no'],
+    ['Created', manifest.createdAt],
+    ['Last integration', last === null ? 'none yet' : `${last.at} (${last.report})`],
+    ['Folder', dir],
+  ])
+}
+
+// ---------------------------------------------------------------------------------------------
+
+async function create(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseCommand(args, CREATE_OPTIONS, COLLECTION_USAGE, {
+    min: 1,
+    max: 1,
+    names: 'collection id',
+  })
+  if (values.help) {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  const id = collectionId(positionals[0] ?? '', 'the id')
+  if (values.type === undefined)
+    throw new UsageError(`--type is required (${COLLECTION_KINDS.join(', ')})`, COLLECTION_USAGE)
+  const kind = kindOption(values.type)
+  const version = values.version?.trim()
+  if (version === undefined || version === '') throw new UsageError('--version is required', COLLECTION_USAGE)
+  const name = values.name === undefined ? id : nameOption(values.name)
+  const profile = profileFrom(kind, values)
+
+  const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
+  await openLibraryFolder(ctx, root)
+  const services = await openServices(ctx)
+  const problems = validateProfile(profile, {
+    minecraftVersion: version,
+    supportedVersions: services.agents.supportedVersions(),
+  })
+  const errors = profileErrors(problems)
+  if (errors.length > 0) {
+    ctx.io.stderr(
+      `mas collection create: the profile of "${id}" is not valid, nothing was created:\n` +
+        errors.map((problem) => `  ${problem.field}: ${problem.message}\n`).join(''),
+    )
+    return EXIT_FAILURE
+  }
+  const warnings = problems
+    .filter((problem) => problem.severity === 'warning')
+    .map((problem) => ({ field: problem.field, message: problem.message }))
+  for (const warning of warnings) ctx.io.stderr(`warning: ${warning.field}: ${warning.message}\n`)
+
+  const manifest = await createCollection(
+    root,
+    { id, name, kind, minecraftVersion: version, profile: CollectionProfileSchema.parse(profile) },
+    { now: clock(ctx), onWarning: warningsTo(ctx) },
+  )
+  const dir = collectionFolder(await openLibrary(root), id)
+  if (ctx.json || values.json) {
+    printJson(ctx.io, CollectionCreateSchema, {
+      schema: CLI_OUTPUT_SCHEMA_VERSION,
+      library: root,
+      dir,
+      collection: manifest,
+      warnings,
+    })
+    return EXIT_OK
+  }
+  ctx.io.stdout(
+    `Collection ${id} created (revision 0, nothing rendered yet).\n${describeManifest(manifest, dir)}` +
+      `Profile\n${describeProfile(manifest.profile)}` +
+      `Next: mas update preview --collection ${id}\n`,
+  )
+  return EXIT_OK
+}
+
+async function list(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const { values } = parseCommand(args, LIBRARY_OPTION, COLLECTION_USAGE)
+  if (values.help) {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
+  const listing = await openLibraryFolder(ctx, root)
+  const output = collectionListOutput(root, listing)
+  const { collections } = output
+  if (ctx.json || values.json) {
+    printJson(ctx.io, CollectionListSchema, output)
+    return EXIT_OK
+  }
+  let text = `Library: ${root}\n`
+  if (collections.length === 0) {
+    text += 'No collection yet: mas collection create <id> --type current --version <version>\n'
+  } else {
+    text += `\n${table(
+      ['ID', 'KIND', 'VERSION', 'REVISION', 'FROZEN', 'STAGED', 'NAME'],
+      collections.map((c) => [
+        c.id,
+        c.kind,
+        c.minecraftVersion ?? '?',
+        c.revision === null ? '?' : String(c.revision),
+        yesNo(c.frozen),
+        c.staged.length === 0 ? '-' : c.staged.join(', '),
+        c.name ?? '?',
+      ]),
+    )}`
+    for (const c of collections) {
+      if (c.problem !== null) text += `  ${c.id}: ${c.problem}\n`
+      if (c.transactionOpen) text += `  ${c.id}: a transaction is still open\n`
+    }
+  }
+  if (listing.orphans.length > 0) {
+    text += `\nFolders that library.json does not list (never deleted): ${listing.orphans.join(', ')}\n`
+  }
+  ctx.io.stdout(text)
+  return EXIT_OK
+}
+
+async function show(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseCommand(args, LIBRARY_OPTION, COLLECTION_USAGE, {
+    min: 1,
+    max: 1,
+    names: 'collection id',
+  })
+  if (values.help) {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  const id = positionals[0] ?? ''
+  const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
+  const listing = await openLibraryFolder(ctx, root)
+  const dir = collectionFolder(await openLibrary(root), id)
+  const summary = listing.collections.find((collection) => collection.id === id)
+  const output = await collectionShowOutput(root, dir, summary)
+  if (ctx.json || values.json) {
+    printJson(ctx.io, CollectionShowSchema, output)
+    return EXIT_OK
+  }
+  const { collection: manifest, elements, staged, transactionOpen } = output
+  const { total, recent } = output.history
+  let text = `Collection ${id}\n${describeManifest(manifest, dir)}`
+  text += fields([
+    ['Elements', elements === null ? 'none yet (no index)' : `${elements.active} active, ${elements.removed} removed`],
+    ['Staging area', staged.length === 0 ? 'empty' : `${staged.join(', ')} (mas update show --collection ${id})`],
+    ['Transaction', transactionOpen ? 'one is still open' : 'none open'],
+  ])
+  text += `Profile\n${describeProfile(manifest.profile)}`
+  text += `History (${recent.length === total ? total : `last ${recent.length} of ${total}`})\n`
+  if (recent.length === 0) text += '  nothing yet\n'
+  for (const entry of recent) {
+    text += `  ${entry.at}  ${entry.operation}  r${entry.revision}  ${entry.minecraftVersion}  ${entry.summary}\n`
+  }
+  ctx.io.stdout(text)
+  return EXIT_OK
+}
+
+async function rename(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseCommand(args, LIBRARY_OPTION, COLLECTION_USAGE, {
+    min: 2,
+    max: 2,
+    names: 'collection id and new name',
+  })
+  if (values.help) {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  const id = positionals[0] ?? ''
+  const name = nameOption(positionals[1] ?? '')
+  const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
+  await openLibraryFolder(ctx, root)
+  const before = await readCollectionManifest(collectionFolder(await openLibrary(root), id))
+  const manifest = await renameCollection(root, id, name, { now: clock(ctx), onWarning: warningsTo(ctx) })
+  if (ctx.json || values.json) {
+    printJson(ctx.io, CollectionRenameSchema, {
+      schema: CLI_OUTPUT_SCHEMA_VERSION,
+      library: root,
+      previousName: before.name,
+      collection: manifest,
+    })
+    return EXIT_OK
+  }
+  ctx.io.stdout(`Collection ${id} renamed: "${before.name}" → "${manifest.name}" (id and folder unchanged).\n`)
+  return EXIT_OK
+}
+
+async function duplicate(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseCommand(
+    args,
+    { ...LIBRARY_OPTION, name: { type: 'string' }, type: { type: 'string' } },
+    COLLECTION_USAGE,
+    { min: 2, max: 2, names: 'source collection and new id' },
+  )
+  if (values.help) {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  const source = positionals[0] ?? ''
+  const id = collectionId(positionals[1] ?? '', 'the new id')
+  const name = values.name === undefined ? id : nameOption(values.name)
+  const kind = values.type === undefined ? undefined : kindOption(values.type)
+  const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
+  await openLibraryFolder(ctx, root)
+  const manifest = await duplicateCollection(
+    root,
+    source,
+    { id, name, ...(kind === undefined ? {} : { kind }) },
+    { now: clock(ctx), onWarning: warningsTo(ctx) },
+  )
+  const dir = collectionFolder(await openLibrary(root), id)
+  if (ctx.json || values.json) {
+    printJson(ctx.io, CollectionDuplicateSchema, {
+      schema: CLI_OUTPUT_SCHEMA_VERSION,
+      library: root,
+      source,
+      dir,
+      collection: manifest,
+    })
+    return EXIT_OK
+  }
+  ctx.io.stdout(
+    `Collection ${source} copied to ${id} (${manifest.kind}, revision ${manifest.revision}${manifest.frozen ? ', frozen' : ''}).\n` +
+      describeManifest(manifest, dir),
+  )
+  return EXIT_OK
+}
+
+export async function collectionCommand(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const [sub, ...rest] = args
+  if (sub === '--help' || sub === '-h') {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  if (sub === 'create') return create(ctx, rest)
+  if (sub === 'list') return list(ctx, rest)
+  if (sub === 'show') return show(ctx, rest)
+  if (sub === 'rename') return rename(ctx, rest)
+  if (sub === 'duplicate') return duplicate(ctx, rest)
+  if (sub === 'regenerate') return regenerateCommand(ctx, rest)
+  throw new UsageError(sub === undefined ? 'missing sub-command' : `unknown sub-command "${sub}"`, COLLECTION_USAGE)
+}

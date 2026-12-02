@@ -1,0 +1,71 @@
+{
+  "schema": "mas-assemblies/1",
+  "assemblies": [
+    {
+      "name": "door",
+      "match": "door",
+      "description": "Doors (not trapdoors): lower half at the origin, upper half one block above. The variant state applies to both halves.",
+      "parts": [
+        { "offset": [0, 0, 0], "state": { "half": "lower" } },
+        { "offset": [0, 1, 0], "state": { "half": "upper" } }
+      ],
+      "variants": [
+        { "key": "closed", "state": { "open": "false" } },
+        { "key": "open", "state": { "open": "true" } }
+      ]
+    },
+    {
+      "name": "bed",
+      "match": "bed",
+      "description": "Beds: foot at the origin, head one block towards facing (north, -z, in the default state). Drawn with the bed block entity where the game uses one.",
+      "parts": [
+        { "offset": [0, 0, 0], "state": { "part": "foot" } },
+        { "offset": [0, 0, -1], "state": { "part": "head" } }
+      ]
+    },
+    {
+      "name": "tall_plant",
+      "match": "tall_plant",
+      "description": "Two-block plants (sunflower, lilac, rose bush, peony, tall grass, large fern…): lower half at the origin, upper half one block above.",
+      "parts": [
+        { "offset": [0, 0, 0], "state": { "half": "lower" } },
+        { "offset": [0, 1, 0], "state": { "half": "upper" } }
+      ]
+    },
+    {
+      "name": "double_chest",
+      "match": "double_chest",
+      "description": "Chest and trapped chest (not the ender chest): type left at the origin, type right one block clockwise of facing (east, +x, for the default north). Drawn with the chest block entity. Before 1.13 two adjacent chests join without a type property.",
+      "parts": [
+        { "offset": [0, 0, 0], "state": { "type": "left" } },
+        { "offset": [1, 0, 0], "state": { "type": "right" } }
+      ]
+    },
+    {
+      "name": "extended_piston",
+      "match": "extended_piston",
+      "description": "Piston and sticky piston: the extended body at the origin; the second part is the piston head block (piston_head, type normal or sticky as the body, same facing) one block towards facing (north, -z, in the default state).",
+      "parts": [
+        { "offset": [0, 0, 0], "state": { "extended": "true" } },
+        { "offset": [0, 0, -1], "state": { "short": "false" } }
+      ]
+    },
+    {
+      "name": "crop",
+      "match": "crop",
+      "description": "Crops with growth stages: one block view per value of age, in the order of the property values.",
+      "parts": [{ "offset": [0, 0, 0], "state": {} }],
+      "variantsFrom": { "property": "age", "key": "stage-{value}" }
+    },
+    {
+      "name": "lit",
+      "match": "lit",
+      "description": "Blocks shown off and on (redstone lamp, furnaces, redstone torch…). Before 1.13 these are pairs of blocks such as redstone_lamp and lit_redstone_lamp: the adapter maps lit to the second block.",
+      "parts": [{ "offset": [0, 0, 0], "state": {} }],
+      "variants": [
+        { "key": "unlit", "state": { "lit": "false" } },
+        { "key": "lit", "state": { "lit": "true" } }
+      ]
+    }
+  ]
+}

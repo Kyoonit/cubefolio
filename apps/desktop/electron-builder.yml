@@ -1,0 +1,84 @@
+# Packaging of the desktop application (wave 10, lot D): NSIS installer, per user, x64, Windows 10/11.
+# Run from apps/desktop by `npm run dist` / `npm run dist:dir` (root scripts build out/ first).
+# tests/tooling/packagingConfig.test.ts checks this file against src/shared/product.ts.
+#
+# What the package holds
+#   app.asar              out/** and package.json only: electron-vite bundles every dependency into
+#                         out/, so there is no node_modules (all @mas/* and libraries are
+#                         devDependencies). No out-e2e, no sources, no test engine, no fake agent.
+#   resources/agents/     agents.json and exactly the jars it lists (scripts/release/stageAgents.mjs
+#                         copies them first; agents/dist also keeps older jars that must not ship).
+#   resources/licenses/   licenses of the bundled fonts and icons.
+# Nothing from the game: no Minecraft file, no mod loader, no Java runtime (I-4).
+# `sharp` is not used by this project (D-91: pure JavaScript imaging) and no native module is
+# bundled, so there is no asarUnpack. Unsigned (D-17): no code signing certificate is configured.
+appId: io.github.kyoonit.cubefolio
+productName: Cubefolio
+artifactName: Cubefolio-Setup-${version}.${ext}
+copyright: Unofficial product, not approved by or associated with Mojang Studios or Microsoft.
+directories:
+  output: dist
+  buildResources: build
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+compression: normal
+removePackageScripts: true
+files:
+  - out/**
+  - package.json
+  - '!out/ui/**'
+  - '!out/**/*.map'
+  - '!**/node_modules/**'
+extraResources:
+  - from: ../../.mas-data/release/agents
+    to: agents
+  - from: resources/licenses
+    to: licenses
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createStartMenuShortcut: true
+  createDesktopShortcut: false
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  differentialPackage: true
+  multiLanguageInstaller: false
+  installerLanguages:
+    - en_US
+  include: build/installer.nsh
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+publish:
+  - provider: github
+    owner: Kyoonit
+    repo: cubefolio
+    releaseType: release
+# One update file only: with the github provider electron-builder writes latest.yml, whatever the
+# version (generateUpdatesFilesForAllChannels would be ignored). npm run release:build-info writes
+# beta.yml from it (scripts/release/lib/releaseFiles.mjs, D-104).
+# Electron fuses, flipped at packaging time: the application cannot be run as plain Node, ignores
+# NODE_OPTIONS and the inspector flags, checks app.asar against its integrity digest and loads its
+# code from the archive only. grantFileProtocolExtraPrivileges stays ON, measured: with it off the
+# window (loadFile of resources/app.asar/out/renderer/index.html) fails with ERR_FILE_NOT_FOUND,
+# because a file:// page can read inside an asar archive only with that privilege. Turning it off needs
+# the window served by a custom protocol first (not part of lot D).
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: true

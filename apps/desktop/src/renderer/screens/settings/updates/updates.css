@@ -1,0 +1,46 @@
+/* Updates (Settings): the status of the check, the notes of a version, the refusal to install. */
+.mas-updates__status {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-updates__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2);
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.mas-updates__headline {
+  font-weight: 600;
+}
+
+.mas-updates__notes-title {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+/* Release notes are plain text: line breaks kept, long words broken, the page grows (no inner scroll). */
+.mas-updates__notes {
+  margin: 0;
+  padding: var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface-raised);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mas-updates__operations {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding-inline-start: var(--mas-space-5);
+  overflow-wrap: anywhere;
+}

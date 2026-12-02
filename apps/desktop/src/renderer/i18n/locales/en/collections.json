@@ -1,0 +1,576 @@
+{
+  "kind": {
+    "current": "Current",
+    "historical": "Historical",
+    "snapshot": "Snapshot",
+    "custom": "Custom"
+  },
+  "kindDescription": {
+    "current": "Follows the latest stable version of Minecraft; updated by difference.",
+    "historical": "Fixed on one version; frozen after its first integration.",
+    "snapshot": "A snapshot of Minecraft, to try what is coming.",
+    "custom": "Your own selection; can be frozen when you choose."
+  },
+  "status": {
+    "problem": "Problem",
+    "recovering": "Recovering",
+    "staged": "Waiting for you",
+    "empty": "Never generated",
+    "frozen": "Frozen",
+    "ready": "Ready",
+    "behind": "New version out",
+    "upToDate": "Up to date"
+  },
+  "assetType": {
+    "block": "Blocks",
+    "item": "Items",
+    "entity": "Entities"
+  },
+  "versionType": {
+    "release": "Release",
+    "snapshot": "Snapshot",
+    "old_beta": "Old beta",
+    "old_alpha": "Old alpha"
+  },
+  "list": {
+    "title": "Collections",
+    "description": "The collections of your library.",
+    "count_one": "{{count, number}} collection in your library.",
+    "count_other": "{{count, number}} collections in your library.",
+    "statusCount_one": "{{count, number}} {{status}}",
+    "statusCount_other": "{{count, number}} {{status}}",
+    "create": "New collection",
+    "caption": "Collections of the library",
+    "unknown": "Unknown",
+    "none": "None yet",
+    "loading": "Reading the collections",
+    "error": {
+      "title": "The collections could not be read",
+      "description": "The engine did not answer with the list of the library.",
+      "untouched": "Nothing was changed in the library."
+    },
+    "empty": {
+      "title": "No collection yet",
+      "description": "A collection holds the images of one version of Minecraft, rendered by the game itself.",
+      "action": "Create a first collection"
+    },
+    "stale": {
+      "title": "The list may be out of date",
+      "description": "It could not be read again; what is shown is the last list read."
+    },
+    "fact": {
+      "problem": "Cannot be read as it is.",
+      "recovering": "An interrupted change is being finished or undone.",
+      "staged": "Images wait for {{versions}}.",
+      "empty": "Never generated.",
+      "frozen": "Read only, revision {{revision}}.",
+      "behind": "Minecraft {{version}} is out.",
+      "ready": "Ready.",
+      "generated": "Generated on {{date}}.",
+      "engineDetail": "Engine detail: {{detail}}"
+    },
+    "columns": {
+      "name": "Collection",
+      "status": "Status",
+      "version": "Minecraft",
+      "kind": "Kind",
+      "images": "Images"
+    }
+  },
+  "detail": {
+    "backToList": "Collections",
+    "loading": "Reading the collection",
+    "subtitle": "{{id}} · {{kind}} · Minecraft {{version}} · revision {{revision}}",
+    "actions": {
+      "generate": "Generate",
+      "verify": "Verify",
+      "rename": "Rename",
+      "duplicate": "Duplicate",
+      "folder": "Open the folder",
+      "logs": "Open the logs folder"
+    },
+    "folderFailed": "The folder could not be opened",
+    "folderNotOpened": "Windows did not open the folder.",
+    "startRefused": "{{action}} was refused",
+    "error": {
+      "title": "The collection could not be read",
+      "unreadable": "This collection cannot be read as it is",
+      "description": "The engine did not answer with this collection.",
+      "unreadableDescription": "Its files cannot be read as a collection. The engine's message is in the detail below.",
+      "untouched": "Nothing was changed in the collection."
+    },
+    "recovering": {
+      "title": "An interrupted change is being repaired",
+      "body": "A change of this collection was cut. The engine finishes it or undoes it from its journal before anything else is done."
+    },
+    "frozen": {
+      "title": "This collection is frozen",
+      "body": "It keeps the images of Minecraft {{version}} as they were integrated. It can be read, verified and duplicated, never changed."
+    },
+    "filled": {
+      "title_one": "{{name}} holds {{count, number}} image of Minecraft {{version}}",
+      "title_other": "{{name}} holds {{count, number}} images of Minecraft {{version}}",
+      "body": "Its update goes through the Updates screen: preview with a newer version of Minecraft, review of each change, then integration. Replaced images are archived in ARCHIVE/, never deleted.",
+      "update": "Update",
+      "explore": "Explore"
+    },
+    "empty": {
+      "title": "Nothing is generated yet",
+      "description": "Generate renders every image of Minecraft {{version}} with the game itself, then waits for you to integrate them."
+    },
+    "lastGeneration": {
+      "failed": "The last generation failed",
+      "cancelled": "The last generation was cancelled",
+      "interrupted": "The last generation was interrupted",
+      "noReason": "The engine gave no reason.",
+      "untouched": "The collection was not changed: the images rendered so far wait in the cache.",
+      "resume": "Generate again"
+    },
+    "content": {
+      "title": "Content",
+      "sub": "Images of the collection, by type.",
+      "total": "Images"
+    },
+    "profile": {
+      "title": "Profile",
+      "kind": "Kind",
+      "created": "Created",
+      "generated": "Last generation",
+      "folder": "Folder"
+    },
+    "history": {
+      "title": "History",
+      "count_one": "{{count, number}} operation in all.",
+      "count_other": "{{count, number}} operations in all.",
+      "empty": "Nothing in the history yet.",
+      "date": "Date",
+      "operation": "Operation",
+      "revision": "Revision",
+      "version": "Minecraft",
+      "summary": "What changed",
+      "engineDetail": "Engine detail"
+    }
+  },
+  "historyOperation": {
+    "generation": "Generation",
+    "preview": "Preview",
+    "integration": "Integration",
+    "verification": "Verification",
+    "regeneration": "Regeneration",
+    "category-override": "Category change",
+    "discard": "Discard",
+    "create": "Creation",
+    "rename": "Rename",
+    "duplicate": "Duplicate",
+    "mappings": "Identifier mappings"
+  },
+  "historySummary": {
+    "withParts": "{{head}}: {{parts}}",
+    "head": {
+      "generation": "Minecraft {{version}} rendered to the staging area",
+      "preview": "Update to Minecraft {{version}} rendered to the staging area",
+      "regeneration": "Minecraft {{version}} rendered again to the staging area",
+      "integration": {
+        "generation": "Images of Minecraft {{version}} integrated into the collection",
+        "update": "Update to Minecraft {{version}} integrated into the collection",
+        "regeneration": "New render of Minecraft {{version}} integrated into the collection"
+      },
+      "discard": "Staged images of Minecraft {{version}} thrown away",
+      "verificationClean": "No anomaly found",
+      "verification_one": "{{count, number}} anomaly found",
+      "verification_other": "{{count, number}} anomalies found",
+      "mappingAdded": "Mapping {{from}} → {{to}} added",
+      "mappingRemoved": "Mapping {{from}} → {{to}} removed"
+    },
+    "part": {
+      "new_one": "{{count, number}} new",
+      "new_other": "{{count, number}} new",
+      "updated_one": "{{count, number}} modified",
+      "updated_other": "{{count, number}} modified",
+      "removed_one": "{{count, number}} removed",
+      "removed_other": "{{count, number}} removed",
+      "failed_one": "{{count, number}} failed",
+      "failed_other": "{{count, number}} failed",
+      "added_one": "{{count, number}} image added",
+      "added_other": "{{count, number}} images added",
+      "replaced_one": "{{count, number}} image replaced",
+      "replaced_other": "{{count, number}} images replaced",
+      "rejected_one": "{{count, number}} rejected",
+      "rejected_other": "{{count, number}} rejected",
+      "pending_one": "{{count, number}} undecided",
+      "pending_other": "{{count, number}} undecided",
+      "nothing": "nothing changed",
+      "frozen": "the collection is now frozen",
+      "files_one": "{{count, number}} file removed",
+      "files_other": "{{count, number}} files removed",
+      "collectionUntouched": "the collection untouched",
+      "elements_one": "{{count, number}} element checked",
+      "elements_other": "{{count, number}} elements checked",
+      "checkedFiles_one": "{{count, number}} file read",
+      "checkedFiles_other": "{{count, number}} files read",
+      "note": "note: {{note}}"
+    },
+    "source": {
+      "flattening": "after the flattening of 1.13",
+      "rename": "after a rename",
+      "manual": "added by hand"
+    }
+  },
+  "unavailable": {
+    "running": "An operation is running on this collection.",
+    "libraryVerify": "The whole library is being verified.",
+    "problem": "The collection cannot be read as it is.",
+    "recovering": "An interrupted change must be finished first.",
+    "frozen": "The collection is frozen.",
+    "staged": "Images already wait: integrate or discard them first.",
+    "generated": "Already generated (revision {{revision}}): its update goes through the Updates screen.",
+    "unsupported": "No capture agent is built for Minecraft {{version}}.",
+    "license": "Confirm in Settings that you own Minecraft: Java Edition.",
+    "nothingStaged": "No image waits.",
+    "previewUnreadable": "The waiting preview cannot be read.",
+    "previewOtherRevision": "The waiting images were prepared for another revision of the collection.",
+    "previewInterrupted": "The preview was interrupted: generate again to finish it.",
+    "previewIntegrated": "This preview was integrated already: the elements it left out come back with the next update."
+  },
+  "impact": {
+    "newImages_one": "{{count, number}} new image added to the collection",
+    "newImages_other": "{{count, number}} new images added to the collection",
+    "updatedImages_one": "{{count, number}} image replaced (the old one is archived)",
+    "updatedImages_other": "{{count, number}} images replaced (the old ones are archived)",
+    "removed_one": "{{count, number}} image marked as removed (archived, not deleted)",
+    "removed_other": "{{count, number}} images marked as removed (archived, not deleted)",
+    "revision": "The revision goes from {{from}} to {{to}}",
+    "history": "A line in the history and a report",
+    "freezes": "The collection becomes frozen (historical)",
+    "unchangedImages": "The images that did not change",
+    "otherCollections": "The other collections of the library",
+    "minecraft": "Your Minecraft installation",
+    "cache": "The data folder and its cache",
+    "discardImages_one": "{{count, number}} waiting image for Minecraft {{version}} is thrown away",
+    "discardImages_other": "{{count, number}} waiting images for Minecraft {{version}} are thrown away",
+    "collectionKept": "The collection as it is (revision {{revision}})"
+  },
+  "operationKind": {
+    "generate": "Generation",
+    "integrate": "Integration",
+    "discard": "Discard",
+    "verify": "Verification",
+    "cache-clean": "Cache cleaning",
+    "preview": "Update preview",
+    "regenerate": "Regeneration",
+    "install": "Version installation",
+    "export": "Export"
+  },
+  "stage": {
+    "queued": "Waiting to start",
+    "preparing": "Preparing the version",
+    "opening": "Opening the collection",
+    "enumerating": "Listing the elements",
+    "planning": "Planning the images",
+    "rendering": "Rendering",
+    "comparing": "Comparing with the collection",
+    "staging": "Staging the images",
+    "reporting": "Writing the report",
+    "integrating": "Integrating",
+    "discarding": "Discarding",
+    "verifying": "Verifying",
+    "cleaning": "Cleaning",
+    "stopping": "Stopping",
+    "exporting": "Exporting"
+  },
+  "step": {
+    "preparing": "Prepare",
+    "opening": "Open",
+    "enumerating": "List",
+    "planning": "Plan",
+    "rendering": "Render",
+    "staging": "Stage",
+    "reporting": "Report"
+  },
+  "unit": {
+    "elements_one": "{{count, number}} element",
+    "elements_other": "{{count, number}} elements",
+    "bytes_one": "{{count, number}} byte",
+    "bytes_other": "{{count, number}} bytes",
+    "files_one": "{{count, number}} file",
+    "files_other": "{{count, number}} files",
+    "collections_one": "{{count, number}} collection",
+    "collections_other": "{{count, number}} collections"
+  },
+  "operation": {
+    "title": "{{kind}} in progress",
+    "stopping": "Stopping",
+    "steps": "Steps of the generation",
+    "done": "Done",
+    "remaining": "Left",
+    "elapsed": "Elapsed",
+    "cancelFailed": "The operation could not be cancelled",
+    "cancelGeneration": "Cancel the generation",
+    "cancel": "Cancel the operation",
+    "cancelHint": "The images rendered so far stay in the cache: generating again goes faster.",
+    "progressOf": "{{done}} of {{total}}",
+    "confirm": {
+      "title": "Cancel the {{kind}} of {{name}}?",
+      "generation": "The game is closed and nothing is integrated. You can generate again later.",
+      "other": "The engine stops at the next safe point; an unfinished change is undone.",
+      "stops": "The running operation stops",
+      "collection": "The collection as it is",
+      "rendered": "The images rendered so far, kept in the cache",
+      "transactional": "The library: a change stopped midway is undone",
+      "keep": "Keep going"
+    }
+  },
+  "staged": {
+    "integrate": "Integrate",
+    "discard": "Discard",
+    "titleFirst": "The first images are ready",
+    "title": "An update waits for you",
+    "summary_one": "{{count, number}} image of Minecraft {{version}} waits in the staging area.",
+    "summary_other": "{{count, number}} images of Minecraft {{version}} wait in the staging area.",
+    "unchanged": "The collection does not change until you integrate them.",
+    "counts": "What waits",
+    "new_one": "{{count, number}} new",
+    "new_other": "{{count, number}} new",
+    "updated_one": "{{count, number}} updated",
+    "updated_other": "{{count, number}} updated",
+    "removed_one": "{{count, number}} removed",
+    "removed_other": "{{count, number}} removed",
+    "failed_one": "{{count, number}} failed",
+    "failed_other": "{{count, number}} failed",
+    "stale": "These images were prepared for another state of the collection: generate again before integrating.",
+    "reviewLater": "Here the images are integrated or discarded all together. Reviewing them one by one is done in Updates.",
+    "reviewInUpdates": "Review in Updates",
+    "integrateAction": "Integrate…",
+    "discardAction": "Discard…",
+    "integrateRefused": "The integration was refused",
+    "discardRefused": "The discard was refused",
+    "untouchedAfterRefusal": "Nothing was changed: the images still wait.",
+    "keepWaiting": "Keep them waiting",
+    "confirmIntegrate": {
+      "titleFirst": "Integrate the first images of {{name}}?",
+      "title": "Integrate the update of {{name}} to Minecraft {{version}}?",
+      "description": "The integration is written as one transaction: if it is cut, it is finished or undone at the next opening.",
+      "confirm_one": "Integrate {{count, number}} image",
+      "confirm_other": "Integrate {{count, number}} images"
+    },
+    "confirmDiscard": {
+      "title": "Discard the waiting images of {{name}} for Minecraft {{version}}?",
+      "description": "The rendered images are thrown away. Generating again renders them anew.",
+      "confirm": "Discard the images"
+    }
+  },
+  "forms": {
+    "refused": "The change was refused",
+    "untouched": "Nothing was changed.",
+    "rename": {
+      "title": "Rename the collection",
+      "name": "Name",
+      "hint": "Only the displayed name changes: the id and the folder stay.",
+      "submit": "Rename"
+    },
+    "duplicate": {
+      "title": "Duplicate the collection",
+      "description": "The copy keeps the images and the profile; it starts its own history.",
+      "name": "Name of the copy",
+      "id": "Id of the copy",
+      "idHint": "Leave empty to use {{id}}.",
+      "defaultName": "Copy of {{name}}",
+      "submit": "Duplicate"
+    }
+  },
+  "view": {
+    "inventory": {
+      "label": "Inventory icons",
+      "description": "Blocks and items as the inventory shows them."
+    },
+    "blockstate": {
+      "label": "Block views",
+      "description": "Each block in the world, in its states."
+    },
+    "entity": {
+      "label": "Entity portraits",
+      "description": "Mobs and other entities, framed."
+    }
+  },
+  "category": {
+    "entities": "Entities",
+    "blockstates": "Block states",
+    "special": "Special",
+    "redstone": "Redstone",
+    "plants": "Plants",
+    "equipment": "Equipment",
+    "blocks": "Blocks",
+    "items": "Items",
+    "other": "Other"
+  },
+  "glint": {
+    "off": "No glint",
+    "frozen": "Frozen glint"
+  },
+  "scale": {
+    "fit": "Each one fills the frame",
+    "shared": "Shared scale"
+  },
+  "camera": {
+    "default": "Three-quarter",
+    "front": "Front",
+    "side": "Side",
+    "back": "Back"
+  },
+  "fish": {
+    "named": "Named varieties",
+    "all": "Every variety",
+    "none": "None"
+  },
+  "profile": {
+    "nothing": "Nothing",
+    "allCategories": "every category",
+    "content": "Content",
+    "contentValue": "{{views}}; {{categories}}",
+    "render": "Render",
+    "renderValue": "{{size}} px, supersampling ×{{supersample}}, {{glint}}, margin {{padding}} %",
+    "entities": "Entities",
+    "noEntities": "No entity portrait",
+    "entitiesValue": "{{scale}}; cameras: {{cameras}}; {{babies}}; tropical fish: {{fish}}",
+    "babiesIn": "babies included",
+    "babiesOut": "adults only",
+    "names": "Languages of the names"
+  },
+  "wizard": {
+    "title": "New collection",
+    "description": "Choose a version, what to render and how. The collection is created empty; nothing is rendered until you generate it.",
+    "stepsLabel": "Steps of the creation",
+    "create": "Create the collection",
+    "defaultName": "Vanilla {{version}}",
+    "steps": {
+      "version": "Version",
+      "content": "Content",
+      "render": "Render",
+      "recap": "Summary"
+    },
+    "version": {
+      "name": "Name",
+      "nameHint": "Shown in the application; you can change it later.",
+      "id": "Id",
+      "idHint": "Lower case, digits, dots, dashes and underscores. It names the folder and never changes.",
+      "kind": "Kind",
+      "kindHint": "The version you choose suggests a kind; you can pick another one.",
+      "title": "Minecraft version",
+      "sub": "Only versions with a capture agent can be rendered.",
+      "catalog": "Catalog of Mojang read on {{date}}.",
+      "legend": "Version of Minecraft",
+      "showSnapshots": "Show the snapshots",
+      "showAll": "Show every version",
+      "showAllHint": "Old betas and alphas, and versions far from the supported ones.",
+      "loading": "Reading the versions",
+      "error": {
+        "title": "The versions could not be read",
+        "untouched": "Nothing was created."
+      },
+      "latestRelease": "Latest release",
+      "latestSnapshot": "Latest snapshot",
+      "installed": "Installed",
+      "supported": "Capture agent: {{family}}",
+      "reason": {
+        "family-none": "No capture agent: no family of versions covers it.",
+        "family-without-agent": "No capture agent: the {{family}} family has none yet.",
+        "version-not-declared": "No capture agent: the {{family}} agent is not built for this version."
+      },
+      "hidden_one": "{{count, number}} other version of the catalog is hidden.",
+      "hidden_other": "{{count, number}} other versions of the catalog are hidden."
+    },
+    "content": {
+      "views": "Views",
+      "viewsSub": "What kinds of images the collection holds.",
+      "categories": "Categories",
+      "categoriesSub": "Every category, or only some of them.",
+      "categoriesLegend": "Categories to keep",
+      "allCategories": "Every category",
+      "allHint": "Every element the views cover.",
+      "chooseCategories": "Choose",
+      "chooseHint": "Only the categories you tick.",
+      "categoryView": "View: {{view}}",
+      "entities": "Entities",
+      "entitiesSub": "How entity portraits are taken.",
+      "babies": "Include the babies",
+      "babiesHint": "Baby animals and villagers get their own portrait.",
+      "fish": "Tropical fish",
+      "fishHint": "There are thousands of patterns; the named ones are those Minecraft names.",
+      "cameras": "Cameras",
+      "camerasHint": "Each camera adds a portrait of every entity.",
+      "languages": "Languages of the names",
+      "languagesSub": "English is always there; add the languages your launcher shows.",
+      "languagesList": "Languages",
+      "removeLanguage": "Remove {{code}}",
+      "addLanguage": "Add a language",
+      "languagePlaceholder": "fr_fr",
+      "languageHint": "A language code of Minecraft, such as fr_fr or de_de.",
+      "add": "Add"
+    },
+    "render": {
+      "fromSettings": "These values come from the render defaults of Settings.",
+      "fromDefault": "These are the default values; Settings can change them for every new collection.",
+      "size": "Size of the images",
+      "sizeValue": "{{size}} px",
+      "sizeHint": "Side of every image, in pixels.",
+      "padding": "Margin (%)",
+      "paddingHint": "Around block views and entity portraits, from 0 to {{max}} %. Inventory icons keep the game's framing.",
+      "supersample": "Supersampling",
+      "supersampleValue": "×{{factor}}",
+      "supersampleHint": {
+        "1": "Fastest, sharp edges.",
+        "2": "Smoother edges.",
+        "4": "Smoothest edges, slower."
+      },
+      "glint": "Enchantment glint",
+      "glintHint": {
+        "off": "Enchanted items are drawn without their glint.",
+        "frozen": "The glint is drawn at a fixed moment, the same at every render."
+      },
+      "scale": "Size of the entities",
+      "scaleHint": {
+        "fit": "Each entity fills its image, whatever its size in the game.",
+        "shared": "One scale for all: a chicken stays smaller than a horse."
+      }
+    },
+    "recap": {
+      "edit": "Change",
+      "collection": "Collection",
+      "name": "Name",
+      "id": "Id",
+      "kind": "Kind",
+      "version": "Minecraft",
+      "content": "Content",
+      "views": "Views",
+      "categories": "Categories",
+      "render": "Render",
+      "nextTitle": "What happens next",
+      "next": {
+        "empty": "The collection is created empty, at revision 0.",
+        "generate": "Its page opens: Generate starts Minecraft and renders the images, which then wait for you.",
+        "untouched": "Your Minecraft installation is never read or changed."
+      },
+      "refused": "The collection was not created",
+      "nothingCreated": "Nothing was created in the library."
+    },
+    "errors": {
+      "versionMissing": "Choose a version of Minecraft.",
+      "versionUnsupported": "Minecraft {{version}} has no capture agent.",
+      "nameMissing": "Give a name.",
+      "nameTooLong": "At most {{max}} characters.",
+      "idMissing": "Give an id.",
+      "idInvalid": "Lower case letters, digits, dots, dashes and underscores only, starting with a letter or a digit.",
+      "idTaken": "The id {{id}} is already used in the library.",
+      "viewsNone": "Choose at least one view.",
+      "categoriesNone": "Choose at least one category.",
+      "viewWithoutCategory": "The view {{view}} has no category: tick one of its categories or turn the view off.",
+      "categoryWithoutView": "The category {{category}} belongs to a view that is off.",
+      "camerasNone": "Choose at least one camera.",
+      "languageBase": "English (en_us) must stay.",
+      "sizeRange": "Between {{min}} and {{max}} pixels.",
+      "paddingRange": "A number from 0 to {{max}}.",
+      "languageInvalid": "{{code}} is not a language code of Minecraft.",
+      "languageTwice": "{{code}} is already listed."
+    }
+  }
+}

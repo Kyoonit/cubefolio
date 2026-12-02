@@ -1,0 +1,14 @@
+{
+  "title": "The library cannot be found",
+  "description": {
+    "folder": "The folder {{path}} does not exist any more or cannot be reached.",
+    "drive": "The folder {{path}} is on {{drive}}, which is not connected. Connect the drive, then try again."
+  },
+  "untouched": "Nothing was created in its place, and no collection was changed.",
+  "retry": "Try again",
+  "choose": "Choose another folder",
+  "chooseHint": "Choose the folder where the library now is, if it was moved.",
+  "chooseFailed": "The folder could not be used",
+  "stillMissing": "The library is still not there.",
+  "overridden": "The folder is set by the {{variable}} environment variable: change the variable, then restart the application."
+}

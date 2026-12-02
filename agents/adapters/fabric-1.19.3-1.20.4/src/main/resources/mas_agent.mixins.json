@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.adapter.fabric120.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "BannerTimeMixin",
+    "ChristmasChestMixin",
+    "GuardianAccessor",
+    "ItemStackFoilMixin",
+    "MinecraftMixin",
+    "NeedleRestMixin",
+    "SpriteAnimationMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

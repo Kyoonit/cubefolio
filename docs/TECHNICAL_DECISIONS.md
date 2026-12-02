@@ -1,0 +1,3006 @@
+# Technical decisions
+
+This document keeps the register of risks and architecture decisions. Each decision gives the
+choice, the alternatives studied, the reason, and what would make it change.
+
+**Update rule**: a decision is never changed silently. Its status is changed, dated and explained,
+and the documents that depend on it are updated in the same commit.
+
+| Status | Meaning |
+|---|---|
+| **Accepted** | Applied. Only reconsidered when a new fact appears. |
+| **To be confirmed (wave NN)** | Reasoned working hypothesis, to be proved by the given wave before it is fixed. |
+| **Open** | Decision that belongs to the owner, to be taken by the given deadline. |
+| **Superseded** | Abandoned in favour of another (link). |
+
+Initial design: 27 November 2026. Sources checked that day: the official version manifest, the
+Fabric 26.x documentation, the Ornithe and Legacy Fabric repositories, the Hemisphere launcher
+repository.
+
+---
+
+## Part 1 — Analysis of the real difficulties
+
+| No. | Difficulty | Why it is hard | Answer |
+|---|---|---|---|
+| R-01 | **Eleven generations of rendering engine** | Between 1.8 and 26.x, the rendering API was rewritten several times: fixed pipeline (1.8–1.12), LWJGL 3 (1.13), render layers (1.15), mandatory shaders (1.17), item components (1.20.5), entity render states (1.21.2), item model definitions (1.21.4), GPU abstraction (1.21.5), deferred UI (1.21.6), unobfuscated code (26.1). A single mod cannot cover everything. | One agent per version family, behind a common interface (D-01, D-04). Two reference families first, the others afterwards (wave 05). Wave 05: six families built, proved on seven exact versions only (26.2, 26.3, 1.21.11, 1.20.1, 1.16.5, 1.12.2, 1.8); 1.16.5 still drives the fixed-function OpenGL matrices (no core shaders) while 1.20.1 has moved to shaders and `setProjectionMatrix`, which separates the two adapters despite the same Loom plugin; the rest of the ranges and the "on demand" families remain to be done, and the engine refuses them by naming the family (D-58). |
+| R-02 | **Vulkan by default in 26.4** | An agent that calls OpenGL directly stops working if the game runs on Vulkan. | D-16: the 26.x agent goes through the game's GPU abstraction, and the session requests OpenGL as long as the option exists. Proved in wave 01: identical images on both backends (26.3 and 26.4-pre-2). |
+| R-03 | **Compiling a 1.8 mod in 2026** | Old Forge is no longer maintained (ForgeGradle 2 abandoned). | D-02: Ornithe or Legacy Fabric, both active in 2026, with modern Gradle tooling. Wave 01: Ornithe chosen, it loads the agent on exact 1.8. Wave 05: the same chain (Ornithe, Feather 2, Java 8) builds `legacy-1.9-1.12` and renders 1.12.2 in full; risk lifted for the two legacy families built. `fabric-1.15-1.16` (1.16.5, Java 8 `jre-legacy`) is built with Loom using Mojang's official names, without Ornithe. |
+| R-04 | **Inventory rendering in recent versions** | Since 1.21.6, UI items are rendered deferred into an atlas, no longer by an immediate call. | The agent uses the version's UI item rendering path, towards an off-screen target. Proved in wave 01 on 26.3 (item render states, "GUI" context). |
+| R-05 | **Exact transparency** | The game's blending writes a wrong alpha into a transparent buffer (stained glass with holes, dark edges). The screenshot path forces opaque pixels. | D-08: double rendering on a black then a white background, alpha recomputed. Independent of the version. Proved in wave 01 on 26.3 and 1.8 (translucent glass, edges without fringing). |
+| R-06 | **Entities without a world** | Creating an entity requires a world; recent variants come from registries loaded by the server. | D-09: an empty, frozen single-player world, the "studio world". Proved in wave 01; in 26.x the entity must be given an identifier before its rendering. |
+| R-07 | **Reproducibility** | Animations, animated textures, enchantment glint, random positions, differences between graphics drivers. | Frozen time, entities not simulated, frame 0 of animated textures, comparison with a tolerance (D-11). Wave 01: identical fingerprints across launches, window modes and backends, on one machine. |
+| R-08 | **The game window** | The client needs a window, may pause when it loses focus, and the user can click in it. | `pauseOnLostFocus:false`, input ignored by the agent, off-screen capture independent of the window. Hidden window: an improvement, not a prerequisite. Wave 01: possible on both poles, after a brief display at startup; a minimised window is slowed down in 26.3. |
+| R-09 | **Knowing what changed** | An entity is drawn by code: no file says its model changed. A shared texture affects several images. | D-11: source fingerprint for what is described by files, pixel verification for what is driven by code, control sample. |
+| R-10 | **Library integrity** | A cut during a replacement can leave a wrong index. | D-12: staging area, journal, atomic replacements, recovery. |
+| R-11 | **Rights and terms of use** | The game's files cannot be redistributed; the name "Minecraft" must not dominate a product's name; new applications that connect to Microsoft accounts must be approved. | Nothing from the game in the repository or the installer (I-4); no sign-in in version 1 (D-06); name to review before publication (D-14). |
+| R-12 | **Every Minecraft version can break the agent** | Since 26.1, every mod must at least be recompiled for each version; the rendering APIs move. | Explicit error "version not supported by the agent" (I-1), a procedure for adding a new Minecraft version, per-family non-regression tests. Wave 05: observed between 26.2 and 26.3 (12 classes and 10 members missing, one jar does not serve both); also observed inside a family range: 1.15.x has neither `WorldGenSettings` nor `RegistryAccess` (since 1.16.2), so the 1.16.5 adapter declares only 1.16.5; answer: source variants and one jar per version (D-57), per-version witnesses (`tests/visual/expectations/`), and 26.1.2 left undeclared for lack of a variant. |
+| R-13 | **Automatic update without a certificate** | Without code signing, Windows SmartScreen warns at installation. | D-13 and D-17: Ed25519 signature of the updates, verified by the application. State in wave 11: D-17 remains provisional, the installer is not signed and SmartScreen warns; decision with the owner. |
+| R-14 | **Volume** | Several thousand images per collection, buffers of several megabytes per render. | Sequential jobs in the agent, reused buffers, back-pressure on the engine side, virtualised grid in the interface. Budgets in `TEST_PLAN.md`. |
+| R-15 | **CI without a graphics card** | Real renders do not run reliably on GitHub machines. | Real tests run locally and recorded in the reports; the CI covers units, contracts, compilation and the installer. State in wave 11: software rendering studied, rejected (D-113, provisional); the risk remains open. |
+
+---
+
+## Part 2 — Decisions
+
+### D-01 — Rendering is done by the real client, driven by an embedded agent
+
+**Status: Accepted (wave 01, 27 November 2026).** Proof: the twelve witnesses rendered by the real
+client on 26.3, 26.4-pre-2 and exact 1.8, without failure, reproducible bit for bit (recorded in
+the wave 01 report, private archive).
+
+**Choice.** For each version, the application launches the official Minecraft client with a
+lightweight mod, the **capture agent**. The agent enumerates the elements with the game's
+registries, draws them with the game's rendering functions into an off-screen target, and writes
+the PNGs.
+
+**Alternatives.**
+
+| Option | Verdict | Reason |
+|---|---|---|
+| In-house rendering engine that reads models and textures | Rejected | Contrary to requirement no. 1 (I-1). Cannot render what is hard-coded: entities, chests, banners, tints. Wrong for old versions. |
+| Screenshot of the inventory, cropped | Rejected | Resolution limited to the interface scale, non-transparent background, no entities. |
+| Reuse an existing mod (Isometric Renders, BlockExporter…) | Rejected as a base | None covers 1.8 to 26.x, Isometric Renders stops at 1.21.4 and is no longer maintained, and none can be driven programmatically. They do prove that the technique works and serve as reading references. |
+| Java agent (`-javaagent`) without a mod loader | Rejected | One would have to handle the obfuscation of each version oneself. The loaders already do it. |
+
+**What would make it change.** A failure of wave 01 on one of the two reference versions.
+
+### D-02 — Mod loaders by era
+
+**Status: Accepted (wave 01, 27 November 2026).** Ornithe gen2 loads the agent on **exact 1.8**;
+Legacy Fabric did not need to be tried, and 1.8.9 is not needed. Official Fabric loads the agent on
+26.3 and 26.4-pre-2.
+
+**Finding of wave 01.** Tooling actually used: Loom 1.19.6 (`net.fabricmc.fabric-loom`), Gradle
+9.9.3 and Fabric Loader 0.20.1 for 26.x; Ornithe gen2 with Loom and Ploceus 1.18 (`1.18-SNAPSHOT`,
+resolved to 1.18.4 and 1.18.5), Feather mappings `1.8+build.2`, `calamus-intermediary-gen2:1.8`
+and Fabric Loader 0.20.1 for 1.8. The Ornithe profile inherits from a `1.8-vanilla` that the
+launcher replaces with Mojang's official 1.8. Fabric Loader reads pre-releases in semver form
+("26.4-pre-2" becomes "26.4-pre.2"): the mod's dependency must be written in that form, otherwise
+the loader refuses the mod and opens an error window that blocks the process until the maximum
+timeout.
+
+**Choice.**
+
+- **1.14 to 26.x: official Fabric.** Supports snapshots, the owner already uses it, up-to-date Loom
+  tooling (Loom 1.19, Gradle 9.9, JDK 25 for 26.x).
+- **1.8 to 1.13.2: Ornithe first choice, Legacy Fabric second.** Both are active in late 2026 and
+  rely on Loom. Wave 01 tries Ornithe on 1.8; if compilation or launch fails, it tries Legacy
+  Fabric and records the result.
+- **Forge: rejected.** ForgeGradle 2 is no longer supported, compiling a 1.8.9 or 1.12.2 mod is
+  uncertain.
+
+**Point to settle in wave 01.** Support for **exactly 1.8** (and not only 1.8.9) is not confirmed
+by the documentation of the two projects. If exact 1.8 cannot be loaded, the reference historical
+collection is produced with 1.8.9, and the gap is written in `VERSION_COMPATIBILITY.md` (the visual
+resources of 1.8 and 1.8.9 are almost identical, but that is stated, not hidden).
+
+### D-03 — Desktop application: Electron, TypeScript, React
+
+**Status: Accepted.**
+
+**Choice.** Electron + electron-vite + React + Tailwind + TypeScript, same major versions as the
+Hemisphere launcher. NSIS installer by electron-builder, updates by electron-updater.
+
+**Comparison.**
+
+| Criterion | Electron + TS | Tauri 2 + Rust | .NET (WPF, WinUI, Avalonia) |
+|---|---|---|---|
+| Launching and monitoring Java | Simple (`child_process`) | Simple | Simple |
+| Proven Minecraft library | `@xmcl/*`, already used by the launcher | To be written, or a little-known crate | To be written |
+| Languages in total | 2 (TypeScript, Java) | 3 (TypeScript, Rust, Java) | 2 or 3 (C#, Java, XAML) |
+| Types shared with the launcher and Herald | Direct (same language, zod) | To be duplicated | To be duplicated |
+| Update through GitHub Releases | electron-updater, built-in channels, already mastered | Signed updater plugin, channels to build oneself | Velopack, fine |
+| Tools to install for development | Node (already there) | Rust + MSVC tools (absent from the machine) | .NET SDK (present) |
+| Installer size | About 90 MB | About 10 MB | 30 to 70 MB |
+| Memory | 200 to 300 MB | 80 to 150 MB | 100 to 200 MB |
+| Achievable interface quality | Very high (web) | Very high (web) | High, more costly |
+| Knowledge already acquired by the owner | Yes, on a published product | No | No |
+
+**Reason.** Tauri wins on size and memory, but those two points weigh little next to a Minecraft
+client that takes 2 GB. Electron wins on what matters here to last: a stack the owner already
+masters and has published with, a single language for the engine, the interface, the SDK and the
+consumers, an already proven Minecraft library, and no new tooling.
+
+**What would make it change.** Nothing foreseeable. Since the engine is independent of the
+interface (D-04), changing the shell would remain possible without rewriting the engine.
+
+### D-04 — One repository, a headless engine, a command line
+
+**Status: Accepted.**
+
+**Choice.** Monorepo: npm workspaces for the TypeScript (`packages/contracts`, `packages/core`,
+`packages/cli`, `packages/sdk`, `apps/desktop`), and an `agents/` folder with independent Gradle
+builds. The engine (`core`) depends on neither Electron nor React; it is driven by the application
+**and** by the `mas` command line.
+
+**Reason.** Waves 01 to 06 take place before the interface: the command line is their only means
+of execution and testing. It then remains the tool for automated tests and troubleshooting. npm
+(and not pnpm) because it is the tool already installed and used by the launcher.
+
+**Rejected alternatives.** Several repositories (painful synchronisation, contrary to I-9); engine
+in Electron's main process without separation (interface and engine inseparable).
+
+**Each agent is a standalone Gradle build** (its own wrapper), because Fabric Loom and the tools
+for old versions require different versions of Gradle and Loom, which cannot coexist in a single
+build. The common code (`agents/common`, Java 8, without Minecraft) is included as a composite
+build.
+
+### D-05 — Minecraft management: `@xmcl` behind an interface, Mojang's Java runtimes
+
+**Status: Accepted (wave 02, 28/11/2026), `@xmcl` share reduced.** Real installation of 26.3 and
+1.8 done, real launch up to the studio world confirmed on both (below, wave 02 report).
+
+**Choice.** `@xmcl/core` reads the store's version files (inheritance, libraries, natives) and
+builds the command line (`generateArguments`). It is imported only by
+`packages/core/src/minecraft/minecraftRuntime.ts`, which implements the internal
+`MinecraftRuntime` interface; the ESLint rule `mas/boundaries` refuses `@xmcl/*` everywhere else.
+Installation (version file, client jar, libraries, assets, Fabric and Ornithe profiles) is done by
+`installer.ts` and `loaderInstaller.ts`, through the engine's `Downloader` (D-30). Java comes from
+the official Mojang runtimes manifest (`javaRuntimes.ts`), according to the component requested by
+each version's `javaVersion` field; without that field (1.8), `jre-legacy`.
+
+**Reason.** Reading version files and building arguments is already proven by the launcher.
+Installation, on the other hand, must apply the same rules everywhere: allow-list at every
+redirect, partial file resumed, checksum verified before the final name, disk space, refusal of a
+file without a checksum (D-30, D-31).
+
+**Alternatives.** Write everything, including version reading and arguments (rejected: cost, risks
+on old versions); install through `@xmcl/installer` (rejected in wave 02: installation goes through
+the engine's `Downloader` and its checks); drive the official launcher (rejected: contrary to I-3,
+not automatable).
+
+**Verified in wave 02, without the game** (tests in `packages/core/test/minecraft/`). LWJGL 2
+natives of 1.8 extracted flat, filtered by platform, bounded (500 entries, 64 MiB per entry, 256
+MiB in total); Ornithe profile whose `<mc>-vanilla` parent is brought back to Mojang's version;
+`jre-legacy` for 1.8; asset index (`objects` field).
+
+**Real installation, wave 02 (27/11/2026).** Through `createMinecraftServices` and
+`prepareVersion`, data folder `.mas-data/test-mc/data`:
+
+| Version | Profile | Java | Downloaded | State |
+|---|---|---|---|---|
+| 26.3 | `fabric-loader-0.20.1-26.3` | `java-runtime-epsilon` 25.0.1 (411 files, 105,080,003 bytes, counted separately) | game: 5,235 files, 621,754,497 bytes (593.0 MiB) in 18.2 s, without Java | complete: 81/81 libraries, 5,149/5,149 assets |
+| 1.8 | `fabric-loader-0.20.1-1.8-ornithe-gen2` | `jre-legacy` 8u51-cacert462b08 (192 files, 150,204,599 bytes, counted separately) | game: 754 files, 144,986,982 bytes (138.3 MiB) in 5.5 s, without Java (14 kept) | complete: 41/41 libraries, 722/722 assets |
+
+Hosts contacted, and only those: `launcher.mojang.com`, `launchermeta.mojang.com`,
+`libraries.minecraft.net`, `maven.fabricmc.net`, `maven.ornithemc.net`, `meta.fabricmc.net`,
+`meta.ornithemc.net`, `piston-data.mojang.com`, `piston-meta.mojang.com`,
+`resources.download.minecraft.net` (D-37). The installation hypotheses for old versions are
+lifted: Ornithe profile, libraries and asset index of 1.8, Mojang's Java 8.
+
+**Not done.** Legacy Fabric profiles (no `legacy-fabric` loader type, hosts outside the allow-list,
+D-37); old asset indexes (`virtual`, `map_to_resources`), which only serve versions older than 1.8.
+
+**Confirmed by the real launch** (`mas session smoke` and `npm run test:mc -- --version 26.3,1.8`,
+11 tests out of 11, 28/11/2026): LWJGL 2 natives loaded by the real 1.8, Ornithe profile accepted
+by `generateArguments`, game launched up to the studio world then stopped cleanly on 26.3 and on
+1.8.
+
+**Dependency removed.** `@xmcl/installer` was imported nowhere: it is removed from
+`packages/core/package.json` at the end of wave 02 (31 fewer packages in `node_modules`).
+`@xmcl/unzip`, which `@xmcl/core` depends on, remains pinned to 2.1.2.
+
+### D-06 — No account sign-in in version 1
+
+**Status: Accepted. To be reviewed before any public distribution.**
+
+**Choice.** Render sessions are launched offline, with a local profile without a token. The game
+runs single-player in the studio world and contacts no game server. At first launch, the
+application asks the user to attest that they own Minecraft: Java Edition.
+
+**Reason.** Rendering needs no online service. Handling no credentials is the safest position
+(I-7). New applications that use Microsoft sign-in must moreover be approved by Mojang, which
+would make the project dependent on a third party.
+
+**Alternative kept in reserve.** Microsoft sign-in through the official browser flow, tokens
+encrypted by Windows, only to verify ownership of the game. To be considered if the application is
+ever distributed to other people.
+
+**Forbidden in all cases.** Asking for a password, reading another launcher's session files,
+bypassing a check.
+
+### D-07 — Engine ↔ agent dialogue: local socket and JSON messages
+
+**Status: Accepted.**
+
+**Choice.** The engine opens a TCP server on `127.0.0.1`, random port. The agent connects to it at
+startup with a single-use token received as a system property. Messages are JSON, one per line,
+versioned. Images are written by the agent to a session folder; the reply message carries only the
+metadata. Specification: `docs/AGENT_PROTOCOL.md`.
+
+**Alternatives.**
+
+| Option | Verdict | Reason |
+|---|---|---|
+| Standard input and output | Rejected | The game's output is full of logs, and old launchers hijack it. |
+| Watched files | Rejected | Slow, fragile, no liveness signal. |
+| WebSocket or gRPC | Rejected | Dependencies to embed in Java 8 mods, with no benefit. |
+| Windows named pipe | Rejected | Windows-specific, painful in Java 8. |
+
+**Reason.** Works identically from Java 8 to Java 25, without dependencies, testable without
+Minecraft with a fake agent.
+
+### D-08 — Transparency by double rendering
+
+**Status: Accepted (wave 01, 27 November 2026).** The double pass is the reference method for all
+families. Reading the alpha directly was not adopted in wave 01: it remains a possible fast path,
+family by family, after the proof described below.
+
+**Finding of wave 01** (T1 diamond block, T8 red glass, T9 chest, 512 px, RGBA target cleared to
+transparent then read directly, compared with the double pass):
+
+| Pole | Alpha | Colour |
+|---|---|---|
+| 26.3 | identical (0 pixels of difference, maximum difference 0) | opaque ones identical; on T8 (262,144 translucent pixels), the directly read colour is **premultiplied** by the alpha: maximum raw difference 92, zero difference after dividing by the alpha |
+| 1.8 | identical (0 pixels of difference, maximum difference 0) | not compared by the 1.8 prototype (limit written in the report) |
+
+Consequence for a future fast path: it must divide the colour by the alpha on 26.x, and is only
+enabled for a family after an identical comparison on the same witnesses, replayed in the tests
+with that family's real game. The measured gain is small (about 1.7 s for three witnesses in
+double, including framing; the double pass costs only one extra render per image).
+
+**Choice.** Each element is rendered twice into an opaque off-screen target: on a black
+background, then on a white background. For each pixel, alpha is `1 − (white − black)` and colour
+is `black ÷ alpha`. The computation is done in `agents/common` (pure Java, tested without
+Minecraft).
+
+**Reason.** The result does not depend on the game's blending settings, which write a wrong alpha
+for translucent elements and change between versions. The method works from 1.8 to 26.x and on
+Vulkan.
+
+**Alternative.** Target with directly read alpha. Faster (a single render), but wrong for
+translucent elements in several versions. Kept as a fast path **only** if wave 01 shows results
+identical to the double pass on the witness cases.
+
+**Known limit.** An additive effect on an empty background (rare) is approximated by a
+semi-transparent light pixel.
+
+### D-09 — A studio world
+
+**Status: Accepted (wave 01, 27 November 2026).** The studio world is enough for both poles for
+items, blocks and entities (zombie and creeper included, created in peaceful mode).
+
+**Finding of wave 01.**
+
+- 26.3 and 26.4-pre-2: empty flat world ("void"), creative, peaceful, commands allowed, game rules
+  set by the integrated server (day-night cycle, weather, mob spawning, random tick), then
+  `time set noon` and `weather clear`. Opening an existing world: about 12.9 s after launch (13.7 s
+  at creation). A separate world per version (`mas-studio-26.4-pre-2`), in line with I-2.
+- 1.8: superflat world with **one layer of bedrock** (no empty preset without a layer in this
+  version), same rules. Opening: 4.4 to 5.2 s (5.8 s at creation).
+- Entities are created without adding them to the world or simulating them. In 26.x, creation must
+  go through a "command" spawn request that ignores the peaceful-mode rule, and the entity must be
+  given an identifier (negative, specific to the agent) before its render state is computed.
+- A launch with the agent present but no capture requested (`mas.out` absent) does not touch the
+  studio world and writes nothing.
+
+**Choice.** The agent creates or opens an empty single-player world ("studio world"): no
+generation, no mob spawning, time and weather frozen. All the work is done there, icons included.
+
+**Reason.** Entities require a world; recent versions load registries into it (cat, wolf, cow
+variants…) and the feature flags on which the contents of the creative tabs depend. A single path
+for everything simplifies the agents.
+
+**Alternative.** Fake client-side world, without an integrated server: faster to start, but
+fragile and different in each version.
+
+### D-10 — Storage: files, no database
+
+**Status: Accepted; confirmed in wave 06 (28/11/2026)**: an index of 5,000 elements loads in 76 ms
+(median, D-71).
+
+**Choice.** A collection is a folder: PNG images, public `index.json`, internal JSON files
+(fingerprints, dependency graph, journal). The engine loads the indexes into memory and builds its
+search indexes there.
+
+**Reason.** A few thousand elements per collection: an index of a few megabytes loads in a few
+tens of milliseconds. JSON files are readable in ten years, by any tool, without a database engine
+or a native module to recompile for each Electron version.
+
+**Alternative.** SQLite: richer search, but a native module to maintain, and an opaque format for
+consumers. To be reconsidered beyond 50,000 elements per collection.
+
+### D-11 — Differential update in two stages
+
+**Status: Accepted; built in wave 06 (28/11/2026)**, refined by D-66, D-69 and D-72.
+
+**Choice.**
+
+1. **Source fingerprint.** For each element, the engine computes a digest of what determines the
+   image: resource files it depends on (item definition, models and their parents, textures and
+   their metadata), variant data, render settings, the agent's render version. The dependency graph
+   is computed by analysing the version's jar: a modified shared texture therefore invalidates all
+   the images that use it.
+2. **Pixel verification for code-driven renders.** Entities, chests, banners, heads, computed
+   tints: nothing in the files guarantees they are unchanged. On a version change, they are
+   rendered in the staging area then compared with the image in place. Identical (within the
+   tolerance): classed unchanged, the image in place is not touched.
+3. **Control sample.** A small share of the elements judged unchanged by fingerprint is rendered
+   and compared anyway. A difference triggers an alert and a full verification.
+
+**Result classes.** `new`, `updated`, `unchanged`, `removed`, `failed`. The `renamed?` suggestion
+(one removed and one new with identical pixels, submitted for validation) is planned **after 1.0**
+(requirement F-413): wave 06 does not build it.
+
+**Reason.** Render only what is necessary without ever wrongly claiming that an image is up to
+date.
+
+**Alternative.** Render everything then compare everything: simple and safe, but it is exactly what
+the owner does not want. Remains available as a "full verification" mode.
+
+### D-12 — Transactional writes
+
+**Status: Accepted; built in wave 06 (28/11/2026)**, model refined by D-70.
+
+**Choice.** An update produces its images in `NEW/<version>/` and `UPDATED/<version>/`, with a plan
+(`update-plan.json`). Integration follows a journal: for each element, copy of the old image into
+`ARCHIVE/`, move of the new one, then atomic replacement of the index (write a temporary file,
+sync, rename). At startup, an incomplete journal is replayed or cancelled. An element removed from
+the game is marked, never deleted.
+
+**Reason.** I-5. Renaming is atomic on NTFS; the journal covers everything else.
+
+### D-13 — Distribution: private source repository, public release repository, signed updates
+
+**Superseded by D-133 (30 November 2026)**: one public repository, `Kyoonit/cubefolio`, holds
+the code and the releases. The text below is kept as history; signed updates (D-100) still apply.
+
+**Status: Accepted and implemented (wave 10); the public repository is not yet created, it falls
+to the owner (`docs/RELEASE_GUIDE.md`, section 2).**
+
+**Wave 10 (29/11/2026): confirmed and implemented.** Signing (D-100), the safeguard (D-102) and the
+`.github/workflows/release.yml` workflow are done and tried locally with a test key. On the other
+hand, the public repository, the `RELEASES_REPO_TOKEN` token and the production key are not
+created: the working mode forbade any publication. They remain with the owner
+(`docs/RELEASE_GUIDE.md`, section 2).
+
+**The problem.** An installed application cannot download a release from a private repository
+without a token, and a token must never be in the application (I-7).
+
+| Option | Updates without a token | Private source code | Verdict |
+|---|---|---|---|
+| A. Private source repository + **public release repository** that contains only installers and notes | Yes | Yes | **Accepted.** This is already the launcher's scheme (`Hemisphere-Launcher-Source` private, `Hemisphere-Launcher` public). |
+| B. A single public repository | Yes | No | Possible later if the code is opened (D-14). |
+| C. A single private repository | **No** | Yes | Impossible without embedding a token. Rejected. |
+| D. Hosting outside GitHub | Yes | Yes | Rejected: the owner wants GitHub at the centre. |
+
+**Choice.** `Kyoonit/minecraft-asset-studio` (private, source, CI) publishes to
+`Kyoonit/minecraft-asset-studio-releases` (public, binaries only) with a limited-scope token stored
+in the GitHub Actions secrets. The application reads the public repository. This repository name is
+provisional: it will follow the product's public name chosen in wave 10 (D-14).
+
+**Integrity.** electron-updater verifies the SHA-512 checksum announced by the version file. In
+addition, as in the launcher, the version file is **Ed25519-signed** in CI and the application
+refuses any update whose signature does not match the embedded public key.
+
+**Channels.** `stable` (tags `vX.Y.Z`) and `beta` (`vX.Y.Z-beta.N`, published as pre-releases).
+
+**Safeguard.** No update installation during a render session or an integration.
+
+### D-14 — License and name
+
+**License superseded by D-133 (30 November 2026)**: the code is under the MIT license and the
+repository is public. The name Cubefolio stays.
+
+**Status: Accepted by the owner on 29/11/2026** (provisional since wave 10). Deadline unchanged: before any public publication. Wave 10 published nothing: it kept the working name and prepared the change.
+
+- **Owner's decision (29/11/2026).** Public name **Cubefolio** (trademark check on EUIPO or TMview to be done by the owner before the first publication); license: private repository, all rights reserved. The renaming is done in the same branch: `PRODUCT.name` "Cubefolio", `artifactName` "Cubefolio", `appUserModelId` `io.github.kyoonit.cubefolio` (fixed before the first publication), release repository `Kyoonit/cubefolio-releases`. The data folders are renamed too, at the owner's request, since nothing is published: `%APPDATA%\Cubefolio`, `%LOCALAPPDATA%\Cubefolio`, `Documents\Cubefolio Library`, `cubefolio` under XDG. What an already installed copy created under the old names stays in place, to be moved by hand. Do not change: the code repository name (`minecraft-asset-studio`), the `@mas/*` packages, the `mas` command, the `MAS_*` variables, the `mas.*` formats, the internal names of the capture agents. The descriptions of the three frozen JSON schemas of the 1.0 contract (`asset-index`, `export-manifest`, `sprite-sheets`, D-97) also keep the old name: `frozenSchemas.test.ts` freezes their fingerprint, they will change with the next major version of the formats. `generator.name` is "Cubefolio" in the files written from now on; a file written with the old name remains readable (`z.string().min(1)`).
+- **TMview search of 30/11/2026** (name "cubefolio", then "cube folio", criterion "contains", all
+  participating offices): three results, all in South Korea (MOIP). The word mark **CUBEFOLIO** is
+  registered there since an application of 08/10/2018 by the company 주식회사 씨엠에스에듀 (CMS
+  Edu), in classes 9 (downloadable software and applications, educational software), 16 and 41;
+  expiry 21/05/2029. No other result, notably at the EUIPO and in the national offices of the
+  Union. A trademark is only valid in its territory, and TMview is not an official register.
+  Search done by Claude, not legal advice. **Owner's decision (30/11/2026): keep Cubefolio.**
+
+- **Provisional value.** "Minecraft Asset Studio" remains the name of local builds, which are not
+  distributed. It is centralised in `apps/desktop/src/shared/product.ts` (`PRODUCT.name`,
+  `artifactName`, `releases`), copied into `apps/desktop/electron-builder.yml`. A test checks that
+  the two agree.
+- **Three compliant names proposed to the owner** (search of 29/11/2026, superficial, to be
+  confirmed on EUIPO or TMview):
+  1. **Blockshelf**. Recommended: short, without "Minecraft", no product of that name found (the
+     closest is "buildshelf", an unrelated GitHub repository).
+  2. **Cubefolio**: no product of that exact name found; neighbouring names exist (Cutefolio,
+     Codefolio) without direct conflict.
+  3. **Asset Studio for Minecraft**: no product of that name, but "Minecraft" remains prominent
+     in it; it is the most exposed to Mojang's naming rule.
+- **What the choice changes, to be done before the first publication.**
+  - `PRODUCT.name`, `PRODUCT.artifactName` and `PRODUCT.releases.repo` (public repository
+    `Kyoonit/<name>-releases`), then `electron-builder.yml` and the public repository's README.
+  - `PRODUCT.appUserModelId` (the installer's `appId` and the signatures' `product`) must be fixed
+    **before** the first publication: it identifies the installation and the updates, and changing
+    it afterwards would break the update chain of installed applications.
+  - ~~The settings folder (`%APPDATA%\Minecraft Asset Studio`, `FOLDER_NAMES` in `packages/core/src/platform/paths.ts`) follows the old name: it does not change with the display name; renaming it would require a written and tested migration.~~ Superseded by the owner's decision.
+
+- **License.** Private repository, all rights reserved. If the code is opened one day: MIT is the
+  simplest choice. Owner's decision.
+- **Name.** Mojang's usage rules forbid "Minecraft" from being the dominant element of a third-party
+  product's name. "Minecraft Asset Studio" suits a private tool, not a distributed product. The
+  public release repository and the installer will carry a compliant name, to be chosen in wave 10
+  (examples: "Asset Studio for Minecraft", "Blockshelf"). The display name is centralised in a
+  single configuration file so that this change costs one line.
+- **Mandatory notice** in the application, the README and the installer: unofficial product, not
+  approved by Mojang or Microsoft.
+
+### D-15 — Image processing
+
+**Status: Accepted for the agent; for the engine, `sharp` is postponed to wave 09 (D-65).**
+
+- **In the agent (Java)**: transparency computation, downscaling of the supersampled image,
+  measurement of the content frame, PNG writing with `javax.imageio`. No dependencies.
+- **In the engine (Node)**: `sharp` to decode, compare, resize, assemble sprite sheets and
+  thumbnails. Native library with prebuilt binaries, to be declared in `asarUnpack` at packaging.
+
+**Alternative.** All in pure JavaScript (`pngjs`): no native dependency, but ten to thirty times
+slower on exports and thumbnails.
+
+### D-16 — Graphics backend
+
+**Status: Accepted (wave 01, 27 November 2026).** Conduct towards Vulkan: the 26.x agent goes only
+through the game's GPU abstraction and works on both backends; the session keeps writing "prefer
+OpenGL" as long as the setting exists; the API calls that change between versions are isolated in
+one class per variant.
+
+**Finding of wave 01** (RTX 3080, NVIDIA driver 621.01, 24 renders per launch):
+
+| Version | Backend requested | Backend obtained | Images |
+|---|---|---|---|
+| 26.3 | OpenGL | OpenGL 3.3.0 | reference |
+| 26.3 | Vulkan | Vulkan 1.4.357 | bit-identical to OpenGL (24/24) |
+| 26.4-pre-2 | Vulkan | Vulkan 1.4.357 | bit-identical to 26.3 (24/24) |
+| 26.4-pre-2 | OpenGL | OpenGL | bit-identical to 26.4 Vulkan and to 26.3 (24/24) |
+
+API gap between 26.3 and 26.4-pre-2, measured by compiling: the render pass requires a "layout"
+(`RenderPassLayouts.COLOR_DEPTH`), and the texture-to-buffer copy no longer takes a callback (a
+fenced task is needed, `RenderSystem.queueFencedTask`). The rest of the agent is unchanged. Bit
+identity between backends holds for this machine; other drivers may differ (the tolerance
+comparison of D-11 remains necessary).
+
+**Choice.**
+
+- The agent for versions from 1.21.5 on draws and reads back pixels **through the game's GPU
+  abstraction** (device, render targets, pipelines), never by direct OpenGL calls. It then works on
+  OpenGL as on Vulkan.
+- As long as the game offers the setting, the session writes "prefer OpenGL" into the instance's
+  options, for reproducibility between machines.
+- Agents for versions before 1.21.5 use OpenGL, the only backend of those versions.
+
+**Fix of 29/11/2026 (issue #17, COMP-03 and COMP-04, D-124).** The backend is chosen by
+`MAS_GRAPHICS_BACKEND` (`default`, `opengl`, `vulkan`), `opengl` by default. At first launch,
+`options.txt` now carries the game's data version: no migration puts the setting back to
+`"default"`. The launch of 26.x also passes the `--graphicsBackend` argument, which takes
+precedence over the file.
+
+- Each rendering API change between versions of the same family goes into a variant class chosen
+  at compile time (prototype: `src/mc263`, `src/mc264`), not into runtime version tests.
+
+### D-17 — Windows code signing
+
+**Status: Accepted by the owner on 29/11/2026** (provisional since wave 10): the application remains unsigned.
+
+Up-to-date options (research of 29/11/2026, sources in the wave 10 report, section 13):
+
+| Option | Cost | For an individual in France | Effect on SmartScreen |
+|---|---|---|---|
+| Unsigned | Free | Possible | "Windows protected your PC" warning, "Run anyway" at every new version |
+| Azure Artifact Signing (formerly Trusted Signing) | From $9.99 per month | **No**: "Individual" mode is reserved for the United States and Canada; a legal entity is needed (a micro-enterprise, for example) | Signature recognised, reputation to build |
+| OV certificate (SSL.com for example) | $129 per year, plus a hardware token ($379) or an online HSM | Possible | Warning until reputation is built |
+| EV certificate | More expensive | Possible | No longer bypasses SmartScreen since 2024 |
+| Certum Open Source | €49 | Reserved for open-source projects: probably excluded while the code is private | Same as OV |
+
+- **Provisional value: stay unsigned.** It is free, reversible and needs no account to create. The
+  procedure to follow in front of SmartScreen is written for users in the public repository's
+  README, and the SHA-256 checksum of each file is published (`SHA256SUMS.txt`).
+- If the application grows: Artifact Signing, through a micro-enterprise, is the only inexpensive
+  option that can be automated in GitHub Actions. It changes nothing else in the chain.
+
+Without a certificate, the installer triggers the SmartScreen warning ("unknown publisher"), like
+the launcher today. Options: stay unsigned (free, warning at the first installation), Azure
+Trusted Signing (monthly subscription, eligibility conditions), OV or EV certificate (annual
+cost). The integrity of updates does not depend on this choice (D-13).
+
+### D-18 — Languages
+
+**Status: Superseded by D-134 (30 November 2026)**: repository and application in English only.
+As written at the time: Documentation and prompts in French. Code, comments and commit messages in
+English, like the launcher. Interface in English and French (i18next), system language by default.
+
+### D-19 — Progress lives in the repository
+
+**Status: Superseded by D-133 (30 November 2026)**: these files left the public repository and
+are kept in the archived private repository. Text kept as history.
+
+`docs/progress.json` was the official state of the waves. Each wave left a report in
+`docs/reports/`. The guide `docs/START_HERE.html` was a single file, generated by
+`scripts/build-start-here.mjs` from `prompts/catalog.json`, the prompts and `progress.json`. The
+guide's checkboxes were kept by the browser; the validated state itself was in Git. The CI checked
+that the guide was up to date.
+
+### D-20 — The catalogue comes from the game
+
+**Status: Accepted.**
+
+The list of items, their names, creative tabs, order and stack size are read from the running game
+(registries, creative tabs, language files). Community databases (`PrismarineJS/minecraft-data`,
+which covers 1.8; `misode/mcmeta`, from 1.14) serve only as a **cross-check in the tests**: a
+difference in the list is reported, not fixed by copying the database.
+
+**Reason.** I-1 and I-2: the game is the authority. A third-party database may be late or wrong for
+a given version.
+
+### D-21 — Packages publish their TypeScript source, run by Node
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+The packages under `packages/` export their `.ts` files, which Node 24 runs directly by stripping
+the types (imports with the `.ts` extension, `erasableSyntaxOnly`, `allowImportingTsExtensions` and
+`verbatimModuleSyntax` options). `tsc --build` (project references) only checks the types.
+
+**Alternatives.** Compile each package to JavaScript (`dist/`); a loader such as `tsx`.
+
+**Reason.** No build step between a change and its test, one dependency fewer, `npm run mas` starts
+directly. **What would change it**: publishing `@mas/sdk` outside the repository for the launcher or
+Herald (JavaScript and `.d.ts` files would then be needed), or a need for TypeScript syntax that
+cannot be erased.
+
+### D-22 — One verdict for every protocol line, on both sides
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+The engine and the agent read a MAP line with the same rules and the same rejection codes, in the
+same order (`docs/AGENT_PROTOCOL.md`, section 2.1). On the Java side, `StrictJson` reads the JSON
+itself (RFC 8259, like `JSON.parse`) and builds Gson trees; numbers are doubles, as in JavaScript.
+Lines nested more than 64 levels deep are rejected on both sides. The same example files
+(`tests/fixtures/protocol/`) pass in vitest and in JUnit.
+
+**Alternatives.** Gson's own reader, even in strict mode.
+
+**Reason.** Gson's reader accepts what `JSON.parse` rejects (uppercase literals, `\'`, raw control
+characters, byte order mark), its tolerances change from one version to the next, and its recent
+versions limit nesting to 255 levels. A message accepted on one side and rejected on the other would
+be a hard defect to find. The 64-level limit also protects the stack of both readers (no legitimate
+message comes close).
+
+### D-23 — Gson provided by the game, limited to the Gson 2.2.4 API
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+`agents/common` compiles against Gson 2.2.4 as `compileOnly` (the version in Minecraft 1.8, the
+oldest targeted) and does not bundle Gson: each game version provides its own. The tests run twice:
+with 2.2.4 (`test`) and with 2.15.0 (`testLatestGson`). Dependabot ignores Gson: these two versions
+are chosen by hand.
+
+**Reason.** A single `common` agent jar for all families, with no class conflict with the game's
+Gson. **What would change it**: a family whose game does not provide Gson.
+
+### D-24 — Java 8 bytecode produced by JDK 25, without a toolchain
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+`agents/common` is compiled with `--release 8` by the JDK that runs Gradle (25). JDK 25 still
+accepts this target; its deprecation warning is hidden (`-Xlint:-options`), any other warning fails
+the compilation (`-Werror`). No Gradle toolchain, so no JDK is downloaded.
+
+**What would change it**: a JDK that refuses `--release 8`; we would then move to a Gradle
+toolchain (a case foreseen by the wave 00 prompt).
+
+### D-25 — Boundaries checked by a local ESLint extension
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+The rules `mas/boundaries` (boundaries between packages and between `core` folders, Electron and
+React forbidden in the packages) and `mas/filename-case` are written in
+`scripts/eslint/mas-plugin.mjs` and tested (`tests/tooling/boundaries.test.ts`). Prettier ignores
+the files of the original kit (`.prettierignore`) so that their future changes stay readable in a
+diff.
+
+**Alternatives.** `eslint-plugin-boundaries`, `eslint-plugin-import` (`no-restricted-paths`).
+
+**Reason.** No extra dependency, and the rule follows the table in `docs/ARCHITECTURE.md`, section
+3.2, exactly, instead of a configuration to translate.
+
+### D-26 — `mas doctor`: prerequisite thresholds, output in English
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+| Check | Blocking | Warning |
+|---|---|---|
+| Node.js, npm | before 24, before 11 | |
+| Java (`JAVA_HOME`, otherwise `java` from `PATH`) | missing or before 17 (Gradle 9 minimum) | before 25 (required by the 26.x adapters) |
+| Git | missing | |
+| Configuration, data and library folders | not writable | |
+| Length of the data path (Windows) | | more than 100 characters (library paths are added to it, limit of 260) |
+| Free disk space | less than 1 GiB | less than 10 GiB |
+| Graphics card | | (information only) |
+
+The command line is a development and troubleshooting tool: its messages are in English, like the
+code. The application interface (wave 07) was translated into English and French.
+
+### D-27 — CI: three Linux jobs, secret scanning without a third-party action
+
+**Status: Accepted (wave 00, 27 November 2026).**
+
+`ci.yml` runs three jobs on Linux, with no matrix: `node` (`npm ci`, `npm run check`), `agents`
+(JDK 25, Gradle cache, wrapper checksum verified, `npm run agents:test`) and `audit`
+(`npm audit --audit-level=high`, then gitleaks on the tracked files, extracted with
+`git archive HEAD`). gitleaks is the official binary of a pinned version, whose SHA-256 checksum is
+verified before use. Dependabot proposes grouped updates every week (npm, Gradle, actions).
+
+**Reason.** The repository was private: minutes were counted. A verified binary has no access to the
+repository token, unlike a third-party action.
+
+### D-28 — The agent is chosen by exact version, before any download
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** An agent family covers a range of versions (`AGENT_FAMILY_RANGES`,
+`minecraft/families.ts`), but nothing guarantees that an agent works on a version near the one it
+was built for: name mappings, rendering and hook points change. Rendering with the agent of another
+version would contradict I-1 and I-2.
+
+**Choice.** `AgentCatalog.choose` (`minecraft/agentCatalog.ts`) only keeps the agent whose
+`gameVersions`, in `agents/dist/agents.json`, lists exactly the requested version, and checks its
+jar (SHA-256 and size). With no agent: `UnsupportedVersionError` before any download, with the
+version, the expected family, the versions built and the procedure to follow (the procedure for
+adding a Minecraft version). The expected family (`expectedFamily`) is deduced from the catalogue's
+release dates, for the message only. A manifest where two agents list the same version is rejected.
+
+**Consequences.** Supporting a version means building the adapter that lists it; no "just in case"
+attempts. In wave 02: 26.3 (`fabric-26`) and 1.8 (`legacy-1.8`).
+
+### D-29 — Version catalogue: 10-minute cache, dated offline fallback
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** The version list, the installation and the refusal message read Mojang's manifest; the
+network may be missing.
+
+**Choice.** `version_manifest_v2.json` is read from `piston-meta.mojang.com` and copied atomically
+into `<data>/catalog/`. A copy less than 10 minutes old (`DEFAULT_CATALOG_TTL_MS`) is used without
+the network, unless a refresh is requested. If the network fails: the copy, whatever its age, with a
+warning giving its date and age; no network and no copy: `CatalogUnavailableError`. A malformed
+entry, or one of unknown type, is dropped with a warning. The lists show released versions,
+snapshots on request, never `old_beta` or `old_alpha`.
+
+**Consequences.** Offline, the list may be old, and this is stated. The manifest has no published
+checksum: it is read over `https` from the official host, capped at 16 MiB and validated by schema;
+it in turn provides the SHA-1 of each version file.
+
+### D-30 — Verified downloads: allow-list at every step, partial file resumed
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** The installation must survive a dropped connection, an antivirus blocking a rename and
+a full disk, without ever accepting a tampered file or one from another host.
+
+**Choice.** A single network access, the `Downloader` (`minecraft/download.ts`, Node's `fetch`):
+
+- hosts in `OFFICIAL_HOSTS` by exact name, `https`, no credentials or port, checked on every
+  request and every redirect (followed by hand, 5 at most);
+- written to `<name>.part`, resumed with `Range`, size and SHA-1 verified before the rename; rename
+  retried 8 times on `EBUSY`, `EPERM`, `EACCES`;
+- 3 attempts per URL, then the next URL; 8 files in parallel; request cut after 30 s without data;
+- space checked per volume before any request, with a 256 MiB margin;
+- a file already present is kept if it has the right size and SHA-1, replaced otherwise; a
+  zero-byte file is created in place.
+
+**Consequences.** An installed file is always verified; a cut does not restart everything; an
+official server cannot redirect to another host. Details: `SECURITY.md`, section "Downloads".
+
+### D-31 — Loader library checksum: profile, then neighbouring `.sha1`, otherwise refusal
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** Mojang gives the SHA-1 of each file; the Fabric and Ornithe profiles do not always give
+it for their libraries.
+
+**Choice.** For each library (`installer.ts`): SHA-1 from the version file, otherwise from the
+loader profile, otherwise the `<url>.sha1` file published next to the jar on the same official Maven
+repository (read by the `Downloader`, allow-list included), otherwise `MissingChecksumError`: the
+file is not installed. The repository named by the profile is tried first.
+
+**Consequences.** No file without a checksum. The `.sha1` comes from the same server as the jar: it
+protects against corruption, not against a compromised official server (accepted limit). Open
+point: the `.sha1` is requested again at every installation, even for a library already present; an
+offline relaunch is therefore not guaranteed for these libraries.
+
+### D-32 — Isolated, locked instances, options per family
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** I-3 forbids touching the user's installation; two sessions on the same instance would
+get in each other's way; a foreign mod would distort the rendering.
+
+**Choice.** One instance per version and family pair (`minecraft/instanceManager.ts`):
+`<data>/instances/<version>__<family>/`, with `game/`, `natives/` and `instance.lock`.
+
+- Exclusive lock (pid, machine, date, token); a lock left by a dead process on the same machine is
+  taken over with a warning, never one from another machine.
+- `mods/` is emptied at each preparation, then receives only the agent jar, verified after the
+  copy.
+- `options.txt`: common options (no pause on focus loss, tutorial and accessibility onboarding
+  skipped, narrator off, render distance 2, minimal particles, no fullscreen, master volume at 0)
+  and a preset per family: `fabric-26` (`lang:en_us`, `preferredGraphicsBackend:"opengl"`, D-16),
+  `legacy-1.8` (`lang:en_US`). The other lines are kept. A family without a preset is refused
+  (`UnknownFamilyError`).
+
+**Consequences.** Adding a family also means adding its preset to `OPTIONS_PRESETS`. The lock is
+released when the game exits or if the preparation fails.
+
+### D-33 — No orphan Java process
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** A game left alive after the engine keeps its instance lock, memory and the graphics
+card.
+
+**Choice.** Three defences:
+
+1. the engine kills the game's whole tree (`taskkill /PID <pid> /T /F` on Windows, process group
+   elsewhere) on forced stop, on failure or on timeout;
+2. hooks in the engine process on `exit` (tree killed synchronously), `SIGINT` and `SIGTERM`;
+3. if the engine dies without being able to react, the agent sees the connection drop, asks the game
+   to close, and its watchdog calls `Runtime.halt(70)` if the JVM is still alive 15 s later.
+
+**Consequences.** The real "abrupt stop" test verifies it: no `java.exe` of the test folder is left
+30 s after the command dies. The game is launched without a shell.
+
+**Finding from the real launch (28 November 2026).** On Windows, with the command killed outright
+(TerminateProcess, no engine hook runs), the game disappears 0.3 s later, in 26.3 as in 1.8: Node
+places the processes it launches without `detached` in a job object that Windows closes along with
+it. This is a fourth defence, free, but it only holds if the engine keeps `detached: false` on
+Windows (`gameProcess.ts`). The agent's watchdog (defence 3) is therefore not reached by this test
+on Windows; it is covered by the `MasAgent` JUnit tests.
+
+### D-34 — Session: timeouts, token and negotiation
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** Game startup varies a lot (first launch, slow disk); a session must fail clearly
+rather than wait forever, and refuse any interlocutor other than the game it launched.
+
+**Choice.** Engine timeouts (`DEFAULT_SESSION_TIMEOUTS`): `hello` 120 s, `ready` 120 s, silence
+20 s, stop 15 s; 1.5 s (`EXIT_GRACE_MS`) left to the game's exit to explain a lost connection.
+Agent timeouts: connection 5 s, `welcome` 10 s, heartbeat every 2 s, watchdog 15 s. Token of 32
+random bytes compared in constant time, a single connection, listening stopped after the handshake;
+version chosen: the highest common to both sides.
+
+**Consequences.** A real session is ready well before 120 s (wave 01 prototype: 12.9 s in 26.3);
+timeouts can be set per session (`SessionTimeouts`). Details: `docs/AGENT_PROTOCOL.md`, section 6.1,
+and `packages/core/src/session/README.md`.
+
+### D-35 — The announced capabilities are what the jar can do
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** `hello.capabilities` will tell the engine which jobs to entrust to the agent (wave 03).
+
+**Choice.** An adapter announces a capability only if its code implements it. In wave 02, both
+adapters announce all boolean capabilities as false; `maxCanvas` is the maximum texture size read
+from the graphics card.
+
+**Consequences.** The wave that adds a rendering sets the matching capability to true in the same
+commit, and increases `renderRevision` if the images change.
+
+### D-36 — Ownership attestation recorded by the command line
+
+**Status: Accepted (wave 02, 27 November 2026).** Attestation text to be reread by the owner before
+any distribution (D-06).
+
+**Context.** No account is requested (D-06), but the game must only be downloaded and launched for
+someone who owns it.
+
+**Choice.** `mas versions install` and `mas session smoke` refuse to act, before any request, as long
+as no attestation is recorded. The `--accept-license-ownership` option records it once in
+`settings.json`, shared with the application: `licenseOwnership` = `{ acceptedAt, via: "cli" }`
+(`LicenseOwnershipSchema`, `packages/contracts/src/settings.ts`).
+
+**Consequences.** The real tests pass the option and write only to their test settings
+(`.mas-data/test-mc/config/`). The application will record the same attestation through its window
+(`via: "desktop"`, wave 07).
+
+### D-37 — Allow-list reduced to Mojang, Fabric and Ornithe
+
+**Status: Accepted (wave 02, 27 November 2026).**
+
+**Context.** The first wave 02 list also contained hosts of Legacy Fabric and Maven Central, added
+as a precaution. The wave prompt (section 6.2) only allows Mojang, Fabric and the old loader chosen
+in wave 01 (Ornithe, D-02). The real installations of 26.3 and 1.8 (D-05) contacted only ten hosts.
+
+**Choice.** `OFFICIAL_HOSTS` (`minecraft/officialHosts.ts`) contains exactly these ten hosts:
+`piston-meta.mojang.com`, `piston-data.mojang.com`, `launchermeta.mojang.com`,
+`launcher.mojang.com`, `libraries.minecraft.net`, `resources.download.minecraft.net`,
+`meta.fabricmc.net`, `maven.fabricmc.net`, `meta.ornithemc.net`, `maven.ornithemc.net`. Legacy
+Fabric and Maven Central are removed from it.
+
+**Consequences.** A loader library hosted elsewhere, or a redirect to another host, is refused
+(`DisallowedHostError`): the installation fails clearly instead of contacting an unexpected host.
+Trying Legacy Fabric (second choice of D-02) or a new family hosted elsewhere will require adding
+its hosts through a reviewed change, with this decision updated.
+
+### D-38 — Frozen render messages: glint, reserved fields, failure codes, cancellation
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** Wave 03 opens enumeration and rendering. Waves 04 (entities) and 05 (animations) will
+add settings; the message format must not change before then.
+
+**Choice.** `render` carries `glint` (`off` or `frozen`), `tick` (always 0) and `staging` (always
+`null`) from now on: the last two are reserved, an agent refuses any other value. Three failure
+codes are added to those of the design: `invalid_job` (job received before `ready` or leaving the
+session folder), `queue_full` (more than 16 jobs without a reply) and `cancelled` (job cancelled
+before it started). A `cancel` message (engine to agent) cancels jobs not yet started; a job already
+started runs to completion. The inventory is sent in chunks of at most 500 entries (`chunk`,
+`lastChunk`), under the maximum line size.
+
+**Consequences.** Schemas: `packages/contracts/src/agentProtocol.ts`; shared examples:
+`tests/fixtures/protocol/`; description: `docs/AGENT_PROTOCOL.md`. Adding a setting later will
+require a new protocol version or an optional field.
+
+### D-39 — Variant keys computed by the agent, deterministically
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** Several creative stacks share an identifier (potions, wool in 1.8...). Their images
+must have stable, readable names from one session to the next (ASSET_FORMAT A.2).
+
+**Choice.** `agents/common` (`catalog.VariantKeys`) first merges duplicates (same kind, same
+identifier, same canonical `data`), then, per identifier: a single entry means no key; otherwise a
+key drawn from the variant's properties (`default`, `meta-<n>`, a cleaned value, or the values
+joined by `.` in the order of the names), and, in case of a tie, an 8-character suffix of the
+SHA-256 of the canonical `data`. Allowed characters: `a-z0-9_.-`, 64 at most. Any remaining
+file-name collision stops the session before any rendering (`findNameCollisions`), without renaming.
+
+**Consequences.** The same game gives the same keys whatever the order in which entries arrive.
+Changing the algorithm changes file names: a new render revision will be needed.
+
+### D-40 — Catalogue of assemblies in `agents/common`
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** A door, a bed, a tall plant, a double chest, an extended piston are drawn with several
+blocks; crops have stages, some blocks have a lit state.
+
+**Choice.** `agents/common/src/main/resources/catalog/assemblies.json` (`mas-assemblies/1`) describes
+each assembly: parts (offset, state), variants (key, state) or variants drawn from a property
+(`stage-{value}`). The `match` predicate (`door`, `bed`, `tall_plant`, `double_chest`,
+`extended_piston`, `crop`, `lit`) is implemented by each adapter with the classes of its version; a
+block covered by an assembly has no other block view.
+
+**Consequences.** The catalogue is the same for all versions; a version's differences (in 1.8, the
+lit state is a different block) are handled by its adapter and written in
+`docs/VERSION_COMPATIBILITY.md`.
+
+### D-41 — Engine checks on every image received
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** I-1 and I-8: a wrong image must not pass for a good one, and the engine does not
+blindly trust the agent.
+
+**Choice.** Eight checks (`QUALITY_CHECKS`): file present, readable PNG, dimensions, checksum equal
+to the announced one, non-empty image, block view not cut off, missing-texture checkerboard, image
+not entirely opaque (a lost transparency gives an opaque background everywhere; a translucent icon
+that fills its cell, like the tinted glass of 1.8, has no pixel with zero alpha and is still
+correct). Checkerboard: a pixel is "magenta" if alpha ≥ 128, green ≤ 16, |red − blue| ≤ 16 and red ≥
+60, "black" if alpha ≥ 128 and red, green, blue ≤ 16; the share is 2 × min(magenta, black) /
+content pixels, because the checkerboard is half magenta, half black. Beyond 5 %
+(`MISSING_TEXTURE_LIMIT`), failure. A first rule, which counted only magenta, wrongly rejected seven
+genuinely magenta textures in 26.3 (bubble coral, magenta bed and Shulker box, magenta candle); the
+minimum rule brings them back to 0 % and keeps 98.6 % for the real missing textures of 1.8
+(farmland, lit furnace), measurements on the real renders of wave 03. An image that fails is moved
+to `rejected/` in the session folder, never deleted. `empty_render` is counted as "no visual", outside
+the failure rate.
+
+**Consequences.** The same checkerboard definition exists in Java (agent warning) and in TypeScript
+(engine decision); `mas render check` replays the checks on a finished session.
+
+### D-42 — Session manifest, resume and quarantine
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** A full generation lasts several minutes and may be interrupted or crash the game.
+
+**Choice.** `session.json` (`mas-session/1`) is written atomically at the start, at most every 2 s
+during rendering, and at the end. Jobs are numbered in a stable order (`j-000001`...). On resume, a
+successful job whose file exists and whose recomputed checksum matches the manifest is kept;
+enumeration is redone and must give the same set of keys. A crash is attributed to the oldest job
+without a reply; after three crashes it goes into quarantine. A job without a reply for 120 s kills
+the session, treated as a crash; at most six game launches per pass: each resume (`--resume`) is
+again entitled to six launches.
+
+**Consequences.** D9 is verified by interrupting a real session and then resuming it.
+
+### D-43 — Visual expectations as measurements, tolerances, contact sheet in English
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** I-4 forbids any game image in Git; yet the controls and reproducibility must be
+verified.
+
+**Choice.** The expectations (`tests/visual/expectations/<version>.json`,
+`mas-visual-expectations/1`) are ranges of measurements (coverage, aspect, mean alpha, dominant hue)
+and relations ("differs from": more than 1 % of pixels off by more than 8/255; "same silhouette as":
+IoU of the alpha masks ≥ 0.98). Two renders are reproducible if fewer than 0.1 % of pixels differ
+by more than 3/255. Local references live in `<data folder>/references/`, outside the repository.
+The contact sheet is a developer page: in English, like the command-line output (D-26).
+
+**Consequences.** An expectation is justified by what the game shows (`why` field), never by an
+agent output.
+
+### D-44 — A frozen world during renders
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** A few of the game's drawings depend on time, chance or the date: animated textures, the
+needle of a compass with no target (the game spins it at every tick with an uninitialised random
+source), the star field of the End portal, the Christmas chest. Two renders of the same element
+would differ, and the reproducibility tolerance (D-43) would not be met.
+
+**Choice.** While the agent drives the game, and only then:
+
+- animated textures stay at their first frame (`SpriteAnimationMixin` in 26.x,
+  `TextureAtlasMixin` in 1.8);
+- the `frozen` enchantment glint is taken at instant 0 (`GpuCanvas` in 26.x, `ItemRendererMixin` in
+  1.8); `off` does not draw it;
+- the needle of a compass with no target stays at the resting angle the game computes for the
+  object's seed, the chance part at 0 (`CompassSpinMixin`); **replaced by D-115** (wave 11): this
+  angle still depended on the world, all needles are now in the state of an item that nobody holds;
+- the studio's passes have their own shader settings: screen size equal to the canvas, game time 0
+  (End portal and gateway at instant 0), no camera, no menu blur (`GpuCanvas`);
+- chests keep their ordinary texture from 24 to 26 December, when the game would otherwise take the
+  Christmas texture from the computer's date (`ChristmasChestMixin` in 26.x, `ChestRendererMixin` in
+  1.8); a collection does not depend on the day it is rendered;
+- the game does not slow down when nobody touches the window (`FramerateLimitTrackerMixin`), and
+  the studio instance is launched without a frame cap or vertical sync (`maxFps` 260, `enableVsync`
+  false in its `options.txt`, never in the user's installation, I-3).
+
+**Consequences.** These are the real engine's drawings at a fixed instant: no image is retouched
+(I-1). A clock shows the time of the studio's world. The mixins do nothing in a game launched by
+hand: they apply only when the engine has activated the agent.
+
+### D-45 — Reframe on the final image when it touches the edge
+
+**Status: Accepted (wave 03, 28 November 2026).**
+
+**Context.** Framing is done on a 128 px trial. At the final scale, the game draws details that the
+trial does not see. In 1.8, at several hundred canvas pixels per texel, the last row of pixels at the
+far edge of a quad reads the texel just outside its UV rectangle: the GPU's texture-coordinate
+precision is limited, and 1.8 does not have the slight UV shrink of recent versions. The melon and
+pumpkin stems at stages 0 and 2 thus had a one-pixel line that touched the edge. The first rule, the
+unit multiplied by 0.95 twice, was not enough: they ended up as `clipped`.
+
+**Choice.** When the final render touches the edge, the content box is measured on that final
+render. Each side that touches is pushed out by one box extent (`REFRAME_REACH`, what lies beyond is
+unknown), and the framing is recomputed, at most twice (`MAX_REFRAMES`), then `clipped`. The first
+render that fits is loose: it is reframed once, tight, on its own box. If this tight render touches
+the edge again, the loose framing is redrawn and kept. Every final render redone gives
+`framing_retried`.
+
+**Consequences.** No image is retouched (I-1): the line is a real engine output and counts in the
+framing. A case that already fit costs no extra measurement or render. In 1.8, the four stems are
+rendered; only one other image changed (`tripwire`, which bit into the margin after the old 5 %
+reduction).
+
+### D-46 — Shared entity scale: measured at 128 px, minimum kept
+
+**Status: Accepted (wave 04, 28 November 2026).**
+
+**Context.** A profile can request `entity.scale: "shared"`: the same scale for all portraits of a
+session, instead of a framing that fills each image (a Ghast and a Silverfish would then have the
+same size). The shared scale is the one that lets the largest fit.
+
+**Choice.** The engine first measures each portrait at 128 px (`SHARED_SCALE_MEASURE_SIZE`), without
+supersampling (1), with fitted framing. The measurement images are written under `measure/` in the
+session folder and are never exported. The target scale per portrait is `measured pixelsPerBlock ×
+(size − 2 × margin) / (128 − 2 × margin at 128 px)`. The shared scale is the minimum of these
+scales, multiplied by 0.98 (`SHARED_SCALE_SAFETY`, against rounding in the measurement). It is sent
+in `render.scale.pixelsPerBlock` for each portrait. The agent keeps this scale, centres the content,
+and answers `clipped` if it does not fit. The session manifest records `sharedScale {
+pixelsPerBlock, measured, largest }`: the scale, the number of entities measured and the key of the
+one that set the scale.
+
+**Consequences.** A measurement costs one light render per portrait. Each image keeps its
+`scale.pixelsPerBlock`, equal to the requested value.
+
+### D-47 — `spawnable`: the game has a spawn egg
+
+**Status: Accepted (wave 04, 28 November 2026).**
+
+`entity.spawnable` is true when the game has a spawn egg for this type in this version. It is a fact
+read from the game, not a studio rule.
+
+### D-48 — Entity identifier in 1.8: the registered name, lowercased
+
+**Status: Accepted (wave 04, 2026-11-28).**
+
+**Context.** Before 1.11, entities have no namespaced identifier: the game registers them under a
+name (`PigZombie`).
+
+**Decision.** In 1.8, the identifier is `minecraft:` followed by the name registered in the game's
+entity list, lowercased (`PigZombie` → `minecraft:pigzombie`). It is the identifier of the rendered
+version (`docs/VERSION_COMPATIBILITY.md`, section 6), lowercased only because the identifier format
+(`[a-z0-9_.-]+:[a-z0-9_./-]+`) requires it. The player and the abstract entries of the list are not
+created by the registry: they are outside the enumeration and are written in the report.
+
+**Addendum (wave 05, 1.12.2).** Since 1.11, the entity registry has namespaced identifiers:
+`legacy-1.9-1.12` takes the 1.12.2 registry identifier as is (`minecraft:zombie_pigman`,
+`minecraft:villager_golem`, `minecraft:evocation_illager`), without lowercasing. The 1.8 rule stays
+that of `legacy-1.8`. In both cases, it is the identifier of the rendered version.
+
+### D-49 — Portrait cameras: four presets, `@<camera>` suffix
+
+**Status: Accepted (wave 04, 2026-11-28).**
+
+**Decision.** Four presets, orthographic projection, same angles in all families
+(`studio/Camera.java`):
+
+| Camera | Yaw | Pitch |
+|---|---|---|
+| `default` | 30° | 15° |
+| `front` | 0° | 0° |
+| `side` | 90° | 0° |
+| `back` | 180° | 0° |
+
+Direction of the angles, from the javadoc of `studio/Camera.java`: yaw turns the entity around the
+vertical axis (0: it faces the viewer; positive: its face turns toward the viewer's right); pitch is
+the elevation of the view (0: at the entity's height; positive: seen from above). Direction checked
+on the zombie: see `docs/RENDERING_GUIDE.md`, section 8.
+
+A camera other than `default` is accepted only for `entity`: on `inventory` or `blockstate`, the
+agent answers `invalid_job`. The camera is read in the element key and in the file name through the
+`@<camera>` suffix, absent for `default` (`docs/ASSET_FORMAT.md`, A.2 and B.2). The `@` character is
+allowed in an `out` path, except at the start of a segment.
+
+### D-50 — Entity catalog `mas-entity-catalog/1`, one per family
+
+**Status: Accepted (wave 04, 2026-11-28).**
+
+**Decision.** Each agent family carries `catalog/entities.json` (`mas-entity-catalog/1`, class
+`catalog.EntityCatalog`), which contains only property and value names (I-4).
+
+- **Entity group**: the explicit `groups` table of the catalog takes precedence over the game
+  category; otherwise the game category; otherwise `other`, with a warning that names the type.
+- **Variant dimensions**: each has a `name` and either a `values` list (`key` + `nbt`), or
+  `discover` (a source read from the game) with an `nbt` template containing `$value` and an
+  optional `exclude`. Optional `option`: `villagerLevels`, `tropicalFish:named` or
+  `tropicalFish:all` (the dimension is used only if the option is active).
+- **Baby**: optional `baby` fragment, present only for types that have young.
+- **Keys**: a value key follows `[a-z0-9_-]+` (no dot). The variant key is the value keys joined by
+  `.` in dimension order, plus `.baby` (or `baby` alone for a type without dimensions).
+- **Empty source**: a discovered dimension whose source is empty is absent: no variant is invented.
+
+An invalid catalog is an adapter defect, never ignored.
+
+### D-51 — Identical variants: reported by the engine, not by the agent
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 04: deviation from the wave prompt, section 6.2).
+
+**Decision.** The engine reports two variants of the same entity and the same camera that have the
+same `pixelHash` **and** the same `pixelsPerBlock`. The report appears in the command-line result
+and in the report. It does not go through the agent's `warnings`, because the agent sees only one
+render at a time: a deliberate deviation from the wave prompt (section 6.2). Slime sizes, framed to
+fill the image, differ by scale: they are not reported. Observed in wave 04: with `fit` framing,
+the sizes of the slime (1, 2, 4), the magma cube (1, 2, 4) and the Phantom (1, 4) give images that
+are pixel-identical at different scales; the common scale tells them apart.
+
+### D-52 — `outside_margin` check for portraits
+
+**Status: Accepted (wave 04, 2026-11-28).**
+
+**Decision.** The content of a portrait must stay within the requested `padding` margin, with a
+tolerance of one pixel for the softened edge (`MARGIN_TOLERANCE`). The check
+(`packages/core/src/session/qualityChecks.ts`) applies only to `entity` renders, and not if the
+image is already `clipped`.
+
+### D-53 — Variant data: save, merge, reload
+
+**Status: Accepted (wave 04, 2026-11-28).**
+
+**Decision.** To apply a variant's data, the adapter saves the entity, deep-merges the SNBT
+fragments of `data.nbt` in order, then reloads it: in 26.x through `ValueOutput` / `ValueInput`, in
+1.8 through NBT writing and reading. The entity is created client-side, never simulated, and
+removed after rendering.
+
+`entityVariants` enumeration options and default values:
+
+| Option | Values | Default |
+|---|---|---|
+| `includeBabies` | boolean | no |
+| `tropicalFish` | `named`, `all`, `none` | `named` |
+| `villagerLevels` | boolean | no |
+
+### D-54 — Group table: the game category, then the class
+
+**Status: Accepted (wave 04, 2026-11-28).**
+
+**Context.** The launcher draws from `entity.group` the creatures it can offer for sale (`animal`,
+`aquatic`, `monster`, `villager`, `golem`). The explicit table of each family must therefore follow
+a written rule, the same in all families.
+
+**Decision.** A creature takes the group of its spawn category in the game (`MobCategory` in 26.x:
+`MONSTER` → `monster`, `CREATURE` and `AMBIENT` → `animal`, aquatic categories → `aquatic`, like
+`AbstractFish` fish, tadpole included, although of category `CREATURE`), except for three families
+of classes that have their own group: villager and wandering trader (`villager`), golems (`golem`,
+except the Shulker, an enemy of category `MONSTER`), Ender Dragon and Wither (`boss`). In 1.8, the
+spawn category is the class or interface that `MobCategory` associates with each one
+(`Entities18.gameGroup`: the monsters interface → `monster`, which puts the ghast and the slime,
+which do not inherit from `MonsterEntity`, there; `AnimalEntity` and ambient creatures → `animal`;
+`WaterCreatureEntity` → `aquatic`); golems come from the explicit table, which covers all of 1.8.
+Non-living entities follow their class: projectile subclasses → `projectile`; boats and minecarts →
+`vehicle`; item frames, paintings, armor stands, leash knots, End crystals → `decoration` (wave 04
+prompt, section 8); the rest → `other`. Consequences noted during review: `zombie_horse`,
+`camel_husk` and `zombie_nautilus` are `monster` in 26.3 (category `MONSTER`), `skeleton_horse` is
+`animal`; in 1.8, the guardian is `monster` (`GuardianEntity extends MonsterEntity`), the Eye of
+Ender is `other` (class `Entity`), and `entityhorse` stays `animal` for all its variants, zombie
+and skeleton horses included, since 1.8 has only one type for them.
+
+**Proof.** Independent review of the two tables against `EntityTypes` (26.3, 161 types, 161 rows)
+and the 1.8 entity list (61 names, abstract `Mob` and `Monster` excluded, plus `LightningBolt`), on
+2026-11-28: two corrections in 1.8, none in 26.3.
+
+### D-55 — Common scale: the `other` group left out of the measurement
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 04).
+
+**Context.** D-46 sets the common scale on the largest measured entity. The first real sessions in
+common scale (`render-20261128-034319-5d69` in 26.3, `render-20261128-034319-2fa5` in 1.8) set it on
+the lightning bolt (`lightning_bolt`): 3.63 and 3.66 pixels per block at 512 px, about 7 pixels for
+a zombie. With `fit` framing, the lightning bolt measures 3.7 pixels per block, against 36.7 for the
+giant and 40.7 for the Ender Dragon, the largest creatures. A common scale set on an effect no longer
+allows creatures to be compared.
+
+**Decision.** Entities of the `other` group (D-54: effects and technical entities, including the
+lightning bolt, primed TNT, falling block, experience orb) are not measured and do not receive the
+common scale: each is framed alone (`fit`), and its `scale.pixelsPerBlock` says so. The other groups,
+creatures, vehicles, projectiles and decorations, share the scale (`inSharedScale`,
+`packages/core/src/session/renderPlan.ts`). Two consequences:
+
+- visual expectations for entities hold for `fit` framing: a session in common scale puts them under
+  "outside the session" (`render check`);
+- the entity scale mode is part of the settings of a reference gallery: a session of another mode is
+  a conflict (`reference bless`) or is not comparable (`reference compare`).
+
+**Alternatives rejected.**
+
+- Excluding the lightning bolt alone: a per-identifier rule, to be redone at every version.
+- Rendering the lightning bolt at the common scale: it does not fit in the image (`clipped` failure).
+- Keeping D-46 as is: the scale is correct, but unusable.
+
+**Reversible**: one function and two tests. The owner may prefer another boundary, for example only
+living creatures.
+
+### D-56 — `renderRevision` stays at 0 in the 0.4.0 agents
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 04).
+
+**Context.** D-35 and `docs/AGENT_PROTOCOL.md` (section 3.1) require `renderRevision` to be raised
+when a change to the adapter modifies the images: it enters the sources fingerprint (D-11), which
+will make the affected elements of a library be rechecked (wave 06). The reproducibility fix of
+`legacy-1.8` (fixed network identifier for portraits, the cage mob's head aligned with the body, the
+alpha state of the inventory screen before each portrait) changes 34 portraits of 1.8 compared with
+the first sessions of the wave.
+
+**Decision.** `renderRevision` stays at 0 in `fabric-26` and `legacy-1.8` 0.4.0. The changed images
+are entity portraits, new in this 0.4.0 version, which was never merged or published. The icons and
+block views of wave 03 stay identical to their references (proof: `reference compare`, wave 04
+report, section 5, private archive). No library exists yet. The revision will be raised at the first
+change that modifies an image already produced by a version merged into `main`.
+
+**Reversible**: one line of `gradle.properties` per adapter.
+
+### D-57 — `fabric-26`: source variants, one jar per version
+
+**Status: Accepted (wave 05, 2026-11-28).** Extends D-16.
+
+**Context.** Wave 05 adds 26.2, the second most recent stable version, to `fabric-26`. A jar
+compiled against 26.3 does not load in 26.2: 12 classes and 10 members are missing (jar references
+compared with the 26.2 jar); compiled as is against 26.2, the adapter gives 47 errors. The GPU API
+changed package (`com.mojang.blaze3d.*` in 26.2, `com.mojang.renderpearl.api.*` in 26.3), the
+drawing of "features" changed shape, and a few calls were renamed (`PoseStack.mulPose` / `rotate`,
+`BedBlock` / `AbstractBedBlock`, the Mixin target in `Minecraft.renderFrame`).
+
+**Decision.** A single shared code base (`src/main`), compiled once per version against that
+version; what changes is isolated in two classes per source variant, `GpuCalls` (types and calls of
+the GPU abstraction) and `GameCalls` (other renamed calls), in `src/mc262`, `src/mc263` and
+`src/mc264`. The shared code no longer names any GPU type. `gradle.properties` declares
+`minecraft_versions=26.2,26.3`, the proven versions, and `scripts/build-agents.mjs` builds the
+adapter once per version (`gradlew <task> -Pminecraft_version=<v>`): one jar and one `agents.json`
+entry per version, each descriptor having to declare exactly its version. The `agents.json` format
+does not change; an adapter without `minecraft_versions` is built once, as before. No Stonecutter:
+two classes per version are enough, without one more tool.
+
+**Consequences.** To add a nearby version to `fabric-26`: a `src/mc<v>` variant if the API changes,
+then the version in `minecraft_versions` after a real trial (smoke, witnesses, generation). 26.1.2
+was tried (56 compilation errors) and is not declared.
+
+**Proof.** 26.2: smoke, two full generations, 90 witnesses out of 90; the 26.3 0.5.0 jar redoes the
+4,581 images of the 26.3 gallery identically (wave 05 report, private archive).
+`tests/tooling/buildAgents.test.ts`: per-version build, refusal of a descriptor that declares
+another version, invalid lists refused before Gradle.
+
+### D-58 — Engine and new families: configuration only, refusal that names the proven versions
+
+**Status: Accepted (wave 05, 2026-11-28).**
+
+**Context.** Wave 05 adds four families (`fabric-1.21.5-1.21.11`, `fabric-1.19.3-1.20.4`,
+`fabric-1.15-1.16`, `legacy-1.9-1.12`) and a second version to `fabric-26`. Criterion G9 of the
+prompt allows the TypeScript engine only per-family configuration, except for a justified deviation.
+
+**Decision.**
+
+- Configuration: one `options.txt` preset per new family (`OPTIONS_PRESETS`, `instanceManager.ts`),
+  the common settings and `lang:en_us`, without `preferredGraphicsBackend` (absent before 26.2).
+  Language codes are lowercase since 1.11: the `legacy-1.9-1.12` preset holds for 1.12.2, the only
+  version the family proves, not for 1.9 or 1.10. The ranges in `families.ts` already existed
+  (wave 02) and do not change.
+- Justified deviation: the refusal of a version (`UnsupportedVersionError`, `agentCatalog.ts`) said
+  "family not built" even when the family was built for a neighboring version (26.1 with `fabric-26`
+  built for 26.2 and 26.3). It now names the versions the family proves and says to add the version
+  after a real trial. Only the text changes: same error class, same `expectedFamily`, same
+  exact-version selection. A false message would contradict I-8.
+
+**Proof.** `packages/core/test/minecraft/agentSelection.test.ts` (each proven version selects the
+agent and loader of its family; named refusals) and `instanceManager.test.ts` (six presets).
+
+### D-59 — What moves up into `agents/common`, and the Mojang names of the hints in 1.21.11
+
+**Status: Accepted (wave 05, 2026-11-28).**
+
+**Context.** The wave 05 prompt (6.2) moves into `agents/common` the same code present in two
+adapters, if it uses no game class. The three modern Fabric adapters had copied `AgentInfo` (reading
+`mas_agent.properties`) and two of them `VariantProps` (variant properties drawn from item
+components).
+
+**Decision.**
+
+- Moved into `common` (Java 8, Gson 2.2.4 API): `session.AgentInfo` (same fields, explicit errors
+  when a key is missing or `renderRevision` is not an integer) and
+  `catalog.ComponentVariantProps` (same result as the old class: 17 tests, and 300,000 random
+  patches compared under Gson 2.10.1, 2.11.0 and 2.15.0, no difference).
+- Staying in the adapters, because they handle game or loader types: the NBT `VariantProps` of
+  1.20.1 and 1.16.5 (`fabric120/render/VariantProps`, `fabric116/render/VariantProps`), the
+  `ClientModInitializer` entry points, mixins, `ItemScene`, `GameFacts`, `Enumerator`,
+  `StudioDriver`, `Assemblies`, `EntityVariants`, the `Fabric*Bridge` bridges, and the OpenGL code of
+  the legacy adapters (LWJGL 2 versus LWJGL 3).
+- `special` and `modelKind` hints in 1.21.11: the game runs there with *intermediary* names, so
+  `getSimpleName()` gave `class_10498`. The adapter holds a class → Mojang name table
+  (`GameFacts.MOJANG_NAMES`): class literals are remapped with the jar, strings are not, and the
+  table covers the 9 item models, the 13 special renderers and the 25 concrete block-entity
+  renderers of 1.21.11 (decompiled sources). Same derivation as in `fabric-26` (`chest`, `block`…).
+  The block views of 1.21.11 go through the level's block-entity renderer, not through a special
+  renderer: their values follow that renderer (`bed`, `the_end_portal`, `campfire`), where 26.3 gives
+  none (bed, campfire) or another one (`end_cube`). A class absent from the table comes out as
+  `unmapped_<name>`, never taken for a readable name. No engine code reads these hints: they inform
+  the session.
+
+**Proof.** `gradlew check` of `agents/common`: 424 tests per Gson pass; 1.21.11 jar: `class_NNNNN`
+literals and Mojang strings in `GameFacts.class`; final 1.21.11 session without any `class_\d+` hint
+(wave 05 report, private archive).
+
+### D-60 — Wave 05 lots run in parallel
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 05: deviation from the wave prompt).
+
+**Context.** The wave 05 prompt (6.1) asks that one family be finished before the next begins.
+`CLAUDE.md`, section 12, asks to finish as quickly as possible with several sub-agents, with no
+limit on their number.
+
+**Decision.** One lot per version (26.2, 1.21.11, 1.20.1, 1.16.5, 1.12.2) plus a sharing lot in
+`agents/common`, in parallel, each with its exclusive files, its data in `.mas-data/wave-05/<lot>/`
+and its jars placed by `.mas-data/wave-05/stage-agent.mjs` (never `agents/dist` during trials). Each
+lot follows the steps of 6.1 for its version; the coordinator commits per family. Throughput
+benchmarks are not measured during the lots (the GPU is shared): they are measured alone, at the end.
+
+**Accepted consequence.** The final sessions of several versions ran at the same time: no throughput
+is drawn from them. `gradlew --stop` from one lot also stops the daemons of the other lots (same
+Gradle version).
+
+**Reversible**: it is an organizational choice, the code does not reflect it.
+
+### D-61 — `fishing_bobber` in 1.16.5 stays an explicit failure
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 05).
+
+**Context.** In 1.16.5, `EntityType` declares the fishing bobber with `Builder.createNothing`:
+`create` returns `null`. The four bobber jobs (one entry under four cameras) therefore fail as
+`unsupported` ("the game refused to create"). In 1.20.1, the same type is "no visual".
+
+**Decision.** The failure stays explicit and counts in the success rate (99.8% excluding no-visual,
+3,276 out of 3,283). The contract does not change (I-1, I-8): putting the bobber among the no-visual
+types would be a contract decision, not an adapter decision.
+
+**Alternative rejected**: classifying "the game refuses to create" as `empty_render`, which would
+inflate the no-visual count and hide a real difference between 1.16.5 and 1.20.1.
+
+**Reversible**: a session engine choice, which the owner may prefer otherwise.
+
+### D-62 — `legacy-1.8` stays at 0.4.0
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 05).
+
+**Context.** The sharing of wave 05 (D-59) adds classes to `agents/common`, which the `legacy-1.8`
+jar embeds. The adapter code does not change, and `reference compare` gives 1,421 images identical
+out of 1,421 to the references with this jar.
+
+**Decision.** `legacy-1.8` keeps agent 0.4.0 and `renderRevision` 0 (`agents/dist/agents.json`: one
+0.4.0 entry, jar of 272,184 bytes); the other families are at 0.5.0. Raising the version without a
+change of code or image would suggest a revision that D-56 reserves for rendering changes.
+
+**Reversible**: one line of `gradle.properties`.
+
+### D-63 — 1.16.5 adapter: level light, anger data, entity lighting
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 05: adapter choice, the most cautious).
+
+**Context.** Three behaviors of 1.16.5 are not found in 1.20.1.
+
+**Decision.**
+
+- `LevelLightMixin`: full level light while the studio draws. Under the empty-world platform, sky
+  light is 0; paintings and the falling block (which read `LevelRenderer.getLightColor`) came out
+  almost black.
+- Six `*AngerMixin` mixins (bee, iron golem, polar bear, wolf, Enderman, zombified piglin):
+  `readAdditionalSaveData` casts `this.level` to `ServerLevel`, which a client level refuses; they
+  give it the integrated server's level, for a `ClientLevel` and an active agent only. Without them,
+  the 4 neutral babies failed (314 out of 318 over the 31 entities tried with babies).
+- Entity lighting: `setupFor3DItems`, which is what the 1.16.5 inventory does (no
+  `setupForEntityInInventory`). Compass and clock: rest image (model resolved without level or
+  entity). End portal seen up close (`EndPortalDistanceMixin`).
+
+**Proof.** Babies 636 out of 636; two final sessions pixel-identical (3,276 images).
+
+**Reversible**: each mixin is a file of the adapter.
+
+### D-64 — The expectations derivation kit stays out of Git
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 05: tension between I-1 and I-9, noted by the independent audit of wave 05).
+
+**Context.** Visual expectations (`tests/visual/expectations/<version>.json`) are derived from the
+jar of each version by a small software rasterizer that imitates the game's rendering (`lib.mjs`,
+`png.mjs`, per-version generators). Since wave 03, it lives outside the repository
+(`.mas-data/wave-03/derive/`, then `.mas-data/wave-05/A4/derive/` for wave 05):
+`tests/visual/README.md` explains that it would be a substitute engine in Git, which I-1 excludes.
+Consequence: the five wave 05 expectation files cannot be regenerated from the repository alone,
+which goes against I-9.
+
+**Decision.** The kit stays out of Git, as in waves 03 and 04. What makes the expectations
+verifiable lives in the repository: the method (`tests/visual/README.md`, section 1), the `why`
+field of each witness and the run on the real game (`npm run test:mc`, final sessions of the wave 05
+report). A new family may derive its expectations according to this method, or measure them on a
+real session reviewed by eye, and say so in its `why`.
+
+**Alternative submitted to the owner**: put the kit in `tests/visual/derive/`, with a header that
+forbids any use outside the tests and a check that prevents it from being imported by `packages/` or
+`apps/`.
+
+**Reversible**: move a folder.
+
+### D-65 — Image comparison in pure JavaScript, without `sharp`
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 06: deviation from the wave 06 prompt, sections 6.5 and 7, which name `sharp`).
+
+**Context.** The engine has been decoding and encoding PNGs in pure JavaScript since wave 03
+(`packages/core/src/imaging/png.ts`, `pixelHash`, `compareImages`). The wave 06 comparison needs only
+to decode two 512 px images and count pixels.
+
+**Decision.** `imaging/imageComparer.ts` (`compareImageBuffers`) reuses this code: no native
+dependency is added. Measurement: the 2,913 512 px pairs of the calibration (D-67) are decoded and
+compared in 20 s, about 7 ms per pair, which weighs nothing against rendering (16 images per second
+at best). `sharp` stays under consideration for the wave 09 exports (thumbnails, sprite sheets),
+where D-15 keeps its rationale.
+
+**Consequence for packaging (wave 10).** Nothing to declare in `asarUnpack` as long as `sharp` is
+not added.
+
+**Reversible**: `compareImageBuffers` is the only entry point of the comparison.
+
+### D-66 — Update preview: enumeration only, then targeted rendering
+
+**Status: Accepted (wave 06, 2026-11-28).**
+
+**Context.** The plan (D-11) needs the enumeration of the target version to classify each key, and
+the enumeration comes from the game (D-20). Rendering must cover only the elements to render.
+
+**Decision.** `RenderRequest.targets` (session keys) restricts the final jobs. An update first runs
+a `targets: []` session (enumeration only, nothing is rendered), computes the plan, then a session
+that renders only the targets. A first generation is done in one full session: everything in it is
+new. Targeted jobs keep their number from the full session; name collisions are searched across the
+whole plan; a target absent from the plan makes the session fail (`target_not_found`) before any
+rendering; a resume also compares the targets, ignoring their order. In shared scale, the
+measurement covers all retained entities, targeted or not, so that a portrait rendered alone has the
+collection's scale (D-46), which a test proves with the fake agent (same scale, same pixel hash).
+
+**Cost.** One more game launch per update (startup of 5 to 13 s, wave 05).
+
+**Alternative.** A single launch, with the plan computed during the session by an engine callback:
+faster, but it mixes the plan into the render loop and complicates resuming.
+
+### D-67 — Comparison thresholds: calibrated on two real generations
+
+**Status: Accepted (wave 06, 2026-11-28)**; the margin is **accepted by the owner on 29 November 2026** (provisional since wave 06).
+
+**Measurement.** Two successive full generations, same settings as the default profile, same
+machine: 26.3 (2,930 jobs, 2,913 images rendered in both) and 1.8 (957 jobs, 947 images): all pairs
+have the same `pixelHash`, maximum difference 0/255.
+
+**Decision.** The ASSET_FORMAT A.5 thresholds (3/255 on one channel, 0.1% of pixels) stay the
+default values: on the same machine they are not used, they leave a margin for a different driver or
+graphics card, which were not measured. Ceilings accepted by the profile: 32/255 and 5%
+(`COMPARE_LIMITS`). Detail: `RENDERING_GUIDE.md`, section 10.
+
+### D-68 — Internal library formats
+
+**Status: Accepted (wave 06, 2026-11-28)**; the point on `from`/`to` is **accepted by the owner on 29 November 2026** (provisional since wave 06).
+
+- A single `update-plan.json` per pending version, in `UPDATED/<version>/`, even without any modified
+  image; difference images in `UPDATED/<version>/DIFF/<path>` (ASSET_FORMAT A.1).
+- `library.lock` and `collection.lock` locks; content of `METADATA/` fixed (ASSET_FORMAT A.6).
+- `codeDriven` is true exactly when a reason is given (fingerprints and graph).
+- The journal has no delete step: `mkdir`, `copy`, `move`, `write`.
+- A writer refuses to rewrite a file of a minor version newer than its own.
+- The profile's `paddingPercent` applies to block views and portraits, not to inventory icons
+  (margin 0, as since wave 03).
+- `frozen` follows A.5: a `historical` collection is frozen after its first integration; a `custom`
+  one may be too.
+- Mapping table: keys `from` and `to` (English, like all fields), instead of `de` and `vers` of the
+  prompt; a reference may carry `#variant`.
+
+### D-69 — Resource graph and fingerprints: caution first
+
+**Status: Accepted (wave 06, 2026-11-28).**
+
+**Decision.**
+
+- One analyzer per era, chosen by the version string alone: `legacy` (1.8 to 1.12.2: the model comes
+  from the agent's `renderHints.model`; a variant is chosen by exact key, otherwise by a uniform
+  subset of properties that designates only one model), `flattened` (1.13 to 1.21.3:
+  `models/item/<id>.json`), `item-definitions` (1.21.4 and 26.x: `items/<id>.json`).
+- Everything not resolved with certainty is `codeDriven`, with its reason: entry flagged by the
+  agent, `builtin/*`, `special` model, `select`, `condition`, `range_dispatch`, `composite`,
+  `bundle`, `overrides`, computed tint, missing model or texture, parent loop, unreadable JSON, and
+  every entity portrait. On the real 26.3: 1,219 targets out of 2,930 (565 portraits, 598 icons, 56
+  block views), therefore rendered and compared at every update.
+- The particle texture is not a dependency (it is not visible in the image).
+- The fingerprint takes only what changes the image: dependencies and their sha256, entry data that
+  affects the drawing, render type settings, camera, family and the agent's `renderRevision`; not
+  names, creative order or stack size, which are refreshed in the index without rendering.
+- Jar reading: at most 200,000 entries (20,000 is not enough for 26.x). Measurement on the real 26.3:
+  2.54 s for 2,930 targets (opening 1.86 s, graph 0.46 s, fingerprints 0.22 s); rerun three times
+  afterwards: 2.7 to 10.2 s depending on the disk cache state (`.mas-data/wave-06/perf-4-jar.log`).
+- Test fixtures: text sources in `tests/fixtures/synthetic/jars/`, assembler in
+  `packages/core/test/resources/syntheticJars.ts` (a `core` test imports nothing outside its
+  package); zips and PNGs are built at test time.
+
+**Reversible**: one fewer `codeDriven` reason is one more analyzer.
+
+### D-70 — Library transactions: replay, otherwise rollback
+
+**Status: Accepted (wave 06, 2026-11-28)**; confirms and refines D-12. The freeze is **accepted by the owner on 29 November 2026** (provisional since wave 06).
+
+- The journal (`METADATA/journal.json`) is written and synced before any step; the contents to write
+  and the backups are prepared in `TEMP/` with their sha256. At the start of every command, an open
+  journal is replayed from the first step (each step is idempotent, checked by sha256); if a step is
+  impossible (prepared content damaged or missing), rollback in reverse order from the backups.
+  Never any deletion in `LIBRARY/` or `ARCHIVE/`. An unreadable journal: `recovery-failed`, nothing
+  is touched. A closed journal is filed in `METADATA/journals/`. Full model:
+  `packages/core/src/library/README.md`.
+- Proof: 141 injected interruptions (47 points, three variants) then recovery: state from before or
+  after, never mixed; a separate test also interrupts the recovery itself.
+- `TEMP/` emptied under an open journal (finding of the wave 06 audit): before undoing anything,
+  rollback checks that each copy to put back exists with its sha256; otherwise `recovery-failed`
+  without changing anything. Before this check, a rollback could stop halfway and leave a third
+  state. Tested at the 47 points (29 before, 3 after, 15 refusals). ASSET_FORMAT A.1 now says that
+  `TEMP/` is never emptied while a journal is open.
+- Only `library/transaction.ts` and `library/staging.ts` write into a library, which
+  `tests/tooling/libraryWrites.test.ts` checks on the code of `library`, `diff`, `workflows`,
+  `resources` and `watch`. Since wave 09, `export`, which writes outside the library (D-93), has its
+  own rule there: only `exporter.ts`, `destination.ts`, `zipWriter.ts` and `profiles.ts` write, and
+  the destination is kept outside the library. The staging area is not journaled: each deposit there
+  is atomic file by file.
+- Frozen collection: only reading and verification remain possible; verification may write its
+  report and a history line (`frozenAllowance: 'verification-report'`). The copy of a frozen
+  collection stays frozen, unless it becomes `current` or `snapshot`.
+- `ARCHIVE/` accepts a copy only if the file is absent or identical; a `write` enters it only during
+  a duplication. Disk missing, read-only or full: error before any write.
+
+### D-71 — Categories, paths and index
+
+**Status: Accepted (wave 06, 2026-11-28).**
+
+- `library` does not import `imaging` (ARCHITECTURE 3.2): the PNG decoder is passed to it as a
+  parameter (`imageFacts(png, decoder)`, `verifyCollection(dir, { decoder })`).
+- Redstone tab: `redstone` up to 1.16, `minecraft:redstone_blocks` from 1.19.3. Spawn egg recognized
+  by identifier (`spawn_egg`, `*_spawn_egg`). An icon of an entry that is not an item falls into
+  `other` (rule 9, reported).
+- Sticky category and sticky path: an already indexed element keeps its category and path; only a
+  correction in `category-overrides.json` changes them. The image is then **copied** to its new path:
+  the transaction refuses any move that would start from `LIBRARY/` or `ARCHIVE/` (I-5), so the old
+  file stays, and `mas library verify` reports it as an image without an index entry; removing it
+  remains a manual action (provisional since wave 06, accepted on 2026-11-29 with the technical
+  decisions confirmed as a block by the owner: this is rule I-5, no automatic deletion).
+- A namespace folder that would carry a reserved Windows name is an error, without renaming.
+- The verifier also translates `collection.json` problems into findings and checks I-2: a
+  fixed-version collection holds only images of its version.
+- Index loading budget (150 ms for 5,000 elements) measured alone (`MAS_PERF=1`, without coverage:
+  76 ms); in the full suite, under coverage, the safeguard is 1 s.
+
+### D-72 — Update plan: what is a candidate
+
+**Status: Accepted (wave 06, 28 November 2026).**
+
+- A scope (`keys`, `categories`) exists only for regeneration; a frozen collection is refused;
+  a collection other than `current` never changes version.
+- A candidate (rendered, then compared) is: a changed or unknown fingerprint, `codeDriven`, a
+  changed image setting or a changed agent revision (everything the agent renders, with an alert that
+  explains it), `--full`, an element that reappeared, an element in the scope of a regeneration, a
+  control sample (2%, reproducible draw by sha256(seed + key)).
+- A candidate with no possible comparison (dimensions, unreadable PNG) is `updated`. The thresholds
+  are those of the profile, checked and not reapplied at integration.
+- A rejected, pending or failed element keeps its previous fingerprint: it becomes a candidate again
+  at the next update.
+
+### D-73 — Workflows: sessions outside the library, two transactions per preview
+
+**Status: Accepted (wave 06, 28 November 2026)**; refusing an archive conflict is **accepted by the owner on 29 November 2026** (provisional since wave 06).
+
+- `workflows` does not prepare the game (it does not import `minecraft`): the caller passes it a
+  `GameAccess` (version, read-only client jar, agent, sessions folder, session opening). Render
+  sessions live outside any library, in `<data>/sessions` (emptied by `mas cache clean --sessions`),
+  under a name derived from the collection and a fingerprint of its folder. The identifier of a
+  generation is deterministic and the render session of an update is recorded in the plan: an
+  interrupted preview resumes where it stopped.
+- A preview writes two transactions: images, fingerprints and pending graph
+  (`UPDATED/<version>/fingerprints.json`, `resource-graph.json`), then plan, report and history.
+  Integration copies these two files into `METADATA/`.
+- Archive conflict: if `ARCHIVE/<version>/<path>` already exists with different content (a second,
+  genuinely different regeneration in the same version), integration is refused before any write
+  (`archive-conflict`, keys given): nothing is deleted or overwritten.
+  Alternative submitted to the owner: an archive name qualified by the collection revision, which
+  would change ASSET_FORMAT A.1.
+- A `historical` collection is frozen in the very transaction of its first integration: a power cut
+  cannot leave a collection integrated but not frozen. This integration is refused (`plan-state`)
+  while an element of the preview is waiting for a decision, since nothing could be decided
+  afterwards; `update integrate` without `--yes` announces the freeze. `library verify` does not
+  offer to regenerate a frozen collection, which would refuse it (audit findings).
+- Pending elements are not integrated; they stay in the staging area. On a frozen collection,
+  abandoning the staging area is refused like any other change.
+- After integration, `UPDATED/<version>/` keeps the plan (state `integrated`), the fingerprints, the
+  graph and the difference images, as a trace of the update. `collection list` and
+  `collection show` no longer count an integrated or abandoned version as "pending", unless images
+  remain there (pending or refused elements). Observed during the real-game run: the `STAGED`
+  column showed `26.2, 26.3` after both integrations.
+
+### D-74 — Search, mappings, verification, watch
+
+**Status: Accepted (wave 06, 28 November 2026).**
+
+- `find` writes nothing except the recovery of a journal left open, done as in the other commands
+  when the library is opened; an identifier without a namespace gets `minecraft:`; no mapping is
+  inferred: without a line in `id-mappings.json`, the answer is "no known mapping".
+- `mappings add|remove`: one transaction (`id-mappings.json` and one history line), refused on a
+  frozen collection; adding the same line twice does nothing; an existing pair with another source
+  or another note is refused, with no overwrite.
+- `library verify` keeps the lock, repairs nothing and **does not replay** an open journal: it
+  reports it (this is one of the findings of 6.9) and writes no report while it is open. All the
+  other commands, except `library init`, first replay or roll back an open journal and say so on the
+  error output.
+- `watch check` writes nothing apart from that same recovery; for each collection it says what is
+  waiting in its staging area and the proposed action.
+- Command line: the collection is named with `--collection <id>` in `update` and `regenerate`, the
+  form of the actions the engine proposes, which can therefore be copied as they are.
+
+### D-75 — Interface mockups adopted pending the owner
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 07).
+
+The wave 07 prompt asks to submit the mockups to the owner before building the screens (milestone
+J1). The owner was not available at the time: the mockups were produced, then followed as they were
+for the screens of the wave. Reversible: the screens use only the tokens and components of
+`apps/desktop/src/renderer/`, which a correction of the mockups changes without touching the engine
+or the contract. The owner validates or corrects the mockups afterwards, through a fix wave.
+
+Three choices made by default in the mockups, for the owner to settle:
+
+- priority order of the main action of the Dashboard: folder not found, no library, interrupted
+  operation, no collection, active collection never generated, new version released, everything up
+  to date;
+- no inspector on the Settings screen;
+- collection type labels: Current, Historical, Snapshot, Custom.
+
+### D-76 — Window ⇄ engine contract
+
+**Status: Accepted (wave 07, 28 November 2026).**
+
+- Single source: `packages/contracts/src/ipc/` (`@mas/contracts/ipc`). A command has a request
+  schema, a result schema and an owner: `main` (window and system: dialogs, opening a folder,
+  external links, title bar theme, answer to closing) or `engine` (everything that goes through
+  `@mas/core`). Five events: `engine.status`, `operation.updated`, `library.changed`,
+  `library.recovered`, `app.closeRequested`.
+- Validation on both sides: the main process router validates the envelope, the command and the
+  payload before relaying; its engine host validates every result and every event before passing it
+  to the window; the engine revalidates what it receives. An error is `{ code, message, detail? }`;
+  the core codes (`stale-preview`, `recovery-failed`, `locked`…) pass through unchanged, and the
+  window translates the ones it knows.
+- The results of commands and operations reuse the schemas of the CLI `--json` outputs
+  (`mas collection list`, `mas update preview`…): the window and the command line read the same
+  thing, defined once.
+- Long operation (generation, integration, rejection, verification, cache cleaning): the command
+  answers immediately with an `op-…` identifier; progress, completion and result arrive through
+  `operation.updated`, which carries the full snapshot each time; cancellation through
+  `operations.cancel`. Only one game session at a time in the engine.
+- Commands that integrate, reject, clean the cache or change the library folder require
+  `confirm: true`, sent only after a dialog that says what will be touched and what will not
+  (equivalent of `--yes`). Creating, renaming or duplicating a collection, starting a generation
+  (preview in the staging area only), creating the library and changing a setting do not require it,
+  as in the command line.
+- The window imports neither Electron, nor Node, nor `@mas/core`; the preload imports only
+  `electron` and `@mas/contracts/ipc/channels` (constants without zod, for a light preload); the
+  main process imports from core only `@mas/core/paths` (configuration folder, before the engine
+  starts) and `@mas/core/safePath` (safe paths of the `mas-asset://` protocol).
+  `@mas/core/testing` (fake agent, fake game) is imported only by the tests and the engine test
+  entry point, built only for `npm run test:e2e`. ESLint rule `mas/boundaries`.
+- `settings.json` gains three optional fields: `desktop` (theme, language, end of first run), `game.memoryMb`
+  (1,024 to 16,384 MiB) and `renderDefaults` (render settings of a new collection). The CLI ignores
+  them and keeps them (loose object).
+
+### D-77 — Desktop application versions
+
+**Status: Accepted (wave 07, 28 November 2026).**
+
+Same major versions as the launcher (D-03), latest minor version published at least two weeks ago
+(supply chain caution): Electron 44.11.3, electron-vite 5.0.0, Vite 7.3.8, `@vitejs/plugin-react`
+5.2.0, React 19.3.1, Tailwind CSS 4.3.5, i18next 26.7.2, react-i18next 17.1.13, lucide-react 1.72.0,
+Inter and JetBrains Mono through `@fontsource` 5.3.0, Playwright 1.65.1,
+`eslint-plugin-react-hooks` 7.1.1. Electron 44.11.6 (24 November), Electron 45, Vite 8, i18next 27
+exist; not adopted (too recent, or a different major version from the launcher).
+
+The Electron binary is downloaded on first use from the official Electron releases on GitHub,
+verified by the SHA-256 fingerprints of `checksums.json` shipped in the `electron` package
+(fingerprints pinned by `package-lock.json`). npm 11 blocks unapproved install scripts: esbuild's is
+not approved, and it is not needed (binary provided by its platform package).
+
+### D-78 — Interface tests without a downloaded browser
+
+**Status: Accepted (wave 07, 28 November 2026).**
+
+`npm run test:ui`: Playwright drives the Chrome or Edge already installed (`channel`), on the built
+renderer wired to the simulated engine (`src/renderer/testing/`); no browser is downloaded.
+`npm run test:e2e`: Playwright drives the Electron application built in `e2e` mode, whose engine
+comes from the test entry point (fake agent, offline catalogue, temporary library).
+The fake agent exists in no other build.
+
+### D-79 — Cache and machine outputs in core
+
+**Status: Accepted (wave 07, 28 November 2026).**
+
+Technical necessity: the window cannot import the CLI (nothing imports `@mas/cli`). Measuring and
+cleaning the data folder move from `packages/cli/src/commands/cache.ts` to
+`packages/core/src/minecraft/cache.ts` (`readCacheReport`, `cleanCache`), with the per-version, Java
+runtime and instance detail requested by Settings; the CLI calls them and its output does not
+change. The builders of `--json` outputs that the window reuses move likewise to
+`packages/core/src/workflows/outputs.ts`.
+
+### D-80 — Proof of ownership required to leave the first run
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 07).
+
+The prompt (section 6.6) asks for the attestation at first run and blocks every download and every
+game launch without it (D-06); it suggests that one could browse the application without having
+given it. Default choice, the most prudent: the window stays on the first run as long as the
+attestation is not recorded and the wizard is not finished (`desktop.firstRunCompletedAt`,
+`shell/gate.ts`). Without it, the application is of no use (nothing renders without the game) and the
+engine refuses in any case the commands that download or launch (`license-required`). Reversible:
+making the attestation optional in the first run touches only `gate.ts` and the screen.
+
+### D-81 — Clipboard and folders refused for the library
+
+**Status: Accepted (wave 07, 28 November 2026), after the independent audit.**
+
+- The window refused every permission, which always made "Copy commands" fail. Only writing to the
+  clipboard (`clipboard-sanitized-write`) is granted, to the main frame of an entry page; reading the
+  clipboard and every other permission remain refused. Rejected: an IPC command
+  `clipboard.writeText` (contract widened for the same effect).
+- The engine refuses (`folder-refused`) a network or device library folder, a drive root, the user's
+  `.minecraft` folder and what it contains (I-3), and the application's configuration and data
+  folders, real path included (`src/engine/folderPolicy.ts`). Not adopted for now: accepting only
+  the last path returned by the folder picker (the first run also offers the default folder).
+
+### D-82 — 128 px thumbnails in pure JavaScript, outside the library, named by fingerprint
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 08: a deviation from the wave 08 prompt, section 6.1, which names `sharp`).
+
+**Context.** The explorer grid never loads a full-resolution image: it needs a thumbnail per image,
+computed by the engine, stored outside `LIBRARY/` and invalidated when the image changes.
+
+**Choice.** As for comparison (D-65), no native dependency: `imaging/resize.ts` downsizes by area
+average in premultiplied alpha (transparent edges do not bleed) with `decodePng`/`encodePng`; an
+image of 128 px or less is kept as it is and the window enlarges it without smoothing.
+`workflows/thumbnails.ts` writes `<data>/thumbnails/<collection>/<sha[0..2]>/<sha256>.png`
+atomically: the name is the fingerprint of the source, so a modified image has another thumbnail and
+a thumbnail is never stale. The source is read again and its fingerprint verified before downsizing.
+Nothing is written in the collection folder (test). Thumbnails are made on demand, when the
+virtualized grid displays the cell (`thumbnails.ensure`, called by the window before the
+`mas-asset://thumbnail/…` address), and in advance, in the background, after each successful
+integration (`pregenerateInBackground`, a single run per collection; failures, missing sources and
+changed fingerprints are counted and logged, never hidden). The `thumbnails` folder is named only
+once, with the other data subfolders, in `DATA_SUBFOLDERS` (`packages/core/src/platform/paths.ts`),
+which the engine and the main process read.
+
+**Measurement** (28 November 2026, development machine): a 1,024 px image downsized to 128 px in
+7 ms.
+
+**Limit.** Thumbnails of images that are no longer in any index are not deleted automatically (I-5:
+no automatic deletion); they are removed with the data folder. `sharp` remains an option in wave 09
+if exports need it.
+
+### D-83 — Explorer search in the engine, in memory, one typo tolerated
+
+**Status: Accepted (wave 08, 28 November 2026).**
+
+The search index (`packages/core/src/library/search.ts`) is built in the engine from
+`LIBRARY/index.json` and the history; it is kept in memory per collection and rebuilt when the index
+changes. The window receives only one page of elements (at most 1,000) with only the grid fields,
+the facets and the total (`explorer.search`). Search by name (English) and by identifier, ignoring
+case and accents; a simple typo (Damerau-Levenshtein distance 1: one letter too many, too few,
+changed, or two letters swapped) is tolerated on words of 4 letters or more, and the window says
+which word was corrected. Values of the same filter combine with OR, the filters among themselves
+with AND. Rejected: an index in the window (it would need the whole index sent to it, contrary to
+section 7 of the prompt).
+
+**Measurement** (28 November 2026, development machine,
+`packages/core/test/library/search.test.ts`): 5,000 elements, index built in 55 ms, query in 0.6 ms
+at most; 20,000 elements, 226 ms and 2.1 ms at most.
+
+### D-84 — mas-asset:// with three hosts, one shared parser
+
+**Status: Accepted (wave 08, 28 November 2026).**
+
+The image protocol keeps its wave 07 form for the images of a collection
+(`mas-asset://collection/<collection>/<zone>/<path>.png`) and gains two hosts:
+`thumbnail/<collection>/<sha256>.png` (the thumbnail, resolved by the engine then served only if its
+real path is under `<data>/thumbnails/`) and `session/<session>/<path>.png` (the latest renders of a
+game session, for the studio). The window builds the addresses and the main process checks them with
+the same pure module (`apps/desktop/src/shared/assetUrls.ts`): segment by segment on the address as
+written (before `URL` normalizes `..` or escapes), no query, no fragment, no credentials, no port.
+Screens never build an address themselves: they go through `appState.images`
+(`renderer/ipc/imageUrls.ts`), which the development pages replace with synthetic SVG images (never
+a game texture).
+
+The comparator reads the pixels of both images in a canvas. The protocol is therefore declared
+`corsEnabled`, and a response carries `Access-Control-Allow-Origin` only for the origins of the
+window pages: `null` or `file://` for pages loaded from disk, and the address of the development
+server. Any other origin receives the image without this header, hence without access to its pixels.
+
+### D-85 — The studio observed by the engine, without touching the core
+
+**Status: Accepted (wave 08, 28 November 2026).**
+
+The studio shows the real state of the game client. The engine wraps the opening of game sessions
+(`openSession` of the game access, `apps/desktop/src/engine/backend.ts`) and hooks into the session
+events already provided by core (`SessionEvents`: state, log, heartbeat, failure), the handshake
+(`hello`: agent, version, graphics processor, capabilities) and the render results. It keeps a
+snapshot of them (`StudioSnapshot`) emitted at most four times per second (`studio.updated`).
+No change to `packages/core`; the agent protocol is unchanged.
+
+### D-86 — Routes that carry a preset
+
+**Status: Accepted (wave 08, 28 November 2026).**
+
+The dashboard and the screens lead to a filtered screen (section 6.7 of the prompt): the route
+carries what the screen opens (explorer filters and text, entity gallery, chosen element; Updates
+collection; report filters). Two routes are equal when their fields are, whatever their order
+(`routeKey`). The comparison, the history timeline of an element, the review of an update, the full
+log of a session and a report each have their own page: a page scrolls with the window, whereas a
+panel or a dialog box would have to scroll internally (owner's rule 2). No address or history
+beyond going back.
+
+### D-87 — Cache cleaning waits for game sessions
+
+**Status: Accepted (wave 08, 28 November 2026).**
+
+Cache cleaning (`cache-clean`, Versions screen) and the operations that read or write the version
+store (generation, update preview, regeneration, installation) never run at the same time
+(`apps/desktop/src/engine/operations.ts`, `USES_CACHE`). The one that arrives second is refused as
+`busy`, with the reason, and nothing is queued: the user starts the action again when the other is
+finished. Two cleanings do not run together either. This choice prevents a jar or a library from
+disappearing under a game session.
+
+### D-88 — Keyboard shortcuts fixed for the whole application
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 08: the prompt asks for shortcuts without naming them all).
+
+- **Everywhere**: `Ctrl+K` or `/` put the cursor in the search of the screen (explorer).
+  `Alt+1` to `Alt+8` open the sections in the order of the rail; on an AZERTY keyboard, the keys of
+  the number row also work, without Shift. `?` opens the shortcut help and `Esc` closes it.
+- **Explorer**: arrows, `Page Up`/`Page Down`, `Home`/`End` and `Enter` in the grid.
+- **Update review**: `A` accepts, `R` rejects, `S` skips, `←`/`→` go to the previous or the next,
+  `U` or `Ctrl+Z` undo.
+- **Comparator**: `1` to `4` change mode, `+` and `-` zoom, `0` reframes; on an AZERTY keyboard,
+  `&`, `é`, `"`, `'` and `à` also work, without Shift. These keys are listened to by the component
+  itself (prop `shortcuts`), on the comparison page and in the review. The single list is
+  `apps/desktop/src/renderer/shell/shortcutList.ts`, which the help displays.
+
+A key typed in an input field stays with the field (`useShortcuts`). On a slider, a radio button or
+a tab, the arrows of the review stay with the control (the comparator overlay slider): the shortcut
+then returns `false` and nothing is prevented (`dispatchShortcut`). No focus outline is added to
+show the target of a shortcut (owner's rule 1).
+
+### D-89 — An integration that leaves rejected elements is finished
+
+**Status: Accepted (wave 08, 28 November 2026).**
+
+After an integration, the images of rejected elements or elements left without a decision stay in
+`STAGING/` (D-72: these elements keep their fingerprint and come back at the next update), and the
+`core` collection list keeps their version among those that are waiting. The end-to-end journey
+(`tests/e2e/updateJourney.spec.ts`) showed that the window then took the `integrated` plan for an
+interrupted preview: "Resume preview", no integration summary.
+
+- The engine says `staged` only if a preview is waiting for a decision (`isPendingStaging` of
+  `core`: plan scheduled, rendering, ready or unreadable); the leftovers of an integration leave the
+  collection `ready` (`collectionFacts`). The message that refuses integration says so.
+- The Updates screen of a collection shows the summary of the last integration, then a notice
+  "N images left aside" with "Discard these images…" (`leftoverOf`, `LeftoverNotice`). The collection
+  page, the studio and the list read the same state.
+- `core` is not modified: `mas collection list` still lists these leftovers, which
+  `mas update discard` deletes; a preview of another version remains possible, a new preview of the
+  same version first asks to discard them (rule of `core`).
+
+### D-90 — The explorer budget, measured and not met, stays as it is
+
+**Status: Superseded by D-114, accepted by the owner on 29 November 2026** (provisional since wave 08).
+
+**Finding.** Measurement alone on the development machine: Ryzen 5 5600X, 120 Hz screen, 1,280 × 800
+window, 5,000 synthetic elements, `npm run perf:explorer -- --count 5000,20000`. The full figures
+are in `docs/TEST_PLAN.md`, section 2.6.1.
+
+- **Met in the standalone measurement**: frames per second, with 58.8 cold and 71 warm (floor of
+  57). It is not met in the `npm run test:e2e` measurement: 55.7 cold.
+- **Not met**, scrolling: frames longer than 32 ms, 7 cold (50 ms at worst, at the start of
+  scrolling) and 47 warm (91.6 ms at worst).
+- **Not met**, memory: 620 MB at rest, 918 MB at most. This is the sum of the working sets of all
+  processes, for a budget of 600 MB. The render page goes from 153 to 406 MB during scrolling,
+  because it keeps the decoded thumbnails.
+- **Not met**, the first search: 183 ms for a budget of 150 ms. Later searches take 1.2 ms median.
+
+**Provisional choice.** The budgets of the prompt stay as they are and the test stays red.
+`explorerPerf.spec.ts` is part of `npm run test:e2e`, which therefore counts one known failure. No
+threshold is relaxed and the failure is not marked as expected (I-8). The wave report records K2 as
+not met.
+
+**Leads, for the fix wave or wave 11**:
+
+- set the thumbnail address only below a scrolling speed;
+- empty the page's image cache when leaving the explorer (`webFrame.clearCache`);
+- build the search index as soon as the collection is opened;
+- review the definition of the memory budget with the owner: the whole application, or the render
+  page alone (406 MB at most).
+
+### D-91 — Export images in pure JavaScript, without `sharp`
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 09).
+
+The wave 09 prompt (section 7) plans on `sharp`. Native image libraries were already rejected for
+image comparison (D-65, wave 06) and for thumbnails (D-82, wave 08): `sharp` embeds libvips, one
+binary per platform, to be packaged and signed in wave 10. Measurement before choosing, on the
+development machine: 2,500 real 512 px images of the current collection read, decoded, downsized to
+64 px then encoded in 12.1 s with `imaging/` (reading 1.6 s, decoding 6.0 s, downsizing 3.3 s,
+encoding 1.2 s; AMD Ryzen 5 5600X, Node 24.22.1, measurement of 29 November 2026 stored in
+`.mas-data/wave-09/perf/imaging-bench.json`), for a budget of 30 s for the whole `sprites-64`
+export.
+
+- The export uses `imaging/png.ts`, `imaging/resize.ts` and a streaming PNG encoder
+  (`imaging/pngStream.ts`) for large sheets: no new dependency, nothing native.
+- If a real measurement ever exceeds the budget, `sharp` remains the option, behind the same
+  interface (`resizeToFit`), without changing the format.
+
+### D-92 — Downsizing by area average in premultiplied alpha, never enlargement
+
+**Status: Accepted (wave 09, 28 November 2026).**
+
+- Every downsizing goes through `resizeToFit` (`imaging/resize.ts`): each target pixel is the
+  average of the source area it covers, weighted by alpha (premultiplied). When the ratio is an
+  integer (512 → 256, 128, 64), it is exactly the average of the blocks, with no dark fringe on a
+  semi-transparent edge; flat items stay sharp when the target is a multiple of 16. When it is not,
+  the same area average serves as high-quality resampling.
+- Requested size equal to the source: the image is copied byte for byte (fingerprints unchanged).
+- Requested size larger than the source, image or sheet tile: `upscale` problem, before any write,
+  which gives the source size and the resolution to regenerate. No image is enlarged.
+
+### D-93 — An export is written alongside then swapped in; the old one is moved, never deleted
+
+**Status: Amended by the owner on 29 November 2026** (provisional since wave 09).
+
+- **Owner's decision.** The old export goes to the Windows Recycle Bin instead of staying renamed
+  alongside. Implementation: the swap does not change, the old export is first renamed to
+  `<name>.replaced-<YYYYMMDD-HHMMSS>`; only then, if it is on a local fixed drive (no UNC path; real
+  path resolved, `subst` or mapped drive included), it goes to the Recycle Bin
+  (`packages/core/src/platform/recycleBin.ts`). The sending goes through `IFileOperation`, launched
+  by Windows PowerShell with a fixed script; the path goes through an environment variable, never in
+  the script. Any item that Windows would delete permanently (Recycle Bin disabled or too small, no
+  `TSF_DELETE_RECYCLE_IF_POSSIBLE`) is abandoned, and success is admitted only if the item arrived in
+  the Recycle Bin and then disappeared from its folder. `Microsoft.VisualBasic.FileIO.FileSystem` is
+  rejected: its `OnlyErrorDialogs` option sets `FOF_NOCONFIRMATION` and would permanently delete,
+  without a word, an item that is too large. In all other cases (network, removable, refusal,
+  error), the `.replaced-…` stays alongside, as before, and the result says so: field
+  `previousExport` (`place` `recycle-bin`, `aside` or `unconfirmed` if the item disappeared without
+  Windows confirming the Recycle Bin, with `reason`: `unsupported-platform`, `not-local-drive`,
+  `not-recyclable`, `recycle-failed`). The export succeeds whatever happens to the old one. The
+  recycler is injected: the tests, the engine harness and the `e2e` build keep the old one alongside
+  and never touch the machine's Recycle Bin; a real test, skipped by default, is enabled with
+  `MAS_TEST_RECYCLE_BIN=1` (`packages/core/test/export/recycleBin.test.ts`). Limit: the refusal of a
+  permanent deletion is verified only with a fake PowerShell, not on a machine whose Recycle Bin is
+  disabled.
+
+- The export is written to a temporary folder (or ZIP file) next to the destination, then swapped in
+  by renaming. `export.json` is written last, just before the swap, after rereading the source index
+  and the last check of the destination; a ZIP receives its central directory only at that moment.
+  An interrupted export (cancellation, full disk, error) leaves only its temporary item, which the
+  export removes: never a half-filled folder that looks valid. A process killed before the swap
+  leaves a temporary `.<name>.mas-export-<hex>` without `export.json` (or an unreadable ZIP), never
+  removed automatically: to be deleted by hand.
+- The destination is refused (`destination-unwritable`) inside or around the library, according to
+  the names given then according to the real paths (`realpath` of the nearest existing ancestor:
+  junctions, links, 8.3 short names and `subst` drives resolved), at planning and again just before
+  the swap (wave 09 audit, M1). Limit: a parent folder replaced by a junction during the export
+  would still receive transient writes; the swap itself is refused.
+- Absent or empty destination: written. Destination that contains a previous export (`export.json`
+  of format `mas.export`, or a ZIP that contains one): replaced only on explicit request
+  (`--replace`, or the window confirmation). The old export is **moved** alongside under the name
+  `<name>.replaced-<YYYYMMDD-HHMMSS>`, never deleted. Any other content: refusal
+  (`destination-not-empty`), never a mix.
+- Details: the timestamp is in universal time (UTC); a name already taken gets a suffix `-2`,
+  `-3`…; a replaced ZIP keeps its extension (`archive.replaced-20261128-212108.zip`). An empty
+  destination is removed (`rmdir`, which refuses a non-empty folder) just before the rename. If the
+  final rename fails, the old export is put back in place.
+- The parent folder of the destination must exist: the export does not create a directory tree
+  (`destination-unwritable` otherwise).
+- Default choice, reversible: the owner may prefer the recycle bin or deletion of the old export.
+  Moved exports remain the user's responsibility.
+
+### D-94 — A streamed ZIP, without ZIP64
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 09).
+
+- `--zip` (or `zip: true` in the profile) produces a single file `<destination>.zip` (".zip" added
+  if missing), whose root has the content of an export folder. There is no folder in addition to the
+  ZIP.
+- Streaming write (`export/zipWriter.ts`, Node only): PNGs stored as they are, texts compressed
+  (deflate), names in UTF-8 (bit 11), DOS dates.
+- No ZIP64: a ZIP holds at most 65,534 entries and 4,294,967,294 bytes (4 GiB minus 2 bytes;
+  `ZIP_LIMITS` of `export/zipWriter.ts`). The plan refuses an export that would exceed the number of
+  entries or whose estimated size would exceed the limit, before any write; the exact size is still
+  checked during writing. In both cases the export fails with a clear message (`write-failed`) and
+  the unfinished file is removed. The current collection is far from it: 2,913 elements, 2,918
+  entries (2,917 files and `export.json`) and 46.3 MB with the `archive` profile; so is a collection
+  of 20,000 elements.
+
+### D-95 — A dependency-free SDK, copyable into another repository
+
+**Status: Accepted (wave 09, 28 November 2026).**
+
+- `@mas/sdk` has no runtime dependency: no zod, no `@mas/contracts`, no `@mas/core`, nothing native;
+  only `node:fs/promises` and `node:path`. Validation of the index, `export.json` and `sprites.json`
+  is written by hand: format and major version first (unknown major refused, with the SDK version to
+  take), required fields, unknown fields ignored, unknown enumeration values tolerated, paths checked
+  (nothing outside the opened folder).
+- The three public schemas are embedded as copies (`packages/sdk/schemas/`). A test compares these
+  copies with the published schemas, and a types test checks that the `@mas/contracts` types remain
+  readable by those of the SDK. `@mas/contracts` is only a development dependency.
+
+### D-96 — Export layouts and sheet groups
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 09).
+
+- `category`: the library path (`<category>/<file>`, A.2).
+- `type`: `blocks/` (blocks, inventory render), `blockstates/` (block views), `items/`,
+  `entities/`, followed by the library file name. An icon and a block view of the same block do not
+  collide.
+- `flat`: the library path with every `/` turned into `.` (`blocks.diamond_block.png`).
+- Two elements that would have the same path, ignoring case: `path-collision` problem before any
+  write, nothing is renamed.
+- Sheets: `groupBy: render` (default) gives the groups `inventory`, `blockstate` and `entity`;
+  `type` gives `block`, `item` and `entity`; `none` gives `all`. The files are
+  `sheets/<group>-<n>.png`, numbered from 0 in each group.
+
+### D-97 — The 1.0 contract is frozen on 28 November 2026
+
+**Status: Accepted (wave 09, 28 November 2026).**
+
+`mas.asset-index` 1.0, `mas.sprite-sheets` 1.0 and `mas.export` 1.0 are frozen. The JSON schemas
+`asset-index-v1`, `sprite-sheets-v1` and `export-manifest-v1` are published in
+`packages/contracts/schemas/`, copied into each export (`schema/`) and into the SDK.
+`packages/contracts/test/frozenSchemas.test.ts` pins their fingerprint. Any difference must be a
+deliberate evolution (B.3): a new minor version, `ASSET_FORMAT.md` and `CHANGELOG.md` updated in the
+same commit. A fingerprint is never updated alone.
+
+### D-98 — The SDK major version follows that of the formats
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 09).
+
+- `@mas/sdk` is released as version 1.0.0, while the application is at 0.9.0. Its major version is
+  that of the formats it reads: SDK 1.x reads `mas.asset-index`, `mas.export` and
+  `mas.sprite-sheets` 1.x, any minor version included. A 2.0 format will require an SDK 2.x, and the
+  `SdkFormatError` message names the version to take (`neededSdk`).
+- Reason: the launcher and Herald choose their SDK from the files they read, without knowing the
+  version of the application that produced them. The SDK is not published (D-14 and publication:
+  wave 10 and beyond): it is copied into the consuming repository.
+- Reversible as long as nothing is published: the owner may prefer the SDK to follow the application
+  version.
+
+### D-99 — An export runs alongside other operations
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 09).
+
+- In the application, an export only reads the last integrated revision (`LIBRARY/`): it does not
+  make any collection busy and runs alongside any other operation, even a generation, an update or a
+  verification of the same collection (`apps/desktop/src/engine/operations.ts`,
+  `collectionCommands.ts`). Only a second export of the same collection is refused (`busy`).
+- If the collection index changes during the export (an integration finishes), the engine stops the
+  export with `source-changed` before putting it in place: nothing that looks like a valid export is
+  left, and it is enough to start it again. The error message stays generic.
+- What the IPC contract does not offer yet, noted without being added: no event signals that an
+  export profile changed (the window rereads the list after each action); `settings.json` does not
+  keep the last export folder (it is kept only while the window is open); the collection list does
+  not give the image size (the explorer reads the collection detail to propose a profile that does
+  not enlarge).
+- Personal profiles of `settings.json`: a single invalid profile (reserved name, duplicate, field or
+  value unknown to another version) makes the whole file refused, like any other `settings.json`
+  error. The file is neither rewritten nor lost. Ignoring the faulty profile when reading would make
+  it disappear at the next settings write: the choice between these two behaviours is the owner's.
+
+### D-100 — Update file signing: format, keys, rotation
+
+**Status: Accepted (wave 10, 29 November 2026)**: implements the integrity part of D-13.
+
+- **What is signed.** For each channel file (`latest.yml`, `beta.yml`), a fixed text message built by
+  `updateSignatureMessage()` (`packages/contracts/src/release.ts`): a format line
+  `mas.update-signature/1.0`, then `product`, `version`, `channel`, `file` and `sha512`, one field
+  per line. The signing script and the application call the same function: they cannot diverge. A
+  test proves it: `tests/tooling/releaseSigning.test.ts` verifies a signature from `sign.mjs` with
+  the application's verifier.
+- **What the application verifies.** It rebuilds the message from what it expects (its own
+  identifier `PRODUCT.appUserModelId` and its channel) and from the file read by electron-updater,
+  never from the fields copied into the `.sig`. A signature moved to another channel, another
+  version, another product or another installer is therefore refused. The signature is verified
+  **before** the version is offered. The SHA-512 of the downloaded file is recomputed **before** it
+  can be installed, and again just before "Install now" (wave 10 audit, finding N6); a file that does
+  not match is deleted, never launched. Limit: "On exit" lets electron-updater launch the installer
+  when the application closes, without this second computation.
+- **`.sig` file.** JSON `mas.update-signature` 1.0 (`UpdateSignatureSchema`), next to the channel
+  file in the release: `latest.yml.sig`, `beta.yml.sig`. A missing signature (404) means refusal,
+  not "no update".
+- **Keys.** Ed25519 (`node:crypto` module, no dependency). The public key (32 bytes in base64) is
+  embedded in the application by `apps/desktop/src/main/updater/releaseKeys.json`. Its identifier is
+  the first 16 hexadecimal characters of its SHA-256. An empty list makes updates unavailable
+  (`no-release-key`), and `verify.mjs` then refuses to publish. The private key is never in the
+  repository: `npm run release:keys` refuses a path inside the repository, and the workflow reads it
+  from the secret `UPDATE_SIGNING_KEY`.
+- **Rotation.** The application accepts any key in the list. To change keys:
+  1. publish a version N whose `releaseKeys.json` lists the old and the new key, signed by the old
+     one;
+  2. sign the following versions with the new one;
+  3. remove the old one from the list when N is widespread enough.
+
+  An installation older than N does not know the new key: it refuses the update and must be
+  reinstalled by hand. A **compromised** key is removed immediately. Installations that still accept
+  it remain exposed until they are updated; `SECURITY.md` says so.
+
+### D-101 — One version for the application and its internal packages, except the SDK
+
+**Status: Accepted (wave 10, 29 November 2026).**
+
+- The root, `@mas/contracts`, `@mas/core`, `@mas/cli` and `@mas/desktop` carry the same version,
+  the application's. `npm run release:prepare -- <version>` changes it everywhere, including the
+  `@mas/*` references and `package-lock.json`. It checks that `CHANGELOG.md` has a section for it,
+  then makes the `Release: …` commit. It creates neither a tag nor a publication.
+- `@mas/sdk` keeps its own version (1.0.0, D-98): it follows the export contract, not the
+  application. `release:prepare` only updates its references to the other packages.
+- Publishable versions: `X.Y.Z` (channel `stable`) and `X.Y.Z-beta.N` with N ≥ 1 (channel `beta`)
+  (`RELEASE_VERSION_PATTERN`). Any other form (`rc`, `alpha`, `beta.0`) is refused by the scripts
+  and by the workflow.
+
+### D-102 — Install guard, check schedule and retries
+
+**Status: Accepted (wave 10, 29 November 2026)**: implements the guard of D-13.
+
+- **Guard.** "Install now" is refused in two cases: an engine operation is running (generation,
+  preview, integration, export…), or one of the studio's game clients is not stopped. The
+  application says which ones and keeps the request (`waitingForOperations`). It offers it again
+  once everything has finished (`proposeInstall`). Before launching the installer, it stops the
+  engine and its game sessions: the installer never waits for the application. "On exit" installs
+  when the user quits, after the engine's normal shutdown.
+- **Schedule.** The automatic check is enabled by default. It runs about 10 s after startup, then
+  every 6 h. Automatic download is disabled by default (`DEFAULT_UPDATE_SETTINGS`).
+- **Retries.** After a network or disk error, a new check is scheduled after 5 min, 15 min, 1 h,
+  3 h, then every 6 h. A signature, checksum or channel file error is not retried automatically:
+  it stays displayed until the next check. Resuming an interrupted download relies on
+  electron-updater's cache.
+- **Channels.** `stable` never offers a pre-release. Changing channel forgets what the old channel
+  had offered or downloaded. There is no going back: a user who leaves `beta` for `stable` waits
+  for a stable version higher than the one they have.
+
+### D-103 — Test builds for updates
+
+**Status: Accepted (wave 10, 29 November 2026).**
+
+- To try the whole chain without publishing anything, `MAS_UPDATE_TEST_CONFIG` names, **at build
+  time**, a JSON file `{ "publicKeys": [...], "feedUrl": "http://127.0.0.1:<port>/" }`. The build
+  then reads its updates from that local server (`generic` provider). It accepts only those test
+  keys: the release keys are not accepted.
+- The application refuses any address that is not `http` on `127.0.0.1` or `localhost`.
+  `build-info.json` marks the keys as `test` and the feed as `generic`, and `verify.mjs` refuses
+  to publish such a build.
+- `buildInfo`, `sign` and `verify` have a `--version` option, used to build a second version with
+  `extraMetadata`. It is accepted only in test mode.
+- **Never published** (wave 10 audit, finding B1). `verify.mjs` switches to test mode when
+  `MAS_UPDATE_TEST_CONFIG` is in the environment. `release:publish --yes` therefore refuses to
+  start if the variable is set, and always runs the verification without it, so in production mode,
+  which refuses `test` keys and the `generic` feed. A test proves it (`releasePublish.test.ts`).
+
+### D-104 — A stable release also serves the beta channel
+
+**Status: Accepted (wave 10, 29 November 2026).**
+
+- electron-updater reads `beta.yml` from the **latest** release of the repository, pre-release or
+  not. A stable release therefore publishes `latest.yml` and `beta.yml`, each with its signature.
+  This way, a beta channel user is offered the next stable version. A beta release publishes only
+  `beta.yml`.
+- **Who writes `beta.yml`.** With the `github` provider, electron-builder writes only one file,
+  `latest.yml`, even for a beta: it relies on the release's pre-release flag and ignores
+  `generateUpdatesFilesForAllChannels`. **Measured** by wave 10's local trial, whose first run
+  failed at signing for lack of `beta.yml`. `npm run release:build-info` therefore writes
+  `beta.yml`, an identical copy of `latest.yml`, after checking its version and its installer
+  (`writeChannelFiles`). For a beta, the `latest.yml` left in the folder is not part of the
+  release.
+- The list of a release's files is written once, in `scripts/release/lib/releaseFiles.mjs`.
+  Signing, verification and publication read it, and publication uploads only those files.
+
+### D-105 — Installer contents
+
+**Status: Accepted (wave 10, 29 November 2026).**
+
+- **Per-user NSIS installer**, x64, no elevation, with an editable install folder. A Start menu
+  shortcut is always created. The desktop shortcut is offered through a checkbox, unchecked by
+  default. It is never requested in silent mode or during an update
+  (`apps/desktop/build/installer.nsh`).
+- **Dependencies.** electron-vite bundles all the code into `out/`. All of `@mas/desktop`'s
+  dependencies are therefore `devDependencies`, and `app.asar` contains only `out/**` and
+  `package.json`, with no `node_modules`. `sharp` is not used (D-91): no native module, no
+  `asarUnpack`.
+- **Agents.** `scripts/release/stageAgents.mjs` copies into `resources/agents/` exactly the jars
+  listed by `agents/dist/agents.json`. That folder also keeps older jars, which must not be
+  shipped.
+- **Check.** `npm run release:inspect` refuses the package if it contains a game file, a mod
+  loader, a Java runtime, `node_modules`, the `e2e` build, the test engine or the fake agent, or a
+  jar that does not match `agents.json`. It also refuses any image (png, jpg, ico…), wherever it
+  is and whatever its name, except the installer icons: a texture or a render outside
+  `assets/minecraft` does not pass (audit, finding N4). It writes the package inventory. The
+  publication workflow runs it before signing; the manual procedure has it run by hand
+  (`docs/RELEASE_GUIDE.md`, section 6), because `release:publish` does not run it again.
+
+### D-106 — Uninstalling: the data stays
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 10).
+
+- Uninstalling removes the application and its shortcuts. It keeps the settings, the downloaded
+  data and the library (`deleteAppDataOnUninstall: false`).
+- An interactive uninstall asks a single question, with **No** by default: also delete the
+  settings (`%APPDATA%\Minecraft Asset Studio`) and the downloaded data
+  (`%LOCALAPPDATA%\MinecraftAssetStudio`: cache, game versions, thumbnails)? The question is never
+  asked in silent mode or during an update.
+- **Limit.** On Yes, these two folders are deleted entirely (`RMDir /r`,
+  `apps/desktop/build/installer.nsh`). The default library (`Documents\Minecraft Asset Library`) is
+  outside these folders and is not touched. The application refuses to create or open a library in
+  either of them (`folder-refused`, `apps/desktop/src/engine/folderPolicy.ts`, application
+  folders). Only a library placed there outside the window, through the command line
+  (`mas library init`) or through the `MAS_LIBRARY_DIR` variable, would be deleted with them. The
+  message warns that it must then be moved before answering Yes. The NSIS uninstaller does not
+  read `settings.json` and cannot check this itself (wave 10 audit, finding N2; clarified at the
+  wave 11 audit: the application itself refuses this folder).
+- **Update cache.** electron-updater stores downloaded installers in
+  `%LOCALAPPDATA%\@masdesktop-updater`, a name taken from the `@mas/desktop` package. Uninstalling
+  does not delete it, even on Yes: it can keep an installer of about 117 MiB. Measured by
+  `npm run test:update` (audit, finding N5); to be deleted by hand.
+- Left to the owner: ask this question or never delete anything; delete only known subfolders
+  rather than the whole folders; refuse in the application a library placed in these folders;
+  also delete the update cache on Yes.
+
+### D-107 — Electron fuses and tests of the packaged application
+
+**Status: Accepted (wave 10, 29 November 2026).**
+
+- **Fuses set at packaging** (`electronFuses` in `electron-builder.yml`):
+  - `runAsNode`, `enableNodeOptionsEnvironmentVariable` and `enableNodeCliInspectArguments` are
+    turned off;
+  - `enableEmbeddedAsarIntegrityValidation`, `onlyLoadAppFromAsar` and `enableCookieEncryption`
+    are on.
+- **`grantFileProtocolExtraPrivileges` stays on. Measured**: turned off, the window loaded by
+  `loadFile` from `app.asar` fails with `ERR_FILE_NOT_FOUND`. Turning it off requires serving the
+  window through a custom protocol, which is left to a later wave.
+- **Package tests.** The fuses forbid the Node inspector, so Playwright cannot launch the package
+  with `_electron.launch`. `tests/packaged/packaged.spec.ts` starts the executable with
+  `--remote-debugging-port` and attaches to it with `chromium.connectOverCDP`, once the window's
+  page is listed by `/json/list`.
+- This Chromium option therefore remains usable on the published package. It gives nothing more
+  than what someone who can already launch programs with the user's rights has.
+
+### D-108 — A single reading of `releaseKeys.json`, and no update that is not newer
+
+**Status: Accepted (wave 11, 29 November 2026, audit: TEC-03 and SEC-03).**
+
+- `ReleaseKeysSchema` and `readReleaseKeysFile()` (`packages/contracts/src/release.ts`) are the
+  only definition of the file. The publication scripts (`scripts/release/lib/keys.mjs`) and the
+  application (`apps/desktop/src/main/updater/releaseKey.ts`) both use them; the `keyId`
+  computation is passed as a parameter, because `contracts` does no cryptography.
+- Each entry has exactly `keyId`, `publicKey`, `addedAt` (`YYYY-MM-DD`) and `note`. A single
+  defect (missing or extra field, wrong `keyId`, duplicate or malformed key) rejects the whole
+  file: the scripts stop, the application trusts no key and writes this to its log (D-109). The
+  same file therefore yields the same keys on both sides (`tests/tooling/releaseSigning.test.ts`).
+- `UpdateManager` itself compares the offered version with the installed version
+  (`compareReleaseVersions`, semver, pre-releases included). It only offers a strictly newer
+  version, otherwise the state is "up to date"; electron-updater's `allowDowngrade=false` stays.
+  An installed version that cannot be compared is an error, never "up to date".
+
+### D-109 — Log of the installed application
+
+**Status: Accepted (wave 11, 29 November 2026, audit: TEC-08).**
+
+- The main process writes `logs\main.log` in the data folder (the "Logs" folder in the settings):
+  its warnings and the engine's output, connected with `stdio: 'pipe'`, one timestamped line per
+  message with its origin (`main`, `engine`), cut at 8 KiB (`apps/desktop/src/main/logFile.ts`).
+- Size capped at 1 MiB, one `main.1.log` kept. Writes happen in the background; beyond 256 KiB
+  pending, lines are dropped and counted. A disk error loses lines, never the application.
+- Tokens (`-Dmas.token=…`, `*token` keys), passwords, secrets and `Bearer …` are masked before
+  writing (I-7). Paths, which contain the user's name, stay.
+- After the independent code audit (AUD-C-02), masking also covers `key = value` with spaces,
+  `key%3D…` (encoded query), `--…token <value>` (command-line option), `key: value` without quotes
+  and the `Authorization` header whatever its scheme (`Basic`, `Token`). Each form has its case in
+  `apps/desktop/test/main/logFile.test.ts`.
+- The console is unchanged in development and in test: the engine's output is copied there.
+
+### D-110 — No export into the user's Minecraft folder
+
+**Status: Accepted (wave 11, 29 November 2026, audit: SEC-01, I-3).**
+
+- An export destination that is the user's Minecraft folder, lies inside it or contains it is
+  refused before any write, with the code `destination-in-minecraft`: in the plan, in
+  `exports.run` (immediate refusal, without starting an operation) and in `mas export run`
+  (`--dry-run` included).
+- The check goes by names, then by real paths (link, junction, short name), then by file identity
+  (volume and file number, `stat`) of the folder and its parents: the administrative share
+  `\\localhost\C$\…`, whose real path keeps that form, designates the same folder as `C:\…`
+  (independent code audit, AUD-C-01; Windows test that is skipped if the share does not respond).
+  It lives in `core` (`platform/minecraftFolder.ts`, usual locations defined once), shared by the
+  engine, the CLI and the library folder rule (`folderPolicy.ts`). The caller supplies the path
+  context (`ExportOptions.pathContext`, mandatory).
+- A neighbouring folder (`.minecraft-backup`) remains allowed. Other folders (network, drive root)
+  remain allowed for an export, unlike the library: an export is only a copy.
+
+### D-111 — License notices of the shipped packages
+
+**Status: Accepted (wave 11, 29 November 2026, audit: SEC-02 and TEC-11).**
+
+- The MIT and ISC code of the embedded libraries requires their copyright notice to travel with
+  it. `scripts/release/generateNotices.mjs` produces
+  `apps/desktop/resources/licenses/THIRD_PARTY_NOTICES.txt` (name, version, license and license
+  file text of each shipped package, stable order) before electron-builder, in `dist` and
+  `dist:dir`. A test refuses a `@mas/desktop` dependency classified as neither shipped nor build.
+- The file is produced and ignored by Git, rather than committed: a committed file goes stale at
+  every dependency update.
+- `release:inspect` refuses a package without this file or with an empty file, as well as an
+  unreadable or invalid `build-info.json` (in the archive as in `resources/`). Electron and
+  Chromium keep the licenses that electron-builder provides.
+- A package declared MIT without a license file (`lazy-val`, a dependency of electron-updater)
+  receives the standard MIT text with the author declared by its `package.json` (independent code
+  audit, AUD-C-09). A test requires that no shipped package is left without a text.
+
+### D-112 — Depth restored before each pass (`legacy-1.9-1.12`, render revision 1)
+
+**Status: Accepted (wave 11, 29 November 2026, audit: COMP-07, P0).**
+
+- **Finding** (COMP-07): in 1.12.2, `creeper#charged` came out with a large part of the body
+  transparent, reported as successful. Proven cause: the game's charge layer
+  (`CreeperChargeLayer.render`) ends with `depthMask(entity.isInvisible())`, false for a visible
+  creeper, and `RenderTarget.clear()` clears depth only where the mask allows it. The next pass
+  kept the previous pass's depth: the spiral came in front of the body, which failed the depth
+  test. The white pass always follows the black one, so even the fingerprint judged correct was
+  wrong (15,016 opaque pixels, against 51,790 to 53,638 in the other families). The intermittence
+  came from a game frame, interleaved or not between two passes, which reset the mask.
+- **Choice**: `OffscreenCanvas` of `legacy-1.9-1.12` restores `depthMask(true)` before clearing and
+  at the end of each scene. `agents/common` is not touched. `legacy-1.8` (the 1.8 layer restores
+  the mask) and the modern families (`fabric-1.15-1.16` already restored it) are not concerned;
+  in the 1.12.2 sources, only the creeper layer leaves the mask false.
+- **Consequence**: `render_revision` goes to 1 for `legacy-1.9-1.12` (D-56,
+  `docs/MAINTENANCE.md`): the charged creeper portraits in 1.12.2 change, and an existing 1.12.2
+  collection will present them at the next check. The `creeper_charged_entity` witness of
+  `tests/visual/expectations/1.12.2.json` goes to a mean alpha of 0.721 to 0.797 (0.759 measured).
+- **Proof**: 20 sessions, 80 renders of `creeper#charged` (4 cameras), a single fingerprint per
+  camera (`default`: 52,653 opaque pixels); `creeper#normal` unchanged. Before the fix, 3 sessions
+  out of 3 gave the holed body. No Java test: the cause needs an OpenGL context; the non-regression
+  proof is the witness of `npm run test:mc -- --version 1.12.2`.
+- **Rejected**: comparing two successive captures of each render (a general defence against a
+  state left by the game): it would double the cost of each render and touch the scheduler; noted
+  for after 1.0.
+- **Fix after the independent documentation audit (AUD-D-01, P1)**: the legacy agents have no
+  `mas_agent.properties`; their family, version and render revision are constants of
+  `LegacyBridge.java`. The revision had stayed at 0 while `agents.json` announced 1: the
+  application would have refused every 1.12.2 generation (`agent-mismatch`). The constant goes to
+  1; `tests/tooling/legacyAgentFacts.test.ts` compares the three constants of each legacy agent to
+  `gradle.properties` and `build.gradle.kts`, and the test with the real game checks that the
+  `hello` announces the family and the revision of the manifest.
+
+### D-113 — No software rendering in CI: limit R-15 stays
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 11).
+
+- **Finding**: GitHub's Windows runners have no GPU and offer only OpenGL 1.1. Only Mesa llvmpipe
+  would cover 26.3 and 1.8, and Mesa publishes no Windows binaries: a private individual's binary
+  would be needed, outside the allowlist (D-30). Nothing was tried for real.
+- **Retained by default**: no rendering in CI; real renders stay local and recorded in the reports
+  (R-15). This is the most prudent and most reversible choice.
+- **For the owner**: authorize a Mesa binary pinned by version and SHA-256 fingerprint, loaded in
+  CI only, never shipped (I-4), and used only for statistical witnesses (never a bit-exact
+  reference); or provide a self-hosted runner with a GPU, limited to the repository's branches.
+
+### D-114 — Explorer at 5,000 items: speed met, revised memory budget proposed
+
+**Status: Accepted by the owner on 29 November 2026** (provisional since wave 11, audit: SPEC-01, P1; takes over from D-90).
+
+- **Finding** (measurement only, same machine as D-90: Ryzen 5 5600X, 120 Hz screen, 1,280 × 800
+  window, `tests/e2e/explorerPerf.spec.ts` on the `e2e` build, logs `.mas-data/wave-11/perf-x/`).
+  Before the fix: 63.6 frames per second cold with 4 frames over 32 ms, 110.8 warm with 2; memory
+  820 MB at rest and 1,121 MB at peak; first search 200.6 ms. Cause of the long frames, proven by
+  profile: each thumbnail response and each cell entry redrew the whole grid (about 78 cells, 3 to
+  6 ms per render), up to six times in a single frame, with an `Intl.NumberFormat` created for
+  each cell. Image decoding costs almost nothing (0.05 ms per image).
+- **Fixed**: a cell is redrawn only if what it shows changes, and the number format is created
+  once per language (`ItemThumbnail.tsx`, `explorerLogic.ts`); thumbnail responses arriving during
+  a single frame trigger only one render (`thumbnailQueue.ts`, `batchedSubscribe`); the engine
+  prepares the search index of the current collections in the background when it lists the
+  collections (`collectionCommands.ts`, `warmSearchIndex`). Reading the index, about 200 ms, is
+  thus moved before the first search, not removed.
+- **Measured after** (3 runs): 119.4 to 119.5 frames per second cold and 119.9 to 120 warm,
+  **no frame over 32 ms** (worst 17.9 ms); first search 104 to 113 ms in the engine (round trip
+  from the window: 165 to 169 ms), following ones 1.2 ms median; at 20,000 items, 115 to 120
+  frames per second, no frame over 32 ms. The scrolling budget of the prompt is met; the search
+  budget is met in part: the index is read in under 150 ms in the engine, but the round trip from
+  the window exceeds 150 ms (PERF-01).
+- **Still not met, memory**: 631 to 636 MB at rest, 902 to 923 MB at peak against 600 MB. Once the
+  explorer is open, before any scrolling, the Electron base (main process, GPU, network, page)
+  already weighs about 440 MB and the engine with the index 193 MB: the application exceeds 600 MB
+  before any scrolling. The sum of working sets also counts shared libraries several times. At
+  most, per process: page 366 to 396 MB, main process 166.9 to 168.8, GPU 147.2 to 156.1, network
+  49, engine 161.3 to 164.8. Clearing the page's image cache (`webFrame.clearCache`) freed nothing
+  after a garbage collection; leaving the explorer frees 12 MB.
+- **Provisional choice**: the 600 MB threshold stays in `explorerPerf.spec.ts`, which stays red
+  (known failure of `npm run test:e2e`, I-8); no threshold is relaxed. **Revised budget proposed
+  to the owner**: render page ≤ 450 MB at peak; whole application ≤ 1,000 MB at peak and ≤ 700 MB
+  at rest; total private memory noted alongside (819 to 860 MB measured at peak).
+- **To add to the file before deciding** (wave 11 performance audit, PERF-02, issue #38): this
+  revised budget holds only for the synthetic library. In real use in the packaged application
+  (real 26.3 and 1.8 collections, 512 px images, searches with item sheet and comparison), the
+  application climbs to 1,471 MB at peak (working set), of which 493 to 744 MiB of private bytes
+  for the render page, mostly during searches with item sheet on the 1.8 collection. It falls back
+  to 592 to 752 MiB within 10 s at most when leaving the explorer: no leak, a high peak. The budget
+  to set should also be measured on a real collection.
+- **Rejected**: the other leads of D-90 (thumbnail address set under a scrolling speed, decoding
+  sizes): useless once the frames are met; `clearCache`: no measured effect.
+
+- **Owner's decision.** The revised budget is adopted: render page ≤ 450 MB at peak; whole application ≤ 1,000 MB at peak and ≤ 700 MB at rest; total private memory noted alongside, without a threshold. Thresholds applied in `tests/e2e/explorerPerf.spec.ts`. This budget holds only for the synthetic library; real use (1,471 MB at peak) stays tracked in issue #38. Measurement after the change (29 November 2026, same machine, one run of `npm run test:e2e`): 680.6 MB at rest, 921.2 MB at peak, of which 398 MB for the render page; scrolling at 112.2 frames per second cold and 119.9 warm, no frame over 32 ms (worst 17.9 ms). The three thresholds are met and the measurement passes; the margin at rest is small (19 MB), and this figure is higher than the three wave 11 measurements (631 to 636 MB).
+
+### D-115 — Compass, recovery compass and clock in a single fixed state
+
+**Status: Accepted (wave 11 fix, 29 November 2026, at the owner's request: "that verification can see a real, reliable difference from one version to another"). The chosen state is the agent's choice, reversible.** Replaces the "compass without target" line of D-44. Audit: COMP-02, issue #16.
+
+- **Finding.** A compass whose texture had not changed came out "modified" from one version to
+  another. Reproduced with the real game before the fix ("needles" test, `npm run test:mc`):
+  - in 26.2, `fb77aa20` in the studio world, `ebd0788c` in a fresh world;
+  - in 26.3, `ff797bfb` against `a1adceeb`;
+  - 26.2 and 26.3, with the same textures, give two compasses;
+  - 1.8 (`740d5e76`) and 1.12.2 (`d8b98f82`) too, although their 32 needle frames are pixel for
+    pixel the same.
+- **Cause.** In the modern families, the item scene resolves the model with the studio world's
+  player. The compass's `angle` property therefore follows the player's position and gaze, the
+  world's spawn point and an oscillation that advances every tick; `time` follows the world's
+  time. In 1.8, the compass is an animated texture that the atlas loads at frame 0. That is the
+  needle at angle 0, whereas 1.9 and later show frame 16 for an item that nobody holds. The clock
+  and the recovery compass were already stable, but only because the studio world is frozen at
+  noon and has no recorded death.
+- **Choice.** As long as the agent drives the game, these items take the state that the game
+  itself gives, since 1.9, to an item that nobody holds (neither entity nor frame). In 1.8, the
+  game shows frame 0; frame 16 is a choice to align with the following versions:
+  - **compass and recovery compass**: needle at rest (`compass_16`, `recovery_compass_16`);
+  - **clock**: noon (`clock_00`);
+  - **26.x and 1.21.11**: `NeedleRestMixin` makes `NeedleDirectionHelper.get` return 0, the common
+    parent of `CompassAngleState` and `Time`;
+  - **1.20.1**: `NeedleRestMixin` on `ItemProperties.getProperty`, for `angle` (compass and
+    recovery compass) and `time` (clock) only;
+  - **1.16.5 and 1.12.2**: nothing to do, the scene already resolves the model without an entity;
+  - **1.8**: `CompassSpriteMixin` replaces the animated compass's tick with the frame the game
+    gives at a half turn (π), frame 16. `TextureAtlasMixin` sets it once after each atlas
+    assembly; the other animated textures stay at frame 0, the clock included (`clock_00`).
+
+  `CompassSpinMixin` (D-44) is removed: the oscillation is reached only through the computation
+  that `NeedleRestMixin` short-circuits. Nothing is retouched after rendering: it is the game's
+  drawing in a state it produces itself (I-1).
+- **Consequence.** `render_revision` goes to 1 in `fabric-26`, `fabric-1.21.5-1.21.11`,
+  `fabric-1.19.3-1.20.4` and `legacy-1.8`, with the `RENDER_REVISION` constant of
+  `LegacyBridge.java` for 1.8 (D-56, D-112). At the next update of a collection of these versions,
+  every item is a candidate: it is rendered again and compared, and the compass may come out
+  modified one last time. `fabric-1.15-1.16` and `legacy-1.9-1.12` do not change.
+- **Proof** (29 November 2026, `.mas-data/fix-anim/after.log`): `npm run test:mc` limited to
+  `-t "needle"`, on 26.2, 26.3, 1.21.11, 1.20.1, 1.16.5, 1.12.2 and 1.8: 9 tests out of 9. Each
+  version gives the same fingerprints in its studio world and in a fresh world. 26.2 and 26.3 give
+  the same fingerprints, as do 1.8 and 1.12.2:
+  - compass `18a88f05` in 26.2 and 26.3;
+  - compass `d8b98f82` in 1.8 and 1.12.2;
+  - clock and recovery compass unchanged compared with before the fix (`2bc272bc`, `da50cb25` in
+    26.x; `59c05648` in 1.8 and 1.12.2).
+
+  The agents were then rebuilt with the 1.8 constant at 1; the full `npm run test:mc` suite on the
+  seven versions gave 52 tests out of 52 (`.mas-data/fix-anim/testmc-all.log`), needles included,
+  with the same fingerprints. Witnesses compared image by image with those from before the fix:
+  only `compass` changes, in 26.2, 26.3, 1.21.11, 1.20.1 and 1.8; nothing changes in 1.16.5 or
+  1.12.2. The 26.2 compass becomes identical to its gallery again (170 images out of 170).
+- **Limit.** The method holds only for these three items. Another item whose drawing follows the
+  world and that a future version would add would go through the same rule, to be checked with
+  the same test. The images of 1.12.2 and 1.16.5, or of 1.21.11 and 26.x, can differ for an
+  identical texture: the families do not have the same render path (lighting, framing), which
+  this fix does not touch.
+- **Rejected**: placing and orienting the player at a fixed point. The needle would keep the
+  oscillation of each tick, as well as the spawn point and the recorded death specific to each
+  world; and 1.8 would stay at frame 0.
+
+### D-116 — Agent memory: a bounded criterion instead of zero slope
+
+**Status: Accepted by the owner on 29 November 2026.**
+
+- **Finding.** Criterion D8 of wave 03 ("zero slope") and PERF-03: the memory curve is sawtooth-shaped, and the slope of a regression depends on the point of the cycle where the bench stops.
+- **New criterion.** On a series of 5,000 renders (`mas bench render`), the highest memory reading (`highest`) does not exceed by more than 10% that of the reference measurement for the same version and the same kind of render.
+- **Wave 11 references** (PERF-03): 26.3, 1,075 MB (inventory) and 1,074 MB (portraits); 1.8, 730 and 732 MB. The differences from one measurement to another noted in wave 11 stay under 4%.
+- The slope is still displayed, for information.
+
+### D-117 — The wave 03 success rate is read on the creative inventory
+
+**Status: Accepted by the owner on 29 November 2026.**
+
+- **Criteria D1 and D2** of the wave 03 report (section 9, point 1): the rate is read on the items of the creative inventory (1.8: 676 out of 676).
+- The rate of all jobs is given alongside (789 out of 796, 99.12%), each failure named (7, anticipated by section 8 of the wave 03 prompt).
+
+### D-118 — Agent port: an intruding connection is closed, listening continues
+
+**Status: Accepted (post-audit fixes, 29 November 2026, at the owner's request).** Audit:
+SEC-04, issue #18. Changes the "A connection" line of `docs/AGENT_PROTOCOL.md`.
+
+- **Finding.** The engine accepted only one connection per session and failed the session on the
+  first wrong `hello`. A local program that connected to the port before the agent (wrong token,
+  unreadable line, or silent connection) made the render fail (`invalid_token`) or held the slot
+  until `helloMs`.
+- **Choice.** A connection that is not the session's agent is closed, and the engine keeps waiting
+  for the agent until `helloMs`:
+  - wrong token: fatal `error` `invalid_token` sent to that connection, then closing;
+  - first message other than `hello` or first line refused: fatal `error` `protocol_violation`,
+    then closing;
+  - nothing within 10 s (`FIRST_LINE_MS`): closing;
+  - beyond 8 pending connections (`MAX_PENDING_CONNECTIONS`), the following ones are closed
+    immediately;
+  - each closing leaves a warning, with its reason and without the token, in `session.log` and in
+    the engine's log;
+  - if no `hello` comes, the `hello_timeout` error names the reason for the last closing ("a wrong
+    token", "no first line within 10000 ms"…), so that the cause is not masked by the delay (I-8).
+
+  The right token with no common version (`protocol_mismatch`) stays fatal: it is the session's
+  agent, and it will not speak any better on the next attempt.
+- **Consequence.** `SessionError` `invalid_token` is no longer produced. The code stays in
+  `SESSION_ERROR_CODES` for compatibility. An intrusion followed by the agent's absence ends in
+  `hello_timeout`. Tests: `packages/core/test/session/agentServer.test.ts`, three cases of
+  `renderSession.test.ts`.
+- **Rejected**: keeping the immediate failure. Any local program could then prevent every render.
+- **Limit.** A local program that keeps reopening 8 silent connections can still occupy all the
+  slots: the agent is then refused, and the session's error says so ("more than 8 connections
+  waited for their hello"). Such a program can already kill the game; the limit only bounds the
+  engine's memory. An agent with a wrong token (a launcher defect, for example) now waits
+  `helloMs` instead of failing immediately; the error gives the reason.
+
+### D-119 — An unreadable loader index is kept, never silently overwritten
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: TEC-09 (d), issue #21.
+
+- **Finding.** `mas-loader-profiles.json` (index of the installed Fabric profiles, in the version
+  cache) was read as empty if it was unreadable, then rewritten at the first installation. The
+  lost entries left no trace.
+- **Choice.** An unreadable index produces a warning (file, reason). Before rewriting, it is
+  copied next to itself as `mas-loader-profiles.json.unreadable-<timestamp>`. If the copy fails,
+  the installation fails. A missing index stays an empty index, without a warning.
+- **Format.** The schema of the index and that of a Java runtime's record (`.mas-runtime.json`)
+  move to `packages/contracts/src/minecraftCache.ts` (TEC-02, issue #20). The on-disk format does
+  not change. These are internal cache files, with no published JSON schema.
+- **Limit.** No copy is deleted automatically (I-5). A read error on the profile file itself
+  stays silent in `findLoaderProfile`.
+
+### D-120 — Session folder lock
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: TEC-13, issue #22.
+
+- **Finding.** `mas cache clean --sessions --yes` and Settings › Cache emptied `sessions\` without
+  knowing whether a render was running in it. Two passes on the same session folder could also
+  cross. The folder's size and the means to empty it already existed: the audit wrongly said they
+  were absent.
+- **Choice.**
+  - `runRender` holds `<session>\session.lock` (`SESSION_LOCK`, `core/minecraft/cache.ts`) from
+    the start to the end of the pass. A second pass on the same session raises `LockHeldError`.
+  - `cleanCache` with sessions also takes these locks. If a live process holds one, it refuses:
+    code 1 on the command line ("refused, a session is running"), `locked` error in the
+    application.
+  - The lock of a dead process is taken over, with a warning.
+- **Reminder.** `sessions\` grows without limit. Nothing in it is deleted automatically (I-5).
+- **Limit.** `workflows/preview.ts` still reads the session's images after `runRender`, so outside
+  the lock.
+
+### D-121 — History: code and values of the summary (`mas.history` 1.1)
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: issue #29 (engine texts shown in
+English in the French window).
+
+- **Choice.** An entry of `METADATAhistory.json` may carry `summaryCode` and `summaryParams`, two
+  optional fields; `summary` stays mandatory, in English. `formatVersion` goes to 1.1: this is a
+  compatible addition, a reader of major version 1 accepts it (`docs/ASSET_FORMAT.md`, B.3).
+- The five flows that write the history (preview, abort, integration, verification, links) fill
+  them. The window translates the code (`historyText.ts`). For a code it does not know, it shows
+  `summary` as an "engine detail", in a monospaced font.
+- An unreadable collection and the failure reason of a plan follow the same rule: translated
+  sentence, with the engine's problem as detail (`updates:failureReason.*`).
+- **Limit.** Entries written before 1.1 have no code and stay in English. Per B.3, a 1.0 writer
+  does not rewrite a 1.1 history: nothing was published with the 1.0 history alone.
+
+### D-122 — Duration budgets outside `npm test`
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: REC-01, issue #30.
+
+- **Finding.** A few tests measured the machine's load rather than the code. Under load, the
+  measurement of `transaction.test.ts` took 34.07 s for a 20 s budget. Another test lost a 300 ms
+  race, and rereading a zip archive slowed down. `npm run check` then failed with no defect in the
+  code.
+- **Choice.**
+  - The engine's duration budgets run only with `MAS_PERF=1`. The command `npm run perf:core`
+    (`scripts/perf/core.mjs`) launches them: one file at a time, coverage off, with a warning if
+    the processors are more than 25% busy.
+  - The thresholds do not change. Vitest's 30 s timeouts stay as safeguards, not measurements.
+  - The measurements (`exportPerf`, explorer) write timestamped files, never overwritten
+    (`packages/core/test/perfFigures.mjs`, `MAS_PERF_OUT` to change folder; PERF-08, issue #39).
+- **Limit.** A few short waits (100 ms in `agentLink` and `renderSessionJobs`) and 1 s thresholds
+  (`updatePlanner`, `resize`, `search`, `indexBuilder`) stay in `npm test`. They did not fail
+  under load during this work.
+- **Measurement under load** (29 November 2026, 12 logical processors, `.mas-data/post-audit/verify/`).
+  - Full `npm run check`, with coverage, while a second vitest suite without coverage runs: both
+    pass (3,303 tests each), in 58 s (`check-load.log`) and 49 s (`load-vitest.log`). Alone, two
+    full `check` runs had taken 58 and 50 s (`check-all.log`, `check-par1.log`). Two suites do not
+    saturate 12 processors: this proof is weak.
+  - One vitest suite during the Playwright interface tests: 174 s, and 6 tests exceed the 30 s
+    timeout (`preview.test.ts`, `regenerate.test.ts`, `explorerCommands.test.ts`). No assertion
+    fails.
+  - On a machine this loaded, `npm test` can therefore still fail. Widening `testTimeout` is left
+    to the owner: it would also mask a real hang for longer.
+- Two `npm run check` runs cannot happen at the same time in the same folder: vitest refuses two
+  coverages in `coverage/`.
+
+### D-123 — Coded export warnings
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: UI-02, issue #29 (same rule as D-121).
+
+- **Choice.** The output of `mas export run --json` (`ExportRunSchema`) keeps `warnings`, in English,
+  and adds an optional `warningDetails`: one code and its values per warning, in the same order
+  (rejected if the two lists differ in length). The only code written is `left-out` (`count`,
+  `profile`). The window translates the code; for a code it does not know, it shows the English
+  text.
+- **Compatibility.** Optional addition: an output from before 29 November 2026, without
+  `warningDetails`, stays valid. The generated JSON schema is updated by `npm run schemas:build`.
+  This is not one of the three frozen schemas of export contract 1.0 (D-97).
+
+### D-124 — Graphics backend choice in 26.x
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: COMP-03 and COMP-04, issue #17.
+Complements D-16.
+
+- **Finding.**
+  - COMP-03: `fabric-26` always wrote `preferredGraphicsBackend:"opengl"`, with no way to change
+    it.
+  - COMP-04: a fresh `options.txt`, with no `version:` line, is migrated by the game from data
+    version 0, and `OptionsForceDefaultGraphicsApiFix` then resets the setting to `"default"`.
+  - `javap` on 26.2 and 26.3: `Main` reads the `--graphicsBackend` argument into
+    `GameConfig.forcedGraphicsApi`, which takes precedence over the setting. Without the argument,
+    after a start that did not complete (`startedCleanly:false`, for example a game killed while
+    loading), the game resets `vulkan` to `default` and `default` to `opengl` before choosing.
+- **Choice.**
+  - `MAS_GRAPHICS_BACKEND` (`default`, `opengl` or `vulkan`) is read each time an instance is
+    prepared. When absent or empty it is `opengl`: nothing changes for renders.
+  - Any other value is an explicit error (`GraphicsBackendError`), before anything is written.
+    `vulkan` is also refused for a family that only renders in OpenGL (before 26.2); `default` and
+    `opengl` have no effect there.
+  - `options.txt` receives `preferredGraphicsBackend` with this value, and the launch passes
+    `--graphicsBackend <value>` (`gameLauncher.ts`, `minecraftRuntime.ts`). The argument is added
+    only for `fabric-26`: `Main` accepts unknown arguments, and a version that does not know it
+    would ignore it silently.
+  - When `options.txt` has no `version:` line (fresh instance, or a file written before this
+    fix), the engine writes the game's data version at the top: `world_version` from the client
+    jar's `version.json` (5023 for 26.3, 4903 for 26.2). A jar without `version.json` (before
+    1.14) gives no line; that is an error for `fabric-26`, whose setting would be lost. A
+    `version:` line already written by the game is kept.
+- **Consequences.**
+  - A fresh instance no longer goes through the options migrations on its first launch, like the
+    later launches of any instance. Observed effect: `graphicsPreset` stays `"fancy"`, the game's
+    value, instead of the `"custom"` set by a migration. No effect on the images.
+  - The line applies to every family whose jar has a `version.json` (1.14 and later), not only
+    `fabric-26`. Proof on the four families concerned: the `npm run test:mc` witnesses from this
+    work (29 November 2026, 20:00 UTC, line written) are bit-for-bit identical to those from the
+    morning run (07:45 to 07:55 UTC, before the work, without the line): 1.16.5 157 of 157, 1.20.1
+    166 of 166, 1.21.11 170 of 170, 26.2 170 of 170, 26.3 170 of 170 (SHA-256 fingerprints,
+    `.mas-data/post-audit/verify/witness-compare.log`). 1.8 and 1.12.2 have no `version.json`:
+    nothing changes for them.
+  - Proof (29 November 2026, RTX 3080, driver 621.01, `.mas-data/post-audit/lot-b/out/`), two fresh
+    26.3 instances, first launch:
+    - OpenGL by default: OpenGL 3.3.0, `hello` announces `opengl`;
+    - `MAS_GRAPHICS_BACKEND=vulkan`: "Using graphics backend Vulkan, using drivers: 1.4.357",
+      `hello` announces `vulkan`, and `options.txt` keeps `version:5023` and `"vulkan"` after the
+      session;
+    - in both cases, `render check` 143 of 143, expectations 64 of 64, and `reference compare`
+      against the OpenGL gallery: 143 identical, 0 different (the 27 "absent" are the references
+      of the `default` camera, which the witness set does not render).
+
+    This proof went through `options.txt` alone: the `--graphicsBackend` argument was wired into
+    `gameLauncher.ts` after it. Verified afterwards (29 November 2026, 20:24 then 20:39 UTC) by
+    three 26.3 smokes, reading the game's command line during the session: `--graphicsBackend
+    vulkan` gives a vulkan `hello`; `default` is accepted by the game, which picks OpenGL on this
+    machine; `opengl` gives OpenGL. Three clean stops, code 0, on each run. Logs of the second run
+    in `.mas-data/post-audit/verify/`: `backend-arg.log` (the argument alone, the command line
+    carrying the session token) and `smoke-*.log`.
+- **Limit, open point for the owner.** If the requested backend fails, the game falls back to the
+  other one without an error (`PreferredGraphicsApi.getBackendsToTry`). The backend obtained is
+  written to `session.json` (`hello.gpu.backend`), but the session does not compare it with the
+  one requested. Proposal, not done: make the session fail when they differ (I-8).
+
+### D-125 — Engine search index: three at most, only the open collection prepared
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: AUD-C-05, issue #36.
+
+- **Finding.** `warmSearchIndex` prepared the search index of every collection on every
+  `collections.list`, in an unbounded table: the engine's memory grew with the number of
+  collections.
+- **Choice.**
+  - The engine only prepares the collection opened by default in advance.
+  - It keeps at most three indexes; the least recently used goes first.
+  - `explorer.across` (an element in the other versions) reads the `index.json` of the other
+    collections for its answer only, without evicting the kept indexes.
+  - A preparation failure is logged once, without a stack trace.
+- **Measurement** (10 collections, two runs, `.mas-data/post-audit/lot-g/`): after four displays of
+  the list, 223 to 225 MB before, 182 to 190 MB after; peak during `across`, 291 to 325 MB before,
+  250 to 269 MB after.
+- **Limit.** `across` goes from 243–267 ms to 382–401 ms at 10 collections (first cold pass
+  excluded). Avoiding that would require `findElement` (`core`) to return the fingerprint, the size
+  and the names.
+
+### D-126 — Variant thumbnail frame with a defined size
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: PERF-02, issue #38.
+
+- **Finding.** In real use, the application peaked at up to 1,471 MB during the audit (PERF-02),
+  and at 1,339 MB, 800 MB of it for the page, in this work's measurement before the fix: above
+  the D-114 budget. A bisection on the real page (`pw/bisect.spec.ts`) points to a single
+  property: the frame of the variant thumbnails of the sheet, with
+  `inline-size: min(100%, …)` and `aspect-ratio: 1`, under the nesting grid list, flex `li`, flex
+  button, grid thumbnail. Chromium then keeps 300 to 450 MiB more in layout, once per window, from
+  the first sheet with variants. Hiding the images, the names or the checkerboard, or turning off
+  the GPU or accessibility changes nothing. A minimal page does not reproduce the rise: Chromium's
+  internal mechanism is not isolated.
+- **Choice.** This frame gets a defined size, `var(--mas-thumb-image)`, capped at 100%
+  (`explorer.css`). Same size on screen.
+- **Measurement** (`e2e` build, three rounds, 26.3 and 1.8, searches, comparison,
+  `pw/realExplorer.spec.ts`):
+
+  | Measure | Before | After | D-114 budget |
+  |---|---|---|---|
+  | Page peak | 800 MB | 258 MB | ≤ 450 MB |
+  | Application peak | 1,339 MB | 894 MB | ≤ 1,000 MB |
+  | Idle, after 15 s | 635 MB | 623 MB | ≤ 700 MB |
+
+  A transient peak of 894 MB appears at the very start of idle (GPU memory, then the engine
+  releases its own).
+- **Limit.** The same shape remains in `.mas-thumb__frame` (`components.css`), which also serves
+  the timeline and the studio strip: not measured, left as they are. In the side inspector,
+  `--mas-explorer-cell-sm` is not defined, and the variants fit in a single column there; fixing
+  that requires a new memory measurement.
+
+### D-127 — Element sheet state in the explorer store
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: AUD-C-07, issue #37.
+
+- **Finding.** The sheet exists in two instances (next to the grid, or as a dialog below the width
+  threshold). Each kept its state locally: when crossing the threshold, at 960 px for example, a
+  regeneration, verification or comparison in progress was lost.
+- **Choice.** What the sheet does (regeneration, verification, variants page, comparison) lives in
+  `explorerStore.sheet` and is changed through `updateSheet`. A response that arrives for another
+  element is ignored. `sheetShownAfter` is a pure function. Test:
+  `tests/ui/explorerSheetThreshold.spec.ts`, failing with the old sheet.
+- **Limit.** `copied` (copy feedback) and `fileError` stay local to each instance.
+
+### D-128 — Exit guard for legacy agents after `bye`
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: COMP-01, issue #15.
+
+- **Finding.** In 1.12.2, the game sometimes hangs on shutdown, after saving the world: 2 stops out
+  of 70 in this work, when stopping the sound usually takes 0.2 s. The game thread is then in
+  paulscode's `SoundSystem.cleanup()`; the exact point of the hang is not proven. The engine killed
+  the game after `stopMs` (15 s) and the session ended in a forced stop.
+- **Choice.**
+  - `ExitGuard` (`agents/common`, `session` package) is armed when the client closes without a
+    crash, after `clientStopping`, and only if the agent wrote its `bye` (`MasAgent.saidBye()`).
+  - A daemon thread waits for the integrated server thread to finish, 10 s at most, then 3 s. If
+    the JVM is still alive, it writes the state and the first 16 stack lines of the game thread,
+    then stops the JVM with status 0, that of the game's `System.exit(0)`.
+  - If the save is still running at 10 s, it writes the stack of both threads and leaves the exit
+    to the game, then to the engine.
+  - Wired into `legacy-1.9-1.12`, and as a precaution into `legacy-1.8` (same paulscode, no hang
+    observed over 96 stops).
+- **Proof.** `ExitGuardTest` (7 tests), `MasAgentTest` (`saidBye`). `npm run test:mc` on 1.8,
+  1.12.2 and 26.3, two runs: 23 tests passed and 1 skipped each time. Three 1.12.2 smokes on an
+  idle machine: code 0, no forced stop, sound stopped in 206 to 210 ms. Witness images bit-for-bit
+  identical to those from before (1.8: 153, 1.12.2: 181, 26.3: 170). Logs:
+  `.mas-data/post-audit/lotC/`.
+- **Limits, open point for the owner.**
+  - Under heavy load (12 threads), 3 forced stops out of 12 smokes, plus 1 OpenAL crash (code 1
+    for 4 of the 12). Twice, the save was still running at 10 s: the guard withdrew and the engine
+    killed the game, as before. For the third (session `190030-11ee`), `game.log` keeps no trace of
+    the guard and stopping the sound took 5.5 s there: cause not established. Option, not done:
+    stop the JVM even with an unfinished save (the 1.12.2 game's `System.exit(0)` does not wait for
+    it either).
+  - The guard's lines only go to the session's `game.log`, the connection being closed:
+    `session.json` does not say the guard was used.
+  - A rare OpenAL crash when opening the sound (`OpenAL64.dll`, `alcCreateContext`) existed before
+    this work; it is not addressed.
+
+### D-129 — Closing errors of a render pass
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: TEC-10, issue #21.
+
+- **Finding.** `JobScheduler` closed a pass and released the prepared target in a silent
+  `catch (Throwable)`: memory exhausted during closing went unnoticed. The tint color of the
+  legacy agents also swallowed its errors.
+- **Choice.**
+  - A `VirtualMachineError` (memory, stack) fails the job as `game_error`; the buffer pair is
+    returned and the other pass closed.
+  - Any other error is written to the session log at `warn`, with the job identifier; the image
+    already read stays written.
+  - The legacy tint writes a `debug` line with the block state; the rendered color does not
+    change.
+- **Proof.** `JobSchedulerTest`: 4 more tests, failing before the fix (49 tests). The 872 tests of
+  `agents/common` (436 per Gson version) pass. Witness images bit-for-bit identical (see D-128).
+
+### D-130 — Verification of the agents' Gradle dependencies
+
+**Status: Accepted (post-audit fixes, 29 November 2026).** Audit: SEC-06, issue #19.
+
+- **Finding.** None of the seven agent builds verified its dependencies, although their plugins
+  (Loom, Ornithe) produce the shipped agent jars. The two legacy builds also declared the
+  `maven.ornithemc.net/snapshots` repository.
+- **Choice.**
+  - Each build (`agents/common` and the six adapters) carries a
+    `gradle/verification-metadata.xml` of SHA-256 fingerprints, plugins included. Gradle refuses a
+    dependency whose fingerprint differs.
+  - In a composite build, only the root build's file (the adapter) applies to the included
+    `agents/common`. The `agents/common` file serves its standalone build.
+  - Only two artifacts that Loom produces locally are in `trusted-artifacts`, each with its reason
+    and a narrow expression: `net.minecraft:minecraft-merged*`, the merged and remapped game jar,
+    and `loom:mappings:layered+hash.*`, the layered mappings (except `fabric-26`, which has none).
+    Their fingerprint depends on the machine. The files contain only fingerprints, nothing from the
+    game (I-4).
+  - The `snapshots` repository is removed: no artifact comes from it.
+- **Proof** (`.mas-data/post-audit/sec06/`).
+  - All seven builds pass with `--refresh-dependencies --rerun-tasks`, `fabric-26` in 26.2 and in
+    26.3, without the `snapshots` repository.
+  - A Gson fingerprint altered by hand makes the build fail.
+  - `npm run agents:build` and `npm run agents:test` pass, without "failed verification".
+  - The 12 jars of `agents/dist/` have the same SHA-256 fingerprint before and after.
+  - Sizes: 8 to 106 KB per file, under the 1 MB limit of `npm run hygiene:check`.
+- **Updating the fingerprints.** After a change of dependency, plugin or Minecraft version, in the
+  folder of the build concerned: `gradlew --write-verification-metadata sha256
+  --refresh-dependencies build`. For `fabric-26`, once per version of `minecraft_versions`, with
+  `-Pminecraft_version=<version>`. Then review the diff, remove the added `loom` and
+  `net.minecraft` lines (already covered by `trusted-artifacts`), then rerun
+  `npm run agents:build`.
+- **Consequence.** A Dependabot pull request on Gradle fails until its fingerprints are
+  regenerated on its branch.
+- **Limit.** The fingerprints were generated and verified on Windows. The files also list the Linux
+  and macOS native libraries that Loom resolves, but no build has run outside Windows: the CI's
+  "Agents" job, on Linux, would show it (non-blocking, `CLAUDE.md`, section 7).
+
+### D-131 — First release: `v1.0.0-beta.1`, no 0.10.0 circuit
+
+**Status: Accepted by the owner on 30 November 2026.** Replaces wave 10's trial circuit
+(`v0.10.0-beta.1`, `v0.10.0-beta.2`, `v0.10.0`) and clarifies criterion N10 of wave 11.
+
+- **Finding.** Wave 10's code (`wave-10-validated`) still carries the provisional name: product
+  "Minecraft Asset Studio", `appUserModelId` `io.github.kyoonit.minecraft-asset-studio`, release
+  repository `minecraft-asset-studio-releases`. A 0.10.0 published from this code could never
+  update to Cubefolio (D-14): different application identifier, different repository read. It
+  would also lack the fixes made since (pull requests #41 to #43).
+- **Choice.**
+  - No 0.10.0 is published. The first public release is `v1.0.0-beta.1`, built from `main`.
+  - The real update is proven by `v1.0.0-beta.2` (minimal visible change): a `v1.0.0-beta.1`
+    installation switched to the beta channel must offer it, verify it, install it and restart,
+    with settings and library intact. Then the stable `v1.0.0`, through the normal circuit
+    (`docs/RELEASE_GUIDE.md`, section 5).
+  - Criterion N10 therefore reads "`v1.0.0-beta.1` published, and a `v1.0.0-beta.1` installation
+    updates to `v1.0.0-beta.2`" instead of "from `v0.10.0`".
+  - The notes of a public version are written for the public, in English and in French, in its own
+    section of `CHANGELOG.md` (`[1.0.0-beta.1]`): the wave sections talk about development and
+    are not published as they are. The `[1.0.0]` section will be rewritten the same way before the
+    stable release.
+- **Consequence.** The `v0.10.0*` tags will never be created. Version `0.10.0` stays in
+  `CHANGELOG.md` as a development step, without a public installer.
+
+### D-132 — No more GitHub Actions: manual publishing from the owner's PC
+
+**Status: Accepted by the owner on 30 November 2026** ("Stop using CI", free GitHub Actions quota
+exhausted). Goes further than the "non-blocking CI" rule of `CLAUDE.md`, section 7.
+
+- **Choice.**
+  - No work relies on GitHub Actions: neither CI (`ci.yml`) nor publishing (`release.yml`). Checks
+    are done locally (`npm run check`, `npm run check:all`), as before.
+  - Versions are published through the manual route of `docs/RELEASE_GUIDE.md`, section 6, from
+    the owner's PC: private key read from a file outside the repository
+    (`MAS_UPDATE_SIGNING_KEY_FILE`), token in `GH_TOKEN` for the duration of the command.
+  - The GitHub secrets `UPDATE_SIGNING_KEY` and `RELEASES_REPO_TOKEN` are no longer needed: they
+    only served `release.yml`.
+  - Both workflows stay in the repository, to resume the automatic route later.
+- **Risk.** A pushed `v*` tag still triggers `release.yml`: without minutes, the job does not
+  start; when the quota returns, it would build on a billed Windows machine before failing for lack
+  of a secret. Disabling the workflows (`gh workflow disable`) avoids this, at the owner's choice.
+- **Done on 30 November 2026.** The `CI` and `Release` workflows are disabled at the owner's request
+  (`gh workflow disable CI` then `gh workflow disable Release`, reversible with
+  `gh workflow enable`): a pushed `v*` tag no longer starts anything. The public repository's
+  GitHub Releases do not depend on Actions: they remain the distribution route for the installer
+  and the updates.
+
+### D-133 — A single public repository, `Kyoonit/cubefolio`, for code and releases
+
+**Status: Accepted by the owner on 30 November 2026.** Replaces the two-repository scheme of D-13
+and the "all rights reserved" license of D-14.
+
+- **A new public repository.** `Kyoonit/cubefolio` starts from a first commit of the cleaned code,
+  signed with the owner's GitHub noreply address. The old private repository
+  `Kyoonit/minecraft-asset-studio` is archived, not deleted: it keeps the complete history, the
+  issues and the pull requests.
+- **Code and releases in the same place.** The public repository's GitHub Releases carry the
+  installer, the signed update files and the release notes; the application reads this repository
+  without a token for its updates. The `cubefolio-releases` repository is no longer planned.
+- **MIT license.**
+- **Internal documents removed from the public repository**: wave prompts, wave reports,
+  `STATE.md`, per-wave progress, the generated guide, the autonomous-mode tooling, the `spikes/`
+  trials. They stay in the archived private repository. The technical documentation stays.
+- **Exact README.** It presents the seven versions rendered today. Snapshots are listed by the
+  catalog but not rendered (I-1): supporting them is a separate project.
+- **README screenshots kept out of Git (I-4).** They show renders of the game: they are uploaded as
+  files of the GitHub Release and the README displays them from there.
+- **Actions.** The public repository has GitHub Actions disabled from its creation (D-132); the
+  workflows stay in the repository. On a public repository, GitHub Actions standard machines are
+  free: re-enabling them remains at the owner's choice.
+- **Names that follow the repository.** The root npm package is named `cubefolio`, and the display
+  name of the capture agents in their `fabric.mod.json` (shown in the game's mod list and crash
+  reports) is "Cubefolio capture agent". The rest of D-14's list does not change: mod id, Java
+  packages, `@mas/*`, the `mas` command, the `MAS_*` variables and the `mas.*` formats. The
+  descriptions of the three frozen 1.0 schemas also keep the old name (`frozenSchemas.test.ts`).
+
+### D-134 — Repository and application in English only
+
+**Status: Accepted by the owner on 30 November 2026** ("the repo fully in English, text as well as
+images, like the app which must be English only"). Replaces the languages rule of `CLAUDE.md`
+(documentation in French, interface in English and French).
+
+- All the public repository's documentation, the scripts' messages, the images and the release
+  notes are in English.
+- The application only has English: French and the language choice are removed. Strings stay in
+  the translation files (no hard-coded strings), with the single language `en`.
+
+### D-135 — The public repository holds the code and its build, not the tests
+
+**Status: Accepted by the owner on 2 December 2026** ("only the code and what is needed to rebuild
+it if I lose these files on my PC"). Amends D-133: the public repository leaves out the tests and
+the disabled workflows.
+
+- **Two trees.** The maintainer's development copy keeps everything: code, unit tests (Vitest),
+  interface and end-to-end tests (Playwright), real-game tests, Java tests of the agents,
+  measurements and `docs/TEST_PLAN.md`. `Kyoonit/cubefolio` holds the code, the documentation, the
+  capture agents' sources and every script needed to build the installer and publish a release.
+- **One export, no hand copy.** `npm run release:export` (`scripts/release/exportPublic.mjs`) writes
+  the public tree into a clone of the public repository under `.mas-data/`: every tracked file except
+  the rules of `LEFT_OUT`, the `package.json` files without the scripts that run tests (`check`
+  becomes lint, types, hygiene and links), and `tsconfig.json` without the Playwright project. The
+  script refuses a dirty development tree, an output outside `.mas-data/` and a clone with
+  uncommitted changes; `tests/tooling/exportPublic.test.ts` checks the rules on the real files,
+  including that every file a kept script names is exported.
+- **Released from the public source.** The installer is built, signed and published from the clone
+  of the public repository, after the tests ran in the development copy: what users download is
+  built from exactly what the public repository shows (`docs/RELEASE_GUIDE.md`, sections 5 and 6).
+- **Kept in the public tree on purpose**: the fake agent and the simulated engine
+  (`packages/core/src/session/testing/`, exported as `@mas/core/testing`, and
+  `apps/desktop/src/renderer/testing/`). They live in the source folders, are type-checked with the
+  code and drive the development pages (`MAS_DEV_PAGE`); they are not tests. `release:inspect` still
+  refuses them in a package.
+- **Consequences.** Someone who clones the public repository can build and run the application but
+  cannot run the test suites; the README and `CONTRIBUTING.md` say so. If the development copy is
+  lost, the tests are lost with it, except for the copy in the archived private repository: the
+  owner accepted this. A pull request merged in the public repository must be ported to the
+  development copy before the next export, which would otherwise overwrite it.
+- **Rejected**: publishing the tests (the owner's choice), and a second private repository for them
+  (one more repository to keep in step, for a single maintainer).
+
+---
+
+## Part 3 — Tool versions at design time
+
+To be taken as is in wave 00, unless a newer compatible stable version exists. The "Retained"
+column gives the version actually installed; it is empty for a tool not yet used. Exact npm package
+versions: `package.json` and `package-lock.json` (pinned versions, no `^`).
+
+| Tool | Design version | Retained (waves 00 to 07, 27 and 28 November 2026) | Source |
+|---|---|---|---|
+| Node.js | 24 (LTS) | 24 (`.nvmrc`), tested on 24.22.1 | Owner's PC |
+| npm | 11 | 11, tested on 11.19.1 | Owner's PC |
+| TypeScript | 5.9 | **6.0.3** (latest stable; requires `"types": ["node"]`) | Launcher |
+| Electron | 44 | **44.11.3** (wave 07; 44.11.6, published 4 days earlier, set aside by the two-week rule, D-77) | Launcher |
+| electron-vite / Vite | 5 / 7 | 5.0.0 / 7.3.8, `@vitejs/plugin-react` 5.2.0 — wave 07 | Launcher |
+| electron-builder / electron-updater | 26 / 6.8 | 26.18.0 / 6.8.11 — wave 10 | Launcher |
+| React | 19 | 19.3.1 (`react`, `react-dom`), `@types/react` 19.3.0, `eslint-plugin-react-hooks` 7.1.1 — wave 07 | Launcher |
+| Tailwind CSS | 4 | 4.3.5 (`tailwindcss`, `@tailwindcss/vite`) — wave 07 | Launcher |
+| vitest / `@vitest/coverage-v8` | 5 | 5.1.2 / 5.1.2 | Launcher |
+| zod | 4 | 4.6.7 | Launcher |
+| ESLint / typescript-eslint / `@eslint/js` | | 10.16.0 / 8.74.0 / 10.0.1 | Wave 00 |
+| Prettier | | 3.10.1 | Wave 00 |
+| Playwright (`@playwright/test`) | | 1.65.1, with Chrome or Edge installed for `test:ui` (D-78) — wave 07 | Wave 07 |
+| i18next / react-i18next | 26 / 17 | 26.7.2 / 17.1.13 — wave 07 | Launcher |
+| `@xmcl/core` / `@xmcl/installer` | 2.15 / 6.1 | 2.16.3 / 6.3.7, `@xmcl/unzip` forced to 2.1.2 (2.2.0 published broken) — wave 01 prototype; wave 02: only `@xmcl/core` 2.16.3 remains, `@xmcl/installer` removed from the engine (D-05) | Launcher |
+| `yauzl` / `@types/yauzl` | | 3.4.0 / 3.4.0: safe archive reading (`platform/archive.ts`) — wave 02 | Wave 02 |
+| JDK for Gradle | 25 | 25 (PC: 25.0.5; CI: Temurin 25) | Owner's PC, required by 26.x |
+| Gradle (`agents/common`) | | 9.9.3 (wrapper, distribution fingerprint verified) | Wave 00 |
+| JUnit | 5 | 5.14.5 (JUnit 6 requires Java 17 to compile the tests, here with `--release 8`) | Wave 00 |
+| Gson | | API 2.2.4 (`compileOnly`); tests also with 2.15.0 (D-23) | Minecraft 1.8 |
+| Fabric Loom / Gradle (26.x) | 1.15 / 9.4 | 1.19.6 (`net.fabricmc.fabric-loom`) / 9.9.3 — wave 01; 1.19.6 (`fabric-loom`, remapped) for 1.21.11, 1.20.1 and 1.16.5 — wave 05 | Fabric documentation |
+| Fabric Loader | 0.19 | 0.20.1 for the six families (26.x and 1.8 from wave 01; 1.21.11, 1.20.1, 1.16.5 and 1.12.2 in wave 05) | Owner's mods |
+| Ornithe (1.8 and 1.12.2): Loom / Ploceus / Feather | | `1.18.4` / `1.18.5` (pinned in wave 05; `1.18-SNAPSHOT` before) / Feather build 2 for each version, Gradle 9.9.3 | Ornithe repository |
+| Reference Minecraft | 26.x and 1.8 | 26.3 (latest stable), 26.4-pre-2 (Vulkan trial), exact 1.8 — wave 01 | Official manifest |
+| Stonecutter (close variants of one family) | 0.10 | not retained: `fabric-26` picks a source folder per variant (`mc262`, `mc263`, `mc264`) without this tool (D-57) | Codeberg repository |
+| GitHub Actions | | `checkout` v7, `setup-node` v7, `setup-java` v6, `gradle/actions` v6 | Wave 00 |
+| gitleaks (CI) | | 8.30.1 (official binary, fingerprint verified) | Wave 00 |
+
+Gradle 9.9.3 and JUnit 5.14.5 were published on the very day of wave 00: to be watched, going back
+to the previous version at the first defect observed.
+
+The Ornithe extensions had been declared as `1.18-SNAPSHOT` since the wave 01 prototype: the build
+was not pinned. Wave 05 pins them in `legacy-1.8` and `legacy-1.9-1.12` (Loom `1.18.4`, the one the
+SNAPSHOT already resolved; Ploceus `1.18.5`, the latest published version, in place of the
+`1.18-20261112.145702-5` snapshot). Proof: rebuilt with `--rerun-tasks`, the two jars are
+byte-for-byte identical to those of the final sessions and of `test:mc` (`46385b34…` for 1.8,
+`49d64f72…` for 1.12.2).

@@ -1,0 +1,154 @@
+{
+  "title": "Dashboard",
+  "description": "Where your library stands, and what to do next.",
+  "main": {
+    "loading": "Reading the library",
+    "untouched": "Nothing was changed.",
+    "chooseFolder": "Choose another folder",
+    "openCollection": "Open the collection",
+    "openLibrary": "Open the library folder",
+    "startRefused": "The generation was refused",
+    "libraryError": {
+      "title": "The library could not be read",
+      "description": "The engine did not answer with the state of the library."
+    },
+    "missing": {
+      "title": "The library folder is missing",
+      "body": "The folder was moved, renamed or is on a drive that is not connected. Connect it again, or choose another folder in Settings."
+    },
+    "notInitialized": {
+      "title": "No library in this folder yet",
+      "body": "Create the library here to keep your collections in it.",
+      "action": "Create the library here",
+      "refused": "The library was not created"
+    },
+    "unreadable": {
+      "title": "The library cannot be read",
+      "body": "Its files cannot be read as they are. Nothing is changed until you decide."
+    },
+    "interrupted": {
+      "title": "The generation of {{name}} was interrupted",
+      "body": "The engine stopped before the end.",
+      "hint": "The images rendered so far wait in the cache: generating again goes faster.",
+      "action": "Resume the generation"
+    },
+    "empty": {
+      "title": "Create your first collection",
+      "body": "Choose a version of Minecraft: the game itself renders every block, item and entity.",
+      "action": "New collection"
+    },
+    "running": {
+      "title": "{{kind}} of {{name}} in progress",
+      "action": "Follow it"
+    },
+    "problem": {
+      "title": "{{name}} cannot be read as it is",
+      "body": "Open the collection to see why.",
+      "action": "Open the collection"
+    },
+    "recovering": {
+      "title": "{{name}} is being repaired",
+      "body": "A change of the collection was cut; the engine finishes it or undoes it.",
+      "action": "Open the collection"
+    },
+    "staged": {
+      "title": "Images of {{name}} wait for you",
+      "body": "Review them in Updates, then integrate them into the collection or discard them.",
+      "action": "Review them"
+    },
+    "neverGenerated": {
+      "title": "{{name}} is not generated yet",
+      "body": "Generate starts Minecraft and renders every image; they then wait for you to integrate them.",
+      "action": "Generate"
+    },
+    "newVersion": {
+      "title": "Minecraft {{latest}} is out",
+      "body": "{{name}} holds Minecraft {{current}}. Updates prepares a preview without changing the collection.",
+      "action": "See the update"
+    },
+    "ready": {
+      "title": "{{name}} is ready",
+      "upToDate": "It follows the latest stable version of Minecraft.",
+      "behind": "A newer version of Minecraft is out.",
+      "unknown": "Its images can be used.",
+      "action": "Open the collection"
+    }
+  },
+  "active": {
+    "title": "{{name}}",
+    "sub": "{{id}} · {{kind}} · Minecraft {{version}}",
+    "open": "Open",
+    "generated": "Generated on {{date}}",
+    "noImages": "No image integrated yet.",
+    "total": "Images",
+    "entitiesHint": "In their gallery",
+    "new": "New",
+    "updated": "Modified",
+    "lastUpdateHint": "At the last update",
+    "changesError": "What the last update brought could not be read."
+  },
+  "library": {
+    "title": "Library",
+    "collections": "Collections",
+    "staged": "Waiting",
+    "stagedHint": "Collections with images to integrate",
+    "problems": "Problems",
+    "images": "Images",
+    "imagesHint": "In all the collections"
+  },
+  "minecraft": {
+    "title": "Minecraft",
+    "sub": "The latest versions of Mojang's catalog, and whether they can be rendered.",
+    "loading": "Reading the versions",
+    "error": "The versions could not be read",
+    "release": "Latest release",
+    "snapshot": "Latest snapshot",
+    "catalog": "Catalog",
+    "supported": "Supported",
+    "unsupported": "No capture agent",
+    "unsupportedHint": "The latest release cannot be rendered until a capture agent is built for it.",
+    "source": {
+      "network": "Read from Mojang on {{date}}",
+      "cache": "Saved copy from {{date}}: Mojang could not be reached"
+    },
+    "open": "All the versions"
+  },
+  "updates": {
+    "title": "Updates",
+    "open": "Open Updates",
+    "loading": "Checking the versions",
+    "error": "The updates could not be checked",
+    "none": "Every followed collection holds the latest stable version, and nothing waits for review.",
+    "checked": {
+      "network": "Checked with Mojang's catalog on {{date}}",
+      "cache": "Checked on {{date}} with a saved copy of the catalog: Mojang could not be reached"
+    },
+    "newVersion": {
+      "title": "Minecraft {{latest}} is out",
+      "body": "{{name}} holds Minecraft {{current}}. A preview shows what would change, without touching the collection.",
+      "unsupported": "No capture agent renders Minecraft {{latest}} yet: the preview waits for one.",
+      "action": "See the update"
+    },
+    "preview": {
+      "title": "The update of {{name}} to Minecraft {{latest}} waits for you",
+      "body": "Its preview is ready: review what changes, then integrate it or discard it.",
+      "action": "Review the update"
+    },
+    "staged": {
+      "title": "Images of {{name}} wait for you",
+      "body": "Review them, then integrate them into the collection or discard them.",
+      "action": "Review them"
+    }
+  },
+  "operations": {
+    "title": "Last operations",
+    "empty": "No operation yet.",
+    "library": "Library",
+    "columns": {
+      "operation": "Operation",
+      "state": "State",
+      "at": "When"
+    },
+    "open": "All the reports"
+  }
+}

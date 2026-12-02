@@ -1,0 +1,130 @@
+// Versions, watch, cache and operations (wave 07, section 6.3). The version list has the schema of
+// `mas versions list --json` (releases), plus every version an agent is built for; reading Mojang's
+// manifest downloads no game file. The cache is lot E's report and cleaning (minecraft/cache.ts).
+import { CLI_OUTPUT_SCHEMA_VERSION, type VersionsList } from '@mas/contracts'
+import { expectedFamily, selectVersions, watchCheckOutput, watchLibrary, type InstallStatus } from '@mas/core'
+import { agentFor, type EngineServices } from './backend.ts'
+import type { CommandHandlers, EngineContext } from './context.ts'
+import { openReadyLibrary } from './libraryAccess.ts'
+
+type InstallState = VersionsList['versions'][number]['install']
+
+export function installStateOf(status: InstallStatus): InstallState {
+  if (status.complete) return 'complete'
+  const some =
+    status.versionFile ||
+    status.clientJar ||
+    status.loaderProfile ||
+    (status.libraries?.present ?? 0) > 0 ||
+    (status.assets?.present ?? 0) > 0
+  return some ? 'partial' : 'absent'
+}
+
+/** The releases of the catalog and every version an agent is built for, newest first. */
+export async function versionsList(services: EngineServices, refresh: boolean): Promise<VersionsList> {
+  const snapshot = await services.catalog.load({ refresh })
+  const supported = new Set(services.agents.supportedVersions())
+  const chosen = new Set(selectVersions(snapshot).map((version) => version.id))
+  const versions = []
+  for (const version of snapshot.versions) {
+    if (!chosen.has(version.id) && !supported.has(version.id)) continue
+    const agent = agentFor(services.agents, version.id)
+    const status = await services.installStatus(version.id)
+    versions.push({
+      id: version.id,
+      type: version.type,
+      releaseTime: version.releaseTime,
+      family: agent?.family ?? expectedFamily(version.id, snapshot),
+      supported: agent !== null,
+      javaComponent: status.javaComponent,
+      install: installStateOf(status),
+    })
+  }
+  return {
+    schema: CLI_OUTPUT_SCHEMA_VERSION,
+    catalog: {
+      source: snapshot.source,
+      fetchedAt: snapshot.fetchedAt.toISOString(),
+      warning: snapshot.warning,
+      latest: snapshot.latest,
+    },
+    versions,
+  }
+}
+
+async function dataServices(ctx: EngineContext): Promise<{ dataDir: string; services: EngineServices }> {
+  const dataDir = (await ctx.locations()).paths.dataDir.path
+  return { dataDir, services: await ctx.backend.services(dataDir) }
+}
+
+export const catalogCommands = {
+  'versions.list': async (ctx, { refresh }) => {
+    const { services } = await dataServices(ctx)
+    const list = await versionsList(services, refresh === true)
+    ctx.latestRelease = list.catalog.latest.release
+    return list
+  },
+
+  'watch.check': async (ctx) => {
+    const { root } = await openReadyLibrary(ctx)
+    const { services } = await dataServices(ctx)
+    const result = await watchLibrary(root, {
+      catalog: services.catalog,
+      agents: services.agents,
+      now: () => ctx.now(),
+    })
+    ctx.latestRelease = result.latestRelease
+    return watchCheckOutput(root, result)
+  },
+
+  'cache.status': async (ctx) => {
+    const { dataDir } = await dataServices(ctx)
+    const report = await ctx.backend.readCacheReport(dataDir)
+    return {
+      status: {
+        schema: CLI_OUTPUT_SCHEMA_VERSION,
+        dataDir: report.dataDir,
+        parts: report.parts.map((part) => ({ ...part })),
+        totalBytes: report.totalBytes,
+      },
+      versions: report.versions.map((version) => ({ ...version })),
+      runtimes: report.runtimes.map((runtime) => ({ ...runtime })),
+      instances: report.instances.map((instance) => ({ ...instance })),
+    }
+  },
+
+  'cache.clean': async (ctx, { selection }) => {
+    const dataDir = (await ctx.locations()).paths.dataDir.path
+    const started = ctx.operations.start({
+      kind: 'cache-clean',
+      collectionId: null,
+      game: false,
+      stage: 'cleaning',
+      cancellable: true,
+      run: async (op) => {
+        const result = await ctx.backend.cleanCache(
+          dataDir,
+          {
+            ...(selection.versions === undefined ? {} : { versions: selection.versions }),
+            ...(selection.parts === undefined ? {} : { parts: selection.parts }),
+          },
+          { confirm: true, signal: op.signal, onWarning: (warning) => ctx.log(warning) },
+        )
+        return {
+          schema: CLI_OUTPUT_SCHEMA_VERSION,
+          confirmed: result.confirmed,
+          removed: result.removed.map((entry) => ({ path: entry.path, bytes: entry.bytes })),
+          freedBytes: result.freedBytes,
+        }
+      },
+    })
+    return { operationId: started.id }
+  },
+
+  'operations.list': (ctx) => Promise.resolve({ operations: ctx.operations.list() }),
+
+  'operations.cancel': (ctx, { operationId }) => Promise.resolve({ cancelled: ctx.operations.cancel(operationId) }),
+} satisfies Pick<
+  CommandHandlers,
+  'versions.list' | 'watch.check' | 'cache.status' | 'cache.clean' | 'operations.list' | 'operations.cancel'
+>

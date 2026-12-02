@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "const": 1
+    },
+    "library": {
+      "type": "string",
+      "minLength": 1
+    },
+    "collectionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "generation",
+        "update",
+        "regeneration"
+      ]
+    },
+    "confirmed": {
+      "type": "boolean"
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "assets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "added": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "replaced": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "verified": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "removed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reappeared": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "relocated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "assets",
+        "added",
+        "replaced",
+        "verified",
+        "removed",
+        "reappeared",
+        "relocated",
+        "failed",
+        "rejected",
+        "pending"
+      ]
+    },
+    "archived": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+      }
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "frozen": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "report": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+            },
+            "json": {
+              "type": "string",
+              "minLength": 1
+            },
+            "html": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "json",
+            "html"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "journal": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "library",
+    "collectionId",
+    "version",
+    "mode",
+    "confirmed",
+    "counts",
+    "archived",
+    "removed",
+    "revision",
+    "frozen",
+    "report",
+    "journal"
+  ],
+  "title": "mas update integrate",
+  "description": "Output of `mas update integrate --json`."
+}

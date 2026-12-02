@@ -1,0 +1,20 @@
+name: Feature request
+description: A feature to add or to improve
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Need
+      description: What you want to be able to do, and for what use (launcher, Herald, other).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Perceived priority
+      options: [P0 essential, P1 important, P2 useful, P3 later]

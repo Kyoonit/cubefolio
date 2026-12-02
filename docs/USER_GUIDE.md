@@ -1,0 +1,437 @@
+# User guide
+
+This guide explains how to use Cubefolio day to day: install it, create a collection of images,
+keep it up to date, browse it, export it and back it up. It describes the application as built for
+version `1.0.0-beta.1`.
+
+> Cubefolio is an unofficial tool: it is not approved by or associated with Mojang or Microsoft.
+
+## 1. Before you start
+
+### What the application does
+
+The application starts a real copy of Minecraft: Java Edition, in the version you choose, and has it
+draw every block, every item and every entity. The images, transparent PNG files, are stored in
+**collections**. A collection holds the images of one version of the game. When Minecraft releases a
+new version, the application only redraws what changed and shows you each change before adding it.
+
+Two words come up often in the window:
+
+- **the engine**: the part of the application that works in the background (downloads, renders,
+  writes to the library);
+- **the capture agent**: the small module the application adds to its own copy of the game so that
+  the game draws the images. A version of Minecraft can only be rendered if a capture agent exists
+  for it.
+
+### Limits to know about
+
+- **Windows only**: Windows 10 or 11, 64-bit. A graphics card is required, because the game itself
+  draws the images.
+- **Unsigned installer.** The installer has no code-signing certificate for now (decision D-17).
+  Windows therefore shows a SmartScreen warning (section 2).
+- **Supported Minecraft versions**: only those that have a capture agent. Today these are 1.8,
+  1.12.2, 1.16.5, 1.20.1, 1.21.11, 26.2 and 26.3. Snapshots and other versions are listed but refused,
+  with the reason. Details are in [VERSION_COMPATIBILITY.md](VERSION_COMPATIBILITY.md).
+- **Internet connection**: needed the first time a version of the game is used (it is downloaded from
+  Mojang's official servers) and to look for updates.
+
+### Owning the game
+
+You need a Minecraft: Java Edition licence. The application only asks you to state it by ticking
+**"I own a Minecraft: Java Edition licence"**. Only this statement is kept, with its date. No account,
+password or session is asked for: the application never connects to a Microsoft or Mojang account.
+The application downloads Minecraft, Mojang's Java runtimes and the Fabric/Ornithe loader by itself,
+from official hosts only, and checks every file's fingerprint (SHA-1). The game files stay in the
+application's data folder and are never shared. Your own Minecraft installation is never read or
+changed.
+
+## 2. Install
+
+1. Download `Cubefolio-Setup-<version>.exe` from the files of the latest release on the GitHub
+   Releases page of `Kyoonit/cubefolio`. Releases marked "Pre-release" are betas.
+2. Optional, but recommended: compare the file's fingerprint with the one in the `SHA256SUMS.txt`
+   file of the same release. In a command prompt:
+   `certutil -hashfile Cubefolio-Setup-<version>.exe SHA256`.
+3. Run the file. Windows may show "Windows protected your PC". This message does not say the file is
+   dangerous: it only says that Microsoft does not know the publisher yet, because the installer is
+   not code-signed. Click **More info**, then **Run anyway**. If your antivirus holds the file back,
+   check the fingerprint, then allow it or download it again.
+4. The installer installs **for your Windows account only**: it does not ask for administrator
+   rights. It lets you choose the installation folder. It always creates a Start menu shortcut; the
+   desktop shortcut is only created if you tick **Create a shortcut on the desktop**. At the end, it
+   can start the application.
+
+Only one window of the application can be open at a time: starting it again brings the existing
+window to the front.
+
+## 3. First launch
+
+The **Welcome** page guides you through two steps: **Licence** and **Library**. The **Next** and
+**Back** buttons move from one step to the other.
+
+1. **Licence**: tick "I own a Minecraft: Java Edition licence". Without this box you cannot go to the
+   next step. The **Minecraft EULA** and **Usage guidelines** links open in your browser.
+2. **Library**: the folder where the collections will be stored. By default:
+   `C:\Users\<your name>\Documents\Cubefolio Library`. **Choose another folder** lets you pick
+   another one, on another drive for example. The folder cannot be the root of a drive, a network
+   path, the Minecraft folder (`.minecraft`) or a folder of the application. If the folder already
+   holds a library, it is opened. Finish with **Create the library** (or **Open the library** if it
+   already exists).
+
+The application writes nothing outside this folder and its own data folder, apart from the exports
+you ask for and the update cache (`%LOCALAPPDATA%\@masdesktop-updater`).
+
+### Where the application keeps its files
+
+| What | Where, by default | Can it be deleted? |
+|---|---|---|
+| Your library (the collections and their images) | `Documents\Cubefolio Library` | No: it is your work. Back it up (section 9). |
+| Settings (`settings.json`, licence statement) | `%APPDATA%\Cubefolio` | Yes, but you will have to go through the first launch again. |
+| Downloaded data (game versions, Java, thumbnails, game session logs) | `%LOCALAPPDATA%\Cubefolio` | Yes: everything is downloaded again when needed. The simplest way is **Settings → Cache**. |
+
+The exact locations are shown in **Settings → Folders**, with an **Open** button for each.
+
+## 4. The window at a glance
+
+On the left, the **navigation rail** lists the eight sections:
+
+| Section | Used for |
+|---|---|
+| **Dashboard** | See where the library stands and what to do next. A single main action is offered depending on the state. |
+| **Collections** | Create, open, generate, rename, duplicate, verify and export collections. |
+| **Explorer** | Browse the images, search, filter, open an element's sheet, compare. |
+| **Versions** | See the Minecraft versions, which ones are supported, and how much space they take. |
+| **Rendering Studio** | Follow live what the game does during a render. |
+| **Updates** | Update a collection to a new Minecraft version. |
+| **Reports** | Read the history of operations and verify the library. |
+| **Settings** | Set up the library, rendering, the game, the licence, the cache, exports, application updates and appearance. |
+
+At the top, a bar shows the library and its state. At the bottom, the **activity bar** shows the work
+in progress; a click leads to the screen concerned. Notifications appear at the bottom right.
+
+Handy shortcuts: `?` shows the list of shortcuts, `Ctrl+K` or `/` puts the cursor in the search,
+`Alt+1` to `Alt+8` open the sections in the order of the rail.
+
+## 5. Create a collection
+
+### The four kinds of collection
+
+| Kind | What it does |
+|---|---|
+| **Current** | Follows the latest stable version of Minecraft and is updated by difference. This is the kind to choose to always have recent images. |
+| **Historical** | Fixed on one version. It is **frozen** after its first integration: it can be read and verified, but never changes again. |
+| **Snapshot** | A Minecraft snapshot, to try what is coming. It keeps its version. |
+| **Custom** | Your own selection. It keeps its version. The window does not offer a button to freeze it at this time. |
+
+### The wizard
+
+In **Collections**, click **New collection**. The wizard has four steps; nothing is created before the
+last one.
+
+1. **Version**: choose the Minecraft version in the list. Only versions with a capture agent can be
+   chosen; for the others, the reason is written. **Show the snapshots** and **Show every version**
+   widen the list. Then give:
+   - a **Name**, shown in the application and editable later (suggested: `Vanilla <version>`);
+   - an **Id**: lower case letters, digits, dots, dashes and underscores. It names the collection's
+     folder and **never changes**;
+   - the **Kind** (see above). The version you choose suggests one.
+2. **Content**:
+   - the **Views**: **Inventory icons** (blocks and items as the inventory shows them), **Block views**
+     (each block in the world, in its states) and **Entity portraits** (mobs and other entities);
+   - the **Categories**: every category, or only those you tick;
+   - for entities: **Include the babies**, **Tropical fish** (named varieties, all or none) and
+     **Cameras** (three-quarter, front, side, back; each camera adds a portrait of every entity);
+   - the **Languages of the names**: English is always there; add for example `fr_fr`.
+3. **Render**: **Size of the images** (in pixels), **Margin (%)**, **Supersampling** (×1 fastest, ×4
+   smoothest edges but slower), **Enchantment glint** and **Size of the entities** (each fills its
+   image, or one shared scale so that a chicken stays smaller than a horse). The suggested values come
+   from **Settings → Rendering**.
+4. **Summary**: read it over, fix things with **Change**, then click **Create the collection**. The
+   collection is created **empty**, at revision 0.
+
+### Generate the images
+
+The collection's page opens. Click **Generate**.
+
+- The first time, the game version, its mod loader and its Java environment are downloaded from the
+  official servers, then checked.
+- A Minecraft window opens by itself. **Do not touch it** during the render: do not close it, do not
+  resize it, do not click in it. You can keep using the application. The game closes by itself at the
+  end.
+- Progress is shown on the collection's page, in the activity bar and in **Rendering Studio**.
+  **Cancel the generation** stops cleanly: the images already rendered are kept, and **Generate again**
+  will go faster.
+
+At the end, the **The first images are ready** panel says how many images are waiting. The collection
+does not change until you integrate them:
+
+- **Integrate…** opens a confirmation that says what is going to change. Confirm with **Integrate N
+  images**. The integration is written as a single block: if it is cut (a power failure, for
+  example), it is finished or undone the next time the library is opened;
+- **Discard…** throws away the waiting images; **Generate** will render them again.
+
+A **Historical** collection becomes frozen at that moment.
+
+On a collection's page you also find **Verify**, **Rename** (only the displayed name changes),
+**Duplicate** (the copy keeps the images and the profile, with its own history), **Export** and
+**Open the folder**, as well as the **History** of its operations.
+
+## 6. Update a collection
+
+When Minecraft releases a new stable version, the **Dashboard** announces it ("Minecraft X is out")
+with **See the update**. The **Updates** section shows it too: it reads Mojang's catalog and changes
+nothing. **Check again** reads that catalog again.
+
+Only a **Current** collection moves to a newer version. A Snapshot or Custom collection keeps its
+version: a preview renders it again with the same version. A frozen Historical collection is never
+updated.
+
+If no capture agent supports the new version yet, the screen says so ("No capture agent supports
+Minecraft X yet"): you have to wait for an application update that adds it (section 10).
+
+### 1. Preview
+
+In **Updates**, open the collection, then click **Preview Minecraft X** and confirm. The game only
+renders the elements whose sources changed, plus a small **control sample** picked at random. The
+**Render every element again** box renders everything: it is slower, and it finds changes the sources
+do not show. The screen recommends it when the control sample finds differences.
+
+Nothing changes in the collection during the preview. The result is a plan: **New**, **Modified**,
+**Removed**, **Failed**, **Unchanged**.
+
+### 2. Review
+
+Click **Review N elements**. Each new or modified element is shown, one by one. A modified element
+opens in the comparator: the collection's image next to the new render, with the reason for the
+change.
+
+- **Accept** (`A`), **Reject** (`R`), **Skip** (`S`), arrows `←` `→` to move, `U` or `Ctrl+Z` to undo
+  the last decision.
+- **Grouped decisions**: accept or reject a whole class, or everything still pending. Each grouped
+  decision is confirmed and can be undone.
+
+Decisions are saved in the plan; nothing is written to the collection yet.
+
+### 3. Integrate
+
+**Go to the integration**, then **Integrate…**: the confirmation says what changes and what stays as
+it is. Confirm with **Integrate**.
+
+- Replaced images are **archived**, never deleted (the collection's `ARCHIVE` folder).
+- An element removed from the game is marked as removed; its image is kept.
+- Rejected elements, or those left undecided, are not integrated: they keep their previous image and
+  come back at the next update.
+- Failed elements can be rendered again afterwards (**Render N elements again…**).
+
+After the integration: **Open the report**, or **See the new and modified elements in Explorer**. To
+give up on a preview, **Discard this preview…** throws away the waiting images without touching the
+collection.
+
+## 7. Explore and compare
+
+### Browse
+
+**Explorer** shows every element of a collection, as the game rendered it. Choose the collection at
+the top, then:
+
+- **Search**: by name, in English, or by identifier. One typo per word is tolerated.
+- **Filters**: type, render, category, creative tab, version added, whether new at the latest update,
+  status, variants, entity group. Each filter you set is shown and can be removed.
+- **Sort by** (game order, name, identifier), **Thumbnail size**, **Group the variants under their
+  element**.
+- **Entity gallery**: entities by group, their variants folded.
+
+### An element's sheet
+
+Click an image (or press `Enter` on the keyboard): its **Sheet** shows the image at full size and what
+is known about the element (identifiers, category, dimensions, versions, fingerprints, earlier images,
+variants). Actions: **Copy the identifier**, **Copy the key**, **Open the file**, **Show in its
+folder**, and **Regenerate this element** (the new image waits for your review in **Updates** before
+replacing the old one; refused on a frozen collection).
+
+### Compare
+
+- **In the other versions** (on the sheet): the element in each other collection of the library.
+  **Compare** opens the comparison, **Open there** opens the other collection, **See its whole
+  history** shows its image in each collection, from the oldest version to the newest. Choose two
+  points of the history to compare them. You therefore need several collections (for example a
+  Historical one on 1.20.1 and a Current one) to compare versions.
+- **Compare with another variant**: two variants of the same element.
+
+The comparator has four modes: **Side by side**, **Overlay** (with a slider), **Blink** and
+**Difference** (the pixels that change, in colour). Keys `1` to `4` change the mode, `+`, `-` and `0`
+set the zoom. The number of different pixels is shown.
+
+## 8. Export
+
+An export is a **standalone copy** meant for another program (a launcher, Herald, a website): the
+images, `export.json` and `index.json`, in a folder or a ZIP file. The collection is never changed,
+and you can keep working during the export.
+
+1. Click **Export** on a collection's page (the whole collection) or in **Explorer** (the selected
+   element or the search results).
+2. Choose the **Profile**:
+
+   | Provided profile | Contents |
+   |---|---|
+   | **Launcher** | 256 px images, PNG and JSON |
+   | **Herald** | 512 px images, PNG and JSON |
+   | **Archive** | Images at their original size, PNG, JSON and CSV, in a single ZIP file |
+   | **Web** | 128 px images, PNG, JSON and a catalogue page |
+   | **Sprite sheets 64 px** | Sheets of 64 px tiles on 32 columns, with the 64 px images and `index.json` |
+
+3. Give the **Destination folder** (a full path, for example `D:\Exports`, or **Choose a folder**) and
+   the **Name of the export**. **One ZIP file** writes a `.zip` instead of a folder.
+4. The **Summary** says what will be written: number of elements and files, estimated size, state of
+   the destination. Click **Export**.
+
+Export safety rules:
+
+- It never writes over other files: if the destination holds some, choose another name or another
+  folder.
+- If it finds a previous export in the same place, it offers **Replace the previous export**. The old
+  one goes to the Windows **Recycle Bin**, from where you can restore it. On a network share or a USB
+  drive, Windows has no Recycle Bin: the old one then stays alongside, renamed
+  `…replaced-<date>-<time>`, for you to delete yourself. The export result says where it is.
+- It never enlarges an image: a profile larger than the collection's images is refused.
+- It refuses a folder that is inside the Minecraft folder or that contains it, and writes nothing
+  there: choose a folder outside.
+- If cancelled or failed, it removes what it had started to write, so that nothing is left that looks
+  like a valid export.
+
+At the end: **Open the folder** (or **Show the ZIP file**). Your own profiles are created in
+**Settings → Export profiles** (**New profile**, or **Duplicate** a provided profile, which cannot be
+edited). The format of the exported files is described in [ASSET_FORMAT.md](ASSET_FORMAT.md).
+
+## 9. Back up your library
+
+The application already protects the library: each change is written as a single block and is
+finished or undone after an interruption, replaced images are archived, and a historical collection is
+frozen. But it makes **no backup** for you: a disk failure or an accidental deletion takes everything
+away. Keep a copy on another disk.
+
+**Back up**
+
+1. Wait until nothing is running (the activity bar is empty), then close the application.
+2. Copy the **whole** library folder (by default `Documents\Cubefolio Library`) to another disk or
+   personal storage. A single collection is copied with its `collections\<id>` folder, as long as you
+   also keep `library.json`, which declares it. The `library.lock` and `collection.lock` files do not
+   need to be copied.
+3. To check the copy: **Settings → Library → Change the folder**, choose the copy, then **Reports →
+   Verify the library**. Then go back to the usual folder the same way. Changing the folder does not
+   copy, move or delete anything. The verification only writes its report and one line of history in
+   the copy.
+
+**Verify regularly**: **Reports → Verify the library** checks every image and every file of every
+collection. Nothing is repaired: each anomaly comes with a suggested action. A missing image in a
+collection that is not frozen is rendered again (**Regenerate this element**); on a frozen
+collection, put the file back from your backup. A collection's **Verify** page does the same for that
+collection alone.
+
+**Restore**: put the backed-up folder back in place, then point the application at it (**Settings →
+Library → Change the folder**, or **Choose another folder** on the "The library cannot be found"
+screen). Then run a verification.
+
+Do not:
+
+- ever empty a collection's `TEMP` folder while the file `METADATA\journal.json` exists: it holds what
+  is needed to finish an interrupted change;
+- treat an export as a backup: the application cannot import an export back.
+
+## 10. Update the application
+
+Everything is set in **Settings → Updates**.
+
+| Setting | Default | Effect |
+|---|---|---|
+| **Channel**: **Stable** or **Beta** | Stable | Stable: tested versions only. Beta: pre-releases that come earlier and may be rough. |
+| **Check for updates automatically** | On | About 10 seconds after start, then every 6 hours. Nothing is downloaded or installed by this. |
+| **Download updates automatically** | Off | The download starts as soon as a version is found. Installing always waits for your approval. |
+
+The **Check for updates** button looks right away. When a version is found, a notification announces it
+("Version X is available"); the release notes can be read in the settings. Then:
+
+1. **Download**;
+2. **Install and restart**, or **Install when I close the application**.
+
+What the application guarantees:
+
+- **Signature checked.** Every update is signed. The signature is checked before the version is
+  offered to you, and the downloaded file's fingerprint is recomputed before installing. A file that
+  does not match is deleted, never run.
+- **No interruption.** The installation waits until no operation is running (generation, preview,
+  integration, export…) and the game is closed. The screen says what is running and offers you the
+  installation again afterwards.
+- **Your data stays.** An update touches neither your settings, nor your data, nor your library.
+- **No going back.** Switching from the Beta channel to the Stable channel does not reinstall an older
+  version: the application waits for a stable version newer than yours. Changing channel forgets what
+  the old channel had offered.
+
+Current limits:
+
+- A build that holds no release key shows "Updates are off: this build holds no release key to check
+  signatures with, so every update would be refused."
+- A development build shows "Updates are off in this build: it is a development build, not an
+  installed application."
+- The application looks for its updates on the public GitHub Releases page of `Kyoonit/cubefolio`. If
+  an update fails several times, download the installer from that page and run it: it replaces the
+  application while keeping your data.
+
+## 11. Uninstall
+
+Go through **Windows Settings → Apps**. Uninstalling removes the application and its shortcuts, and
+**keeps your settings, your downloaded data and your library**.
+
+It asks a single question, with **No** as the default: also delete the settings
+(`%APPDATA%\Cubefolio`) and the downloaded data (`%LOCALAPPDATA%\Cubefolio`: cache, game versions,
+thumbnails)?
+
+- The default library, in `Documents`, is **never** touched.
+- On **Yes**, these two folders are deleted entirely. If you placed anything else in them, move it
+  first.
+- The update cache (`%LOCALAPPDATA%\@masdesktop-updater`) remains after uninstalling, even on Yes. It
+  may hold an installer of about 117 MiB; delete it by hand if you wish.
+
+These choices are provisional (decision D-106) and may change before version 1.0.
+
+## 12. When something goes wrong
+
+General rule: an error screen says **what failed** and **what was not touched** ("Nothing was changed
+in the collection", for example). An error never leaves a collection half changed.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| Notification **The engine stopped** | The part that works in the background stopped. Running operations are interrupted; your collections are unchanged. | Nothing: it restarts by itself ("The engine is running again"). Otherwise, **Restart the engine**. Then run the interrupted operation again. |
+| **The library cannot be found** | The folder was moved, renamed, or is on a disconnected drive. Nothing was created in its place. | Reconnect the drive then **Try again**, or **Choose another folder** if the library was moved. |
+| Notification **Interrupted change** (Completed or Undone) | A change that was cut off (power failure, forced close) was finished or undone when the library was opened. | Nothing: the collection is consistent. You can verify it. |
+| **The generation of … was interrupted** | The game or the engine stopped before the end. The images already rendered are kept. | **Resume the generation** (Dashboard) or **Generate again** (collection page). |
+| **The preview of Minecraft X was cut** | An update preview stopped before the end. | **Resume the preview**: it restarts where it stopped. |
+| **Ownership of Minecraft not confirmed** | The licence is not stated. | **Settings → Game licence → State the licence**. |
+| **No capture agent is built for Minecraft X** | This version is not supported yet. | Wait for an application version that adds it. No other game version is used in its place. |
+| **The game did not connect in time**, **The game stopped unexpectedly**, **The game window was closed** | The game session failed or was closed. | Run the render again without touching the game window. Read the cause in **Rendering Studio** (**Cause of the stop**, **Full journal**). |
+| **Another operation is already working on it** | Two operations cannot change the same thing at the same time. | Wait for the first one to end (activity bar). |
+| **The disk is full** or **There is not enough free space on the disk** | No room left for images or downloads. | Free some space, for example **Settings → Cache → Clean the selection**: your collections are not touched. |
+| **Some images are missing from the disk** (Explorer) | Files were moved or deleted outside the application. | **Verify the library**, then follow the suggested actions (section 9). |
+| **This folder cannot hold the library** | Root of a drive, network path, Minecraft folder or application folder. | Choose a folder of your own on a local drive. |
+| **The window cannot reach the application** | The window could not connect to the engine. Nothing was read or changed. | **Reload the window**; if it keeps happening, restart the application. |
+| **Mojang could not be reached** | No network, or servers unavailable. | The application uses the saved copy of the version list. Try again later. |
+| **The signature of the update is not valid** or **The downloaded file is damaged** | The update was refused; nothing was installed. | Try again later; if it keeps happening, download the installer from the GitHub Releases page. |
+| **The update server could not be reached** | No network. | The application tries again by itself; **Check for updates** runs it right away. |
+
+Closing the window during an operation opens a question: **Stop and close** stops what is running
+cleanly (your collections stay as they were, a generation can resume), **Keep running** lets it finish.
+
+### Describing a problem
+
+- **Reports** lists every operation with its result. A report opens in the window, and **Open the HTML
+  page** opens it in the browser.
+- **Rendering Studio** shows the last lines of the game session's journal, and **Full journal** shows
+  the whole journal.
+- The logs of each game session (`session.log`, `game.log`) are in the `sessions` folder of the data
+  folder (**Settings → Folders → Data folder → Open**). Keep them before cleaning the **Session logs**
+  part of the cache.
+- The application's own log is the file `logs\main.log` in the data folder
+  (`%LOCALAPPDATA%\Cubefolio`); the previous one is `logs\main.1.log`. Attach them to your
+  description.
+- **Settings → About** gives the version of the application, of Electron, of Chromium and of Node.js:
+  note them down with your description.

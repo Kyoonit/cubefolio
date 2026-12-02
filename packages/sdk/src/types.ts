@@ -1,0 +1,290 @@
+// Public types of the formats this SDK reads (docs/ASSET_FORMAT.md, parts B and C), written by hand
+// so that the SDK depends on nothing (D-95). A test checks that the types of @mas/contracts, which
+// writes these files, are assignable to them.
+//
+// Enumerations are open: a value this SDK does not know is read as is (B.3: a consumer treats an
+// unknown `category` or `entity.group` as `other`). The lists of known values are exported below.
+
+/** `string & {}` keeps the known values in editor completion while any text is accepted. */
+type Open<Known extends string> = Known | (string & {})
+
+/** Known values of each enumeration in format 1.0, in the order of docs/ASSET_FORMAT.md. */
+export const ASSET_TYPES = ['block', 'item', 'entity'] as const
+export const RENDER_TYPES = ['inventory', 'blockstate', 'entity'] as const
+export const ASSET_CATEGORIES = [
+  'entities',
+  'blockstates',
+  'special',
+  'redstone',
+  'plants',
+  'equipment',
+  'blocks',
+  'items',
+  'other',
+] as const
+export const ASSET_STATUSES = ['active', 'removed'] as const
+export const ENTITY_GROUPS = [
+  'animal',
+  'aquatic',
+  'monster',
+  'villager',
+  'golem',
+  'vehicle',
+  'projectile',
+  'decoration',
+  'boss',
+  'other',
+] as const
+export const CAMERA_PRESETS = ['default', 'front', 'side', 'back'] as const
+
+/** Nature of an element: an item of a block is a `block`. */
+export type AssetType = Open<(typeof ASSET_TYPES)[number]>
+/** Kind of render: inventory icon, block view, entity portrait. */
+export type RenderType = Open<(typeof RENDER_TYPES)[number]>
+/** Category of A.3 (extensible by a minor: treat an unknown value as `other`). */
+export type AssetCategory = Open<(typeof ASSET_CATEGORIES)[number]>
+/** `removed`: the element no longer exists in the collection's version; its image is kept. */
+export type AssetStatus = Open<(typeof ASSET_STATUSES)[number]>
+/** Group of an entity (extensible by a minor: treat an unknown value as `other`). */
+export type EntityGroup = Open<(typeof ENTITY_GROUPS)[number]>
+export type CameraPreset = Open<(typeof CAMERA_PRESETS)[number]>
+export type CollectionKind = Open<'current' | 'historical' | 'snapshot' | 'custom'>
+export type GlintMode = Open<'off' | 'frozen'>
+
+/** Who wrote a file. */
+export interface Generator {
+  readonly name: string
+  readonly version: string
+}
+
+/** The collection an index or an export comes from (B.1). */
+export interface CollectionInfo {
+  readonly id: string
+  readonly name: string
+  readonly kind: CollectionKind
+  readonly minecraftVersion: string
+  readonly revision: number
+}
+
+/** How the collection was rendered (B.1). */
+export interface RenderSettings {
+  readonly size: number
+  readonly supersample: number
+  readonly background: string
+  readonly glint: GlintMode
+}
+
+/** Counts over every element of `assets`, removed ones included; a reader accepts partial lists. */
+export interface AssetCounts {
+  readonly total: number
+  readonly byType: { readonly [type: string]: number | undefined }
+  readonly byCategory: { readonly [category: string]: number | undefined }
+}
+
+/** Rectangle around the non-transparent pixels, inside the image. */
+export interface ContentBox {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/** Presence, tabs and order in the creative inventory (inventory icons only). */
+export interface AssetCreative {
+  readonly in: boolean
+  /** The game's creative tabs, in the game's order. */
+  readonly tabs: readonly string[]
+  /** Rank in the game's full creative listing; null when absent from it. */
+  readonly order: number | null
+}
+
+/** Before 1.13. */
+export interface AssetLegacy {
+  readonly numericId: number
+  readonly meta: number
+  readonly unlocalizedName: string
+}
+
+/** Entity portraits only. */
+export interface AssetEntity {
+  readonly group: EntityGroup
+  readonly spawnable: boolean
+  readonly camera: CameraPreset
+  readonly pixelsPerBlock: number
+}
+
+/** One element of the index (B.2). Identify it by `key`, find its image by `path` (D.2). */
+export interface Asset {
+  /** `<render>/<id>[#<variant>][@<camera>]`, unique in the collection and stable. */
+  readonly key: string
+  readonly id: string
+  readonly type: AssetType
+  readonly render: RenderType
+  readonly category: AssetCategory
+  readonly variant: string | null
+  readonly variantProps: { readonly [dimension: string]: string | number | boolean } | null
+  /** The game's English name (en_us). */
+  readonly name: string
+  /** Names by language; always holds en_us. */
+  readonly names: { readonly en_us: string; readonly [language: string]: string }
+  /** Relative to the folder given to openLibrary, with `/`: use `resolve(asset)`. */
+  readonly path: string
+  readonly width: number
+  readonly height: number
+  readonly contentBox: ContentBox
+  readonly transparent: boolean
+  /** SHA-256 of the PNG file. */
+  readonly sha256: string
+  /** `sha256:` and the SHA-256 of the decoded pixels. */
+  readonly pixelHash: string
+  /** null for entity portraits and block views. */
+  readonly creative: AssetCreative | null
+  /** null outside inventory icons. */
+  readonly maxStackSize: number | null
+  readonly status: AssetStatus
+  readonly renderedWith: string
+  readonly verifiedWith: string
+  readonly addedIn: string | null
+  readonly updatedIn: string | null
+  readonly removedIn: string | null
+  readonly legacy: AssetLegacy | null
+  readonly entity: AssetEntity | null
+}
+
+/** index.json (part B). */
+export interface AssetIndex {
+  readonly format: 'mas.asset-index'
+  readonly formatVersion: string
+  readonly generator: Generator
+  readonly generatedAt: string
+  readonly collection: CollectionInfo
+  readonly render: RenderSettings
+  readonly counts: AssetCounts
+  readonly assets: readonly Asset[]
+}
+
+/** One sheet of sheets/sprites.json (C.4). */
+export interface SpriteSheet {
+  /** File name in sheets/, `<group>-<n>.png`. */
+  readonly file: string
+  /** `inventory`, `blockstate`, `entity` (by render), `block`, `item`, `entity` (by type), or `all`. */
+  readonly group: string
+  readonly width: number
+  readonly height: number
+  /** Tiles on the sheet. */
+  readonly count: number
+}
+
+/** Where one element's tile is (C.4). */
+export interface Sprite {
+  /** Position of the sheet in `sheets`. */
+  readonly sheet: number
+  /** Number of the tile in its sheet, left to right then top to bottom. */
+  readonly index: number
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/** sheets/sprites.json (C.4). */
+export interface SpriteSheets {
+  readonly format: 'mas.sprite-sheets'
+  readonly formatVersion: string
+  readonly tile: number
+  readonly columns: number
+  readonly sheets: readonly SpriteSheet[]
+  /** By asset key, in the order of the index. */
+  readonly sprites: { readonly [key: string]: Sprite }
+}
+
+/** A sheet with the absolute path of its PNG. */
+export interface ResolvedSpriteSheet extends SpriteSheet {
+  readonly absolutePath: string
+}
+
+/** sprites.json as `sprites()` gives it: the sheets carry the absolute path of their PNG. */
+export interface ResolvedSpriteSheets extends Omit<SpriteSheets, 'sheets'> {
+  /** Absolute path of sprites.json. */
+  readonly file: string
+  readonly sheets: readonly ResolvedSpriteSheet[]
+}
+
+export type ExportLayout = Open<'category' | 'flat' | 'type'>
+export type ExportFormat = Open<'png' | 'json' | 'csv' | 'sprites' | 'catalogue'>
+export type SpriteGrouping = Open<'render' | 'type' | 'none'>
+
+/** Filters of an export profile; null keeps every value of that field. */
+export interface ExportInclude {
+  readonly types: readonly AssetType[] | null
+  readonly renders: readonly RenderType[] | null
+  readonly categories: readonly AssetCategory[] | null
+  readonly statuses: readonly AssetStatus[]
+  /** false: only the elements without a variant. */
+  readonly variants: boolean
+}
+
+export interface SpriteSheetSettings {
+  readonly tile: number
+  readonly columns: number
+  readonly maxSheetSize: number
+  readonly groupBy: SpriteGrouping
+}
+
+/** The export profile used (C.1). */
+export interface ExportProfile {
+  readonly name: string
+  readonly label: string | null
+  /** Side in pixels, or `source`. */
+  readonly size: 'source' | number
+  readonly layout: ExportLayout
+  readonly include: ExportInclude
+  readonly formats: readonly ExportFormat[]
+  readonly zip: boolean
+  readonly sprites: SpriteSheetSettings | null
+  readonly languages: readonly string[] | null
+}
+
+/** What the export took from the collection. */
+export interface ExportManifestScope {
+  readonly kind: Open<'collection' | 'categories' | 'keys'>
+  readonly categories: readonly AssetCategory[] | null
+  /** How many keys were chosen. */
+  readonly keys: number | null
+}
+
+/** export.json at the root of an export (C.2). */
+export interface ExportManifest {
+  readonly format: 'mas.export'
+  readonly formatVersion: string
+  readonly generator: Generator
+  readonly exportedAt: string
+  readonly collection: CollectionInfo
+  /** SHA-256 of the LIBRARY/index.json the export read. */
+  readonly sourceIndexSha256: string
+  readonly profile: ExportProfile
+  readonly scope: ExportManifestScope
+  /** Side of the exported images in pixels. */
+  readonly size: number
+  readonly counts: { readonly assets: number; readonly files: number; readonly bytes: number }
+  /** Relative to the export's root with `/`; null for a format not asked. */
+  readonly contents: {
+    readonly index: string | null
+    readonly csv: string | null
+    readonly sprites: string | null
+    readonly catalogue: string | null
+    readonly schemas: readonly string[]
+  }
+}
+
+/** Criteria of `filter`: each one given keeps the elements that match it (one value, or any of several). */
+export interface AssetFilter {
+  readonly type?: AssetType | readonly AssetType[] | undefined
+  readonly render?: RenderType | readonly RenderType[] | undefined
+  readonly category?: AssetCategory | readonly AssetCategory[] | undefined
+  /** Inventory icons listed in this creative tab (or in any of these). */
+  readonly creativeTab?: string | readonly string[] | undefined
+  readonly status?: AssetStatus | readonly AssetStatus[] | undefined
+  /** Entity portraits of this group (or of any of these). */
+  readonly entityGroup?: EntityGroup | readonly EntityGroup[] | undefined
+}

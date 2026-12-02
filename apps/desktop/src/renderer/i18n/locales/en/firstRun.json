@@ -1,0 +1,51 @@
+{
+  "title": "Welcome",
+  "intro": "Two short steps before the first collection: the game licence and the library folder.",
+  "legal": "{{product}} is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.",
+  "steps": {
+    "label": "Steps of the first launch",
+    "license": "Licence",
+    "library": "Library"
+  },
+  "error": {
+    "title": "This step could not be saved"
+  },
+  "license": {
+    "title": "Your game licence",
+    "description": "The images are rendered by the real game. Minecraft is downloaded from Mojang's official servers, only for a licence you own.",
+    "official": "The game files stay in the data folder of the application and are never shared.",
+    "eula": "Minecraft EULA",
+    "guidelines": "Usage guidelines",
+    "browser": "The links open in your browser.",
+    "notOpened": "The browser did not open the link.",
+    "attest": "I own a Minecraft: Java Edition licence",
+    "attestHint": "Only this statement is kept, with its date. No account, password or session is asked for.",
+    "attestedBadge": "Licence stated",
+    "attestedOn": "Stated on {{date}}, {{via}}",
+    "via": {
+      "cli": "from the command line",
+      "desktop": "from this window"
+    },
+    "noAccount": "The application never connects to a Microsoft or Mojang account."
+  },
+  "library": {
+    "title": "Library folder",
+    "description": "The collections are stored in this folder. It can be on another drive.",
+    "isDefault": "Default folder.",
+    "state": {
+      "reading": "Reading the folder…",
+      "missing": "This folder does not exist yet; it will be created.",
+      "notInitialized": "This folder holds no library yet; one will be created in it.",
+      "ready_one": "A library with {{count, number}} collection is already in this folder; it will be opened.",
+      "ready_other": "A library with {{count, number}} collections is already in this folder; it will be opened.",
+      "unreadable": "This folder cannot be read. Choose another one."
+    },
+    "overridden": "The folder is set by the {{variable}} environment variable and cannot be changed here.",
+    "choose": "Choose another folder",
+    "nothingElse": "Nothing is written outside this folder and the data folder of the application."
+  },
+  "finish": {
+    "create": "Create the library",
+    "open": "Open the library"
+  }
+}

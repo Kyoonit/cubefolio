@@ -1,0 +1,80 @@
+/*
+ * Style entry point of the window: Tailwind v4 bound to the design tokens of tokens.css, then the
+ * base rules and the classes of the components and of the window structure.
+ *
+ * Tailwind's own palette, fonts, sizes, radii and shadows are removed: a screen can only use the
+ * tokens (bg-surface, text-muted, border-line, text-changed, rounded-control, font-mono…). The
+ * spacing unit stays 0.25rem, so p-1, p-2, p-3, p-4, p-6, p-8 and p-12 are the 4 to 48 px scale.
+ * Fonts are loaded by fonts.ts (embedded files, never from the Internet).
+ */
+@import 'tailwindcss' source('../');
+@import './tokens.css';
+@import './base.css' layer(base);
+@import './components.css' layer(components);
+@import './layout.css' layer(components);
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--mas-bg);
+  --color-surface: var(--mas-surface);
+  --color-raised: var(--mas-surface-raised);
+  --color-line: var(--mas-line);
+  --color-line-strong: var(--mas-line-strong);
+  --color-text: var(--mas-text);
+  --color-muted: var(--mas-text-muted);
+  --color-faint: var(--mas-text-faint);
+  --color-accent: var(--mas-accent);
+  --color-on-accent: var(--mas-on-accent);
+  --color-accent-soft: var(--mas-accent-soft);
+  --color-new: var(--mas-new);
+  --color-new-soft: var(--mas-new-soft);
+  --color-changed: var(--mas-changed);
+  --color-changed-soft: var(--mas-changed-soft);
+  --color-removed: var(--mas-removed);
+  --color-removed-soft: var(--mas-removed-soft);
+  --color-danger: var(--mas-danger);
+  --color-hover: var(--mas-hover);
+  --color-selected: var(--mas-selected);
+
+  --font-*: initial;
+  --font-sans: var(--mas-font-sans);
+  --font-mono: var(--mas-font-mono);
+
+  --text-*: initial;
+  --text-xs: var(--mas-text-xs);
+  --text-xs--line-height: var(--mas-leading);
+  --text-sm: var(--mas-text-sm);
+  --text-sm--line-height: var(--mas-leading);
+  --text-base: var(--mas-text-base);
+  --text-base--line-height: var(--mas-leading);
+  --text-md: var(--mas-text-md);
+  --text-md--line-height: var(--mas-leading);
+  --text-lg: var(--mas-text-lg);
+  --text-lg--line-height: var(--mas-leading-tight);
+  --text-xl: var(--mas-text-xl);
+  --text-xl--line-height: var(--mas-leading-tight);
+
+  --font-weight-*: initial;
+  --font-weight-regular: var(--mas-weight-regular);
+  --font-weight-medium: var(--mas-weight-medium);
+  --font-weight-strong: var(--mas-weight-strong);
+
+  --radius-*: initial;
+  --radius-control: var(--mas-radius-control);
+  --radius-surface: var(--mas-radius-surface);
+  --radius-full: var(--mas-radius-pill);
+
+  --shadow-*: initial;
+  --shadow-overlay: var(--mas-shadow-overlay);
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --blur-*: initial;
+
+  --ease-*: initial;
+  --ease-out: var(--mas-ease-out);
+  --default-transition-duration: var(--mas-duration);
+  --default-transition-timing-function: var(--mas-ease-out);
+  --animate-*: initial;
+}

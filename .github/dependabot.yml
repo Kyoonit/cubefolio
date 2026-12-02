@@ -1,0 +1,53 @@
+# Weekly updates, grouped to limit the number of pull requests.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'Deps:'
+    groups:
+      npm-development:
+        dependency-type: development
+        patterns: ['*']
+      npm-production:
+        dependency-type: production
+        patterns: ['*']
+
+  - package-ecosystem: gradle
+    # Every agent build is standalone: add each agents/adapters/<family> created.
+    directories:
+      - /agents/common
+      - /agents/adapters/fabric-26
+      - /agents/adapters/fabric-1.21.5-1.21.11
+      - /agents/adapters/fabric-1.19.3-1.20.4
+      - /agents/adapters/fabric-1.15-1.16
+      - /agents/adapters/legacy-1.9-1.12
+      - /agents/adapters/legacy-1.8
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'Agent:'
+    groups:
+      gradle:
+        patterns: ['*']
+    ignore:
+      # Gson 2.2.4 is the one shipped with Minecraft 1.8 (allowed API) and 2.15.0 is used by the second
+      # test pass: both are chosen by hand (agents/README.md).
+      - dependency-name: com.google.code.gson:gson
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: 'CI:'
+    groups:
+      github-actions:
+        patterns: ['*']

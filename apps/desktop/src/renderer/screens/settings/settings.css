@@ -1,0 +1,123 @@
+/* Settings: one column of sections, reached from the page's own navigation (which wraps). */
+.mas-settings {
+  display: grid;
+  gap: var(--mas-space-6);
+  max-inline-size: 60rem;
+}
+
+.mas-settings__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  margin-block-start: calc(-1 * var(--mas-space-2));
+}
+
+.mas-settings__nav-item {
+  padding: var(--mas-space-1) var(--mas-space-2);
+  border: 0;
+  border-radius: var(--mas-radius-control);
+  background: none;
+  color: var(--mas-text-muted);
+  font: inherit;
+  font-size: var(--mas-text-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-settings__nav-item:hover {
+  background: var(--mas-hover);
+  color: var(--mas-text);
+}
+
+/* A section reached from the navigation stops under the title bar and the context bar. */
+.mas-settings__section {
+  scroll-margin-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px) + var(--mas-space-4));
+}
+
+.mas-settings__section-head {
+  display: grid;
+  gap: var(--mas-space-1);
+}
+
+.mas-settings__attested {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+/* ---- game memory */
+.mas-settings__memory {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+/* 8rem when there is room beside the value, on its own line otherwise, never wider than the column. */
+.mas-settings__range {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  max-inline-size: 18rem;
+  margin: 0;
+  accent-color: var(--mas-accent);
+  cursor: pointer;
+}
+
+.mas-settings__memory-value {
+  min-inline-size: min(6em, 100%);
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+}
+
+/* ---- cache */
+.mas-cache {
+  display: grid;
+  gap: var(--mas-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-cache__part + .mas-cache__part {
+  padding-block-start: var(--mas-space-3);
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-cache__items {
+  display: grid;
+  gap: var(--mas-space-2);
+  margin: var(--mas-space-2) 0 0;
+  padding: 0 0 0 var(--mas-space-8);
+  list-style: none;
+}
+
+.mas-cache__fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1) var(--mas-space-3);
+  min-inline-size: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-cache__operation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+@container (width < 30em) {
+  .mas-cache__items {
+    padding-inline-start: var(--mas-space-4);
+  }
+}

@@ -1,0 +1,177 @@
+// The commands the main process answers itself (owner `main` in the contract): what touches the
+// window or the system. Electron is given through `deps`, so the tests call the handlers directly.
+import path from 'node:path'
+import { EXPORT_FILES, FILE_FORMATS } from '@mas/contracts'
+import {
+  IpcCallError,
+  type AppInfo,
+  type EngineStatus,
+  type ExternalLink,
+  type IpcCommandName,
+  type UpdateInstallResult,
+  type UpdateState,
+} from '@mas/contracts/ipc'
+import { EXTERNAL_LINK_URLS } from '../../shared/product.ts'
+import type { CloseAnswer } from '../closeGuard.ts'
+import type { EngineReply } from '../engineHost.ts'
+import type { MainHandlers } from '../ipcRouter.ts'
+import type { WindowTheme } from './titleBar.ts'
+
+export interface MainCommandDeps {
+  readonly appInfo: () => AppInfo
+  readonly engine: {
+    readonly status: () => EngineStatus
+    readonly restart: () => EngineStatus
+    readonly request: (command: IpcCommandName, payload: unknown) => Promise<EngineReply>
+  }
+  /** The system folder picker, titled for its purpose; null when the user cancels. */
+  readonly chooseFolder: (purpose: FolderPurpose) => Promise<string | null>
+  readonly isDirectory: (folder: string) => Promise<boolean>
+  /** shell.openPath: an empty string on success, the error otherwise. */
+  readonly openPath: (folder: string) => Promise<string>
+  /** shell.showItemInFolder: shows a file selected in its folder (wave 08). */
+  readonly showItemInFolder: (file: string) => void
+  /** The file exists and is a regular file. */
+  readonly isFile: (file: string) => Promise<boolean>
+  /** The text of a small file (export.json, wave 09). */
+  readonly readTextFile: (file: string) => Promise<string>
+  readonly openExternal: (url: string) => Promise<void>
+  readonly setTheme: (theme: WindowTheme) => void
+  readonly answerClose: (answer: CloseAnswer) => Promise<void>
+  /** The update manager of the application (wave 10). */
+  readonly updates: {
+    readonly status: () => UpdateState
+    readonly check: () => Promise<UpdateState>
+    readonly download: () => Promise<UpdateState>
+    readonly install: (when: 'now' | 'on-quit') => Promise<UpdateInstallResult>
+  }
+  readonly log?: (message: string, detail?: unknown) => void
+}
+
+/** What a folder is chosen for: the title of the picker says it. */
+export type FolderPurpose = 'library' | 'export'
+
+/** export.json larger than this is not an export's manifest (a few kilobytes in practice). */
+const MANIFEST_MAX_BYTES = 1_000_000
+
+/** True when the folder holds an export.json of format mas.export (D-93: what a previous export is). */
+async function isExportFolder(deps: MainCommandDeps, folder: string): Promise<boolean> {
+  const manifest = path.join(folder, EXPORT_FILES.manifest)
+  if (!(await deps.isFile(manifest).catch(() => false))) return false
+  try {
+    const text = await deps.readTextFile(manifest)
+    if (text.length > MANIFEST_MAX_BYTES) return false
+    const value: unknown = JSON.parse(text)
+    return (
+      typeof value === 'object' &&
+      value !== null &&
+      'format' in value &&
+      value.format === FILE_FORMATS.exportManifest.format
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A path of this computer that is absolute and local: `D:\x` or `/x`. Anything else is refused
+ * before any disk access: relative paths, UNC shares (`\\host\share`, which would reach the
+ * network), device paths (`\\?\`, `\\.\`) and NUL characters.
+ */
+export function isLocalAbsolutePath(target: string): boolean {
+  if (target.includes('\0')) return false
+  return /^[A-Za-z]:[\\/]/.test(target) || /^\/(?![\\/])/.test(target)
+}
+
+/** The address of a named link, checked again before the system browser opens it. */
+export function externalLinkUrl(link: ExternalLink): string {
+  const url = Object.hasOwn(EXTERNAL_LINK_URLS, link) ? EXTERNAL_LINK_URLS[link] : undefined
+  if (url === undefined || new URL(url).protocol !== 'https:') {
+    throw new IpcCallError({ code: 'invalid-request', message: `unknown external link: ${String(link)}` })
+  }
+  return url
+}
+
+export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
+  return {
+    'app.info': () => deps.appInfo(),
+    'engine.status': () => deps.engine.status(),
+    'engine.restart': () => deps.engine.restart(),
+    'dialog.chooseFolder': async ({ purpose }) => ({ path: await deps.chooseFolder(purpose) }),
+    'shell.openFolder': async (payload) => {
+      const reply = await deps.engine.request('paths.folder', payload)
+      if (!reply.ok) throw new IpcCallError(reply.error)
+      const folder = (reply.result as { path: string }).path
+      if (!(await deps.isDirectory(folder).catch(() => false))) {
+        throw new IpcCallError({ code: 'not-found', message: 'the folder does not exist', detail: folder })
+      }
+      const problem = await deps.openPath(folder)
+      if (problem !== '') deps.log?.('the folder could not be opened', problem)
+      return { opened: problem === '' }
+    },
+    'shell.openImage': async ({ action, ...image }) => {
+      const reply = await deps.engine.request('paths.image', image)
+      if (!reply.ok) throw new IpcCallError(reply.error)
+      const file = (reply.result as { path: string }).path
+      if (!(await deps.isFile(file).catch(() => false))) {
+        throw new IpcCallError({ code: 'not-found', message: 'the image does not exist', detail: file })
+      }
+      if (action === 'reveal') {
+        deps.showItemInFolder(file)
+        return { opened: true }
+      }
+      const problem = await deps.openPath(file)
+      if (problem !== '') deps.log?.('the image could not be opened', problem)
+      return { opened: problem === '' }
+    },
+    'shell.openReport': async (payload) => {
+      const reply = await deps.engine.request('paths.report', payload)
+      if (!reply.ok) throw new IpcCallError(reply.error)
+      const file = (reply.result as { html: string }).html
+      if (!(await deps.isFile(file).catch(() => false))) {
+        throw new IpcCallError({ code: 'not-found', message: 'the report page does not exist', detail: file })
+      }
+      const problem = await deps.openPath(file)
+      if (problem !== '') deps.log?.('the report could not be opened', problem)
+      return { opened: problem === '' }
+    },
+    'shell.openExport': async ({ path: target }) => {
+      // Only what an export wrote: a .zip file shown in its folder, or a folder with its export.json.
+      if (!isLocalAbsolutePath(target)) return { opened: false }
+      if (target.toLowerCase().endsWith('.zip')) {
+        if (!(await deps.isFile(target).catch(() => false))) return { opened: false }
+        deps.showItemInFolder(target)
+        return { opened: true }
+      }
+      if (!(await deps.isDirectory(target).catch(() => false)) || !(await isExportFolder(deps, target))) {
+        return { opened: false }
+      }
+      const problem = await deps.openPath(target)
+      if (problem !== '') deps.log?.('the export could not be opened', problem)
+      return { opened: problem === '' }
+    },
+    'shell.openExternal': async ({ link }) => {
+      const url = externalLinkUrl(link)
+      try {
+        await deps.openExternal(url)
+        return { opened: true }
+      } catch (error) {
+        deps.log?.('the link could not be opened', error instanceof Error ? error.message : error)
+        return { opened: false }
+      }
+    },
+    'window.setTheme': ({ theme }) => {
+      deps.setTheme(theme)
+      return {}
+    },
+    'appUpdate.status': () => deps.updates.status(),
+    'appUpdate.check': () => deps.updates.check(),
+    'appUpdate.download': () => deps.updates.download(),
+    'appUpdate.install': ({ when }) => deps.updates.install(when),
+    'app.answerClose': ({ answer }) => {
+      // Answered at once: with `stop-and-close` the window goes away once the engine has stopped.
+      void deps.answerClose(answer)
+      return {}
+    },
+  }
+}

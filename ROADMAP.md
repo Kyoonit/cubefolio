@@ -1,0 +1,47 @@
+# Roadmap
+
+Last updated: 30 November 2026.
+
+## Where the project stands
+
+The application is feature-complete for its first public release, **1.0.0-beta.1**: real rendering
+of blocks, items and entities on seven exact Minecraft versions (1.8, 1.12.2, 1.16.5, 1.20.1,
+1.21.11, 26.2, 26.3), libraries and collections, differential updates, exports, the `mas` command
+line, the TypeScript SDK, a Windows installer and signed updates. It was built in twelve development
+stages (waves 00 to 11), whose detailed reports are kept in the project's archived private
+repository; the decisions they took are in [`docs/TECHNICAL_DECISIONS.md`](docs/TECHNICAL_DECISIONS.md).
+
+## Milestones
+
+| Milestone | Condition | Reached |
+|---|---|---|
+| Feasibility proved | The seven witness renders on a recent and a historical version | 27 November 2026 |
+| Complete rendering engine | Blocks, items, entities, six version families | 30 November 2026 |
+| Updatable library | First real differential update | 30 November 2026 |
+| Usable application | Complete window, explorer, studio, exports | 30 November 2026 |
+| First public installer | `v1.0.0-beta.1` published on this repository's releases | |
+| Stable version | `v1.0.0` published | |
+
+## Next
+
+| Priority | Change |
+|---|---|
+| P1 | **More Minecraft versions, snapshots included.** Today every version without a capture agent, every snapshot and pre-release included, is listed but refused. |
+| P1 | Windows 11 trial of the installer and of real rendering |
+| P2 | Resource packs: a library rendered with a pack, vanilla compared with a pack |
+| P2 | Equipped entities: armour, saddles, held items |
+| P2 | Rename suggestions between versions |
+| P2 | Version families on demand (1.13, 1.14, 1.17 to 1.19.2, 1.20.5 to 1.21.4) |
+| P3 | Entity poses and animations |
+| P3 | Modded content |
+| P3 | Linux and macOS |
+
+Full ranking: [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md), section 10.
+
+## Recurring maintenance
+
+| Event | Procedure |
+|---|---|
+| New Minecraft version | [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md), "Adding a Minecraft version" |
+| New major version of Electron or Node.js | Dependency update on a dedicated branch, `npm run check` and the end-to-end tests |
+| Change to the export format | Rules of [`docs/ASSET_FORMAT.md`](docs/ASSET_FORMAT.md), part B.3 |

@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "mas-visual-expectations/1"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 9007199254740991
+        },
+        "supersample": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 1
+            },
+            {
+              "type": "number",
+              "const": 2
+            },
+            {
+              "type": "number",
+              "const": 4
+            }
+          ]
+        }
+      },
+      "required": [
+        "size",
+        "supersample"
+      ]
+    },
+    "witnesses": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "witness": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]+$"
+          },
+          "render": {
+            "type": "string",
+            "enum": [
+              "inventory",
+              "blockstate",
+              "entity"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9_.-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "camera": {
+            "default": "default",
+            "type": "string",
+            "enum": [
+              "default",
+              "front",
+              "side",
+              "back"
+            ]
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contentCoverage": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "max": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ]
+          },
+          "aspect": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "max": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ]
+          },
+          "meanAlphaOfContent": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "max": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ]
+          },
+          "dominantHue": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "degrees": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 360
+                  },
+                  "tolerance": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 180
+                  }
+                },
+                "required": [
+                  "degrees",
+                  "tolerance"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "differsFrom": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "sameSilhouetteAs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "witness",
+          "render",
+          "id",
+          "variant",
+          "why"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "settings",
+    "witnesses"
+  ],
+  "title": "MAS visual expectations",
+  "description": "Measures the witness renders of one version must meet."
+}

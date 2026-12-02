@@ -1,0 +1,80 @@
+/* The Updates section and the review of an update (wave 08, sections 6.2 and 6.3). The rest of the
+   page uses the parts shared with the collections screens (../collections/screens.css). Nothing
+   scrolls inside the page: lines wrap, then columns stack (container queries). */
+
+/* A column of parts, each as wide as its box. */
+.mas-updates-stack {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A long key or path breaks instead of widening the page. */
+.mas-updates-wrap {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+
+/* The state of a collection in the list: its badge, then its sentence, wrapping. */
+.mas-updates-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+/* Lines of an impact or a result, as a plain list. */
+.mas-updates-lines {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding-inline-start: var(--mas-space-6);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What an integration changes, next to what it leaves alone; one under the other when narrow. */
+.mas-updates-impact {
+  display: grid;
+  gap: var(--mas-space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-inline-size: 0;
+}
+
+@container mas-page (width < 40rem) {
+  .mas-updates-impact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The review: the filter, the counters and the moves, wrapping onto lines. */
+.mas-updates-review-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mas-space-3) var(--mas-space-4);
+  min-inline-size: 0;
+}
+
+/* The element under review: its images, then its facts and decisions beside them when there is room. */
+.mas-updates-review-entry {
+  display: grid;
+  gap: var(--mas-space-4);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+@container mas-page (width < 52rem) {
+  .mas-updates-review-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mas-updates-review-image {
+  display: grid;
+  min-inline-size: 0;
+}

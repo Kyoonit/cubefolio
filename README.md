@@ -1,0 +1,204 @@
+<div align="center">
+
+<img src="assets/branding/cubefolio-256.png" alt="Cubefolio" width="96" height="96">
+
+# Cubefolio
+
+**Every block, item and entity of Minecraft: Java Edition, rendered by the game itself.**<br>
+Transparent PNGs, version by version, kept up to date in a local library.
+
+<a href="https://github.com/Kyoonit/cubefolio/releases"><img alt="Download for Windows 10 / 11" src="https://img.shields.io/badge/Download-Windows%2010%20%2F%2011-22c55e?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-0ea5e9?style=for-the-badge"></a>
+
+<img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-explorer.png" alt="The Explorer: every rendered element of a collection" width="900">
+
+</div>
+
+## What it does
+
+Cubefolio downloads the Minecraft version you choose, starts the real game client with a small
+capture mod, and lets the game draw every block and item the way the creative inventory shows them,
+and every entity in a dedicated studio. The result is a folder of transparent PNG images with a
+versioned JSON index, ready for a launcher, a website, a wiki or any other tool.
+
+When a new Minecraft version comes out, Cubefolio renders only what is new or changed, shows you the
+differences, and updates your collection once you approve them.
+
+## Features
+
+- **Real rendering.** Every image comes from the rendering engine of the Minecraft version it
+  belongs to. There is no imitation renderer and no fallback image: if an element cannot be
+  rendered, Cubefolio says so.
+- **Collections.** Historical collections are frozen on one version; the **Current** collection
+  follows the latest stable release; **Snapshot** and **Custom** collections keep the version you
+  pick.
+- **Differential updates.** Preview what a new version changes (new, modified and removed
+  elements), compare images side by side, then accept or reject before anything is written.
+- **Safe library.** Every write is transactional; nothing is ever deleted automatically; an
+  interrupted change is finished or rolled back on the next start.
+- **Exports.** Built-in profiles for a launcher (256 px), Herald (512 px), the web (128 px with a
+  catalogue page), an archive (source size, PNG, JSON and CSV in one ZIP) and sprite sheets, plus
+  your own profiles. A TypeScript SDK (`packages/sdk`) reads a library from another program.
+- **Command line.** Everything the window does is also available from `mas`, the command-line tool
+  (`packages/cli`).
+- **Isolated.** Cubefolio never reads or changes your own Minecraft installation, never asks for
+  your Microsoft account, and downloads only from Mojang's and the mod loaders' official servers,
+  checking every file's fingerprint.
+- **Signed updates.** The installed application checks this repository's releases. Every update is
+  signed and verified before it is offered.
+
+## Minecraft versions
+
+The Versions screen lists every Minecraft: Java Edition version from Mojang's official manifest:
+releases and, when you tick **Show the snapshots**, snapshots, pre-releases and release candidates.
+
+A version can be rendered only when a capture agent has been built and tested for it. Today that
+is **seven exact versions**:
+
+| Minecraft | Capture agent family | Loader |
+|---|---|---|
+| 26.3 | `fabric-26` | Fabric |
+| 26.2 | `fabric-26` | Fabric |
+| 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
+| 1.20.1 | `fabric-1.19.3-1.20.4` | Fabric |
+| 1.16.5 | `fabric-1.15-1.16` | Fabric |
+| 1.12.2 | `legacy-1.9-1.12` | Ornithe (Fabric Loader) |
+| 1.8 | `legacy-1.8` | Ornithe (Fabric Loader) |
+
+A family is named after the range of versions its code targets; only the exact versions above are
+declared and tested.
+
+**Snapshots and pre-releases are listed but not rendered yet.** Any version without an agent,
+including every snapshot and pre-release, is marked **Not supported** and refused before anything is
+downloaded. Support for more versions, snapshots included, is planned. Details and the procedure to
+add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
+[`docs/MAINTENANCE.md`](docs/MAINTENANCE.md).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-dashboard.png" alt="Dashboard"><br><b>Dashboard</b>: your collections, what is running and what needs attention.</td>
+    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-versions.png" alt="Versions"><br><b>Versions</b>: every Minecraft version, installed in Cubefolio's own folder.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-collection.png" alt="New collection"><br><b>New collection</b>: pick a version and what to render.</td>
+    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-element.png" alt="Element details"><br><b>Element details</b>: the image, its identifiers and its history.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-exports.png" alt="Exports"><br><b>Exports</b>: ready-made profiles or your own.</td>
+    <td width="50%"><img src="https://github.com/Kyoonit/cubefolio/releases/download/v1.0.0-beta.1/screenshot-settings.png" alt="Settings"><br><b>Settings</b>: library, game, updates and storage.</td>
+  </tr>
+</table>
+
+Screenshots are attached to the [releases](https://github.com/Kyoonit/cubefolio/releases) rather
+than stored in Git: they show images rendered by Minecraft, and nothing from the game is kept in
+this repository.
+
+## Download and install
+
+1. Open the [releases page](https://github.com/Kyoonit/cubefolio/releases) and download
+   `Cubefolio-Setup-<version>.exe` from the newest release. Betas are marked **Pre-release**.
+2. Run it. The installer works for your Windows account only and asks for no administrator rights.
+   You can choose the folder and add a desktop shortcut.
+3. **Windows SmartScreen**: the installer is not code-signed yet, so Windows may show "Windows
+   protected your PC". Click **More info**, then **Run anyway**. You can first compare the file's
+   fingerprint with `SHA256SUMS.txt` from the same release:
+   `certutil -hashfile Cubefolio-Setup-<version>.exe SHA256`.
+4. On first start, confirm that you own Minecraft: Java Edition and choose where your library
+   lives (by default `Documents\Cubefolio Library`). Then create your first collection.
+
+Nothing else is needed: Cubefolio downloads the game, Mojang's Java runtime and the mod loader
+itself, from the official servers, the first time a version is used.
+
+### Requirements
+
+- Windows 10 or 11, 64-bit, with a graphics card that runs Minecraft: Java Edition.
+- A Minecraft: Java Edition licence. Cubefolio asks you to confirm it; it never connects to a
+  Microsoft or Mojang account.
+- An internet connection the first time each version is used, and disk space for the game
+  versions and your library.
+
+### Updates
+
+Cubefolio checks for updates about 10 seconds after start and then every 6 hours (Settings →
+Updates). Downloading and installing always wait for your approval, and an update never touches
+your settings, data or library. The **Stable** channel (default) receives stable releases; choose
+**Beta** to receive pre-releases too.
+
+### Uninstall
+
+Uninstalling removes the application and its shortcuts. Your settings, downloaded data and library
+are kept; the uninstaller offers, with **No** as the default, to delete the settings and downloaded
+data. Your library is never deleted.
+
+## Build from source
+
+You need Git, Node.js 24 (npm 11), and a JDK 25 for the capture agents.
+
+```powershell
+git clone https://github.com/Kyoonit/cubefolio.git
+cd cubefolio
+npm ci
+npm run agents:build
+npm run dist
+```
+
+The installer is written to `apps/desktop/dist/Cubefolio-Setup-<version>.exe`. For development,
+`npm run dev` starts the application and `npm run check` runs the checks (lint, types, repository
+hygiene, documentation links). The full guide is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+This repository holds the code and everything that builds it. The automated tests (unit, interface,
+end-to-end and real-game tests) are not published: the maintainer runs them in a development copy
+before each release, then exports the code here
+([decision D-135](docs/TECHNICAL_DECISIONS.md#d-135--the-public-repository-holds-the-code-and-its-build-not-the-tests)).
+
+### Repository layout
+
+| Folder | Technology | Role |
+|---|---|---|
+| `apps/desktop` | Electron, React, TypeScript | The application |
+| `packages/core` | TypeScript (Node.js) | The engine, without any interface: versions, render sessions, libraries, differences, exports |
+| `packages/contracts` | zod | Every data format, defined once |
+| `packages/cli` | TypeScript | The `mas` command line |
+| `packages/sdk` | TypeScript | Reads an exported library from another program |
+| `agents/` | Java, Gradle, Fabric, Ornithe | The capture agents loaded into the game, one build per version family |
+| `scripts/` | Node.js | Builds the capture agents, checks the repository, release chain |
+| `docs/` | Markdown | Documentation |
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Using the application |
+| [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) | Supported Minecraft versions |
+| [`docs/ASSET_FORMAT.md`](docs/ASSET_FORMAT.md) | Library and export format, for integrators |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture |
+| [`docs/RENDERING_GUIDE.md`](docs/RENDERING_GUIDE.md) | How rendering works |
+| [`docs/AGENT_PROTOCOL.md`](docs/AGENT_PROTOCOL.md) | Engine ⇄ capture agent protocol |
+| [`docs/TECHNICAL_DECISIONS.md`](docs/TECHNICAL_DECISIONS.md) | Risks, decisions and alternatives |
+| [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) | Product specification |
+| [`docs/UI_DESIGN.md`](docs/UI_DESIGN.md) | Interface design rules |
+| [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md) | Maintenance, adding a Minecraft version |
+| [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) | Publishing a release |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
+
+## Limitations
+
+- Windows only, and tried on Windows 10 so far; Windows 11 is targeted but not yet tried.
+- Seven Minecraft versions render today; snapshots and pre-releases are listed but refused.
+- The installer is not code-signed, hence the SmartScreen warning.
+- More known limitations are listed in the [changelog](CHANGELOG.md).
+
+## Contributing and security
+
+Issues and pull requests are welcome: see [`CONTRIBUTING.md`](CONTRIBUTING.md). Please report
+security problems privately, as explained in [`SECURITY.md`](SECURITY.md).
+
+## License
+
+Cubefolio is released under the [MIT License](LICENSE). The game files are downloaded from Mojang's
+servers onto your computer and are never redistributed. Minecraft is a trademark of Mojang
+Synergies AB.
+
+<sub>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</sub>

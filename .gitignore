@@ -1,0 +1,111 @@
+# =====================================================================
+# Cubefolio — .gitignore
+# Golden rule: the repository holds code and documentation.
+# It NEVER holds game files, generated images or secrets.
+# scripts/check-repo-hygiene.mjs checks the same thing (npm run check).
+# =====================================================================
+
+# --- Node / TypeScript / Electron -------------------------------------
+node_modules/
+out/
+# Test build of the application (npm run test:e2e), separate from the production build.
+out-e2e/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+test-results/
+playwright-report/
+
+# --- Java / Gradle (capture agents) --------------------------------
+.gradle/
+agents/**/build/
+agents/**/run/
+agents/**/bin/
+agents/dist/
+*.class
+hs_err_pid*.log
+replay_pid*.log
+
+# --- Minecraft files: never in the repository -------------------------
+# Every .jar is ignored, except the Gradle wrapper (build tool).
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+.minecraft/
+.mas-data/
+mas-data/
+minecraft-store/
+runtimes/
+instances/
+saves/
+resourcepacks/
+shaderpacks/
+*.mca
+*.zip
+
+# --- Libraries and generated images ---------------------------------
+Minecraft Asset Library/
+Cubefolio Library/
+library-output/
+reference-gallery/
+contact-sheets/
+LIBRARY/
+NEW/
+UPDATED/
+ARCHIVE/
+TEMP/
+staging/
+# Git on Windows ignores case (core.ignorecase): `LIBRARY/` would also catch the engine's
+# `library/` source folders.
+!packages/**/library/
+
+# Images are ignored everywhere, except in the allow-listed folders (application identity,
+# documentation diagrams, synthetic test images made by us, never taken from Minecraft).
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.bmp
+*.tga
+*.ico
+!assets/branding/**
+!apps/desktop/build/**
+!apps/desktop/resources/**
+!docs/images/**
+!tests/fixtures/synthetic/**
+# Produced when the installer is built (scripts/release/generateNotices.mjs), never committed.
+apps/desktop/resources/licenses/THIRD_PARTY_NOTICES.txt
+
+# --- Secrets, accounts, sessions ---------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.token
+launcher_accounts.json
+launcher_profiles.json
+launcher_msa_credentials.bin
+usercache.json
+*.session
+
+# --- Logs, temporary files, system, editors --------------------------
+logs/
+*.log
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+.claude/worktrees/

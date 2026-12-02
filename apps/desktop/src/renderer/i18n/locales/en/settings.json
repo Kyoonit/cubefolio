@@ -1,0 +1,267 @@
+{
+  "title": "Settings",
+  "description": "Every choice is saved as soon as it is made.",
+  "loading": "Reading the settings…",
+  "saveFailed": "The setting could not be saved",
+  "unreadable": {
+    "title": "The settings could not be read",
+    "untouched": "Nothing was changed."
+  },
+  "nav": {
+    "label": "Sections of the settings"
+  },
+  "library": {
+    "title": "Library",
+    "description": "The folder that holds the collections.",
+    "open": "Open the folder",
+    "change": "Change the folder",
+    "create": "Create the library here",
+    "overridden": "The folder is set by the {{variable}} environment variable and cannot be changed here.",
+    "changeNote": "Changing the folder copies, moves or deletes nothing: the collections of the current folder stay where they are.",
+    "changeFailed": "The folder could not be changed",
+    "actionFailed": "The library could not be created"
+  },
+  "rendering": {
+    "title": "Rendering",
+    "description": "The settings proposed for a new collection.",
+    "size": {
+      "label": "Image size",
+      "hint": "Width and height of each image, in pixels.",
+      "value": "{{size}} px"
+    },
+    "supersample": {
+      "label": "Supersampling",
+      "hint": "Renders larger, then reduces, for smoother edges. Slower.",
+      "value": "×{{factor}}"
+    },
+    "glint": {
+      "label": "Enchantment glint",
+      "hint": "Whether enchanted items show their glint, frozen at a fixed moment.",
+      "off": "Off",
+      "frozen": "Frozen"
+    },
+    "entityScale": {
+      "label": "Entity scale",
+      "hint": "Each entity fills its image, or all share one scale to keep their sizes comparable.",
+      "fit": "Fit each one",
+      "shared": "Shared scale"
+    },
+    "existing": "Existing collections keep the settings they were created with.",
+    "reset": "Back to the default values"
+  },
+  "game": {
+    "title": "Game",
+    "description": "How the game is started for the renders.",
+    "memory": {
+      "label": "Game memory",
+      "hint": "Between {{min}} and {{max}}.",
+      "value": "{{value}} MiB",
+      "default": "Default: {{value}}"
+    }
+  },
+  "license": {
+    "title": "Game licence",
+    "description": "Minecraft is downloaded from Mojang's official servers only for a licence you own.",
+    "missing": "Licence not stated",
+    "attest": "I own a Minecraft: Java Edition licence",
+    "attestHint": "Only this statement is kept, with its date. No account, password or session is asked for.",
+    "confirm": "State the licence",
+    "attested": "Licence stated",
+    "attestedOn": "Stated on {{date}}, {{via}}",
+    "via": {
+      "cli": "from the command line",
+      "desktop": "from this window"
+    }
+  },
+  "links": {
+    "eula": "Minecraft EULA",
+    "guidelines": "Usage guidelines",
+    "browser": "The links open in your browser.",
+    "openFailed": "The link could not be opened",
+    "notOpened": "The browser did not open the link."
+  },
+  "cache": {
+    "title": "Cache",
+    "description": "What the application downloaded or prepared to run the game. It can be cleaned at any time: it is downloaded again when needed.",
+    "unreadable": "The cache could not be read",
+    "total": "In total: {{size}}",
+    "refresh": "Read again",
+    "parts": {
+      "store": {
+        "label": "Game versions",
+        "description": "Game files of each version, checked by their fingerprint."
+      },
+      "runtimes": {
+        "label": "Java runtimes",
+        "description": "The Java runtimes that start the game."
+      },
+      "instances": {
+        "label": "Game instances",
+        "description": "The isolated folders the game runs in."
+      },
+      "sessions": {
+        "label": "Session logs",
+        "description": "The logs and traces of past game sessions."
+      },
+      "catalog": {
+        "label": "Version list",
+        "description": "The list of versions read from Mojang's servers."
+      }
+    },
+    "partDescription_one": "{{description}} {{size}} · {{count, number}} file",
+    "partDescription_other": "{{description}} {{size}} · {{count, number}} files",
+    "inUse": "In use",
+    "blocked": "A game instance is in use: the cache can be cleaned once it is closed.",
+    "clean": "Clean the selection",
+    "selected": "Selected: {{size}}",
+    "progress": "{{stage}} · {{progress}}",
+    "freed": "{{size}} freed",
+    "notCleaned": "The cache was not cleaned.",
+    "startFailed": "The cleaning could not start",
+    "item": "{{name}} · {{size}}",
+    "versionItem": "Version {{id}} · {{size}}",
+    "confirm": {
+      "title": "Clean the cache?",
+      "description": "About {{size}} will be freed. What is deleted is downloaded again when a render needs it.",
+      "confirm": "Clean"
+    },
+    "untouched": {
+      "collections": "Your collections and their images",
+      "minecraft": "Your own Minecraft installation",
+      "settings": "Your settings and your licence statement"
+    }
+  },
+  "appearance": {
+    "title": "Appearance",
+    "theme": "Theme",
+    "hint": "The system theme follows the light or dark mode of Windows."
+  },
+  "folders": {
+    "title": "Folders",
+    "description": "Where the application keeps its data, its logs and its settings.",
+    "data": "Data folder",
+    "logs": "Logs",
+    "config": "Settings file",
+    "open": "Open",
+    "overridden": "Set by the {{data}} and {{config}} environment variables when they are defined.",
+    "openFailed": "The folder could not be opened",
+    "notOpened": "The file explorer did not open the folder."
+  },
+  "about": {
+    "title": "About",
+    "unreadable": "The details of the application could not be read",
+    "product": "Application",
+    "version": "Version",
+    "devVersion": "{{version}} (development)",
+    "electron": "Electron",
+    "chrome": "Chromium",
+    "node": "Node.js",
+    "platform": "System",
+    "legal": "{{product}} is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft."
+  },
+  "exports": {
+    "title": "Export profiles"
+  },
+  "updates": {
+    "title": "Updates",
+    "description": "The application looks for new versions on its public release page. It checks the signature and the fingerprint of every update, and never installs one without your say.",
+    "unreadable": "The state of the updates could not be read",
+    "installed": "Installed version",
+    "channel": {
+      "label": "Channel",
+      "stable": "Stable",
+      "beta": "Beta",
+      "hint": {
+        "stable": "Tested versions only.",
+        "beta": "Pre-releases that come earlier and may be rough."
+      },
+      "noDowngrade": "Version {{version}} is a pre-release. Choosing stable does not go back: the application waits for a stable version higher than this one."
+    },
+    "autoCheck": {
+      "label": "Check for updates automatically",
+      "hint": "At start and then now and then. Nothing is downloaded or installed by this."
+    },
+    "autoDownload": {
+      "label": "Download updates automatically",
+      "hint": "The download starts as soon as a version is found. Installing always waits for you."
+    },
+    "check": "Check for updates",
+    "checkedAt": "Checked on {{time}}.",
+    "idle": "No check yet since the application started.",
+    "checking": "Checking for a new version…",
+    "actionFailed": "The request did not reach the application",
+    "phase": {
+      "available": "Available",
+      "downloading": "Downloading",
+      "downloaded": "Downloaded"
+    },
+    "upToDate": {
+      "badge": "Up to date",
+      "text": "Version {{version}} is the latest one for this channel."
+    },
+    "available": {
+      "headline": "Version {{version}}",
+      "prerelease": "Pre-release",
+      "released": "Published on {{date}}."
+    },
+    "notes": {
+      "title": "Release notes",
+      "none": "No notes were published with this version."
+    },
+    "download": "Download",
+    "downloading": "Downloading version {{version}}",
+    "progress": "{{done}} of {{total}} · {{percent}} · {{speed}}/s",
+    "downloaded": {
+      "checked": "The download is complete, and its signature and fingerprint are checked."
+    },
+    "install": {
+      "now": "Install and restart",
+      "onQuit": "Install when I close the application",
+      "onQuitPlanned": "The update will be installed when you close the application."
+    },
+    "installing": {
+      "badge": "Installing",
+      "text": "Installing version {{version}}. The application is about to restart."
+    },
+    "waiting": {
+      "badge": "Waiting",
+      "title": "Not installed now: work is running",
+      "explain": "Installing restarts the application and would stop what runs. The installation waits, and you will be offered to install it as soon as nothing runs any more.",
+      "operation": "{{title}} · {{stage}}",
+      "studio": "A game client is open in the studio.",
+      "proposed": "Nothing runs any more: you can install now."
+    },
+    "unavailable": {
+      "development": "Updates are off in this build: it is a development build, not an installed application.",
+      "no-release-key": "Updates are off: this build holds no release key to check signatures with, so every update would be refused."
+    },
+    "error": {
+      "untouched": "Your version {{version}} and your library are unchanged.",
+      "retry": "Another attempt is planned around {{time}}.",
+      "network": {
+        "title": "The update server could not be reached",
+        "description": "Check your internet connection. The application tries again by itself, and you can check again now."
+      },
+      "signature": {
+        "title": "The signature of the update is not valid",
+        "description": "The update was refused and nothing was downloaded or installed. Try again later; if it keeps happening, download the installer from the public release page."
+      },
+      "hash": {
+        "title": "The downloaded file is damaged",
+        "description": "Its fingerprint does not match the one published. The file was deleted and nothing was installed. Download it again."
+      },
+      "feed": {
+        "title": "The list of releases could not be read",
+        "description": "The file describing the versions is missing or is not meant for this application and channel. Try again later."
+      },
+      "install": {
+        "title": "The installer could not be started",
+        "description": "The installer could not be written or started, often because of the disk or an antivirus. Nothing was changed; try again."
+      },
+      "unknown": {
+        "title": "The update failed",
+        "description": "Something unexpected stopped the update. Nothing was changed; try again."
+      }
+    }
+  }
+}

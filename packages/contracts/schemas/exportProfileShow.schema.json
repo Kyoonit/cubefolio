@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+    },
+    "builtIn": {
+      "type": "boolean"
+    },
+    "profile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+        },
+        "label": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "default": "source",
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "source"
+            },
+            {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 2048
+            }
+          ]
+        },
+        "layout": {
+          "default": "category",
+          "type": "string",
+          "enum": [
+            "category",
+            "flat",
+            "type"
+          ]
+        },
+        "include": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "types": {
+              "default": null,
+              "anyOf": [
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "item",
+                      "entity"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "renders": {
+              "default": null,
+              "anyOf": [
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "inventory",
+                      "blockstate",
+                      "entity"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "categories": {
+              "default": null,
+              "anyOf": [
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "entities",
+                      "blockstates",
+                      "special",
+                      "redstone",
+                      "plants",
+                      "equipment",
+                      "blocks",
+                      "items",
+                      "other"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "statuses": {
+              "default": [
+                "active"
+              ],
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "removed"
+                ]
+              }
+            },
+            "variants": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        },
+        "formats": {
+          "default": [
+            "png",
+            "json"
+          ],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "png",
+              "json",
+              "csv",
+              "sprites",
+              "catalogue"
+            ]
+          }
+        },
+        "zip": {
+          "default": false,
+          "type": "boolean"
+        },
+        "sprites": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tile": {
+                  "type": "integer",
+                  "minimum": 8,
+                  "maximum": 512
+                },
+                "columns": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024
+                },
+                "maxSheetSize": {
+                  "default": 4096,
+                  "type": "integer",
+                  "minimum": 64,
+                  "maximum": 8192
+                },
+                "groupBy": {
+                  "default": "render",
+                  "type": "string",
+                  "enum": [
+                    "render",
+                    "type",
+                    "none"
+                  ]
+                }
+              },
+              "required": [
+                "tile",
+                "columns"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "languages": {
+          "default": null,
+          "anyOf": [
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,15}$"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "MAS export profile",
+      "description": "An export profile (docs/ASSET_FORMAT.md, C.1)."
+    }
+  },
+  "required": [
+    "schema",
+    "name",
+    "builtIn",
+    "profile"
+  ],
+  "title": "mas export profiles show",
+  "description": "Output of `mas export profiles show --json`."
+}

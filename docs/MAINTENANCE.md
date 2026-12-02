@@ -1,0 +1,358 @@
+# Maintenance guide
+
+This guide is for the developer who maintains Cubefolio after version 1.0. It says **when** to run
+each check and **how** to handle the five events in the life of the project: a new Minecraft
+version, an Electron or Node.js upgrade, a broken agent family, the update signing key, and library
+verification. It is written from the code of commit `c55c6cd`.
+
+Before any change: read `CONTRIBUTING.md` (invariants I-1 to I-10, Git rules). Every fix is made on
+its own branch, never on `main`, with `npm run check` before each commit.
+
+The `npm run mas -- …` commands run the `mas` command line from the repository (it is not shipped
+with the installer). Without the `--library` option, it uses the library from `MAS_LIBRARY_DIR`,
+otherwise the one from the application's settings. The commands that launch the real game
+(`session smoke`, `render run`, `bench render`, `npm run test:mc`) and the Playwright tests
+(`test:ui`, `test:e2e`, `test:packaged`) run locally only, one run at a time.
+
+## 1. Schedule
+
+| When | What | Where |
+|---|---|---|
+| **Each stable Minecraft version** | Support the version, then publish an application version that brings it | Section 2 |
+| Each useful snapshot or pre-release | Trial on a separate branch, no stable release | Section 2, special cases |
+| **Every Monday** | Review the Dependabot pull requests (npm, Gradle, GitHub Actions) | Section 3.1 |
+| **Every month** | `npm ci` then `npm run check:all` on `main`; `npm run mas -- doctor`; `npm run mas -- versions list` (new version? agent present?); read Electron's security fixes; verify a real library (section 6) | Sections 3, 6 |
+| **Every quarter** | Real-game regression run on the seven supported versions; `npm run test:packaged` and `npm run test:update`; `npm run perf:explorer`; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
+| **Every year** | Check the offline copies of the signing key; decide on a key rotation; review decision D-17 (code signing); reread the Minecraft EULA and Mojang's usage guidelines; build the project from a fresh clone on a new machine (`README.md`) | Section 5 |
+
+Every check that finds a defect opens a fix branch. A decision that changes goes into
+`docs/TECHNICAL_DECISIONS.md`, in the same commit as the code.
+
+## 2. Adding a Minecraft version
+
+This is the most frequent and most important event: as long as no capture agent can render a
+version, the application **refuses** it (I-1). It never goes through the agent of another version
+(I-2), not even "just to see". The application's error message for an unsupported version points
+here.
+
+Points to keep in mind:
+
+- Since 26.1, every mod must at least be recompiled for each version. A new version can also change
+  the rendering API, the registries, the entity variants or the graphics backend.
+- A change to an agent that alters the images it produces increments its `renderRevision`
+  (`agents/README.md`).
+- Updating the **collections** themselves remains a user action in the application: this procedure
+  modifies no library.
+
+### 2.1 Spot the version
+
+```powershell
+npm run mas -- versions list
+```
+
+It lists Mojang's catalog with, for each version, its agent family and whether a built agent is
+present. `npm run mas -- watch check` also compares the latest stable version with each `current`
+collection of a library: it only reads Mojang's manifest and changes nothing. In the application,
+the **Dashboard** and the **Updates** section announce it too.
+
+### 2.2 Procedure
+
+1. **Start clean.** Read `docs/VERSION_COMPATIBILITY.md`, `docs/RENDERING_GUIDE.md` and
+   `agents/README.md`. `git status` clean, `git pull`, `npm run check:all` passing. Create the
+   branch `fix/minecraft-<version>` from `main`.
+2. **Take stock**, and write it down in the pull request:
+   - target version, release date, type (official manifest);
+   - required Java (`javaVersion` in the version file) and the matching Mojang runtime;
+   - availability of Fabric Loader and Loom for this version;
+   - Mojang's release notes: new blocks, items, entities, variants; technical changes (rendering,
+     resources, registries, graphics backend, D-16).
+3. **Try the current family as is.** Does the current family (`fabric-26` today, or the one that
+   succeeded it) build against the new version? Does `npm run mas -- session smoke --version
+   <version>` pass?
+4. **Adapt**, depending on the case:
+
+   | Situation | Action |
+   |---|---|
+   | It compiles and works | Extend the family's version range |
+   | A few calls have changed | Source variant within the same family (D-57) |
+   | The rendering API changed deeply | New family: `docs/VERSION_COMPATIBILITY.md`, section 8, and the procedure for adding a family in `agents/README.md` |
+   | The default graphics backend changed | Check rendering on the default backend; update decisions D-16 and D-124 |
+
+   Any new version, new Loader or new family changes the Gradle dependencies: regenerate the
+   `gradle/verification-metadata.xml` of the build concerned (`agents/README.md`, dependency
+   verification section, D-130).
+5. **Catalogs**: new entities and variants in `entities.json`; new block assemblies; the group of
+   each new entity.
+6. **Visual expectations**: `tests/visual/expectations/<version>.json` (a copy of the previous
+   version's file, plus the notable new elements as reference samples).
+7. **Proofs with the real game**:
+   - `npm run mas -- session smoke --version <version>`, then
+     `npm run test:mc -- --version <version>`;
+   - icon, block-view and entity reference samples;
+   - a full generation of the three kinds into a session folder (`npm run mas -- render run`,
+     `render check`, `contact-sheet`); success rate, and every failure explained;
+   - reproducibility, throughput, memory;
+   - **regression check**: reference samples of the previous stable version and of the
+     `legacy-1.8` family, for example `npm run test:mc -- --version 26.3,1.8`.
+8. **Resource analyzer** (`packages/core/src/resources`): check that it reads the jar of the new
+   version (format of item definitions and models). A new format it does not understand must give
+   `codeDriven`, never an ignored dependency; add the missing analysis and its tests on a synthetic
+   jar.
+9. **Differential update trial**, on a **test copy** of a collection, never on a real library:
+   preview from the old version to the new one; the new elements listed must match Mojang's
+   release notes.
+10. **Documentation**: `docs/VERSION_COMPATIBILITY.md` (families, proof table, open points),
+    `docs/RENDERING_GUIDE.md` if rendering changed, `docs/TECHNICAL_DECISIONS.md` if a decision
+    changes, `CHANGELOG.md`.
+11. **Pull request**: commits, push, pull request; `npm run check:all` passes locally, with its
+    output in the pull request (GitHub Actions is not used, D-132).
+
+### 2.3 Special cases
+
+| Case | What to do |
+|---|---|
+| Fabric Loader does not exist yet for the version | Stop: nothing can be done until the loader exists. Note the date of the check and try again later. |
+| Pre-release or snapshot | Work on a separate branch; the family declares the version as experimental only; no stable release |
+| An entity or item no longer renders | A defect to fix; no silent exclusion |
+| Images of unchanged elements differ slightly | Find the cause (lighting, rounding, backend); if the game changed, it is a real change; if the agent changed, increment `renderRevision` |
+
+### 2.4 Shipping to users
+
+The agents ship inside the application: a Minecraft version is supported on a user's machine only
+after a new application version (`docs/RELEASE_GUIDE.md`). Once it is installed, users
+update their current collection from the application.
+
+## 3. Dependencies, Electron and Node.js
+
+### 3.1 Dependabot pull requests
+
+`.github/dependabot.yml` opens grouped pull requests every Monday:
+
+| Ecosystem | Groups | Prefix |
+|---|---|---|
+| npm | development dependencies, production dependencies | `Deps:` |
+| Gradle | one group for `agents/common` and the six builds in `agents/adapters/` | `Agent:` |
+| GitHub Actions | one group | `CI:` |
+
+Rules for accepting them:
+
+- **At least two weeks old** for any version taken (D-77). A more recent version waits.
+- **Same major versions as the Hemisphere launcher** for Electron, electron-vite, React and
+  Tailwind (D-03). A major version change needs a written decision, not just a merge.
+- Gson is excluded from Dependabot: version 2.2.4 is the one shipped with Minecraft 1.8 (D-23).
+- A new agent family adds its folder to the Gradle `directories` list in `.github/dependabot.yml`
+  (the file says so).
+- GitHub Actions is not used (D-132): only the local output of `npm run check:all` counts.
+
+After merging an npm group: `npm ci`, then `npm run check`. After a Gradle group:
+`npm run agents:build` then `npm run agents:test`, and, if a build plugin (Loom, Ornithe) changed, a
+real-game trial on one version of the family.
+
+### 3.2 Electron, electron-builder, electron-updater
+
+Versions at commit `c55c6cd` (`apps/desktop/package.json`): Electron 44.11.3, electron-builder
+26.18.0, electron-updater 6.8.11, electron-vite 5.0.0. They are also recorded in
+`docs/TECHNICAL_DECISIONS.md`, part 3.
+
+Every month, read Electron's security notes: a Chromium vulnerability fixed in a minor Electron
+version justifies an application release. Every quarter, check that the major version in use is
+still maintained by Electron (schedule published on the Electron website).
+
+To change versions:
+
+1. Dedicated branch; change the version in `apps/desktop/package.json`; `npm install` to update
+   `package-lock.json`, then `npm ci`.
+2. `npm run check`, then `npm run build`.
+3. Interface and end-to-end tests: `npm run test:ui`, `npm run test:e2e`.
+4. Real package: `npm run test:packaged`. It reads back the Electron fuses (`electronFuses` in
+   `apps/desktop/electron-builder.yml`): a fuse whose name or default changes shows up here.
+5. Update chain, if electron-updater or electron-builder changes: `npm run test:update` (local
+   beta.1 to beta.2 trial on `127.0.0.1`, test key).
+6. Package contents: `npm run dist`, then `npm run release:inspect -- apps/desktop/dist/win-unpacked`.
+7. Update part 3 of `docs/TECHNICAL_DECISIONS.md` and D-77.
+
+### 3.3 Node.js
+
+Node.js is used by the repository tools and by the engine in development; the installed
+application uses the Node.js built into Electron. Declared version: 24 (`.nvmrc`) and
+`"node": ">=24"`, `"npm": ">=11"` (`engines` in `package.json`). The CI workflow (disabled, D-132)
+reads `.nvmrc`.
+
+To change versions: change `.nvmrc` and `engines` together, install the version on the machine,
+`npm ci`, `npm run check:all`, then record the version in part 3 of
+`docs/TECHNICAL_DECISIONS.md`. Every quarter, compare the version in use with the end-of-support
+schedule published by Node.js.
+
+### 3.4 Java, Gradle and mod loaders
+
+| Tool | Version at commit `c55c6cd` | Where to change it |
+|---|---|---|
+| JDK to build the agents | 25 (CI: Temurin 25) | Machine, `.github/workflows/ci.yml` and `release.yml` (`java-version`) |
+| Gradle | 9.9.3, in all seven builds | `gradle/wrapper/gradle-wrapper.properties` of each build |
+| Fabric Loader | 0.20.1 for the six families | `gradle.properties` of each family |
+| Build plugins | Fabric Loom 1.19.6 (Fabric families); Loom 1.18.4 and Ploceus 1.18.5 (Ornithe families `legacy-1.8` and `legacy-1.9-1.12`) | `plugins` block of each family's `build.gradle.kts` |
+| gitleaks (CI) | 8.30.1, checksum verified | `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `.github/workflows/ci.yml` (Dependabot does not track it) |
+
+The Java that runs the game is not managed by hand: the engine downloads the Java runtime that
+Mojang declares for each version.
+
+## 4. A broken agent family
+
+Signs: `npm run agents:test` fails, `npm run test:mc -- --version <v>` fails on a version that was
+already supported, or users see a session error on that version. Common causes: a build plugin or
+a Maven repository removed, a loader version deleted, a change on Mojang's side.
+
+1. Find the version's family: `npm run mas -- versions list` (family column) or
+   `docs/VERSION_COMPATIBILITY.md`, section 3. The families are declared in
+   `packages/core/src/minecraft/families.ts`.
+2. Reproduce: `npm run agents:build`, then `npm run mas -- session smoke --version <v>` (launches
+   the game). The session log is in the `sessions` folder of the data folder.
+3. Fix it in the family, following `docs/VERSION_COMPATIBILITY.md`, section 8:
+   - a new version that breaks `fabric-26`: section 2 of this guide;
+   - a family to add or rebuild: the procedure for adding a family in `agents/README.md`;
+   - a family that has become too heterogeneous: split it and record the new boundary and its
+     reason.
+4. Never a fallback: no agent from another family, no image from another version (I-1, I-2). As
+   long as the family is broken, the application must refuse the version with a clear message.
+5. Prove it: `npm run agents:test`, `npm run test:mc -- --version <v>`, and a regression check of
+   the family's other versions. If the images change, increment `renderRevision`.
+6. Update the proof table (`docs/VERSION_COMPATIBILITY.md`, section 7) and `CHANGELOG.md`.
+
+If a download comes from a new host (a new loader repository, for example), add it to
+`packages/core/src/minecraft/officialHosts.ts` through a reviewed change and a written decision
+(D-37). The engine refuses any other host, redirects included. The current list: Mojang
+(`piston-meta`, `piston-data`, `launchermeta`, `launcher`, `libraries.minecraft.net`,
+`resources.download.minecraft.net`), Fabric (`meta.fabricmc.net`, `maven.fabricmc.net`) and Ornithe
+(`meta.ornithemc.net`, `maven.ornithemc.net`).
+
+## 5. Update signing key
+
+Every published update is signed with an Ed25519 key. Installed applications accept the public keys
+in `apps/desktop/src/main/updater/releaseKeys.json` **of their own version**. Each entry has four
+fields: `keyId` (16 hexadecimal characters, the start of the SHA-256 of the public key),
+`publicKey`, `addedAt`, `note`. A single defect (an identifier that does not match the key, an
+unknown or missing field, a duplicate key) makes the whole file refused (D-108): the scripts stop
+and the application accepts no key at all, hence no update.
+
+**At commit `c55c6cd`, the list is empty.** The production key does not exist yet: updates are
+disabled in the application, and `npm run release:verify` refuses to publish. The maintainer
+creates it at the first release (`docs/RELEASE_GUIDE.md`, section 2).
+
+### 5.1 Creating a key
+
+```powershell
+npm run release:keys -- --out C:\path\outside\repo\update-signing-key.pem
+```
+
+The script refuses a path inside the repository and a file that already exists. It writes the
+private key without displaying it and prints the entry to copy into `releaseKeys.json`. Then: two
+offline copies of the private key, on two separate media (encrypted drive, password manager); no
+GitHub secret since D-132. Never a private key in the repository, in a log or in a conversation.
+
+### 5.2 Planned rotation
+
+The rule is D-100:
+
+1. Generate the new key pair outside the repository
+   (`npm run release:keys -- --out C:\path\outside\repo\new-key.pem`).
+2. **Add** its line to `releaseKeys.json` without removing the old one; publish a version N
+   **signed with the old key** (`MAS_UPDATE_SIGNING_KEY_FILE` still points to the old key).
+3. Sign the following versions with the new key (`MAS_UPDATE_SIGNING_KEY_FILE` points to it; the
+   `UPDATE_SIGNING_KEY` secret only if the GitHub Actions path is resumed, D-132).
+4. When version N is widespread enough, remove the old key in a version signed with the new one.
+   An installation older than N does not know the new key: it refuses the update and must be
+   reinstalled by hand.
+5. Keep two offline copies of the new key, then destroy the old key when nothing depends on it any
+   more.
+
+No lifetime is set for the key (D-100). Suggestion: decide every year whether to change it, and
+change it anyway at the slightest doubt.
+
+### 5.3 Compromised or lost key
+
+- **Compromised** (someone else may have read it, but you still have it):
+  1. Generate a new key pair at once (5.2, step 1) and sign with it from now on.
+  2. Publish a version whose `releaseKeys.json` lists **only the new key**, signed with the new
+     key. Installations that still accept only the old key refuse this update: they must be
+     reinstalled by hand from the public repository.
+  3. Alternative, if the compromise is judged limited (the key was read but the repository was not
+     touched): follow the planned rotation so that healthy installations move to the new key by
+     themselves, then remove the old key **as soon as possible**. Until an installation has received
+     that version, it accepts a file signed with the stolen key; a real attack also needs access to
+     the repository's releases or to the user's network.
+  4. If the repository may have been touched, revoke the GitHub access used to publish (the token
+     of the signed-in `gh`), and check that the repository's releases are the ones that were
+     published.
+- **Lost** (no copy left): rotation is impossible, since no version can be signed in a way the
+  installed applications accept. Generate a new key pair and add it to `releaseKeys.json`, publish
+  a new version signed with it, and **reinstall it by hand** on every machine (old installations
+  refuse it). The two offline copies exist to avoid this case.
+
+### 5.4 Publishing access
+
+Releases are published from the maintainer's machine (`docs/RELEASE_GUIDE.md`, section 6), with the
+GitHub authentication of the signed-in `gh` CLI, placed in `GH_TOKEN` for the publish command only.
+No token is stored in the repository or in GitHub secrets.
+
+## 6. Verifying libraries
+
+The application repairs nothing by itself and makes no backup. Verification is for finding a
+damaged or missing image early, while a healthy backup still exists.
+
+```powershell
+npm run mas -- library verify --library "D:\path\to\the\library"
+npm run mas -- library verify --collection <id> --library "D:\path\to\the\library" --json
+```
+
+It checks each collection: index files, readable PNGs, SHA-256 and pixels, dimensions, images
+outside the index, duplicate keys and paths, transactions left open. It repairs nothing and resumes
+no transaction: it lists the findings with the proposed action. It only writes a report in
+`REPORTS/` of each collection (`.json` and `.html`) and a history line, frozen collections included.
+
+Exit code `0`: no finding. Code `1`: at least one finding, an undeclared folder, an unverified
+collection or a report that could not be written. Details are in `packages/cli/README.md`.
+
+In the application, the same verification runs from **Reports → Verify the library** or from
+**Verify** on a collection's page.
+
+**Backing up and restoring.** Libraries never go into Git (I-4). To back one up, when no command is
+running (`mas library verify` reports no open transaction; `mas collection list` replays one left
+open), copy the whole library folder to another disk, then verify the copy
+(`npm run mas -- library verify --library <copy>`). A collection is self-contained: its folder
+(`collections/<id>/`) is enough, provided `library.json`, which declares it, is kept too. Never
+empty a collection's `TEMP/` while `METADATA/journal.json` exists: it holds the copies that make
+recovery possible. To restore: put the folder back, point the commands at it (`--library`,
+`MAS_LIBRARY_DIR`, or Settings → Library in the application), run `mas collection list` (which
+resumes a transaction left open), then `mas library verify`.
+
+Every quarter, also run a restore test: copy a backup into a test folder, verify it, then delete
+it. The data folder is monitored with `npm run mas -- cache status`;
+`npm run mas -- cache clean --sessions` lists what it would delete and deletes nothing without
+`--yes`.
+
+## 7. Quarterly real-game checks
+
+Run locally, one game session at a time, data under `.mas-data/test-mc/`:
+
+```powershell
+npm run test:mc -- --version 26.3,26.2,1.21.11,1.20.1,1.16.5,1.12.2,1.8
+```
+
+Then `npm run test:packaged` (real package), `npm run test:update` (update chain) and
+`npm run perf:explorer` (explorer with 5,000 elements; figures in `.mas-data/wave-08/perf/`).
+Compare the results with the previous run. A regression becomes a fix branch, and a line in
+`docs/TEST_PLAN.md` if a test was missing.
+
+## 8. Reference documents
+
+| Need | Document |
+|---|---|
+| Agent families and supported versions | `docs/VERSION_COMPATIBILITY.md` |
+| Building and testing the agents | `agents/README.md` |
+| Publishing a version, D-17 | `docs/RELEASE_GUIDE.md` |
+| Security model | `SECURITY.md` |
+| `mas` command line | `packages/cli/README.md` |
+| Test plan | `docs/TEST_PLAN.md` |
+| Decisions and tool versions | `docs/TECHNICAL_DECISIONS.md` |
+| Contributing | `CONTRIBUTING.md` |
+| User guide | `docs/USER_GUIDE.md` |

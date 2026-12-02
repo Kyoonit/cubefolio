@@ -1,0 +1,84 @@
+# Changelog
+
+All notable changes to Cubefolio are recorded in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The section of a version is used as the
+release notes of its GitHub release.
+
+Versions before 1.0.0-beta.1 were internal development milestones; their history is kept in the
+project's archived private repository.
+
+## [Unreleased]
+
+Nothing yet.
+
+## [1.0.0-beta.1] — First public beta
+
+First public beta of Cubefolio. Cubefolio launches real versions of Minecraft: Java Edition with a
+capture agent, has the game's own engine render every block, item and entity, and keeps the
+transparent PNG images in versioned collections that are updated differentially.
+
+### What this beta does
+
+- Collections for seven exact versions of Minecraft: Java Edition: 1.8, 1.12.2, 1.16.5, 1.20.1,
+  1.21.11, 26.2 and 26.3. Every image comes from the game version it belongs to, never from a
+  substitute renderer. Other versions, snapshots included, are listed but not rendered: they are
+  refused with the reason, before anything is downloaded.
+- Libraries and collections: a library folder holds your collections. Every change is written
+  safely and resumes or rolls back after an interruption; an image that an update replaces is
+  archived, never erased; a historical collection is frozen after its first integration. The
+  library can be verified at any time (**Reports → Verify the library**).
+- Differential updates between two supported versions: only what changed is rendered again, and
+  every change is shown for review before it joins the collection.
+- An explorer with search and filters, a sheet for each element, and side-by-side comparison
+  between versions.
+- Exports to a folder or a ZIP file (Launcher, Herald, Archive, Web and sprite sheet profiles),
+  with a JSON index, CSV, an HTML catalogue or sprite sheets depending on the profile. Your
+  collections are never modified by an export. Replacing an earlier export moves it to the Windows
+  Recycle Bin when it is on a local fixed drive; otherwise it is kept next to the new one, and you
+  are told why.
+- Update checks: the application checks for its own updates automatically, on a stable or a beta
+  channel; updates are signed, verified, and installed only with your agreement.
+- A Windows installer that installs for your account only, without administrator rights.
+- Open source under the MIT licence: the source code and the releases live in the same public
+  repository, `Kyoonit/cubefolio`, where the application looks for its updates.
+
+### Requirements
+
+- Windows 10 or 11, 64-bit, with a graphics card: the game draws the images itself. Tested on
+  Windows 10 only so far.
+- A Minecraft: Java Edition licence, declared once in the application. No account, no password,
+  no sign-in: the application never connects to a Microsoft or Mojang account, and never reads or
+  changes your own Minecraft installation.
+- An Internet connection the first time a game version is used (the game and Mojang's Java runtime
+  are downloaded from Mojang's official servers, its mod loader from Fabric or Ornithe, the files
+  checked against their SHA-1) and to check for updates.
+
+### Installing
+
+- Download `Cubefolio-Setup-1.0.0-beta.1.exe` and check it against `SHA256SUMS.txt`
+  (`certutil -hashfile Cubefolio-Setup-1.0.0-beta.1.exe SHA256`).
+- The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC":
+  click "More info", then "Run anyway".
+- It installs for your Windows account only, without administrator rights.
+- A new installation follows the stable channel. To receive the next betas, choose
+  **Settings → Updates → Channel: Beta**.
+
+### Known limitations
+
+- This is a beta: keep a backup of your library folder.
+- The installer is not code-signed, so Windows SmartScreen warns at installation (see above).
+- Windows 10 and 11, 64-bit only. Not yet tried on Windows 11, on other graphics cards or on
+  high-density screens.
+- Only the seven versions above are rendered. Snapshots and other versions are listed but not
+  rendered.
+- A Minecraft: Java Edition licence is required.
+- With 1.12.2, the game may occasionally crash in its sound system, and on a heavily loaded
+  computer it may have to be stopped forcibly at the end of a session.
+- With 26.2 and 26.3, if the requested graphics backend fails, the game falls back to the other one
+  without an error; the backend actually used is recorded in the session's `session.json`, but the
+  session does not compare it with the one requested.
+- The explorer's view across collections takes 382 to 401 ms with 10 collections (first cold run
+  excluded), because the engine keeps at most three search indexes in memory.
+
+Cubefolio is an unofficial tool. It is not an official Minecraft product and is not approved by or
+associated with Mojang or Microsoft.

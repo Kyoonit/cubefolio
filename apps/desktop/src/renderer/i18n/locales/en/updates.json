@@ -1,0 +1,651 @@
+{
+  "state": {
+    "problem": "Unreadable",
+    "recovering": "Being repaired",
+    "running": "Operation running",
+    "stale": "Preview out of date",
+    "review": "Preview to review",
+    "frozen": "Frozen",
+    "never-generated": "Never generated",
+    "behind": "Newer version out",
+    "up-to-date": "Up to date",
+    "keeps-version": "Keeps its version",
+    "unknown": "Not checked"
+  },
+  "stateLine": {
+    "problem": "The collection cannot be read as it is.",
+    "recovering": "An interrupted change is finished or undone first.",
+    "running": "Follow it on its page.",
+    "stale": "Preview of Minecraft {{staged}} waiting, while {{latest}} is out.",
+    "review": "Preview of Minecraft {{staged}} waiting for its review.",
+    "frozen": "Its version never changes.",
+    "never-generated": "Generate it before updating it.",
+    "behind": "Minecraft {{version}} here, {{latest}} is out.",
+    "behindUnsupported": "Minecraft {{version}} here, {{latest}} is out but no capture agent supports it yet.",
+    "up-to-date": "Minecraft {{version}}, the latest release.",
+    "keeps-version": "Stays on Minecraft {{version}}; a preview renders it again.",
+    "unknown": "The latest release could not be read."
+  },
+  "overview": {
+    "description": "Where each collection stands against the latest Minecraft release. Checking reads Mojang's catalog and changes nothing.",
+    "checkAgain": "Check again",
+    "checked": {
+      "network": "Checked with Mojang's catalog on {{date}}",
+      "cache": "Checked on {{date}} with a saved copy of the catalog"
+    },
+    "loading": "Reading the collections",
+    "listError": {
+      "title": "The collections could not be read",
+      "description": "The list of the library could not be read.",
+      "untouched": "Nothing was changed in the library."
+    },
+    "empty": {
+      "title": "No collection yet",
+      "description": "Create a collection: its updates will be followed here.",
+      "action": "Create a collection"
+    },
+    "columns": {
+      "name": "Collection",
+      "version": "Version",
+      "state": "Update"
+    },
+    "unreadableVersion": "Unknown",
+    "watchError": {
+      "title": "The latest release could not be read",
+      "untouched": "The collections are as they were; only the check failed."
+    },
+    "cache": {
+      "title": "Mojang could not be reached",
+      "body": "The latest release comes from the copy of the catalog saved during the last check."
+    },
+    "unsupported": {
+      "title": "Minecraft {{version}} is out",
+      "body": "No capture agent supports Minecraft {{version}} yet: its preview becomes possible once one is built."
+    },
+    "summary": {
+      "heading": "Summary",
+      "latest": "Latest release: Minecraft {{version}}",
+      "waiting": "Previews waiting",
+      "behind": "Newer version out",
+      "upToDate": "Up to date",
+      "frozen": "Frozen"
+    },
+    "list": {
+      "heading": "Collections",
+      "sub": "Open a collection to preview, review and integrate its update.",
+      "caption": "Update state of each collection"
+    }
+  },
+  "collection": {
+    "back": "All updates",
+    "open": "Open the collection",
+    "loading": "Reading the collection",
+    "error": {
+      "title": "The collection could not be read",
+      "description": "Its folder may have been moved or changed outside the application.",
+      "untouched": "Nothing was changed in the collection."
+    }
+  },
+  "phase": {
+    "problem": {
+      "title": "This collection cannot be read",
+      "body": "Its update waits until it can be read again. Its page says what is wrong."
+    },
+    "recovering": {
+      "title": "An interrupted change is being finished",
+      "body": "The engine finishes or undoes the change that was cut before anything else happens.",
+      "action": "Read it again"
+    },
+    "running": {
+      "studio": "The game renders in the background: the Rendering Studio shows it live.",
+      "studioAction": "Follow in the Rendering Studio",
+      "band": "Its progress also shows in the activity band."
+    },
+    "frozen": {
+      "title": "Frozen on Minecraft {{version}}",
+      "body": "A historical collection keeps the images of Minecraft {{version}}, rendered by that version only. Once integrated it is frozen: it can be read and verified, never updated.",
+      "newer": "To follow newer releases, use a current collection.",
+      "explorer": "Open in Explorer"
+    },
+    "never": {
+      "title": "Nothing to update yet",
+      "body": "This collection was never generated. Generate it with Minecraft {{version}} from its page first."
+    },
+    "unreadable": {
+      "title": "The preview of Minecraft {{version}} cannot be read",
+      "body": "Its plan is missing or damaged.",
+      "untouched": "The collection itself is not affected: discarding the preview removes only the waiting images."
+    },
+    "leftover": {
+      "title_one": "{{count, number}} image left out of the integration of Minecraft {{version}}",
+      "title_other": "{{count, number}} images left out of the integration of Minecraft {{version}}",
+      "body": "They belong to the elements rejected or left undecided, and stay in the staging area. These elements keep their previous image and come back with the next update. Discarding these images frees the staging area; the collection is not affected.",
+      "discard": "Discard these images…"
+    },
+    "interrupted": {
+      "title": "The preview of Minecraft {{version}} was cut",
+      "body": "It stopped before the end. Running it again resumes where it stopped; what was already rendered is kept.",
+      "resume": "Resume the preview",
+      "confirm": {
+        "title": "Resume the preview of {{name}}?",
+        "description": "Minecraft {{version}} starts again and renders what is missing."
+      }
+    },
+    "otherRevision": {
+      "title": "The preview of Minecraft {{version}} no longer fits",
+      "body": "It was prepared for another revision of the collection. Discard it, then make a new preview."
+    },
+    "stale": {
+      "title": "Preview of Minecraft {{version}}, while {{latest}} is out",
+      "body": "This preview was made before Minecraft {{latest}} came out. Two ways out:",
+      "integrate": "Integrate this preview of {{version}} (below), then preview {{latest}}.",
+      "discardFirst": "Or discard it and preview {{latest}} straight away.",
+      "discard": "Discard it to preview {{latest}}"
+    }
+  },
+  "preview": {
+    "full": {
+      "label": "Render every element again",
+      "description": "Not only the elements whose sources changed. Slower, and finds changes the sources do not show."
+    },
+    "nothingChanges": "A preview renders with the game, compares and waits for your review: nothing changes in the collection until you integrate.",
+    "behind": {
+      "title": "Minecraft {{version}} is out",
+      "body": "{{name}} holds Minecraft {{version}}. A preview renders what changed in {{latest}} and lists what is new, modified and removed."
+    },
+    "keeps": {
+      "title": "{{kind}} collection, kept on Minecraft {{version}}",
+      "body": "{{name}} stays on Minecraft {{version}}. A preview renders it again with the same version to find what a setting or the capture agent changed."
+    },
+    "unknown": {
+      "title": "The latest release is not known",
+      "body": "{{name}} holds Minecraft {{version}}. A preview asks the engine for the latest release itself."
+    },
+    "upToDate": {
+      "title": "Up to date",
+      "description": "{{name}} holds Minecraft {{version}}, the latest release. Nothing waits for review."
+    },
+    "action": {
+      "update": "Preview Minecraft {{version}}",
+      "again": "Preview again with {{version}}",
+      "latest": "Preview the latest release"
+    },
+    "blocked": {
+      "license": {
+        "title": "Ownership of Minecraft not confirmed",
+        "body": "A preview runs the game: confirm in Settings that you own Minecraft: Java Edition.",
+        "action": "Open Settings"
+      },
+      "unsupported": {
+        "title": "No capture agent for Minecraft {{version}}",
+        "body": "The preview of Minecraft {{version}} becomes possible once a capture agent supports it."
+      }
+    },
+    "refused": "The preview could not start",
+    "untouched": "Nothing was changed in the collection.",
+    "confirm": {
+      "title": "Preview the update of {{name}}?",
+      "description": "The game renders Minecraft {{version}} and compares it with Minecraft {{from}}.",
+      "descriptionAgain": "The game renders Minecraft {{version}} again and compares it with the collection.",
+      "descriptionLatest": "The engine reads the latest release, then the game renders it and compares it with the collection.",
+      "renders": "Minecraft {{version}} starts in the background and renders the elements",
+      "rendersLatest": "The latest release starts in the background and renders the elements",
+      "changed": "Only the elements whose sources changed are rendered, plus a control sample",
+      "full": "Every element is rendered again",
+      "staged": "The images wait in the staging area (NEW and UPDATED) for your review",
+      "library": "The images of the collection, until you integrate",
+      "otherCollections": "The other collections of the library",
+      "minecraft": "Your installation of Minecraft"
+    }
+  },
+  "plan": {
+    "heading": {
+      "update": "Update from Minecraft {{from}} to {{version}}",
+      "again": "Minecraft {{version}} rendered again",
+      "regeneration": "Elements rendered again with Minecraft {{version}}",
+      "generation": "First generation with Minecraft {{version}}"
+    },
+    "created": "Prepared on {{date}}",
+    "full": "every element rendered",
+    "changedOnly": "changed elements rendered",
+    "scopeKeys_one": "limited to {{count, number}} element",
+    "scopeKeys_other": "limited to {{count, number}} elements",
+    "scopeCategories": "limited to {{categories}}",
+    "review": {
+      "pending_one": "Review {{count, number}} element",
+      "pending_other": "Review {{count, number}} elements",
+      "again_one": "Review {{count, number}} element again",
+      "again_other": "Review {{count, number}} elements again"
+    },
+    "counts": {
+      "new": "New",
+      "updated": "Modified",
+      "removed": "Removed",
+      "failed": "Failed",
+      "unchanged": "Unchanged"
+    },
+    "decisions": "Decisions: {{pending}} pending, {{accepted}} accepted, {{rejected}} rejected",
+    "classes": "Elements shown",
+    "class": {
+      "new": "New · {{formatted}}",
+      "updated": "Modified · {{formatted}}",
+      "removed": "Removed · {{formatted}}",
+      "failed": "Failed · {{formatted}}",
+      "candidate": "Not rendered yet · {{formatted}}"
+    },
+    "classBadge": {
+      "new": "New",
+      "updated": "Modified",
+      "removed": "Removed",
+      "failed": "Failed",
+      "candidate": "Not rendered yet",
+      "unchanged": "Unchanged"
+    },
+    "classHelp": {
+      "new": "Not in the collection yet: added once accepted and integrated.",
+      "updated": "Their image changed: the old one is archived once the new one is accepted and integrated.",
+      "removed": "No longer in this version: marked removed on integration, their image is kept.",
+      "failed": "Their render failed: they are not integrated and can be rendered again after the integration of the rest.",
+      "candidate": "The preview stopped before rendering them."
+    },
+    "listCaption": "Elements of the plan: {{class}}",
+    "pages": "Pages of the list",
+    "variant": "Variant {{variant}}",
+    "columns": {
+      "element": "Element",
+      "category": "Category",
+      "reasons": "Why",
+      "comparison": "Pixels",
+      "decision": "Decision",
+      "failure": "Failure"
+    },
+    "unchanged_one": "{{count, number}} unchanged element is not listed: it stays as it is.",
+    "unchanged_other": "{{count, number}} unchanged elements are not listed: they stay as they are.",
+    "nothingListed_one": "Nothing changed: {{count, number}} element stays as it is.",
+    "nothingListed_other": "Nothing changed: {{count, number}} elements stay as they are."
+  },
+  "decision": {
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "rejected": "Rejected"
+  },
+  "reasons": {
+    "absent-from-collection": "not in the collection",
+    "fingerprint-equal": "sources unchanged",
+    "fingerprint-changed": "sources changed",
+    "code-driven": "drawn by code",
+    "settings-changed": "render settings changed",
+    "agent-revision-changed": "capture agent changed",
+    "control-sample": "control sample",
+    "full": "full render",
+    "requested": "asked for",
+    "absent-from-enumeration": "no longer in the game",
+    "reappeared": "back in the game",
+    "render-failed": "render failed",
+    "pixels-identical": "identical pixels",
+    "pixels-equivalent": "equivalent pixels",
+    "pixels-different": "different pixels",
+    "size-changed": "size changed"
+  },
+  "controlSample": {
+    "title": "The control sample found differences",
+    "body_one": "{{count, number}} element of the control sample ({{drawn}} drawn, {{percent, number}} %) changed although its sources did not. A full preview is advised.",
+    "body_other": "{{count, number}} elements of the control sample ({{drawn}} drawn, {{percent, number}} %) changed although their sources did not. A full preview is advised.",
+    "more_one": "and {{count, number}} more",
+    "more_other": "and {{count, number}} more"
+  },
+  "alerts": {
+    "unknown": "The engine raised an alert",
+    "control-sample-mismatch": {
+      "title": "The control sample found differences",
+      "body": "Elements whose sources did not change render differently. A full preview is advised."
+    },
+    "uncategorized": {
+      "title": "Elements without a category",
+      "body": "Some elements fell in the category Other: their place in the collection may need a look."
+    },
+    "stale-staging": {
+      "title": "A preview of an older version waits",
+      "body": "Integrate it or discard it before a new preview."
+    },
+    "settings-changed": {
+      "title": "Render settings changed",
+      "body": "A render setting of the profile changed since the last generation: every element was rendered again."
+    },
+    "agent-revision-changed": {
+      "title": "The capture agent changed",
+      "body": "The capture agent changed since the last generation: every element it renders was rendered again."
+    }
+  },
+  "integration": {
+    "heading": "Integration",
+    "sub": "What integrating does, read from the engine before anything is written.",
+    "loading": "Reading what the integration would do",
+    "summaryError": "What the integration would do could not be read",
+    "untouchedError": "Nothing was changed in the collection.",
+    "affects": "Changes",
+    "untouched": "Stays as it is",
+    "pending": {
+      "title_one": "{{count, number}} element is still undecided",
+      "title_other": "{{count, number}} elements are still undecided",
+      "body_one": "Integrating now leaves {{count, number}} element out: review it first, or integrate the rest and keep it for later.",
+      "body_other": "Integrating now leaves {{count, number}} elements out: review them first, or integrate the rest and keep them for later."
+    },
+    "review": "Review the elements",
+    "action": "Integrate…",
+    "refused": "The integration could not start",
+    "confirm": {
+      "title": "Integrate the preview into {{name}}?",
+      "description_one": "{{count, number}} image of Minecraft {{version}} is copied into the collection. The image it replaces is archived, never deleted.",
+      "description_other": "{{count, number}} images of Minecraft {{version}} are copied into the collection. The images they replace are archived, never deleted.",
+      "action": "Integrate"
+    }
+  },
+  "impact": {
+    "added_one": "{{count, number}} new image added",
+    "added_other": "{{count, number}} new images added",
+    "reappeared_one": "{{count, number}} element back in the game, active again",
+    "reappeared_other": "{{count, number}} elements back in the game, active again",
+    "replaced_one": "{{count, number}} image replaced",
+    "replaced_other": "{{count, number}} images replaced",
+    "archived_one": "{{count, number}} old image archived (kept, not deleted)",
+    "archived_other": "{{count, number}} old images archived (kept, not deleted)",
+    "removed_one": "{{count, number}} element marked removed (its image is kept)",
+    "removed_other": "{{count, number}} elements marked removed (their images are kept)",
+    "relocated_one": "{{count, number}} image moved to its new place",
+    "relocated_other": "{{count, number}} images moved to their new place",
+    "verified_one": "{{count, number}} unchanged image marked as verified with Minecraft {{version}}",
+    "verified_other": "{{count, number}} unchanged images marked as verified with Minecraft {{version}}",
+    "revision": "The revision goes from {{from}} to {{to}}",
+    "report": "A line in the history and a report",
+    "freezes": "The collection becomes frozen on Minecraft {{version}}",
+    "failed_one": "{{count, number}} failed element, not integrated (it can be rendered again afterwards)",
+    "failed_other": "{{count, number}} failed elements, not integrated (they can be rendered again afterwards)",
+    "rejected_one": "{{count, number}} rejected element: the collection keeps its current image",
+    "rejected_other": "{{count, number}} rejected elements: the collection keeps their current images",
+    "pending_one": "{{count, number}} undecided element, not integrated",
+    "pending_other": "{{count, number}} undecided elements, not integrated",
+    "otherCollections": "The other collections of the library",
+    "minecraft": "Your installation of Minecraft"
+  },
+  "result": {
+    "added_one": "{{count, number}} image added",
+    "added_other": "{{count, number}} images added",
+    "replaced_one": "{{count, number}} image replaced",
+    "replaced_other": "{{count, number}} images replaced",
+    "archived_one": "{{count, number}} old image archived",
+    "archived_other": "{{count, number}} old images archived",
+    "removed_one": "{{count, number}} element marked removed",
+    "removed_other": "{{count, number}} elements marked removed",
+    "notIntegrated_one": "{{count, number}} element not integrated (rejected, undecided or failed)",
+    "notIntegrated_other": "{{count, number}} elements not integrated (rejected, undecided or failed)"
+  },
+  "last": {
+    "heading": "Last integration",
+    "headingJustDone": "Integration done",
+    "sub": "Minecraft {{version}}, {{date}}",
+    "revision": "The collection is now at revision {{revision}}.",
+    "report": "Open the report",
+    "explorer": "See the new and modified elements in Explorer",
+    "loading": "Reading the report",
+    "reportError": "The report could not be read",
+    "reportErrorBody": "Its failures cannot be listed; the collection itself is not affected.",
+    "failures": {
+      "title_one": "{{count, number}} element failed to render",
+      "title_other": "{{count, number}} elements failed to render",
+      "body": "They were not integrated. Rendering them again prepares a new preview of these elements only, to review and integrate like any other.",
+      "caption": "Elements whose render failed",
+      "refused": "The new render could not start",
+      "action_one": "Render {{count, number}} element again…",
+      "action_other": "Render {{count, number}} elements again…",
+      "confirm": {
+        "title_one": "Render {{count, number}} element again?",
+        "title_other": "Render {{count, number}} elements again?",
+        "description": "The game renders them with Minecraft {{version}}, the version of the collection.",
+        "renders_one": "Minecraft {{version}} starts in the background and renders {{count, number}} element",
+        "renders_other": "Minecraft {{version}} starts in the background and renders {{count, number}} elements",
+        "action": "Render again"
+      }
+    }
+  },
+  "discard": {
+    "action": "Discard this preview…",
+    "refused": "The preview could not be discarded",
+    "untouched": "Nothing was changed.",
+    "confirm": {
+      "title": "Discard the preview of {{name}}?",
+      "description": "The images waiting for Minecraft {{version}} are thrown away. A new preview can be made at any time.",
+      "descriptionUnknown": "The images waiting in the staging area are thrown away. A new preview can be made at any time.",
+      "everything": "Everything waiting in the staging area is thrown away",
+      "collection": "The collection as it is",
+      "action": "Discard"
+    }
+  },
+  "outcome": {
+    "discarded": {
+      "title": "Preview discarded",
+      "body": "The waiting images were thrown away; the collection is as it was."
+    },
+    "failed": {
+      "integrate": "The integration did not finish",
+      "discard": "The discard did not finish",
+      "preview": "The preview did not finish",
+      "regenerate": "The new render did not finish"
+    },
+    "untouched": {
+      "integrate": "The collection is as it was before the integration.",
+      "discard": "The collection is not affected.",
+      "preview": "The collection is not affected; what was rendered is kept for a resume.",
+      "regenerate": "The collection is not affected; what was rendered is kept for a resume."
+    },
+    "cancelled": {
+      "integrate": "Integration cancelled",
+      "discard": "Discard cancelled",
+      "preview": "Preview cancelled",
+      "regenerate": "New render cancelled"
+    },
+    "cancelledBody": {
+      "integrate": "The collection is as it was before the integration.",
+      "discard": "The preview still waits.",
+      "preview": "What was rendered is kept: running it again resumes it.",
+      "regenerate": "What was rendered is kept: running it again resumes it."
+    }
+  },
+  "review": {
+    "title": "Review of {{name}}",
+    "description": "The new and modified elements of the preview of Minecraft {{version}}, one by one.",
+    "descriptionLoading": "The new and modified elements of the waiting preview, one by one.",
+    "back": "Updates of {{name}}",
+    "loading": "Reading the preview",
+    "position": "{{index}} of {{total}}",
+    "error": {
+      "title": "The preview could not be read",
+      "description": "The staging area of the collection could not be read.",
+      "untouched": "No decision was changed."
+    },
+    "nothing": {
+      "title": "Nothing waits for review",
+      "description": "This collection has no preview waiting. Its Updates page offers one when a newer version is out.",
+      "action": "Back to its updates"
+    },
+    "not-staged": {
+      "title": "The preview is not complete",
+      "description": "It was cut before the end. Its Updates page resumes or discards it.",
+      "action": "Back to its updates"
+    },
+    "empty": {
+      "title": "Nothing to decide",
+      "description": "The preview holds no new or modified element: only removals or failures, which the integration handles.",
+      "action": "Go to the integration"
+    },
+    "filterEmpty": {
+      "title": "No element in this filter",
+      "description": "Another filter shows the elements waiting.",
+      "action": "Show every element"
+    },
+    "filter": {
+      "label": "Elements to review",
+      "all": "All · {{formatted}}",
+      "new": "New · {{formatted}}",
+      "updated": "Modified · {{formatted}}"
+    },
+    "counts": "{{pending}} pending, {{accepted}} accepted, {{rejected}} rejected",
+    "previous": "Previous element",
+    "next": "Next element",
+    "accept": "Accept",
+    "reject": "Reject",
+    "skip": "Skip",
+    "keysHint": "Keys: A accept, R reject, S skip, ← → move, U undo.",
+    "refused": "The engine refused this decision",
+    "refusedUntouched": "The decision was taken back; the others are kept.",
+    "sending_one": "Saving {{count, number}} decision",
+    "sending_other": "Saving {{count, number}} decisions",
+    "image": {
+      "current": "In the collection",
+      "next": "New render",
+      "missing": "The image could not be shown"
+    },
+    "facts": {
+      "category": "Category",
+      "render": "Render",
+      "path": "File",
+      "reasons": "Why it is listed",
+      "comparison": "Pixels"
+    },
+    "comparison": {
+      "identical": "Identical pixels",
+      "equivalent": "Equivalent pixels, under the thresholds of the profile",
+      "different": "Different pixels",
+      "differentPercent": "{{percent, number}} % of the pixels differ",
+      "incomparable": "Not comparable: the size changed"
+    },
+    "undo": {
+      "none": "Nothing to undo",
+      "one": {
+        "accepted": "Undo the acceptance",
+        "rejected": "Undo the rejection"
+      },
+      "class": {
+        "new": {
+          "accepted_one": "Undo: {{count, number}} new element accepted",
+          "accepted_other": "Undo: {{count, number}} new elements accepted",
+          "rejected_one": "Undo: {{count, number}} new element rejected",
+          "rejected_other": "Undo: {{count, number}} new elements rejected"
+        },
+        "updated": {
+          "accepted_one": "Undo: {{count, number}} modified element accepted",
+          "accepted_other": "Undo: {{count, number}} modified elements accepted",
+          "rejected_one": "Undo: {{count, number}} modified element rejected",
+          "rejected_other": "Undo: {{count, number}} modified elements rejected"
+        }
+      },
+      "keys": {
+        "accepted_one": "Undo: {{count, number}} element accepted",
+        "accepted_other": "Undo: {{count, number}} elements accepted",
+        "rejected_one": "Undo: {{count, number}} element rejected",
+        "rejected_other": "Undo: {{count, number}} elements rejected"
+      }
+    },
+    "group": {
+      "title": "Grouped decisions",
+      "body": "For a whole class, or for the elements still pending in the filter shown. Each is confirmed first and can be undone.",
+      "confirmDescription": "The decisions are saved in the plan of the preview; nothing is written in the collection before the integration.",
+      "confirm": "Apply",
+      "class": {
+        "new": {
+          "accepted_one": "Accept the new element",
+          "accepted_other": "Accept the {{count, number}} new elements",
+          "rejected_one": "Reject the new element",
+          "rejected_other": "Reject the {{count, number}} new elements"
+        },
+        "updated": {
+          "accepted_one": "Accept the modified element",
+          "accepted_other": "Accept the {{count, number}} modified elements",
+          "rejected_one": "Reject the modified element",
+          "rejected_other": "Reject the {{count, number}} modified elements"
+        }
+      },
+      "pending": {
+        "all": {
+          "accepted_one": "Accept the pending element",
+          "accepted_other": "Accept the {{count, number}} pending elements",
+          "rejected_one": "Reject the pending element",
+          "rejected_other": "Reject the {{count, number}} pending elements"
+        },
+        "new": {
+          "accepted_one": "Accept the pending new element",
+          "accepted_other": "Accept the {{count, number}} pending new elements",
+          "rejected_one": "Reject the pending new element",
+          "rejected_other": "Reject the {{count, number}} pending new elements"
+        },
+        "updated": {
+          "accepted_one": "Accept the pending modified element",
+          "accepted_other": "Accept the {{count, number}} pending modified elements",
+          "rejected_one": "Reject the pending modified element",
+          "rejected_other": "Reject the {{count, number}} pending modified elements"
+        }
+      }
+    },
+    "groupImpact": {
+      "accepted_one": "{{count, number}} element marked accepted",
+      "accepted_other": "{{count, number}} elements marked accepted",
+      "rejected_one": "{{count, number}} element marked rejected",
+      "rejected_other": "{{count, number}} elements marked rejected",
+      "overrides": "Decisions taken earlier in this class are replaced",
+      "library": "The collection, until you integrate",
+      "undo": "The decisions can be undone (U or Ctrl+Z)"
+    },
+    "finished": {
+      "title": "Review finished",
+      "accepted_one": "{{count, number}} element accepted",
+      "accepted_other": "{{count, number}} elements accepted",
+      "rejected_one": "{{count, number}} element rejected",
+      "rejected_other": "{{count, number}} elements rejected",
+      "pending_one": "{{count, number}} element still pending",
+      "pending_other": "{{count, number}} elements still pending",
+      "pendingNote": "Elements still pending are not integrated.",
+      "integrate": "Go to the integration",
+      "restart": "Back to the first element"
+    },
+    "shortcuts": {
+      "open": "Shortcuts",
+      "title": "Review shortcuts",
+      "group": "Review",
+      "accept": "Accept the element",
+      "reject": "Reject the element",
+      "skip": "Skip it without deciding",
+      "previous": "Previous element",
+      "next": "Next element",
+      "undo": "Undo the last decision"
+    }
+  },
+  "failureReason": {
+    "unknown_target": "The game does not know this element.",
+    "unsupported": "This render is not available for this element in this version.",
+    "empty_render": "The game drew nothing for this element.",
+    "clipped": "The image touches its edge: the view is probably cut off.",
+    "canvas_too_large": "The image asked for is larger than the game can draw.",
+    "game_error": "The game hit an error while drawing this element.",
+    "io_error": "The image could not be written to disk.",
+    "invalid_job": "The capture agent refused the request for this element.",
+    "queue_full": "The capture agent had too many requests waiting.",
+    "cancelled": "The render of this element was cancelled.",
+    "missing_file": "The image announced by the game is not on disk.",
+    "unreadable_png": "The image cannot be read as a PNG file.",
+    "dimensions": "The image does not have the size asked for.",
+    "pixel_hash_mismatch": "The image on disk is not the one the game announced.",
+    "empty": "The image is fully transparent.",
+    "missing_texture": "The image shows the missing-texture pattern of the game.",
+    "no_transparency": "The image has no transparent pixel: its transparency was lost.",
+    "outside_margin": "The entity reaches into the margin of the image.",
+    "check_error": "The engine could not check the image.",
+    "quarantined": "The game failed several times on this element: it was left out of the run.",
+    "wrong_file": "The capture agent announced another file than the one asked for.",
+    "render_error": "The render of this element failed.",
+    "render_timeout": "The capture agent did not answer in time for this element.",
+    "not_rendered": "The session did not render this element.",
+    "not_enumerated": "The game no longer lists this element.",
+    "no_visual": "The facts of the image could not be read."
+  },
+  "failureUnknown": "Reason given by the engine"
+}

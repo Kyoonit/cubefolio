@@ -1,0 +1,696 @@
+# Library format and integration contract
+
+This document is **normative**: it defines what Cubefolio writes to disk and what the Hemisphere
+launcher, Herald and any other software may read. The executable schemas are in
+`packages/contracts`; if the two disagree, the code or this document is fixed in the same commit.
+
+Format version described: **1.0**. Built in waves 06 (library) and 09 (exports, SDK).
+
+- Part A: the library on disk
+- Part B: the public index
+- Part C: the exports
+- Part D: the integration contract for the launcher and Herald
+
+---
+
+## Part A — The library on disk
+
+### A.1 Folder layout
+
+```text
+Cubefolio Library\                 Folder chosen by the user
+├── library.json                         Manifest: format version, list of collections
+├── library.lock                         Lock held while library.json is being modified
+└── collections\
+    ├── vanilla-current\
+    │   ├── collection.json              Profile and state of the collection
+    │   ├── LIBRARY\                     ← The only part consumers read
+    │   │   ├── index.json               Public index (part B)
+    │   │   ├── schema\asset-index-v1.schema.json
+    │   │   ├── blocks\                  Block inventory icons
+    │   │   ├── items\                   Item inventory icons
+    │   │   ├── equipment\               Armor, tools, weapons
+    │   │   ├── plants\                  Plants
+    │   │   ├── redstone\                Redstone components
+    │   │   ├── special\                 Operator tab, spawn eggs, items outside the creative inventory
+    │   │   ├── entities\                Entity portraits
+    │   │   ├── blockstates\             Block views
+    │   │   └── other\                   Whatever no rule classifies (must stay empty)
+    │   ├── NEW\<version>\               Staging area: new elements of an update
+    │   ├── UPDATED\<version>\           Staging area: modified elements
+    │   │   ├── update-plan.json         The update plan for this version (exactly one per version)
+    │   │   ├── fingerprints.json        Fingerprints computed for this version (moved to METADATA\ on integration)
+    │   │   ├── resource-graph.json      Dependency graph of this version (same)
+    │   │   └── DIFF\                    Difference images, same layout as LIBRARY\
+    │   ├── ARCHIVE\<version>\           Replaced images, filed under the version they represented
+    │   ├── REPORTS\                     Reports: <id>.json and <id>.html
+    │   ├── METADATA\                    Internal (A.6)
+    │   │   ├── fingerprints.json        Source fingerprints of the last generation
+    │   │   ├── resource-graph.json      Dependency graph of the last generation
+    │   │   ├── category-overrides.json  Category corrections (A.3)
+    │   │   ├── id-mappings.json         Identifier mappings
+    │   │   ├── history.json             Operation history
+    │   │   ├── journal.json             Transaction in progress (absent otherwise)
+    │   │   ├── journals\                Closed journals: <id>.json
+    │   │   └── collection.lock          Lock: one process per collection
+    │   └── TEMP\                        Work in progress (see the rules)
+    └── vanilla-1.8\ …
+```
+
+Rules:
+
+- Consumers read only `LIBRARY\`. Everything else is internal and may change without notice.
+- `NEW\` and `UPDATED\` keep the same per-category layout as `LIBRARY\`. A pending version has
+  **one** plan, `UPDATED\<version>\update-plan.json`, which covers new, modified, unchanged,
+  removed and failed elements; it is written even when no image changed.
+  The difference image of a modified element is `UPDATED\<version>\DIFF\<image path>`.
+- The name of a version folder is the version identifier (`26.3`, `1.8`).
+- A report and its journal share the identifier `<yyyymmdd>-<hhmmss>-<operation>[-<version>]` in
+  universal time (`20261201-104207-integration-26.3`), followed by `-2`, `-3`… if the name already
+  exists: a report is never overwritten.
+- The application never deletes anything from `LIBRARY\` or `ARCHIVE\` without an explicit user
+  action (I-5).
+- `TEMP\` is never emptied while `METADATA\journal.json` exists: it holds the prepared contents and
+  the backup copies of the open transaction, without which it can be neither replayed nor rolled
+  back. Outside that case and outside a generation, it may be emptied. If it is emptied anyway,
+  recovery finishes before or after the transaction when that is still possible; otherwise it
+  refuses (`recovery-failed`) without changing anything, and the collection is restored from a
+  backup.
+
+### A.2 File names
+
+```text
+<category>\<name>[__<variant>][@<camera>].png
+```
+
+| Part | Rule |
+|---|---|
+| `@<camera>` | Entity portraits only, and only for a camera other than `default`: `zombie@front.png`, `sheep__red@side.png`. The default camera adds nothing. |
+| `<name>` | The path of the Minecraft identifier: `minecraft:diamond_block` → `diamond_block`. A `/` becomes `.`. |
+| Other namespace | Subfolder: `blocks\<namespace>\<name>.png`. The `minecraft` namespace has no subfolder. |
+| `__<variant>` | Two underscores then the variant key: `potion__swiftness.png`, `sheep__red.png`, `wool__meta-14.png`. |
+| Variant key | Characters `a-z 0-9 _ . -`. Several dimensions are separated by a dot, in a fixed order: `horse__white.white_dots.png`. |
+| Names reserved by Windows | `con`, `prn`, `aux`, `nul`, `com1`…, `lpt1`… (the part before the first `.` or `@`) get a trailing `_`. |
+| Case | All lowercase. Two paths that differ only by case are a collision. |
+
+**Collisions.** If two elements of a collection get the same path, generation fails with the list
+of the keys involved. There is no silent automatic renaming.
+
+**Paths are opaque to consumers**: they are read from the index, not rebuilt from these rules
+(I-10). The rules above are for the human browsing the folder.
+
+### A.3 Categories
+
+A category is used for filing into folders and for filters. It is assigned the first time an
+element appears in a collection, then **never changes** (otherwise paths would move). It is
+corrected by hand through `METADATA\category-overrides.json`, and every correction is traced in a
+report:
+
+```json
+{
+  "format": "mas.category-overrides",
+  "formatVersion": "1.0",
+  "overrides": {
+    "inventory/minecraft:lightning_rod": {
+      "category": "redstone",
+      "note": "Absent from the redstone tab, but wired like a redstone component",
+      "at": "2026-12-02T09:15:00Z"
+    }
+  }
+}
+```
+
+Per key (B.2): the wanted category, a note (or `null`) and the date of the correction.
+
+Assignment rules, in order; the first one that applies wins:
+
+| Order | Category | Rule |
+|---|---|---|
+| 1 | `entities` | `entity` render |
+| 2 | `blockstates` | `blockstate` render |
+| 3 | `special` | Operator tab item, spawn egg, or item absent from the creative inventory |
+| 4 | `redstone` | Item present in the version's redstone creative tab |
+| 5 | `plants` | Block item whose block is a plant (`plant` trait given by the agent) |
+| 6 | `equipment` | Item that wears out (durability) or is worn in an armor slot, and is not a block |
+| 7 | `blocks` | Any other block item |
+| 8 | `items` | Any other item |
+| 9 | `other` | None of the above. Flagged as an anomaly in the report. |
+
+The game's real creative tabs are kept separately in the index (`creative.tabs`): a consumer can
+classify differently without depending on these categories.
+
+#### Entity groups
+
+The group of an entity (`entity.group` in the index, B.2) is given by the agent: an explicit table
+in the family's catalogue, otherwise the game's own category, otherwise `other` with a warning
+(D-50). It is used for filters, not for filing into folders (every portrait goes to `entities\`).
+
+| Group | Meaning |
+|---|---|
+| `animal` | Animals |
+| `aquatic` | Aquatic creatures |
+| `monster` | Monsters |
+| `villager` | Villagers |
+| `golem` | Golems |
+| `vehicle` | Vehicles |
+| `projectile` | Projectiles |
+| `decoration` | Decoration elements |
+| `boss` | Bosses |
+| `other` | Everything else, and types the table does not know yet |
+
+`animal`, `aquatic`, `monster`, `villager` and `golem` are the **creature groups the launcher may
+offer for sale** (D.5). The others are not sellable creatures. Adding a group is a minor change of
+the format (B.3).
+
+### A.4 `library.json`
+
+```json
+{
+  "format": "mas.library",
+  "formatVersion": "1.0",
+  "collections": [
+    { "id": "vanilla-current", "path": "collections/vanilla-current", "kind": "current" },
+    { "id": "vanilla-1.8", "path": "collections/vanilla-1.8", "kind": "historical" }
+  ]
+}
+```
+
+- `id` is also the folder name: lowercase letters, digits, `.`, `-`, `_`, 1 to 64 characters,
+  starts with a letter or a digit, does not end with a dot, is not a name reserved by Windows
+  (A.2).
+- `path` is `collections/<id>` at creation. Renaming a collection changes its `name`
+  (`collection.json`), never its identifier or its folder.
+- Two collections never share an `id` or a folder, ignoring case: they share no file.
+- `kind`: see A.5.
+
+### A.5 `collection.json`
+
+```json
+{
+  "format": "mas.collection",
+  "formatVersion": "1.0",
+  "id": "vanilla-current",
+  "name": "Minecraft Vanilla — Current",
+  "kind": "current",
+  "frozen": false,
+  "minecraftVersion": "26.3",
+  "tracks": "latest-release",
+  "revision": 12,
+  "profile": {
+    "render": { "size": 512, "supersample": 4, "glint": "off", "entityScale": "fit",
+                "cameras": ["default"], "paddingPercent": 4 },
+    "include": { "inventory": true, "blockstate": true, "entity": true,
+                 "categories": "all", "includeBabies": false, "tropicalFish": "named" },
+    "languages": ["en_us"],
+    "compare": { "maxChannelDelta": 3, "maxDifferentPixelsPercent": 0.1, "controlSamplePercent": 2 },
+    "resourcePacks": []
+  },
+  "createdAt": "2026-12-01T10:00:00Z",
+  "lastGeneration": {
+    "at": "2026-12-01T10:42:07Z",
+    "session": "render-20261201-101502-ab12",
+    "report": "REPORTS/20261201-104207-integration-26.3.json"
+  }
+}
+```
+
+| `kind` | `tracks` | `frozen` after generation |
+|---|---|---|
+| `current` | `latest-release` | No |
+| `historical` | Fixed version | **Yes**: only a verification, or an explicit regeneration into a new collection, is possible |
+| `snapshot` | Fixed version | No |
+| `custom` | Fixed version | Either |
+
+Consistency rules:
+
+- "Fixed version": `tracks` equals `minecraftVersion`.
+- `minecraftVersion` is the version of the content: that of the last integration, or the one
+  chosen at creation as long as nothing has been integrated.
+- `revision` is 0 at creation and increases by 1 at each integration. `lastGeneration` is `null`
+  while `revision` is 0, and filled in afterwards: date of the integration, render session
+  (`null` if nothing had to be rendered) and integration report.
+- `frozen` is true only after the first integration (`revision` ≥ 1); it is always true for an
+  integrated `historical` collection, never for `current` or `snapshot`.
+
+Profile fields (the example values are the defaults of a new collection):
+
+| Field | Values | Meaning |
+|---|---|---|
+| `render.size` | 16 to 2048 | Side of each image, in pixels |
+| `render.supersample` | 1, 2, 4 | Supersampling |
+| `render.glint` | `off`, `frozen` | Enchantment glint on enchanted objects |
+| `render.entityScale` | `fit`, `shared` | Framed portrait, or one scale common to all entities |
+| `render.cameras` | `default`, `front`, `side`, `back`, at least one, no duplicates | Cameras of the entity portraits |
+| `render.paddingPercent` | 0 to 25 | Margin of block views and portraits, as a % of the side; inventory icons keep the game's framing |
+| `include.inventory`, `.blockstate`, `.entity` | booleans, at least one true | Render types |
+| `include.categories` | `all` or a list of categories (A.3) | Categories kept |
+| `include.includeBabies`, `.tropicalFish` | boolean; `named`, `all`, `none` | Optional entity variants |
+| `languages` | lowercase codes (`en_us`, `fr_fr`), at least one | Languages of the names; `en_us` is always present in the index |
+| `compare.maxChannelDelta` | integer, 0 to 32 | Largest difference of a channel (0-255) still considered equal |
+| `compare.maxDifferentPixelsPercent` | 0 to 5 | Largest share of differing pixels in an equivalent image, in % |
+| `compare.controlSamplePercent` | 0 to 100 | Share of fingerprint-unchanged elements rendered and compared anyway |
+| `resourcePacks` | always empty in 1.0 | Reserved |
+
+### A.6 Internal files
+
+Outside `LIBRARY\`, files are internal (A.1): they may change without notice and are described
+here only for the human browsing the folder. Their exact definition is the zod schema of the cited
+file, in `packages/contracts/src/`, also published as a JSON schema
+(`packages/contracts/schemas/<name>.schema.json`).
+
+| File | `format` | Schema | Content |
+|---|---|---|---|
+| `UPDATED\<version>\update-plan.json` | `mas.update-plan` | `updatePlan.ts` (`update-plan`) | Classification of each element (`new`, `unchanged`, `candidate`, `updated`, `removed`, `failed`), reasons, fingerprints, pixel comparison, pending image, decision, planned index record |
+| `METADATA\journal.json`, `METADATA\journals\<id>.json` | `mas.journal` | `journal.ts` (`journal`) | Transaction: ordered steps `mkdir`, `copy`, `move`, `write` (no deletion), paths relative to the collection |
+| `REPORTS\<id>.json` | `mas.report` | `libraryReport.ts` (`report`) | Report of an operation: counters per class, lists, failures and causes, control sample, alerts, verification findings |
+| `METADATA\fingerprints.json` | `mas.fingerprints` | `libraryMetadata.ts` (`fingerprints`) | Source fingerprint of each key, `codeDriven` and its reason |
+| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch, fingerprint of each jar file used, dependencies of each key |
+| `METADATA\category-overrides.json` | `mas.category-overrides` | `libraryMetadata.ts` (`category-overrides`) | A.3 |
+| `METADATA\id-mappings.json` | `mas.id-mappings` | `libraryMetadata.ts` (`id-mappings`) | Rows `{ "from", "to", "source": "flattening" \| "rename" \| "manual", "note" }`; `from` and `to` are an identifier, followed by `#<variant>` if needed |
+| `METADATA\history.json` | `mas.history` | `libraryMetadata.ts` (`history`) | One row per operation: date, operation, revision, version, report, summary (`summary`, in English); since 1.1, optional `summaryCode` and `summaryParams`, translated by the window; for an unknown code, `summary` is shown as an engine detail (D-121) |
+
+All these files follow the rule of B.3: a reader accepts any `1.x` and refuses any other major. A
+writer does not rewrite a file of a minor newer than its own: it would lose fields. It does
+rewrite, in its own minor, a file of an older minor: at the first addition, a 1.0 history becomes
+1.1, with all its rows kept (D-121).
+
+---
+
+## Part B — The public index (`LIBRARY\index.json`)
+
+### B.1 Header
+
+```json
+{
+  "format": "mas.asset-index",
+  "formatVersion": "1.0",
+  "generator": { "name": "Cubefolio", "version": "0.6.0" },
+  "generatedAt": "2026-12-01T10:42:07Z",
+  "collection": {
+    "id": "vanilla-current",
+    "name": "Minecraft Vanilla — Current",
+    "kind": "current",
+    "minecraftVersion": "26.3",
+    "revision": 12
+  },
+  "render": { "size": 512, "supersample": 4, "background": "transparent", "glint": "off" },
+  "counts": {
+    "total": 2412,
+    "byType": { "block": 1104, "item": 742, "entity": 566 },
+    "byCategory": { "blocks": 870, "items": 512 }
+  },
+  "assets": [ ]
+}
+```
+
+`counts` counts every element of `assets`, `removed` ones included: `total` is their number,
+`byType` and `byCategory` the breakdown. Cubefolio writes all types and all categories, zeros
+included, in the order of B.2 and A.3; a reader accepts a partial list, as in this abridged
+example.
+
+### B.2 One element
+
+```json
+{
+  "key": "inventory/minecraft:potion#swiftness",
+  "id": "minecraft:potion",
+  "type": "item",
+  "render": "inventory",
+  "category": "items",
+  "variant": "swiftness",
+  "variantProps": { "potion": "minecraft:swiftness" },
+  "name": "Potion of Swiftness",
+  "names": { "en_us": "Potion of Swiftness" },
+  "path": "items/potion__swiftness.png",
+  "width": 512,
+  "height": 512,
+  "contentBox": { "x": 96, "y": 32, "w": 320, "h": 448 },
+  "transparent": true,
+  "sha256": "9f2c8112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+  "pixelHash": "sha256:41abe8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+  "creative": { "in": true, "tabs": ["minecraft:food_and_drinks"], "order": 1187 },
+  "maxStackSize": 1,
+  "status": "active",
+  "renderedWith": "26.1",
+  "verifiedWith": "26.3",
+  "addedIn": "26.1",
+  "updatedIn": null,
+  "removedIn": null,
+  "legacy": null,
+  "entity": null
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `key` | text | **Unique identifier within the collection.** `<render>/<id>[#<variant>][@<camera>]`: `entity/minecraft:sheep#red@side`. The camera appears only if it is not `default`. Stable from one revision to the next. |
+| `id` | text | Full Minecraft identifier, the one of the rendered version. |
+| `type` | `block` \| `item` \| `entity` | Nature of the object. A block item is a `block`. |
+| `render` | `inventory` \| `blockstate` \| `entity` | Render type. |
+| `category` | text | See A.3. |
+| `variant` | text \| null | Variant key. |
+| `variantProps` | object \| null | Dimensions of the variant, readable by programs. `null` exactly when `variant` is. |
+| `name` | text | Name displayed by the game in English (`en_us`). |
+| `names` | object | Names per language requested in the profile. Always contains `en_us`. |
+| `path` | text | Path relative to `LIBRARY\`, with `/` separators. |
+| `width`, `height` | integers | Dimensions in pixels. |
+| `contentBox` | object | Bounding rectangle of the non-transparent pixels, contained in the image. |
+| `transparent` | boolean | True if the image contains at least one non-opaque pixel. |
+| `sha256` | text | SHA-256 fingerprint of the PNG file, 64 lowercase hexadecimal digits. |
+| `pixelHash` | text | Fingerprint of the decoded pixels, independent of compression (hashed bytes: `docs/AGENT_PROTOCOL.md`, `rendered` message): `sha256:` then 64 hexadecimal digits. |
+| `creative` | object \| null | Presence, tabs and order in the creative inventory. `null` for entities and block views, filled in for inventory icons. |
+| `maxStackSize` | integer \| null | Stack size given by the game. `null` outside inventory icons. |
+| `status` | `active` \| `removed` | `removed`: the element no longer exists in the collection's version; its image is kept. |
+| `renderedWith` | text | Minecraft version that produced this file. |
+| `verifiedWith` | text | Last version for which the image was verified as up to date. |
+| `addedIn`, `updatedIn`, `removedIn` | text \| null | History within the collection. `removedIn` is set exactly when `status` is `removed`; an element that reappears becomes `active` again with `removedIn: null`. |
+| `legacy` | object \| null | Before 1.13: `{ "numericId": 35, "meta": 14, "unlocalizedName": "tile.cloth.red" }`. |
+| `entity` | object \| null | For an entity: `{ "group": "animal", "spawnable": true, "camera": "default", "pixelsPerBlock": 212.4 }`. |
+
+The order of the `assets` array is deterministic: by `render` in the order `inventory`,
+`blockstate`, `entity`; then by creative order (`creative.order`), elements without one after those
+that have one; then by `key`, compared character by character (UTF-16 units, no locale rule).
+
+Same content, same file: `index.json` is written with the fields in the order of this document,
+`names` with `en_us` first then by language code, `variantProps` by dimension name, a two-space
+indentation and a final line break.
+
+### B.3 Format compatibility rules
+
+| Change | Effect on `formatVersion` | Consumer's duty |
+|---|---|---|
+| Adding an optional field | Minor (`1.0` → `1.1`) | Ignore unknown fields |
+| Adding a value to an extensible enumeration (`category`, `entity.group`) | Minor | Treat an unknown value as `other` |
+| Removing or renaming a field, changing its meaning or type | **Major** (`2.0`) | Refuse to read an unknown major, with a clear message |
+
+Only `category` and `entity.group` are extensible by a minor; a new value of `type`, `render` or
+`status` would be a major. A `1.0` that carries an unknown value is invalid.
+
+A major never arrives without: a note in `CHANGELOG.md`, an update of this document, a new SDK
+version able to read both the old and the new format, and a migration tool for existing libraries.
+
+---
+
+## Part C — The exports
+
+An export produces a **self-contained** folder (or a ZIP), readable without the application. It
+never modifies the library: it reads only `LIBRARY\index.json` and the images of `LIBRARY\` from
+the last integrated revision, never the staging area. An export during a generation is therefore
+allowed.
+
+**Contract 1.0 frozen on 28 November 2026** (D-97): `mas.asset-index` 1.0, `mas.sprite-sheets` 1.0
+and `mas.export` 1.0, schemas `asset-index-v1`, `sprite-sheets-v1` and `export-manifest-v1`. Any
+change follows B.3.
+
+### C.1 Export profiles
+
+Schema: `ExportProfileSchema` (`packages/contracts/src/exportProfile.ts`).
+
+| Field | Values | Default |
+|---|---|---|
+| `name` | Lowercase letters, digits and hyphens (48 at most) | — |
+| `label` | Free text \| null | null |
+| `size` | Target size in pixels (16 to 2,048), or `source` | `source` |
+| `layout` | `category` \| `flat` \| `type` (see C.2) | `category` |
+| `include` | `types`, `renders`, `categories` (null: all), `statuses` (`active`, `removed`), `variants` (boolean) | Everything `active`, variants included |
+| `formats` | Among `png`, `json`, `csv`, `sprites`, `catalogue`; `json`, `csv` and `catalogue` require `png` | `png`, `json` |
+| `zip` | Boolean | No |
+| `sprites` | `{ "tile": 64, "columns": 32, "maxSheetSize": 4096, "groupBy": "render" }`, given exactly when `formats` contains `sprites`; `tile × columns ≤ maxSheetSize`; `groupBy` is `render`, `type` or `none` | null |
+| `languages` | Languages of the names kept in `names` (`en_us` always) \| null | null: those of the collection |
+
+Built-in profiles:
+
+| Profile | Settings | Use |
+|---|---|---|
+| `launcher` | 256 px, PNG + JSON | Launcher interface |
+| `herald` | 512 px, PNG + JSON | Herald |
+| `archive` | Source size, PNG + JSON + CSV, ZIP | Preservation |
+| `web` | 128 px, PNG + JSON + catalogue | Sites and tools |
+| `sprites-64` | 64 px, PNG + JSON + 64 px tile sheets on 32 columns (`maxSheetSize` 8,192, grouped by render) | Shopping District icon chain |
+
+Personal profiles live in `settings.json`, under `exports.profiles` (100 at most, unique names,
+never the name of a built-in profile). They are managed in Settings or read with
+`mas export profiles list|show`.
+
+**Downscaling** (D-92). Alpha-weighted (premultiplied) area average: when the size ratio is an
+integer, it is the exact block average (no dark fringe, as in the launcher's current chain);
+otherwise, the same area average serves as resampling. Size equal to the source: file copied as is.
+Never upscaling: a size (or a sheet tile) larger than the source is refused before any write
+(`upscale`), with the resolution to regenerate.
+
+### C.2 Contents of an export
+
+```text
+<export>\
+├── export.json                  Manifest (mas.export 1.0), written last
+├── index.json                   Same format as B: exported elements, export paths and sizes
+├── index.csv                    If `csv`
+├── schema\
+│   ├── asset-index-v1.schema.json
+│   ├── export-manifest-v1.schema.json
+│   └── sprite-sheets-v1.schema.json      If `sprites`
+├── blocks\ items\ entities\ …   PNG, according to layout
+├── sheets\                      If `sprites`
+│   ├── inventory-0.png
+│   └── sprites.json
+└── catalogue.html               If `catalogue`: self-contained thumbnail board
+```
+
+**`export.json`** (`ExportManifestSchema`, schema `export-manifest-v1`): `format` `mas.export`,
+`formatVersion`, `generator`, `exportedAt`, `collection` (as in the index), `sourceIndexSha256`
+(fingerprint of the `LIBRARY\index.json` that was read, hence of the exported revision), `profile`
+(as used), `scope` (`collection`, `categories` with their list, or `keys` with their count), `size`
+(side of the exported images), `counts` (`assets`; `files` and `bytes`: files of the export
+excluding `export.json`, and their size) and `contents` (paths of `index.json`, `index.csv`,
+`sheets/sprites.json`, `catalogue.html`, or null, and of the copied schemas).
+
+**`index.json` of the export**: format B, valid for `asset-index-v1`. It contains only the
+exported elements (profile filters and user choice), in the order of B.2, with `path`, `width`,
+`height`, `contentBox`, `sha256` and `pixelHash` of the exported image; `counts` recomputed;
+`names` reduced to the profile's `languages` when it gives some. The rest comes from the library,
+`render` included: it describes the game's rendering (`render.size` is for example 512 in a 256 px
+`launcher` export). The size of the exported images is read from `width` and `height` of each
+element, and from `size` in `export.json` (`profile.size` is `source` for the `archive` profile).
+
+**Layouts** (D-96): `category`, the library path (`blocks/diamond_block.png`); `type`, `blocks/`,
+`blockstates/`, `items/` and `entities/` followed by the library file name; `flat`, the library
+path with every `/` turned into `.` (`blocks.diamond_block.png`). Two equal paths, ignoring case:
+refused before any write.
+
+**Writing** (D-93): into a neighbouring temporary folder, then switched by renaming; an
+interrupted export leaves no folder that looks valid. Destination absent or empty: written.
+Destination that contains a previous export: replaced only on explicit request. The old one is
+first moved aside (`<name>.replaced-<YYYYMMDD-HHMMSS>`), then sent to the Windows Recycle Bin if
+it is on a fixed local drive; otherwise (network, removable, refusal by Windows) it stays aside.
+Never a permanent deletion. Any other content: refused, never mixed. Free space is checked
+beforehand. A destination inside the library or containing it is refused, whether the given names
+show it or the real paths reveal it (junction, link, short name, `subst` drive). The same goes for
+the user's Minecraft folder (I-3, D-110): a destination that is that folder, lies inside it or
+contains it is refused before any write, with the code `destination-in-minecraft`, in the
+application as with `mas export run` and `--dry-run`. A missing image, or one whose fingerprint
+does not match the index, makes the export refuse, with the list and a pointer to
+`mas library verify`, unless the index changed in the meantime: then it is `source-changed` (an
+integration took place).
+
+**ZIP** (D-94): a single file `<destination>.zip`, whose root has the contents above; written as a
+stream, PNGs stored, texts compressed, names in UTF-8; no ZIP64 (65,534 entries and 4,294,967,294
+bytes at most).
+
+### C.3 CSV
+
+UTF-8 with BOM, comma separator, CRLF line endings, one header row then one row per element,
+columns in this order:
+
+```text
+key,id,type,render,category,variant,name,path,width,height,sha256,minecraftVersion,
+creativeTabs,creativeOrder,maxStackSize,status,renderedWith,legacyNumericId,legacyMeta
+```
+
+`creativeTabs` joins the tabs with `|`. A missing value (null) is an empty field. A field that
+contains a comma, a quote or a line break is enclosed in quotes, with its quotes doubled
+(RFC 4180).
+
+### C.4 Sprite sheets (`sheets\sprites.json`)
+
+Schema: `SpriteSheetsSchema` (`packages/contracts/src/spriteSheets.ts`), published as
+`sprite-sheets-v1`.
+
+```json
+{
+  "format": "mas.sprite-sheets",
+  "formatVersion": "1.0",
+  "tile": 64,
+  "columns": 32,
+  "sheets": [
+    { "file": "inventory-0.png", "group": "inventory", "width": 2048, "height": 2496, "count": 1234 }
+  ],
+  "sprites": {
+    "inventory/minecraft:diamond_block": { "sheet": 0, "index": 17, "x": 1088, "y": 0, "w": 64, "h": 64 }
+  }
+}
+```
+
+- Square tiles, no margin, laid out left to right then top to bottom, in index order. `index` is
+  the tile number within its sheet (`sheet`: rank in `sheets`);
+  `x = (index mod columns) × tile`, `y = ⌊index / columns⌋ × tile`.
+- A sheet is `columns × tile` wide and `⌈count / columns⌉ × tile` high, without exceeding
+  `maxSheetSize`; beyond that, a following sheet of the same group is created.
+- Groups (`groupBy`, D-96): `render`, by render (`inventory`, `blockstate`, `entity`, the default);
+  `type`, by type (`block`, `item`, `entity`); `none`, a single series, whose group is named
+  `all`. Files `<group>-<n>.png`, `n` from 0. Any other value is refused.
+
+---
+
+## Part D — Integration contract: Hemisphere launcher and Herald
+
+### D.1 What the contract guarantees
+
+1. `LIBRARY\index.json` and every export `index.json` conform to the `asset-index-v1` schema.
+2. Every `path` of the index exists, is a valid RGBA PNG with the announced dimensions, and its
+   fingerprint matches.
+3. `key` is unique and stable: an element keeps its key as long as it exists in the game under the
+   same identifier and the same variant.
+4. A collection is never visible in an intermediate state: the index is replaced in one go at the
+   end of an integration.
+5. Consumers need neither the application, nor Minecraft, nor Java.
+
+### D.2 What consumers must do
+
+- Read `formatVersion` and refuse an unknown major.
+- Find images by `path`, never by naming convention.
+- Identify an element by `key` (or by `id` + `variant`), never by file name.
+- Ignore unknown fields.
+- Handle `status: "removed"` according to their needs (hide it or keep it).
+
+### D.3 Two ways to consume
+
+| Method | When | How |
+|---|---|---|
+| **Versioned export inside the consumer project** (recommended) | Launcher, Herald: they embed their icons at build time | Export with the wanted profile, copied or transformed by the consumer's build script |
+| Direct reading of the library | Internal tools on the same machine | Point at `collections\<id>\LIBRARY\` |
+
+An export is made from the application (a collection's page or the explorer selection, "Export"
+button) or on the command line:
+
+```text
+mas export run --collection <id> --profile <name> --out <folder> [--library <folder>] [--zip] [--replace] [--dry-run] [--json]
+mas export profiles list [--json]
+mas export profiles show <name> [--json]
+```
+
+`<folder>` must be absent or empty; its parent folder must exist. `--replace` replaces a previous
+export (a folder or a ZIP that carries an `export.json`): the old one is **moved** aside under the
+name `<name>.replaced-<YYYYMMDD-HHMMSS>`, then sent to the Recycle Bin if it is on a fixed local
+drive, otherwise left aside (D-93); it is never permanently deleted. `--dry-run` writes nothing
+and says what would be exported, or why it is not possible. Exit codes: 0 success, 1 export
+impossible or failed, 2 wrong usage, 130 interruption (Ctrl+C). The command line exports a whole
+collection, filtered by the profile; the application also exports one or several categories, or
+the explorer selection. Details: `packages/cli/README.md`.
+
+### D.4 The SDK (`@mas/sdk`, `packages/sdk`)
+
+A read-only TypeScript library with **no runtime dependency** (D-95): `node:fs`,
+`node:fs/promises` and `node:path` only, Node.js 24 or newer. It imports neither the engine nor
+`@mas/contracts` (its types are written by hand, and a test checks them against the zod schemas).
+The `packages/sdk` folder can be copied as is into another repository as long as the projects
+share no npm registry.
+
+```ts
+import { openLibrary } from '@mas/sdk'
+
+// The LIBRARY folder of a collection, or an export folder.
+const lib = await openLibrary('C:/…/exports/launcher-26.3')
+lib.minecraftVersion                         // "26.3"
+lib.formatVersion                            // "1.0"
+lib.export?.profile.name                     // "launcher" (null for a LIBRARY folder)
+lib.get('inventory/minecraft:oak_log')       // one element by its key, or undefined
+lib.icon('minecraft:potion', 'water')        // inventory icon of an item (inventory render)
+lib.blockView('minecraft:oak_log')           // block view (blockstate render)
+lib.entity('minecraft:sheep', 'black')       // portrait of an entity (entity render)
+lib.variantsOf('minecraft:potion', 'inventory') // all the variants of an identifier
+lib.filter({ type: 'item', creativeTab: 'minecraft:combat', status: 'active' })
+lib.filter({ render: 'entity', entityGroup: ['animal', 'aquatic'] })
+lib.resolve(asset)                           // absolute path of the PNG, always inside the folder
+const sheets = await lib.sprites()           // sheets/sprites.json, absolute PNG paths; null without sheets
+```
+
+What `openLibrary` does:
+
+- reads `index.json` (schema `asset-index-v1`), and `export.json` if it exists (schema
+  `export-manifest-v1`); `sprites()` reads `sheets/sprites.json` (schema `sprite-sheets-v1`) on
+  demand;
+- refuses a file of another format or of an unknown major (`SdkFormatError`, whose message and
+  `neededSdk` field say which SDK to take, for example `2.x`), invalid content
+  (`SdkValidationError`, which names the file and the field) and any path that would leave the
+  folder (`SdkPathError`); ignores unknown fields and reads any minor of major 1 (B.3);
+- if given the folder of a collection instead of its `LIBRARY`, the error message says so.
+
+It does not verify the images' fingerprints (that is the job of `mas library verify`). It never
+leaves the folder, even through a link: the real path (symbolic links and junctions followed) of
+each file it reads (`index.json`, `export.json`, `sprites.json`) and of each path it returns
+(`resolve`, `absolutePath` of the sheets) must stay inside the real path of the given folder,
+otherwise `SdkPathError`. A link that stays inside the folder is followed, and the given folder may
+itself be a link. A link changed between this check and the caller's read is not detected.
+Standalone functions: `readAssetIndex`, `readSpriteSheets` and `readExportManifest` check an object
+that was already read; `isSafeRelativePath` checks a path. The SDK publishes the types
+(`AssetIndex`, `Asset`, `SpriteSheets`, `ExportManifest`, `ExportProfile`…), the constants
+(`SDK_VERSION`, `SUPPORTED_FORMAT_MAJOR`, `FORMATS`, `FILES`) and a copy of the three public JSON
+schemas in `packages/sdk/schemas/` (a test checks that it is identical to the schemas of
+`packages/contracts/schemas/`).
+
+**SDK version**: its major is that of the formats it reads (D-98). `@mas/sdk` 1.x reads formats
+1.x; a 2.0 format will require `@mas/sdk` 2.x.
+
+### D.5 Migrating the launcher's current chain
+
+Today, `tools/sd/build-items.ts` reads the old "Minecraft Texture Library". Mapping table to make
+it read a MAS library:
+
+| Old library | MAS library |
+|---|---|
+| `Images\<Creative tab>\<id>[__variant].png` | `asset.path` read from the index (stop walking the folders) |
+| `.mctal\inventories\<latest>.json` | `LIBRARY\index.json`, elements where `render` is `inventory` |
+| `game_version` | `collection.minecraftVersion` |
+| `entries[].key` | `asset.key` |
+| `entries[].item` | `asset.id` |
+| `entries[].variant` | `asset.variant` |
+| `entries[].tabs` | `asset.creative.tabs` |
+| `entries[].in_creative` | `asset.creative.in` |
+| `entries[].creative_order` | `asset.creative.order` |
+| `entries[].names.en_us` | `asset.name` (or `asset.names.en_us`) |
+| Stack size guessed by regular expressions | `asset.maxStackSize`, given by the game |
+| `.mctal\entities\inventories` + `Entities` folder | Elements where `render` is `entity` |
+| Sellable creature categories (animals, aquatic, monsters, villagers, golems) | `asset.entity.group` |
+| 512 → 64 downscaling weighted by opacity | `sprites-64` export profile, or `size: 64` |
+| Creature identifier `entity:<name>` | Stays a launcher convention, built from `asset.id` |
+
+The launcher's business rules (items excluded from the Shopping District, variants that share the
+image of their item, compound names) stay in the launcher: MAS provides the data, not these rules.
+
+Wave 09 delivered an executable example of this migration, without modifying the launcher's
+repository:
+
+```text
+node packages/sdk/examples/hemisphere-sd.ts <folder of a sprites-64 export> <output folder>
+```
+
+It reads the export with `@mas/sdk` alone and writes `items.json` + `items.png` (inventory icons)
+and `creatures.json` + `creatures.png` (portraits of the sold creature groups), each of the form
+`{ game, tile, columns, items: [{ id, name, tab, stack, tile }] }`. The PNGs are copies of the
+export's sheets (`sheets/inventory-0.png`, `sheets/entity-0.png`) and `tile` is the number of the
+cell in that sheet, as `sheets/sprites.json` gives it. The launcher's rules (excluded identifiers,
+hidden tabs, variants sharing an image, sold groups) are example parameters
+(`EXAMPLE_LAUNCHER_RULES`), not MAS rules. The example expects a single sheet per list: an
+inventory sheet that exceeded `maxSheetSize` would give two, and the example would refuse it with
+a clear message.
+
+### D.6 Contract version
+
+**Contract 1.0 frozen on 28 November 2026** (D-97). It covers the three public formats: the index
+(`mas.asset-index` 1.0, part B), the export manifest (`mas.export` 1.0, C.2) and the sprite sheets
+(`mas.sprite-sheets` 1.0, C.4), whose schemas are published in `packages/contracts/schemas/` and
+copied into every export (`schema/` folder). A regression test
+(`packages/contracts/test/frozenSchemas.test.ts`) refuses any change to these three schemas as
+long as their version has not changed. Any change follows B.3: adding an optional field makes a
+minor (1.1), which SDK 1.x reads; any incompatible change makes a major (2.0), with a new `-v2`
+schema and an SDK 2.x.

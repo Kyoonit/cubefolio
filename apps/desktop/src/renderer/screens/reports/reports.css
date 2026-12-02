@@ -1,0 +1,189 @@
+/*
+ * Reports and one report (wave 08, lot G). Filters wrap, the history stacks into cards (DataList),
+ * lists of keys are read fifty a page and wrap; only the page scrolls, from 280 px up and at 150 %
+ * text. Tokens only (both themes); no focus outline (base.css) and nothing that would stand in for one.
+ */
+
+/* ---- filters */
+
+.mas-reports-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+/* ---- reports that could not be read */
+
+.mas-reports-unreadable {
+  display: grid;
+  gap: var(--mas-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-reports-unreadable__item {
+  display: grid;
+  gap: 0.1rem;
+  min-inline-size: 0;
+  padding: var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-inline-start: 3px solid var(--mas-warning);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-reports-unreadable__name {
+  font-weight: var(--mas-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.mas-reports-unreadable__message {
+  color: var(--mas-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---- library verification */
+
+.mas-reports-verify {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-reports-verify__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--mas-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-reports-verify__item {
+  display: grid;
+  gap: var(--mas-space-2);
+  align-content: start;
+  min-inline-size: 0;
+  padding: var(--mas-space-3) var(--mas-space-4);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-reports-verify__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.mas-reports-verify__name {
+  font-weight: var(--mas-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.mas-reports-verify__label {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-reports-verify__actions,
+.mas-reports-verify__orphans {
+  display: grid;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-reports-verify__codes,
+.mas-reports-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-reports-verify__suggestions {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-reports-verify__suggestions > li {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- lists of keys of a report */
+
+.mas-reports-keys {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-reports-keys__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--mas-space-1) var(--mas-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-reports-keys__rows {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-reports-keys__item {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.mas-reports-keys__rows > .mas-reports-keys__item {
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-reports-keys__rows > .mas-reports-keys__item:first-child {
+  border-block-start: 0;
+}
+
+.mas-reports-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.1rem;
+  min-inline-size: 0;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-reports-entry > * {
+  overflow-wrap: anywhere;
+}
+
+.mas-reports-entry__code {
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-reports-entry__message,
+.mas-reports-entry__suggestion {
+  color: var(--mas-text-muted);
+}

@@ -1,0 +1,60 @@
+{
+  "name": "cubefolio",
+  "version": "1.0.0-beta.1",
+  "private": true,
+  "type": "module",
+  "description": "Cubefolio: rendered Minecraft asset libraries. npm workspaces (packages/*, apps/*) and Gradle agent builds (agents/*). See README.md.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "docs:check": "node scripts/check-docs.mjs",
+    "hygiene:check": "node scripts/check-repo-hygiene.mjs",
+    "lint": "eslint --max-warnings 0 . && prettier --check --log-level warn .",
+    "format": "prettier --write --log-level warn .",
+    "typecheck": "tsc --build",
+    "schemas:build": "node packages/contracts/scripts/buildSchemas.ts",
+    "agents:build": "node scripts/build-agents.mjs build",
+    "mas": "node packages/cli/src/main.ts",
+    "check": "npm run lint && npm run typecheck && npm run hygiene:check && npm run docs:check",
+    "dev": "npm run dev --workspace @mas/desktop",
+    "build": "npm run build --workspace @mas/desktop",
+    "dist": "npm run build && npm run dist --workspace @mas/desktop",
+    "dist:dir": "npm run build && npm run dist:dir --workspace @mas/desktop",
+    "release:prepare": "node scripts/release/prepare.mjs",
+    "release:keys": "node scripts/release/generateKeys.mjs",
+    "release:build-info": "node scripts/release/buildInfo.mjs",
+    "release:sign": "node scripts/release/sign.mjs",
+    "release:verify": "node scripts/release/verify.mjs",
+    "release:inspect": "node scripts/release/inspect.mjs",
+    "release:notes": "node scripts/release/notes.mjs",
+    "release:export": "node scripts/release/exportPublic.mjs",
+    "release:publish": "node scripts/release/publish.mjs"
+  },
+  "devDependencies": {
+    "@electron/fuses": "1.8.0",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "builder-util-runtime": "9.7.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "minecraft-data": "3.119.0",
+    "playwright": "1.65.1",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@xmcl/unzip": "2.1.2"
+  }
+}

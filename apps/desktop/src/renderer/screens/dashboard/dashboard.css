@@ -1,0 +1,7 @@
+/* The dashboard (wave 08, section 6.7): the update indicators, one under the other. The rest of the
+   page uses the parts shared with the collections screens (../collections/screens.css). */
+.mas-dashboard-indicators {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}

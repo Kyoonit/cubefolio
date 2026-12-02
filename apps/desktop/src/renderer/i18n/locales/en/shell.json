@@ -1,0 +1,246 @@
+{
+  "titleBar": {
+    "withSection": "{{product}} · {{section}}"
+  },
+  "context": {
+    "library": "Library",
+    "unknownPath": "Not known yet",
+    "engine": "Engine",
+    "state": {
+      "label": "State",
+      "reading": "Reading…",
+      "unknown": "Unknown",
+      "ready_one": "Ready · {{count, number}} collection",
+      "ready_other": "Ready · {{count, number}} collections",
+      "notInitialized": "No library yet",
+      "missing": "Folder not found",
+      "unreadable": "Unreadable"
+    }
+  },
+  "engine": {
+    "notice": {
+      "starting": "Engine starting",
+      "restarting": "Engine restarting",
+      "down": "Engine stopped"
+    },
+    "restart": "Restart the engine",
+    "crashedTitle": "The engine stopped",
+    "restartedTitle": "The engine is running again",
+    "state": {
+      "crashed": "Stopped",
+      "ready": "Running"
+    }
+  },
+  "activity": {
+    "clear": "Clear what has ended",
+    "endedAt": "Ended at {{time}}",
+    "error": {
+      "title": "A request failed",
+      "repeated_one": "{{source}} · {{count, number}} time",
+      "repeated_other": "{{source}} · {{count, number}} times"
+    },
+    "update": {
+      "title": "Update of the application · {{version}}",
+      "stage": "Downloading"
+    }
+  },
+  "operation": {
+    "title": "{{kind}} · {{subject}}",
+    "kind": {
+      "generate": "Generation",
+      "integrate": "Integration",
+      "discard": "Discard",
+      "verify": "Verification",
+      "cache-clean": "Cache cleaning",
+      "preview": "Update preview",
+      "regenerate": "Regeneration",
+      "install": "Version installation",
+      "export": "Export"
+    },
+    "subject": {
+      "library": "Library",
+      "dataFolder": "Data folder"
+    },
+    "stage": {
+      "queued": "Waiting to start",
+      "preparing": "Preparing the version",
+      "opening": "Opening the collection",
+      "enumerating": "Listing the elements",
+      "planning": "Planning the images",
+      "rendering": "Rendering",
+      "comparing": "Comparing with the collection",
+      "staging": "Staging the images",
+      "reporting": "Writing the report",
+      "integrating": "Integrating",
+      "discarding": "Discarding",
+      "verifying": "Verifying",
+      "cleaning": "Cleaning",
+      "stopping": "Stopping",
+      "exporting": "Exporting"
+    }
+  },
+  "progress": {
+    "withTotal": "{{done}} / {{total}} · {{percent}}",
+    "unit": {
+      "elements_one": "{{count, number}} element",
+      "elements_other": "{{count, number}} elements",
+      "files_one": "{{count, number}} file",
+      "files_other": "{{count, number}} files",
+      "collections_one": "{{count, number}} collection",
+      "collections_other": "{{count, number}} collections"
+    }
+  },
+  "recovery": {
+    "title": "Interrupted change · {{subject}}",
+    "action": {
+      "none": "Nothing to do",
+      "closed": "Closed",
+      "replayed": "Completed",
+      "rolled-back": "Undone"
+    },
+    "description": {
+      "none": "No interrupted change was left to handle.",
+      "closed": "An interrupted change had already ended: its journal was closed.",
+      "replayed": "A change cut off by an interruption was completed when the library was opened.",
+      "rolled-back": "A change cut off by an interruption was undone when the library was opened: the collection is as it was before."
+    }
+  },
+  "notice": {
+    "action": {
+      "open": "Open"
+    },
+    "operation": {
+      "running": "{{title}} is running",
+      "succeeded": "{{title}}: done",
+      "failed": "{{title}}: failed",
+      "cancelled": "{{title}}: cancelled",
+      "interrupted": "{{title}}: interrupted",
+      "cancelledMessage": "Nothing was changed after the cancellation.",
+      "resumable": "Run the generation again to resume where it stopped.",
+      "interruptedMessage": "The engine stopped during the operation.",
+      "failedMessage": "The operation did not complete."
+    },
+    "result": {
+      "generate": "The images are ready to be reviewed and integrated.",
+      "integrate": "The images are in the collection.",
+      "discard": "The waiting images were discarded.",
+      "verifyClean": "No anomaly found.",
+      "verifyFindings_one": "{{count, number}} anomaly found.",
+      "verifyFindings_other": "{{count, number}} anomalies found.",
+      "cache-clean": "{{size}} freed.",
+      "preview": "The update is ready to be reviewed.",
+      "regenerate": "The new renders are ready to be reviewed.",
+      "install": "The version is installed and checked.",
+      "export_one": "{{count, number}} element exported to {{destination}}.",
+      "export_other": "{{count, number}} elements exported to {{destination}}."
+    },
+    "engineCrashed": "Running operations were interrupted. The engine is restarted automatically; your collections are unchanged.",
+    "engineRestarted": "Everything has been read again.",
+    "errorTitle": "Request failed: {{source}}",
+    "update": {
+      "availableTitle": "Version {{version}} is available",
+      "availableMessage": "Open Settings to read the notes and download it. Nothing is installed without your say.",
+      "availableBeta": "This is a pre-release. Open Settings to read the notes and download it.",
+      "proposedTitle": "Version {{version}} is ready to install",
+      "proposedMessage": "Nothing runs any more. Install it now? The application restarts.",
+      "install": "Install and restart"
+    }
+  },
+  "close": {
+    "title_one": "{{count, number}} operation is running",
+    "title_other": "{{count, number}} operations are running",
+    "description": "Closing now stops them cleanly, then closes the window.",
+    "failed": "The answer could not be sent: {{reason}}",
+    "untouched": {
+      "collections": "Your collections stay as they were before these operations.",
+      "resumable": "An interrupted generation can be run again to resume."
+    },
+    "confirm": "Stop and close",
+    "keepRunning": "Keep running"
+  },
+  "folderChange": {
+    "title": "Use another library folder?",
+    "description": "The library folder changes from {{from}} to {{to}}.",
+    "affects": {
+      "open": "The window opens the library of the new folder.",
+      "create": "If the new folder holds no library, you can create one in it."
+    },
+    "untouched": {
+      "collections_one": "The collection of the current folder stays where it is.",
+      "collections_other": "The {{count, number}} collections of the current folder stay where they are.",
+      "folder": "The current folder stays as it is.",
+      "nothingMoved": "Nothing is copied, moved or deleted."
+    },
+    "confirm": "Use this folder"
+  },
+  "installConfirm": {
+    "title": "Install version {{version}} and restart?",
+    "titleUnknown": "Install the update and restart?",
+    "description": "The window closes now, the update installs, then the application opens again.",
+    "affects": {
+      "closes": "This window closes until the application opens again.",
+      "replaces": "The update replaces the installed version of the application."
+    },
+    "untouched": {
+      "library": "Your library and its collections stay as they are.",
+      "settings": "Your settings are kept."
+    },
+    "confirm": "Install and restart"
+  },
+  "unavailable": {
+    "engineDown": {
+      "title": "The engine is stopped",
+      "description": "The window cannot read your settings without it. Restart it; if it stops again, the logs say why."
+    },
+    "refused": {
+      "title": "The settings could not be read",
+      "description": "The engine did not answer as expected. Try again."
+    },
+    "untouched": "Your library and your settings are unchanged.",
+    "retry": "Try again"
+  },
+  "bridgeMissing": {
+    "title": "The window cannot reach the application",
+    "description": "The link between the window and the engine was not set up, so nothing can be shown. Reload the window; if this goes on, restart the application.",
+    "untouched": "Nothing was read or changed.",
+    "reload": "Reload the window"
+  },
+  "shortcuts": {
+    "open": "Shortcuts",
+    "groups": {
+      "global": "Everywhere",
+      "explorer": "Explorer grid",
+      "review": "Review of an update",
+      "comparator": "Comparator"
+    },
+    "global": {
+      "search": "Place the cursor in the search (opens Explorer when the screen has none)",
+      "section": "Open {{section}}",
+      "help": "Show these shortcuts",
+      "close": "Close this help"
+    },
+    "explorer": {
+      "move": "Move from image to image",
+      "page": "One window up or down",
+      "ends": "First or last image",
+      "open": "Open the selected image"
+    },
+    "review": {
+      "accept": "Accept the element",
+      "reject": "Reject the element",
+      "skip": "Skip it for now",
+      "previous": "Previous element",
+      "next": "Next element",
+      "undo": "Undo the last decision"
+    },
+    "comparator": {
+      "side": "Side by side",
+      "overlay": "Overlay, with a slider",
+      "blink": "Blink from one to the other",
+      "difference": "Difference, in colour",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit and recentre"
+    }
+  }
+}

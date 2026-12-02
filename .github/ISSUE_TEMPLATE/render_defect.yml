@@ -1,0 +1,46 @@
+name: Rendering defect
+description: A generated image does not match what the game shows
+labels: [rendering]
+body:
+  - type: input
+    id: asset
+    attributes:
+      label: Item key
+      description: As it appears in the index (key field).
+      placeholder: "inventory/minecraft:oak_trapdoor"
+    validations:
+      required: true
+  - type: input
+    id: minecraft
+    attributes:
+      label: Minecraft version and adapter family
+      placeholder: "1.12.2 — legacy-1.9-1.12"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of defect
+      options:
+        - Incomplete or cropped object
+        - Wrong framing
+        - Wrong transparency (holes, halo, dark edge)
+        - Wrong texture or colour
+        - Wrong variant
+        - Lighting differs from the game
+        - Empty image or missing texture
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Description
+      description: Describe the difference with the game. Do not attach game images to a public issue.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Render settings of the profile
+      render: json

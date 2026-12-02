@@ -1,0 +1,510 @@
+// Commands of the window (wave 07, section 6.3). Each one has its request and result schemas and
+// its owner: `main` commands touch the window or the system (dialogs, opening a folder), `engine`
+// commands run in the engine process over @mas/core. A command that may take long answers with an
+// operation id (operations.ts) and reports through `operation.updated` events. A command that
+// changes or removes something asks `confirm: true`, which the window sends only after a
+// confirmation dialog that says what will and will not be touched (docs/UI_DESIGN.md, section 5).
+import { z } from 'zod'
+import { GameIdSchema, RENDER_TYPES, VariantKeySchema } from '../agentProtocol.ts'
+import { IsoDateSchema, MinecraftVersionSchema, Sha256Schema } from '../assetFormat.ts'
+import { ASSET_CATEGORIES, AssetKeySchema } from '../assetIndex.ts'
+import { CACHE_PARTS, CacheStatusSchema, VersionStatusSchema, VersionsListSchema } from '../cliOutput.ts'
+import { CollectionProfileSchema, ProfileRenderSchema } from '../collection.ts'
+import { OperationIdSchema, RelativePathSchema } from '../collectionLayout.ts'
+import { COLLECTION_KINDS, CollectionIdSchema } from '../library.ts'
+import {
+  CollectionCreateSchema,
+  CollectionDuplicateSchema,
+  CollectionListSchema,
+  CollectionRenameSchema,
+  CollectionShowSchema,
+  WatchCheckSchema,
+} from '../libraryCliOutput.ts'
+import { ExportPlanSchema, ExportProfilesListSchema } from '../exportCliOutput.ts'
+import { ExportProfileNameSchema, ExportProfileSchema, ExportScopeSchema } from '../exportProfile.ts'
+import {
+  DesktopPreferencesSchema,
+  GameSettingsSchema,
+  LicenseOwnershipSchema,
+  SettingsSchema,
+  UpdateSettingsSchema,
+} from '../settings.ts'
+import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
+import { PLAN_DECISIONS } from '../updatePlan.ts'
+import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
+import { UPDATE_INSTALL_WHEN, UpdateInstallResultSchema, UpdateStateSchema } from './updates.ts'
+import {
+  AcrossVersionsSchema,
+  DecisionSelectionSchema,
+  ExplorerAssetSchema,
+  ExplorerFiltersSchema,
+  ExplorerSearchRequestSchema,
+  ExplorerSearchSchema,
+  IMAGE_AREAS,
+  NAME_LANGUAGES,
+  ReportDetailSchema,
+  ReportFilesSchema,
+  ReportsListRequestSchema,
+  ReportsListSchema,
+  StudioLogPageSchema,
+  StudioSnapshotSchema,
+  ThumbnailEnsureSchema,
+  UpdateDecisionSchema,
+} from './workflows.ts'
+
+const nonEmpty = z.string().min(1)
+const count = z.int().min(0)
+const empty = z.object({})
+const confirm = z.literal(true)
+/** An absolute folder of this computer, as the engine resolved it. */
+const folder = z.string().min(1).max(1024)
+
+export const COMMAND_OWNERS = ['main', 'engine'] as const
+export type CommandOwner = (typeof COMMAND_OWNERS)[number]
+
+// ---------------------------------------------------------------------------------------------
+// Results shared by several commands
+
+export const AppInfoSchema = z.object({
+  /** From apps/desktop/src/shared/product.ts (D-14: the name is provisional). */
+  productName: nonEmpty,
+  version: nonEmpty,
+  versions: z.object({ electron: nonEmpty, chrome: nonEmpty, node: nonEmpty }),
+  platform: nonEmpty,
+  /** A development build (npm run dev), not a packaged application. */
+  dev: z.boolean(),
+})
+export type AppInfo = z.infer<typeof AppInfoSchema>
+
+export const ENGINE_STATES = ['starting', 'ready', 'restarting', 'crashed', 'stopped'] as const
+export type EngineState = (typeof ENGINE_STATES)[number]
+
+export const EngineStatusSchema = z.object({
+  state: z.enum(ENGINE_STATES),
+  /** Restarts since the window opened. */
+  restarts: count,
+  since: IsoDateSchema,
+  /** Why the engine stopped, when it did. */
+  lastError: z.object({ code: nonEmpty, message: nonEmpty, detail: z.string().optional() }).nullable(),
+})
+export type EngineStatus = z.infer<typeof EngineStatusSchema>
+
+/** Settings and the folders they lead to. */
+export const SettingsViewSchema = z.object({
+  settings: SettingsSchema,
+  paths: z.object({
+    configDir: folder,
+    dataDir: folder,
+    libraryDir: folder,
+    logsDir: folder,
+    settingsFile: folder,
+  }),
+  /** Folders fixed by an environment variable (MAS_CONFIG_DIR, MAS_DATA_DIR, MAS_LIBRARY_DIR). */
+  overridden: z.object({ configDir: z.boolean(), dataDir: z.boolean(), libraryDir: z.boolean() }),
+  defaults: z.object({ libraryDir: folder, gameMemoryMb: z.int().min(1) }),
+})
+export type SettingsView = z.infer<typeof SettingsViewSchema>
+
+export const LIBRARY_STATES = [
+  'ready',
+  /** The folder does not exist (removed, disconnected drive): dedicated screen, retry or choose. */
+  'missing',
+  /** The folder exists without library.json: it can be initialized there. */
+  'not-initialized',
+  /** library.json cannot be read: see problem. */
+  'unreadable',
+] as const
+export type LibraryState = (typeof LIBRARY_STATES)[number]
+
+export const LibraryStatusSchema = z.object({
+  state: z.enum(LIBRARY_STATES),
+  path: folder,
+  problem: nonEmpty.nullable(),
+  /** Collections listed by library.json; null unless ready. */
+  collections: count.nullable(),
+})
+export type LibraryStatus = z.infer<typeof LibraryStatusSchema>
+
+/** What the window says of a collection, derived from its state (precedence in this order). */
+export const COLLECTION_STATUSES = [
+  /** Cannot be used as listed: see problem. */
+  'problem',
+  /** A transaction was cut: the engine replays or undoes it at the next opening. */
+  'recovering',
+  /** Images wait in the staging area: integrate or discard them. */
+  'staged',
+  /** Never generated (revision 0). */
+  'empty',
+  /** Read and verify only. */
+  'frozen',
+  'ready',
+] as const
+export type CollectionStatus = (typeof COLLECTION_STATUSES)[number]
+
+const CollectionFactsSchema = z.object({
+  id: CollectionIdSchema,
+  status: z.enum(COLLECTION_STATUSES),
+  /** Active elements of LIBRARY/index.json; null before the first integration or when unreadable. */
+  elements: count.nullable(),
+  createdAt: IsoDateSchema.nullable(),
+  /** Finish time of the last integration; null before the first one. */
+  lastGeneratedAt: IsoDateSchema.nullable(),
+})
+
+export const CollectionListViewSchema = z.object({
+  listing: CollectionListSchema,
+  /** One per collection of the listing, in the same order. */
+  facts: z.array(CollectionFactsSchema),
+})
+export type CollectionListView = z.infer<typeof CollectionListViewSchema>
+
+export const CollectionDetailSchema = z.object({
+  show: CollectionShowSchema,
+  facts: CollectionFactsSchema,
+  /** Counts of LIBRARY/index.json; null before the first integration. */
+  counts: z
+    .object({
+      total: count,
+      byType: z.record(z.string(), count),
+      byCategory: z.record(z.string(), count),
+    })
+    .nullable(),
+  /** The waiting preview (same as `mas update show --json`); null when nothing is staged. */
+  staged: UpdateShowSchema.nullable(),
+  /** Why an action is not offered: frozen, staged, unsupported version… keyed by action; an action
+   * missing from the record is offered (partial record: zod 4 records over an enum need every key). */
+  unavailable: z.partialRecord(z.enum(['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard']), nonEmpty),
+})
+export type CollectionDetail = z.infer<typeof CollectionDetailSchema>
+
+export const CacheDetailSchema = z.object({
+  status: CacheStatusSchema,
+  /** Versions of the store (vanilla and loader profiles), each removable on its own. */
+  versions: z.array(z.object({ id: nonEmpty, bytes: count })),
+  /** Java runtimes (Mojang components). */
+  runtimes: z.array(z.object({ component: nonEmpty, bytes: count })),
+  /** Game instances; `locked` while a session uses one (cleaning is refused then). */
+  instances: z.array(z.object({ id: nonEmpty, bytes: count, locked: z.boolean() })),
+})
+export type CacheDetail = z.infer<typeof CacheDetailSchema>
+
+export const CacheSelectionSchema = z
+  .object({
+    versions: z.array(MinecraftVersionSchema).max(500).optional(),
+    parts: z.array(z.enum(CACHE_PARTS)).max(CACHE_PARTS.length).optional(),
+  })
+  .refine((selection) => (selection.versions?.length ?? 0) + (selection.parts?.length ?? 0) > 0, {
+    message: 'nothing is selected',
+  })
+export type CacheSelection = z.infer<typeof CacheSelectionSchema>
+
+/** Folders the window may ask the system to open; the engine resolves them, never the window. */
+export const FOLDER_TARGETS = ['library', 'collection', 'logs', 'data', 'config'] as const
+export type FolderTarget = (typeof FOLDER_TARGETS)[number]
+
+const FolderRequestSchema = z
+  .object({ target: z.enum(FOLDER_TARGETS), collectionId: CollectionIdSchema.optional() })
+  .refine((request) => (request.target === 'collection') === (request.collectionId !== undefined), {
+    message: 'collectionId is given exactly for the collection target',
+  })
+
+/** Links the window may open in the system browser (apps/desktop/src/shared/product.ts). */
+export const EXTERNAL_LINKS = ['minecraft-eula', 'minecraft-usage-guidelines'] as const
+export type ExternalLink = (typeof EXTERNAL_LINKS)[number]
+
+/** An image of a collection: its folder (LIBRARY, NEW, UPDATED, ARCHIVE) and its path inside it. */
+const ImageRefSchema = z.object({
+  collectionId: CollectionIdSchema,
+  area: z.enum(IMAGE_AREAS),
+  /** Relative to the area folder, with `/`, ending in `.png`. */
+  path: RelativePathSchema.refine((value) => value.endsWith('.png'), { message: 'not a PNG image' }),
+})
+
+const ReportRefSchema = z.object({ collectionId: CollectionIdSchema, reportId: OperationIdSchema })
+
+/** Elements to render again: keys, categories or render types (at least one). */
+const RegenerateRequestSchema = z
+  .object({
+    id: CollectionIdSchema,
+    keys: z.array(AssetKeySchema).min(1).max(50_000).optional(),
+    categories: z.array(z.enum(ASSET_CATEGORIES)).min(1).max(ASSET_CATEGORIES.length).optional(),
+    renders: z.array(z.enum(RENDER_TYPES)).min(1).max(RENDER_TYPES.length).optional(),
+  })
+  .refine(
+    (request) => request.keys !== undefined || request.categories !== undefined || request.renders !== undefined,
+    {
+      message: 'nothing is selected',
+    },
+  )
+
+/**
+ * What the window exports (wave 09): a scope of an export (C.2), or every element matching the
+ * explorer's current search, which the engine turns into keys before exporting.
+ */
+export const ExportRequestScopeSchema = z.discriminatedUnion('kind', [
+  ...ExportScopeSchema.options,
+  z.object({
+    kind: z.literal('explorer'),
+    text: z.string().max(200),
+    language: z.enum(NAME_LANGUAGES),
+    filters: ExplorerFiltersSchema,
+  }),
+])
+export type ExportRequestScope = z.infer<typeof ExportRequestScopeSchema>
+
+export const ExportRequestSchema = z.object({
+  collectionId: CollectionIdSchema,
+  /** A built-in or personal profile, by name. */
+  profile: ExportProfileNameSchema,
+  scope: ExportRequestScopeSchema,
+  /** Absolute folder; for a ZIP export, the .zip file (".zip" is added when missing). */
+  destination: folder,
+  /** Overrides the profile's `zip` (the `--zip` option). */
+  zip: z.boolean().optional(),
+})
+export type ExportRequest = z.infer<typeof ExportRequestSchema>
+
+export const CLOSE_ANSWERS = [
+  /** Keep the window open and the operations running. */
+  'keep-running',
+  /** Stop the operations cleanly (engine and game sessions), then close. */
+  'stop-and-close',
+] as const
+
+// ---------------------------------------------------------------------------------------------
+// The commands
+
+interface CommandSpec {
+  readonly owner: CommandOwner
+  readonly request: z.ZodType
+  readonly result: z.ZodType
+  /** Starts an operation: the result is OperationStarted and the work goes on in the engine. */
+  readonly operation?: true
+}
+
+const main = <Q extends z.ZodType, R extends z.ZodType>(request: Q, result: R) =>
+  ({ owner: 'main', request, result }) as const
+const engine = <Q extends z.ZodType, R extends z.ZodType>(request: Q, result: R) =>
+  ({ owner: 'engine', request, result }) as const
+const operation = <Q extends z.ZodType>(request: Q) =>
+  ({ owner: 'engine', request, result: OperationStartedSchema, operation: true }) as const
+
+export const IPC_COMMANDS = {
+  // ---- main process
+  'app.info': main(empty, AppInfoSchema),
+  'engine.status': main(empty, EngineStatusSchema),
+  /** Restarts the engine after a crash, on the user's request. */
+  'engine.restart': main(empty, EngineStatusSchema),
+  'dialog.chooseFolder': main(
+    z.object({ purpose: z.enum(['library', 'export']) }),
+    z.object({ path: folder.nullable() }),
+  ),
+  'shell.openFolder': main(FolderRequestSchema, z.object({ opened: z.boolean() })),
+  'shell.openExternal': main(z.object({ link: z.enum(EXTERNAL_LINKS) }), z.object({ opened: z.boolean() })),
+  /** Colours of the title bar buttons follow the theme (Windows title bar overlay). */
+  'window.setTheme': main(z.object({ theme: z.enum(['dark', 'light']) }), empty),
+  /** The answer to `app.closeRequested`. */
+  'app.answerClose': main(z.object({ answer: z.enum(CLOSE_ANSWERS) }), empty),
+  /** Wave 08: opens an image with the system (`open`) or shows it in its folder (`reveal`). */
+  'shell.openImage': main(
+    ImageRefSchema.extend({ action: z.enum(['open', 'reveal']) }),
+    z.object({ opened: z.boolean() }),
+  ),
+  /** Wave 08: opens the standalone HTML page of a report in the system browser. */
+  'shell.openReport': main(ReportRefSchema, z.object({ opened: z.boolean() })),
+  /**
+   * Wave 09: opens a finished export: the folder, or the .zip file shown in its folder. Refused
+   * (opened false) unless the path is a folder holding export.json, or a .zip file.
+   */
+  'shell.openExport': main(z.object({ path: folder }), z.object({ opened: z.boolean() })),
+  /** Wave 10: the update state of the application itself (not of a collection), as the main process keeps it. */
+  'appUpdate.status': main(empty, UpdateStateSchema),
+  /** Wave 10: checks now; the result is always shown, even when there is nothing new. */
+  'appUpdate.check': main(empty, UpdateStateSchema),
+  /** Wave 10: downloads the available version (its signature is already checked). */
+  'appUpdate.download': main(empty, UpdateStateSchema),
+  /**
+   * Wave 10: installs the downloaded version now (the application restarts) or when it closes.
+   * Refused while a long operation or a game client runs: `refused` says what keeps it.
+   */
+  'appUpdate.install': main(z.object({ when: z.enum(UPDATE_INSTALL_WHEN) }), UpdateInstallResultSchema),
+
+  // ---- engine: settings, licence, folders
+  'settings.get': engine(empty, SettingsViewSchema),
+  'settings.update': engine(
+    z.object({
+      desktop: DesktopPreferencesSchema.optional(),
+      game: GameSettingsSchema.optional(),
+      renderDefaults: ProfileRenderSchema.nullable().optional(),
+      /** Wave 10: merged into the update settings, field by field. */
+      updates: UpdateSettingsSchema.optional(),
+    }),
+    SettingsViewSchema,
+  ),
+  /** The user ticked the attestation of the first-run wizard or of Settings (D-06). */
+  'license.attest': engine(z.object({ accept: confirm }), z.object({ licenseOwnership: LicenseOwnershipSchema })),
+  'paths.folder': engine(FolderRequestSchema, z.object({ path: folder })),
+  /** Wave 08: the file of an image, for shell.openImage; resolved inside the collection folder. */
+  'paths.image': engine(ImageRefSchema, z.object({ path: folder, exists: z.boolean() })),
+  /** Wave 08: the files of a report, for shell.openReport. */
+  'paths.report': engine(ReportRefSchema, ReportFilesSchema),
+  /** Wave 08: the folder of a render session, for the studio's latest renders (mas-asset://session/…). */
+  'paths.session': engine(
+    z.object({ sessionId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/) }),
+    z.object({ path: folder.nullable() }),
+  ),
+
+  // ---- engine: library
+  'library.status': engine(empty, LibraryStatusSchema),
+  /** Creates the library at the current folder (created if missing). */
+  'library.init': engine(empty, LibraryStatusSchema),
+  /** Chooses another library folder (settings.json); the old folder is left as it is. */
+  'library.setFolder': engine(z.object({ path: folder, confirm }), LibraryStatusSchema),
+  'library.verify': operation(empty),
+
+  // ---- engine: collections
+  'collections.list': engine(empty, CollectionListViewSchema),
+  'collections.get': engine(z.object({ id: CollectionIdSchema }), CollectionDetailSchema),
+  'collections.create': engine(
+    z.object({
+      /** Derived from the name when absent (lower case, digits, dashes; a suffix if taken). */
+      id: CollectionIdSchema.optional(),
+      name: z.string().trim().min(1).max(200),
+      kind: z.enum(COLLECTION_KINDS),
+      minecraftVersion: MinecraftVersionSchema,
+      profile: CollectionProfileSchema,
+    }),
+    CollectionCreateSchema,
+  ),
+  'collections.rename': engine(
+    z.object({ id: CollectionIdSchema, name: z.string().trim().min(1).max(200) }),
+    CollectionRenameSchema,
+  ),
+  'collections.duplicate': engine(
+    z.object({
+      id: CollectionIdSchema,
+      newId: CollectionIdSchema.optional(),
+      name: z.string().trim().min(1).max(200),
+    }),
+    CollectionDuplicateSchema,
+  ),
+  /** First generation: prepares the version, previews everything as new and accepts it all. */
+  'collections.generate': operation(z.object({ id: CollectionIdSchema })),
+  'collections.integrate': operation(z.object({ id: CollectionIdSchema, confirm })),
+  'collections.discard': operation(z.object({ id: CollectionIdSchema, confirm })),
+  'collections.verify': operation(z.object({ id: CollectionIdSchema })),
+  /** Wave 08: renders chosen elements again in the collection's version; staged, then decided and integrated like a preview. */
+  'collections.regenerate': operation(RegenerateRequestSchema),
+
+  // ---- engine: explorer (wave 08)
+  /** Search, filters and one page of the grid, over the index the engine keeps in memory. */
+  'explorer.search': engine(ExplorerSearchRequestSchema, ExplorerSearchSchema),
+  'explorer.asset': engine(
+    z.object({ collectionId: CollectionIdSchema, key: AssetKeySchema, language: z.enum(NAME_LANGUAGES) }),
+    ExplorerAssetSchema,
+  ),
+  /** The same identifier in every collection, or its absence, and the known mappings. */
+  'explorer.across': engine(
+    z.object({ id: GameIdSchema, variant: VariantKeySchema.nullable(), language: z.enum(NAME_LANGUAGES) }),
+    AcrossVersionsSchema,
+  ),
+  /** The 128 px thumbnail of an image, made if missing (asked by the main process for mas-asset://thumbnail/…). */
+  'thumbnails.ensure': engine(
+    z.object({ collectionId: CollectionIdSchema, sha256: Sha256Schema }),
+    ThumbnailEnsureSchema,
+  ),
+
+  // ---- engine: updates (wave 08)
+  /** Previews the update of a generated collection: the latest release for a current collection when `version` is absent. */
+  'updates.preview': operation(
+    z.object({ id: CollectionIdSchema, version: MinecraftVersionSchema.optional(), full: z.boolean().optional() }),
+  ),
+  /** Accepts, rejects or takes back (`pending`) a decision on staged elements; LIBRARY/ is not touched. */
+  'updates.decide': engine(
+    z.object({ id: CollectionIdSchema, selection: DecisionSelectionSchema, decision: z.enum(PLAN_DECISIONS) }),
+    UpdateDecisionSchema,
+  ),
+  /** What an integration would add, replace, archive and mark removed; changes nothing (confirmed is false). */
+  'updates.integrationSummary': engine(z.object({ id: CollectionIdSchema }), UpdateIntegrateSchema),
+
+  // ---- engine: rendering studio (wave 08)
+  'studio.status': engine(empty, StudioSnapshotSchema),
+  /** One page of a session journal; the latest session when sessionId is null. */
+  'studio.log': engine(
+    z.object({
+      sessionId: z
+        .string()
+        .regex(/^[A-Za-z0-9._-]{1,128}$/)
+        .nullable(),
+      offset: count,
+      limit: z.int().min(1).max(500),
+    }),
+    StudioLogPageSchema,
+  ),
+
+  // ---- engine: reports (wave 08)
+  'reports.list': engine(ReportsListRequestSchema, ReportsListSchema),
+  'reports.get': engine(ReportRefSchema, ReportDetailSchema),
+
+  // ---- engine: exports (wave 09)
+  /** Built-in profiles (C.1) then the personal ones of settings.json, as `mas export profiles list --json`. */
+  'exports.profiles': engine(empty, ExportProfilesListSchema),
+  /**
+   * Creates a personal profile (`replaces` null) or changes one (`replaces` is its current name, so a
+   * profile can be renamed). A built-in name, or a name already taken by another profile, is refused.
+   */
+  'exports.saveProfile': engine(
+    z.object({ profile: ExportProfileSchema, replaces: ExportProfileNameSchema.nullable() }),
+    ExportProfilesListSchema,
+  ),
+  /** Removes a personal profile from settings.json; a built-in profile cannot be removed. */
+  'exports.deleteProfile': engine(z.object({ name: ExportProfileNameSchema, confirm }), ExportProfilesListSchema),
+  /** What an export would write (files, estimated size, destination state, problems); writes nothing. */
+  'exports.plan': engine(ExportRequestSchema, ExportPlanSchema),
+  /**
+   * Exports to a standalone folder or ZIP. `replace` is sent only after a confirmation that says the
+   * previous export is moved aside, never deleted; anything that is not a previous export is refused.
+   */
+  'exports.run': operation(ExportRequestSchema.extend({ replace: z.boolean() })),
+
+  // ---- engine: versions, watch, cache
+  /** The version catalog with, for each version, its family, its agent and its install state. */
+  'versions.list': engine(z.object({ refresh: z.boolean().optional() }), VersionsListSchema),
+  /** Wave 08: downloads and checks a version, its loader, its agent and its Java (after the attestation). */
+  'versions.install': operation(z.object({ version: MinecraftVersionSchema })),
+  /** Wave 08: what of a version is in the data folder (same as `mas versions status --json`). */
+  'versions.verify': engine(z.object({ version: MinecraftVersionSchema }), VersionStatusSchema),
+  'watch.check': engine(empty, WatchCheckSchema),
+  'cache.status': engine(empty, CacheDetailSchema),
+  'cache.clean': operation(z.object({ selection: CacheSelectionSchema, confirm })),
+
+  // ---- engine: operations
+  'operations.list': engine(empty, z.object({ operations: z.array(OperationSnapshotSchema) })),
+  'operations.cancel': engine(z.object({ operationId: IpcOperationIdSchema }), z.object({ cancelled: z.boolean() })),
+} as const satisfies Record<string, CommandSpec>
+
+export type IpcCommandName = keyof typeof IPC_COMMANDS
+export const IPC_COMMAND_NAMES = Object.keys(IPC_COMMANDS) as IpcCommandName[]
+
+/** What the window sends for a command. */
+export type IpcPayload<C extends IpcCommandName> = z.input<(typeof IPC_COMMANDS)[C]['request']>
+/** What a command gives back once validated. */
+export type IpcResult<C extends IpcCommandName> = z.output<(typeof IPC_COMMANDS)[C]['result']>
+
+export function isIpcCommand(name: string): name is IpcCommandName {
+  return Object.hasOwn(IPC_COMMANDS, name)
+}
+
+export function commandOwner(command: IpcCommandName): CommandOwner {
+  return IPC_COMMANDS[command].owner
+}
+
+/** Validates a payload against its command; throws a ZodError. */
+export function parseIpcPayload<C extends IpcCommandName>(command: C, payload: unknown): IpcPayload<C> {
+  return IPC_COMMANDS[command].request.parse(payload) as IpcPayload<C>
+}
+
+/** Validates a result against its command; throws a ZodError. */
+export function parseIpcResult<C extends IpcCommandName>(command: C, result: unknown): IpcResult<C> {
+  return IPC_COMMANDS[command].result.parse(result) as IpcResult<C>
+}

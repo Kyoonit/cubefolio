@@ -1,0 +1,614 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "const": 1
+    },
+    "library": {
+      "type": "string",
+      "minLength": 1
+    },
+    "collectionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 1
+    },
+    "zip": {
+      "type": "boolean"
+    },
+    "previous": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "previousExport": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "place": {
+              "type": "string",
+              "enum": [
+                "recycle-bin",
+                "aside",
+                "unconfirmed"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "unsupported-platform",
+                    "not-local-drive",
+                    "not-recyclable",
+                    "recycle-failed"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "detail": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "place",
+            "path",
+            "reason",
+            "detail"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "const": "mas.export"
+        },
+        "formatVersion": {
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)$"
+        },
+        "generator": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ]
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "collection": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9._-]*$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "current",
+                "historical",
+                "snapshot",
+                "custom"
+              ]
+            },
+            "minecraftVersion": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind",
+            "minecraftVersion",
+            "revision"
+          ]
+        },
+        "sourceIndexSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "profile": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 48,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+            },
+            "label": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "size": {
+              "default": "source",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "source"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2048
+                }
+              ]
+            },
+            "layout": {
+              "default": "category",
+              "type": "string",
+              "enum": [
+                "category",
+                "flat",
+                "type"
+              ]
+            },
+            "include": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "types": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "block",
+                          "item",
+                          "entity"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "renders": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "inventory",
+                          "blockstate",
+                          "entity"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "categories": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "entities",
+                          "blockstates",
+                          "special",
+                          "redstone",
+                          "plants",
+                          "equipment",
+                          "blocks",
+                          "items",
+                          "other"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "statuses": {
+                  "default": [
+                    "active"
+                  ],
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "removed"
+                    ]
+                  }
+                },
+                "variants": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              }
+            },
+            "formats": {
+              "default": [
+                "png",
+                "json"
+              ],
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "png",
+                  "json",
+                  "csv",
+                  "sprites",
+                  "catalogue"
+                ]
+              }
+            },
+            "zip": {
+              "default": false,
+              "type": "boolean"
+            },
+            "sprites": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "tile": {
+                      "type": "integer",
+                      "minimum": 8,
+                      "maximum": 512
+                    },
+                    "columns": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1024
+                    },
+                    "maxSheetSize": {
+                      "default": 4096,
+                      "type": "integer",
+                      "minimum": 64,
+                      "maximum": 8192
+                    },
+                    "groupBy": {
+                      "default": "render",
+                      "type": "string",
+                      "enum": [
+                        "render",
+                        "type",
+                        "none"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "tile",
+                    "columns"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "languages": {
+              "default": null,
+              "anyOf": [
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,15}$"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "MAS export profile",
+          "description": "An export profile (docs/ASSET_FORMAT.md, C.1)."
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "collection",
+                "categories",
+                "keys"
+              ]
+            },
+            "categories": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "entities",
+                      "blockstates",
+                      "special",
+                      "redstone",
+                      "plants",
+                      "equipment",
+                      "blocks",
+                      "items",
+                      "other"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "keys": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "categories",
+            "keys"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "assets": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "files": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "assets",
+            "files",
+            "bytes"
+          ]
+        },
+        "contents": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "index.json"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "csv": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "index.csv"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sprites": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "sheets/sprites.json"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "catalogue": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "catalogue.html"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "schemas": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^schema\\/[a-z0-9-]+\\.schema\\.json$"
+              }
+            }
+          },
+          "required": [
+            "index",
+            "csv",
+            "sprites",
+            "catalogue",
+            "schemas"
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "formatVersion",
+        "generator",
+        "exportedAt",
+        "collection",
+        "sourceIndexSha256",
+        "profile",
+        "scope",
+        "size",
+        "counts",
+        "contents"
+      ],
+      "title": "MAS export manifest",
+      "description": "export.json of a Minecraft Asset Studio export (mas.export 1.x, docs/ASSET_FORMAT.md, C.2)."
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "warningDetails": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "params": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "code",
+          "params"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "library",
+    "collectionId",
+    "destination",
+    "zip",
+    "previous",
+    "manifest",
+    "durationMs",
+    "warnings"
+  ],
+  "title": "mas export run",
+  "description": "Output of `mas export run --json`."
+}

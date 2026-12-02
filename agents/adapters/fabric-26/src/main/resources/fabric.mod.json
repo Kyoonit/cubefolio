@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "mas_agent",
+  "version": "${version}",
+  "name": "Cubefolio capture agent",
+  "description": "Capture agent of Cubefolio for Minecraft 26.x. Inert unless the engine gives it the mas.port and mas.token system properties.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.github.kyoonit.mas.fabric26.Fabric26Client"]
+  },
+  "mixins": ["mas_agent.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "${minecraft}",
+    "java": ">=25"
+  }
+}

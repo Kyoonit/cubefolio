@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "node_modules/.cache/tsc-tooling"
+  },
+  "include": [
+    "vitest.config.ts",
+    "tests/**/*.ts",
+    "apps/desktop/src/shared/product.ts",
+    "apps/desktop/src/main/updater/updateSignature.ts",
+    "apps/desktop/src/main/updater/releaseKey.ts",
+    "apps/desktop/src/main/updater/channels.ts",
+    "apps/desktop/src/main/updater/releaseKeys.json"
+  ],
+  "exclude": ["tests/ui", "tests/e2e", "tests/packaged"],
+  "references": [{ "path": "packages/contracts" }]
+}

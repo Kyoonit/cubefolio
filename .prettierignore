@@ -1,0 +1,13 @@
+# Prose and generated files keep their own layout.
+*.md
+*.html
+docs/
+package-lock.json
+packages/contracts/schemas/
+packages/sdk/schemas/
+coverage/
+**/dist/
+agents/**/build/
+# Files kept in their original layout (reviewed as is; reformatting would hide real changes).
+.github/ISSUE_TEMPLATE/
+scripts/check-repo-hygiene.mjs

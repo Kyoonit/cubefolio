@@ -1,0 +1,142 @@
+{
+  "button": {
+    "working": "Working…"
+  },
+  "dialog": {
+    "affects": "What will change",
+    "untouched": "What stays as it is",
+    "cancel": "Cancel"
+  },
+  "notification": {
+    "region": "Notifications",
+    "dismiss": "Dismiss"
+  },
+  "progress": {
+    "indeterminate": "Total not known yet"
+  },
+  "skeleton": {
+    "loading": "Loading"
+  },
+  "errorState": {
+    "detail": "Technical detail",
+    "code": "Error code"
+  },
+  "wizard": {
+    "position": "Step {{current}} of {{total}}",
+    "done": "(done)"
+  },
+  "rail": {
+    "label": "Sections"
+  },
+  "contextBar": {
+    "label": "Context"
+  },
+  "activity": {
+    "label": "Activity",
+    "more_one": "and {{count, number}} more operation",
+    "more_other": "and {{count, number}} more operations"
+  },
+  "inspector": {
+    "close": "Close the inspector"
+  },
+  "startup": {
+    "starting": "Starting…"
+  },
+  "chips": {
+    "remove": "Remove the filter {{label}}: {{value}}",
+    "clearAll": "Clear all"
+  },
+  "pagination": {
+    "previous": "Previous page",
+    "next": "Next page",
+    "page": "Page {{page}}",
+    "summary": "{{start}}–{{end}} of {{total}}"
+  },
+  "thumbnail": {
+    "missing": "No image",
+    "unavailable": "Unavailable",
+    "new": "New",
+    "changed": "Modified",
+    "removed": "Removed",
+    "loading": "Loading"
+  },
+  "zoom": {
+    "label": "Zoom",
+    "out": "Zoom out",
+    "in": "Zoom in",
+    "level": "Zoom level",
+    "fit": "Fit",
+    "recentre": "Fit and recentre"
+  },
+  "viewer": {
+    "loading": "Loading the image…",
+    "error": "This image could not be loaded.",
+    "missing": "No image"
+  },
+  "compare": {
+    "label": "Comparison: {{name}}",
+    "mode": "Comparison mode",
+    "modes": {
+      "side": "Side by side",
+      "overlay": "Overlay",
+      "blink": "Blink",
+      "difference": "Difference"
+    },
+    "reason": "Why:",
+    "counting": "Counting the differences…",
+    "unreadable": "The pixels of these images cannot be read here: the differences are not counted.",
+    "identical": "No pixel differs ({{total}} compared).",
+    "count_one": "{{count, number}} pixel differs out of {{total}}",
+    "count_other": "{{count, number}} pixels differ out of {{total}}",
+    "breakdown": "(added: {{added}} · removed: {{removed}} · modified: {{changed}})",
+    "scaled": "The sizes differ ({{before}} and {{after}}): both images are shown at the same size, and the differences are counted at {{size}}.",
+    "dimensionsValue": "{{width}} × {{height}} px",
+    "imageAlt": "{{name}}, {{side}}",
+    "absent": "{{side}}: no image",
+    "divider": "Position of the divider",
+    "dividerValue": "{{value}}%",
+    "play": "Start blinking",
+    "pause": "Pause",
+    "interval": "Blink interval",
+    "showing": "Showing: {{side}}",
+    "mapAlt": "Map of the differences: {{name}}",
+    "legend": {
+      "label": "Legend",
+      "added": "Added",
+      "removed": "Removed",
+      "changed": "Modified",
+      "same": "Identical (dimmed)"
+    },
+    "unknown": "Unknown",
+    "none": "No image",
+    "version": "Version",
+    "dimensions": "Dimensions",
+    "weight": "Weight",
+    "hash": "Fingerprint (SHA-256)",
+    "openFile": "Open the file"
+  },
+  "timeline": {
+    "absent": "Absent"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "close": "Close",
+    "or": "or",
+    "keys": {
+      "ctrl": "Ctrl",
+      "alt": "Alt",
+      "shift": "Shift",
+      "meta": "Win",
+      "escape": "Esc",
+      "enter": "Enter",
+      "space": "Space",
+      "tab": "Tab",
+      "delete": "Delete",
+      "backspace": "Backspace",
+      "home": "Home",
+      "end": "End",
+      "pageup": "Page Up",
+      "pagedown": "Page Down"
+    }
+  }
+}

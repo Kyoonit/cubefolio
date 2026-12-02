@@ -1,0 +1,295 @@
+{
+  "title": "Components",
+  "intro": "Every component of the window in each of its states. Development page, synthetic shapes only.",
+  "controls": {
+    "theme": "Theme",
+    "text": "Text size",
+    "percent": "{{value}} %",
+    "width": "Specimen width",
+    "fullWidth": "Full width",
+    "pixels": "{{value}} px",
+    "view": "View",
+    "viewComponents": "Components",
+    "viewFrame": "Window frame"
+  },
+  "sections": {
+    "button": "Buttons",
+    "fields": "Text fields and lists",
+    "choices": "Checkboxes and switches",
+    "dialog": "Confirmation",
+    "notification": "Notifications",
+    "badge": "Status badges",
+    "progress": "Progress",
+    "skeleton": "Skeleton",
+    "states": "Empty and error states",
+    "datalist": "Data list",
+    "image": "Images on a checkerboard",
+    "header": "Screen header",
+    "wizard": "Wizard steps",
+    "properties": "Properties",
+    "segmented": "Segmented controls",
+    "chips": "Filter chips",
+    "pagination": "Pagination",
+    "thumbnails": "Thumbnails",
+    "timeline": "Timeline across versions",
+    "viewer": "Image viewer",
+    "comparator": "Image comparator",
+    "shortcuts": "Keyboard shortcuts",
+    "grid": "Virtual grid",
+    "exports": "Exports",
+    "layout": "Window pieces"
+  },
+  "actions": {
+    "generate": "Generate",
+    "verify": "Verify",
+    "openFolder": "Open folder",
+    "clean": "Clean",
+    "create": "New collection",
+    "copyId": "Copy identifier",
+    "search": "Search",
+    "toggleTool": "Show the guides",
+    "long": "A rather long button label that has to wrap onto a second line at narrow widths"
+  },
+  "fields": {
+    "name": "Name",
+    "nameValue": "Shapes for the launcher",
+    "nameHint": "Shown in the library and in the export.",
+    "nameError": "Give the collection a name.",
+    "search": "Search",
+    "searchPlaceholder": "Name or identifier",
+    "folder": "Folder",
+    "folderValue": "D:\\Libraries\\Shapes\\collections\\shapes-for-the-launcher",
+    "disabled": "Unavailable field",
+    "version": "Version",
+    "versionHint": "Only versions installed for the studio are offered.",
+    "versionLatest": "Shapes 3 (latest)",
+    "versionOlder": "Shapes 2",
+    "versionUnsupported": "Shapes 1 (not supported)",
+    "versionError": "This version is no longer installed."
+  },
+  "choices": {
+    "blocks": "Blocks",
+    "items": "Items",
+    "itemsDescription": "Rendered in the inventory pose.",
+    "variants": "Variants",
+    "entities": "Entities",
+    "mirror": "Mirror the shapes",
+    "auto": "Check for new versions",
+    "autoDescription": "Once a day; nothing changes without your approval.",
+    "locked": "Frozen collection"
+  },
+  "dialog": {
+    "openDefault": "Integrate the update",
+    "openDanger": "Clean the cache",
+    "integrateTitle": "Integrate this update?",
+    "integrateDescription": "The collection gets a new revision; the previous one stays available.",
+    "integrateAffects1": "Shapes for the launcher: 12 changed images, 3 new ones",
+    "integrateAffects2": "The export folder of this collection",
+    "integrateUntouched1": "The previous revision of the collection",
+    "integrateUntouched2": "The other collections of the library",
+    "integrateConfirm": "Integrate",
+    "cleanTitle": "Clean the cache?",
+    "cleanDescription": "Downloaded files will be fetched again when needed.",
+    "cleanAffects1": "Cache of the studio: 1.2 GB",
+    "cleanUntouched1": "Your library and its collections",
+    "cleanUntouched2": "The installation of the game",
+    "cleanConfirm": "Clean"
+  },
+  "notes": {
+    "infoTitle": "A new version is available",
+    "infoMessage": "Shapes 3.1 can be installed for the studio.",
+    "successTitle": "Collection created",
+    "successMessage": "Shapes for the launcher holds 1,482 images.",
+    "successAction": "Open",
+    "warningTitle": "The export folder is almost full",
+    "errorTitle": "Rendering stopped",
+    "errorMessage": "The engine closed before the end. Nothing was written to the library.",
+    "push": "Show a notification",
+    "stackTitle": "Notification {{n}}"
+  },
+  "badges": {
+    "behind": "Behind",
+    "idle": "Idle",
+    "staged": "Staged"
+  },
+  "progress": {
+    "queued": "Waiting",
+    "rendering": "Rendering",
+    "count": "{{done}} of {{total}}",
+    "done": "Finished",
+    "preparing": "Preparing",
+    "failed": "Stopped",
+    "compact": "Compact"
+  },
+  "states": {
+    "emptyTitle": "No collection yet",
+    "emptyDescription": "A collection holds the images of one version, ready for the launcher.",
+    "noResults": "Nothing matches this search",
+    "errorTitle": "The library cannot be opened",
+    "errorDescription": "The folder was moved or the disk is not connected.",
+    "errorUntouched": "Nothing was changed in the library.",
+    "errorDetail": "library-missing: D:\\Libraries\\Shapes\\library.json was not found\n  at openLibrary (library/open.ts:42)\n  at a very long line of detail that must wrap instead of scrolling inside its box",
+    "inlineTitle": "Preview unavailable",
+    "inlineDescription": "The image file is missing."
+  },
+  "columns": {
+    "name": "Name",
+    "version": "Version",
+    "elements": "Elements",
+    "id": "Identifier",
+    "status": "Status"
+  },
+  "rows": {
+    "a": "Shapes for the launcher",
+    "b": "Shapes for the guide",
+    "c": "Old shapes with a rather long name",
+    "d": "Draft"
+  },
+  "datalist": {
+    "caption": "Collections",
+    "captionShort": "Recent collections"
+  },
+  "images": {
+    "pixel": "Small diamond",
+    "pixelCaption": "16 px enlarged: pixelated",
+    "smooth": "Discs",
+    "smoothCaption": "256 px reduced: smoothed",
+    "ring": "Ring",
+    "ringCaption": "64 px at its own size",
+    "broken": "Missing image",
+    "brokenCaption": "File not found"
+  },
+  "header": {
+    "title": "Collections",
+    "description": "The collections of the library, by version.",
+    "pending_one": "{{count, number}} change to review",
+    "pending_other": "{{count, number}} changes to review"
+  },
+  "wizard": {
+    "label": "New collection",
+    "version": "Version",
+    "content": "Content",
+    "render": "Rendering"
+  },
+  "props": {
+    "title": "Properties",
+    "kind": "Kind",
+    "kindValue": "Block",
+    "size": "Size",
+    "sizeValue": "512 × 512",
+    "path": "File"
+  },
+  "context": {
+    "collection": "Collection",
+    "version": "Version",
+    "sync": "State"
+  },
+  "activity": {
+    "generate": "Generate Shapes for the launcher",
+    "rendering": "Rendering the blocks",
+    "verify": "Verify the library",
+    "preparing": "Preparing",
+    "unknownTotal": "Counting…",
+    "integrate": "Integrate the update",
+    "integrating": "Writing the revision",
+    "error": "The disk is full. Nothing was written.",
+    "clean": "Clean the cache",
+    "cleaning": "Removing old files"
+  },
+  "segmented": {
+    "size": "Thumbnail size",
+    "sizes": {
+      "sm": "Small",
+      "md": "Medium",
+      "lg": "Large"
+    },
+    "view": "Display",
+    "grid": "Grid",
+    "list": "List",
+    "disabled": "Unavailable choice",
+    "on": "On",
+    "off": "Off"
+  },
+  "chips": {
+    "type": "Type",
+    "block": "Block",
+    "status": "Status",
+    "changed": "Changed",
+    "version": "Version",
+    "versionValue": "26.1 to 26.2",
+    "search": "Search",
+    "searchValue": "a rather long search text that has to wrap at narrow widths",
+    "label": "Active filters",
+    "none": "No filter: every element is shown.",
+    "restore": "Restore the filters"
+  },
+  "pagination": {
+    "label": "Pages of the results"
+  },
+  "thumbs": {
+    "pixel": "Pixel shape",
+    "smooth": "Smooth shape",
+    "ring": "Ring (selected)",
+    "removed": "Removed element",
+    "broken": "Unreadable file",
+    "long": "An element with a rather long name that is cut after two lines of text",
+    "small": "Small, three badges",
+    "large": "Large"
+  },
+  "grid": {
+    "item": "Element {{number}}",
+    "count": "Number of elements",
+    "countNone": "None (empty state)",
+    "countValue": "{{value}} elements",
+    "size": "Cell size",
+    "hint": "Arrows move, Page Up and Page Down jump a screen, Enter opens.",
+    "opened": "Opened: {{name}}",
+    "label": "Elements of the collection",
+    "emptyTitle": "No element",
+    "emptyDescription": "No element matches the filters."
+  },
+  "timeline": {
+    "label": "Versions of the element"
+  },
+  "viewer": {
+    "choice": "Image shown",
+    "pixel": "Pixel shape",
+    "smooth": "Smooth shape",
+    "missing": "No image",
+    "broken": "Unreadable file",
+    "missingLabel": "This element has no image in this version."
+  },
+  "compare": {
+    "scenario": "Scenario",
+    "scenarios": {
+      "changed": "Changed pixels",
+      "sizes": "Different sizes",
+      "added": "Added element",
+      "identical": "Identical images"
+    },
+    "before": "Before (26.1)",
+    "after": "After (26.2)",
+    "name": "Synthetic shape",
+    "reasons": {
+      "changed": "The rendering of the element changed between the two versions.",
+      "sizes": "The new version renders at a higher resolution."
+    },
+    "opened": "Open file asked for: {{side}}"
+  },
+  "shortcuts": {
+    "grid": "In the grid",
+    "move": "Move to the next element",
+    "page": "Move by a screen",
+    "ends": "First or last element",
+    "open": "Open the element",
+    "general": "Everywhere",
+    "search": "Search",
+    "selectAll": "Select every shown element",
+    "close": "Close the panel or the dialog",
+    "help": "Show the shortcuts",
+    "compare": "In the comparator",
+    "modes": "Choose the comparison mode",
+    "blink": "Start or pause the blinking",
+    "show": "Show the shortcuts"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "sections": {
+    "dashboard": "Dashboard",
+    "collections": "Collections",
+    "explorer": "Explorer",
+    "versions": "Versions",
+    "rendering": "Rendering Studio",
+    "updates": "Updates",
+    "reports": "Reports",
+    "settings": "Settings"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "retry": "Try again",
+    "back": "Back",
+    "next": "Next"
+  },
+  "status": {
+    "new": "New",
+    "changed": "Modified",
+    "removed": "Removed",
+    "upToDate": "Up to date",
+    "running": "Running",
+    "succeeded": "Done",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "interrupted": "Interrupted",
+    "frozen": "Frozen"
+  },
+  "themes": {
+    "system": "Same as Windows",
+    "dark": "Dark",
+    "light": "Light"
+  }
+}

@@ -1,0 +1,243 @@
+/*
+ * The shell's own pieces: the window before its screens (gate), the engine line, the choice in a
+ * few values (Segmented), the foot of the activity band. Tokens only; nothing scrolls inside the
+ * page, everything wraps (docs/UI_DESIGN.md, section 5). Focus outlines stay off (base.css).
+ */
+
+/* ---------------------------------------------------------------- the window before its screens */
+.mas-gate {
+  min-block-size: 100dvh;
+  background: var(--mas-bg);
+}
+
+.mas-gate__main {
+  container: mas-gate / inline-size;
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+  padding: calc(var(--mas-titlebar-height) + var(--mas-space-6)) var(--mas-space-8) var(--mas-space-12);
+}
+
+.mas-gate__main--flush {
+  padding: 0;
+}
+
+.mas-gate__engine {
+  display: flex;
+  justify-content: center;
+  margin-block-end: var(--mas-space-4);
+}
+
+.mas-gate__engine:empty {
+  display: none;
+}
+
+.mas-gate__page {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 46rem;
+  margin-inline: auto;
+}
+
+@container mas-gate (width < 40em) {
+  .mas-gate__main:not(.mas-gate__main--flush) {
+    padding-inline: var(--mas-space-3);
+  }
+}
+
+@media (width < 40em) {
+  .mas-gate__main:not(.mas-gate__main--flush) {
+    padding-inline: var(--mas-space-3);
+    padding-block-end: var(--mas-space-8);
+  }
+}
+
+/* ---------------------------------------------------------------- engine line */
+.mas-engine-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-engine-line__error {
+  min-inline-size: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-regular);
+}
+
+/* ---------------------------------------------------------------- segmented choice */
+.mas-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-seg__option {
+  min-block-size: var(--mas-control-height);
+  max-inline-size: 100%;
+  padding: 0.3125rem var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface);
+  color: var(--mas-text);
+  font: inherit;
+  font-size: var(--mas-text-sm);
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    border-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-seg__option:hover:not(:disabled) {
+  background: var(--mas-hover);
+}
+
+.mas-seg__option--pressed,
+.mas-seg__option--pressed:hover:not(:disabled) {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent-soft);
+  font-weight: var(--mas-weight-medium);
+  cursor: default;
+}
+
+.mas-seg__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---------------------------------------------------------------- activity band */
+.mas-shell-activity-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--mas-space-8) var(--mas-space-2);
+  background: var(--mas-surface);
+}
+
+@container mas-frame (width < 40em) {
+  .mas-shell-activity-foot {
+    padding-inline: var(--mas-space-3);
+  }
+}
+
+/* ---------------------------------------------------------------- screens of the shell */
+/* A section of a screen: a title, then its rows. Shared by first run, missing library and Settings. */
+.mas-panel {
+  container-type: inline-size;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--mas-space-4);
+  min-inline-size: 0;
+  padding: var(--mas-space-6);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-panel__title {
+  margin: 0;
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+}
+
+.mas-panel__text {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+}
+
+.mas-panel__path {
+  margin: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-bg);
+  font-family: var(--mas-font-mono);
+  font-size: var(--mas-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.mas-panel__note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mas-space-2);
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-panel__note > .mas-icon {
+  flex: none;
+  margin-block-start: 0.15em;
+}
+
+@container (width < 30em) {
+  .mas-panel {
+    padding: var(--mas-space-4) var(--mas-space-3);
+  }
+}
+
+/* One setting: its name and words on the left, its control on the right; stacked when narrow. */
+.mas-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-6);
+  min-inline-size: 0;
+}
+
+.mas-row + .mas-row {
+  padding-block-start: var(--mas-space-4);
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-row__text {
+  display: grid;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-row__label {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-row__hint {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-row__control {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+@container (width < 36em) {
+  .mas-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mas-row__control {
+    justify-content: flex-start;
+  }
+}

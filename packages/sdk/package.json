@@ -1,0 +1,25 @@
+{
+  "name": "@mas/sdk",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Read-only access to a Cubefolio library or export (launcher, Herald). No runtime dependency.",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas/*": "./schemas/*"
+  },
+  "files": [
+    "src",
+    "schemas",
+    "examples",
+    "README.md"
+  ],
+  "dependencies": {},
+  "devDependencies": {
+    "@mas/contracts": "1.0.0-beta.1"
+  }
+}

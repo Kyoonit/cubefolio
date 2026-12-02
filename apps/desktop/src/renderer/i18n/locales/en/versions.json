@@ -1,0 +1,176 @@
+{
+  "subtitle": "The versions of Minecraft the studio can render, and what of them is in its data folder.",
+  "header": {
+    "cache": "Data folder: {{size}}"
+  },
+  "actions": {
+    "refresh": "Check Mojang again",
+    "install": "Install",
+    "complete": "Finish the install",
+    "verify": "Verify",
+    "remove": "Remove from the cache"
+  },
+  "catalog": {
+    "loading": "Reading the list of versions…",
+    "failed": "The list of versions could not be read",
+    "untouched": "Nothing was downloaded or removed.",
+    "stale": "The list shown may be out of date",
+    "offline": {
+      "title": "Mojang could not be reached",
+      "body": "The list shown is the copy saved on {{date}}. Versions released since then are missing."
+    }
+  },
+  "cache": {
+    "failed": "The space used in the data folder could not be measured"
+  },
+  "badge": {
+    "supported": "Supported",
+    "unsupported": "Not supported",
+    "latestRelease": "Latest release",
+    "latestSnapshot": "Latest snapshot"
+  },
+  "latest": {
+    "title": "Latest stable release",
+    "sub": "And how far each current collection is from it.",
+    "loading": "Checking the latest release…",
+    "failed": "The latest release could not be checked",
+    "fromCatalog": "According to the list of versions, the latest release is {{version}}.",
+    "checked": {
+      "network": "Checked with Mojang on {{date}}.",
+      "cache": "Mojang could not be reached: copy saved on {{date}}."
+    },
+    "notSupported": "No capture agent is built for this release yet: current collections cannot move to it.",
+    "snapshot": "Latest snapshot: {{version}}.",
+    "current": "Current collections",
+    "noCurrent": "No current collection follows the latest release.",
+    "create": "Create a collection"
+  },
+  "gap": {
+    "status": {
+      "up-to-date": "Up to date",
+      "behind": "Behind",
+      "not-tracked": "Not followed"
+    },
+    "behind_one": "{{count, number}} release behind {{latest}}.",
+    "behind_other": "{{count, number}} releases behind {{latest}}.",
+    "behindUnknown": "Behind {{latest}}.",
+    "previewPending": "A preview of the latest release is waiting in Updates.",
+    "review": "Review in Updates",
+    "prepare": "Prepare the update"
+  },
+  "list": {
+    "title": "Versions",
+    "count_one": "{{count, number}} version shown.",
+    "count_other": "{{count, number}} versions shown.",
+    "pages": "Pages of versions",
+    "showAll": "Show all versions",
+    "empty": {
+      "all": {
+        "title": "No version in the list",
+        "body": "The list of versions is empty. Check Mojang again."
+      },
+      "supported": {
+        "title": "No supported version here",
+        "body": "None of the versions shown has a capture agent yet."
+      },
+      "installed": {
+        "title": "No version in the data folder",
+        "body": "A version is downloaded when you install it, or when a render needs it."
+      }
+    }
+  },
+  "filter": {
+    "label": "Show",
+    "all": "All",
+    "supported": "Supported",
+    "installed": "In the cache"
+  },
+  "snapshots": {
+    "label": "Show the snapshots",
+    "description": "Test versions of Minecraft, published between two releases.",
+    "failed": "The preference could not be saved"
+  },
+  "unsupported": {
+    "no-family": "Not supported: versions before 1.8 have no capture agent family.",
+    "no-agent": "Not supported yet: family {{family}}, but no capture agent is built for this exact version."
+  },
+  "facts": {
+    "released": "Released",
+    "agent": "Capture agent",
+    "familyValue": "Family {{family}}",
+    "space": "Space in the cache",
+    "notInCache": "Not in the cache",
+    "java": "Java runtime",
+    "javaUnknown": "Known once installed",
+    "collections": "Collections using it",
+    "noCollection": "No collection uses it.",
+    "collectionLink": "{{name}} ({{kind}})"
+  },
+  "install": {
+    "state": {
+      "absent": "Not installed",
+      "partial": "Partly installed",
+      "complete": "Installed"
+    },
+    "cancel": "Cancel the install",
+    "cancelling": "Cancelling…",
+    "cancelled": "The install was cancelled. The files already checked are kept.",
+    "done": "Installed: {{files}} files downloaded ({{size}}).",
+    "failed": "The install did not finish",
+    "refused": "The install could not start",
+    "untouched": "Your own Minecraft installation is never touched."
+  },
+  "installBlocked": {
+    "unsupported": "No capture agent is built for this version: it cannot be installed.",
+    "license": "Confirm first in Settings that you own Minecraft: nothing is downloaded before.",
+    "inUse": "This version is in use by an operation. Wait for its end.",
+    "cleaning": "The cache is being cleaned. Wait for its end.",
+    "licenseAction": "Open Settings"
+  },
+  "removeBlocked": {
+    "notInCache": "This version is not in the cache.",
+    "inUse": "This version is in use by an operation: it cannot be removed now.",
+    "busy": "An operation uses the cache. Wait for its end.",
+    "locked": "A game session holds an instance: wait for it to close."
+  },
+  "remove": {
+    "running": "Removing from the cache…",
+    "done": "Removed from the cache: {{size}} freed.",
+    "failed": "The version could not be removed from the cache",
+    "refused": "The removal could not start",
+    "confirm": {
+      "title": "Remove Minecraft {{version}} from the cache?",
+      "description": "The files of this version are deleted from the studio’s data folder. It is downloaded again when you install it or when a render needs it.",
+      "files": "The version file, the game client and the loader profiles of {{version}} ({{size}})",
+      "again": "A new download the next time this version is used",
+      "collections": "The collections and their images",
+      "shared": "The libraries and assets shared with other versions",
+      "minecraft": "Your own Minecraft installation"
+    }
+  },
+  "verify": {
+    "title": "What the data folder holds",
+    "loading": "Verifying…",
+    "failed": "The version could not be verified",
+    "stale": "The verification shown may be out of date",
+    "yes": "Yes",
+    "no": "No",
+    "unknown": "Not known",
+    "state": "Install",
+    "versionFile": "Version file",
+    "clientJar": "Game client",
+    "loaderProfile": "Loader profile",
+    "libraries": "Libraries",
+    "assets": "Assets",
+    "present": "{{present}} of {{total}}",
+    "java": "Java",
+    "javaInstalled": "{{component}}, installed ({{version}})",
+    "javaMissing": "{{component}}, not installed",
+    "agent": "Capture agent",
+    "noAgent": "No agent for this version",
+    "agentValue": "{{family}} · agent {{version}} · render revision {{revision}} · {{loader}}",
+    "instance": "Game instance",
+    "noInstance": "None",
+    "instanceAbsent": "Not created yet"
+  }
+}

@@ -1,0 +1,327 @@
+# Interface: direction and rules
+
+Reference for the screens of the desktop application (built in waves 07 and 08). It sets the art
+direction, the structure of the window and the rules that apply to every screen. The functional
+mock-ups were produced at the start of wave 07 and validated by the owner before the screens were
+developed.
+
+## 1. Direction: "the workbench"
+
+The application is a **workshop tool**, not a dashboard. The reference is media-management or
+creative software: dense, calm, precise, where the content (the images) is the star and the interface
+steps back.
+
+| We want | We avoid |
+|---|---|
+| Large, sharp images on a neutral background | Decorative statistics cards |
+| Each piece of information in its place, always in the same spot | Panels that all look alike |
+| Useful figures, aligned, readable | Gauges and charts with no decision behind them |
+| Work states that are always visible | Repeated modal windows |
+| Personality through typography, space and motion | Gradients, heavy shadows, frosted glass everywhere |
+
+The identity is the project's own. It reuses **neither** Minecraft's font, **nor** its logo, **nor**
+its interface textures (brand usage rules, D-14).
+
+## 2. Window structure
+
+```text
+┌──────┬──────────────────────────────────────────────────────────────┐
+│      │ Context bar: active collection · version · state              │
+│ Nav- ├──────────────────────────────────────────────────────────────┤
+│ iga- │                                                    │          │
+│ tion │  Workspace                                         │ Inspector │
+│ rail │  (the page scrolls, not frames inside the page)    │ (element  │
+│      │                                                    │  sheet)   │
+│      │                                                    │           │
+│      ├──────────────────────────────────────────────────────────────┤
+│      │ Activity bar: work in progress, progress, errors              │
+└──────┴──────────────────────────────────────────────────────────────┘
+```
+
+| Zone | Role | Behaviour |
+|---|---|---|
+| Navigation rail | The eight sections, icon and label | Full height, fixed. The only zone allowed to scroll on its own. |
+| Context bar | Active collection (selector), Minecraft version, synchronisation state | Stuck to the top. Always visible. |
+| Workspace | The current screen | **The page** scrolls. |
+| Inspector | Detail of the selection | Stuck to the right on a large screen; moves below the content under 1024 px. |
+| Activity bar | Render session, integration, export, update | Stuck to the bottom. Collapsed when nothing is running. A click leads to the screen concerned. |
+| Notifications | End of an operation, engine incident, resumption of a journal | Bottom right, above the activity bar; three at most. The page keeps their height free below its content (`--mas-notes-height`, measured by `Frame`): a notification never hides a control that cannot be cleared by scrolling. Successes and information disappear by themselves after 8 s; warnings and errors stay until closed. |
+
+## 3. Sections
+
+| Section | Question it answers | Main content |
+|---|---|---|
+| Dashboard | "Where does my library stand?" | Active collection, version, counts per type, last generation, synchronisation state, latest Minecraft version, pending updates, recent operations. One main action depending on the state ("Update", "Resume", "Generate"). |
+| Collections | "Which libraries do I have, and how are they set up?" | List of collections, creation by a four-step wizard (version, content, render, summary), profile, verification. |
+| Explorer | "Show me this image." | Virtualised grid, search, filters, sheet in the inspector, comparison between versions. |
+| Versions | "Which Minecraft versions are available and supported?" | Installed and available versions, agent family, space used, cleaning. |
+| Rendering Studio | "What is the game doing right now?" | Client state, current category, done and remaining, throughput, errors, journal, latest renders, full or per-category launch. |
+| Updates | "What changes with the new version?" | Update plan, new elements, modifications in side-by-side comparison, removals, accept or reject, integrate. |
+| Reports | "What happened?" | History of generations, updates, verifications, exports. |
+| Settings | "How is the application set up?" | Library, default rendering, launch, cache, application updates, theme, logs. |
+
+Section names are the tool's proper names. A sentence quotes them as they are: "in Settings", "the
+Updates screen", "Explorer stays usable", never "Preferences", "Options", "Reports page" for another
+name, "Home" or "Browser" to name a screen.
+
+One term per notion, the same on every page (`apps/desktop/test/renderer/i18n/wording.test.ts`):
+
+| Notion | English |
+|---|---|
+| Element whose image changes | Modified |
+| Images waiting for a decision | staging area |
+| Image set aside at review | rejected |
+| Finding of a verification | anomaly |
+| The game | Minecraft: Java Edition |
+| `opening` step of an operation | Opening the collection |
+
+As built: the rail (`src/renderer/layout/Rail.tsx`, sections in `sections.ts`) only shows the sections
+whose screen is delivered (rule 4 of section 5); the others do not appear, they are not greyed out.
+
+## 4. Style tokens
+
+Defined once (CSS variables `--mas-*` in `apps/desktop/src/renderer/styles/tokens.css`), used
+everywhere, by the component classes (`components.css`, `layout.css`) as well as by Tailwind. The
+values below are those adopted after the mock-ups (adopted provisionally: D-75). Three default
+choices from those mock-ups await the owner: the priority order of the Dashboard's main action, the
+absence of an inspector on Settings, and the labels of the collection kinds (Current, Historical,
+Snapshot, Custom).
+
+| Role | Dark mode | Light mode |
+|---|---|---|
+| Application background | `#0f1115` | `#f6f6f4` |
+| Surface | `#171a20` | `#ffffff` |
+| Raised surface | `#1f232b` | `#fbfbfa` |
+| Line | `#2a2f39` | `#e4e4e0` |
+| Text | `#eceef2` | `#16181d` |
+| Secondary text | `#9aa1ad` | `#5b616c` |
+| Accent | `#34c27a` | `#15803d` |
+| New | `#4c9aff` | `#1d5fd1` |
+| Modified | `#f0b429` | `#a16207` |
+| Removed / error | `#f2706a` | `#b42318` |
+
+- **Typography**: an interface font (Inter, embedded) and a monospaced font for identifiers and
+  journals (JetBrains Mono, embedded). No font loaded from the Internet: the `woff2` files (Latin
+  subset, weights 400, 500 and 600 for Inter, 400 and 500 for JetBrains Mono) come from
+  `@fontsource`, served with the window (`styles/fonts.ts`); their licences (SIL OFL 1.1) are in
+  `apps/desktop/resources/licenses/`, with that of lucide (ISC). Sizes in `rem` from 0.75 to 1.5 rem,
+  so that 150% text enlarges the whole layout; no text goes below 0.75 rem. Tabular figures in
+  counters and tables.
+- **Spacing scale**: 4, 8, 12, 16, 24, 32, 48 px. **Radii**: 4 px (controls), 8 px (surfaces).
+  Optical adjustments of less than 4 px (spacing, radii) remain allowed outside these scales.
+- **Thumbnails**: a new thumbnail frame takes a defined size, capped at 100%, rather than
+  `min(100%, …)` with `aspect-ratio`, which cost up to 450 MiB in the sheet (D-126). The old form
+  stays in `.mas-thumb__frame`, unmeasured.
+- **Images**: discreet transparency checkerboard, adapted to the theme; `image-rendering: pixelated`
+  below the source size, smoothed above it; never an image stretched out of proportion.
+- **Icons**: a single family (lucide), 1.5 px stroke, through the `Icon` component.
+- **Motion**: 120 to 200 ms, ease-out; presence and position transitions. Colour feedback on hover and
+  press (background, border, text) is also allowed, 200 ms at most. All motion is turned off under
+  `prefers-reduced-motion: reduce`, scrolling included (`tests/ui/motion.spec.ts`).
+- **State colours**: new, modified, removed always have the same colour **and** a label or an icon
+  (never colour alone).
+
+Other tokens built: faint text (`--mas-text-faint`), hover, press and selection states, backdrop
+background, checkerboard (two tints), overlay shadow, motion durations (120, 160, 200 ms), control
+heights (2 rem, 1.625 rem), rail width (6 rem) and inspector width (20 rem), title bar height (36 px,
+fallback value of `env(titlebar-area-height)`). The theme is chosen by the `data-theme` attribute of
+`<html>` (`dark`, `light`, `system` or absent: follows Windows; dark is the base).
+
+**Components built** (`apps/desktop/src/renderer/components/`, all shown by the development page
+`dev/components.html`, opened with `MAS_DEV_PAGE=components` under `npm run dev`): `Button` (primary,
+secondary, discreet, danger, icon), `TextField`, `Select`, `Checkbox`, `Switch`, `Field`,
+`StatusBadge`, `ProgressBar`, `Spinner`, `Skeleton`, `Notification`, `ConfirmDialog`, `EmptyState`,
+`ErrorState`, `ScreenHeader`, `PropertyList`, `DataList`, `WizardSteps`, `CheckerImage` (image on a
+checkerboard), `Icon`, `VisuallyHidden`, `StartupScreen`. Window pieces (`layout/`): `TitleBar`,
+`Rail`, `ContextBar`, `Inspector`, `ActivityBand`, assembled by `Frame` (container queries: the
+inspector moves below the content under about 1024 px of window width).
+
+## 5. Rules that apply to every screen
+
+These rules come from the owner's permanent instructions. They are not up for discussion.
+
+1. **No focus outline, ever**, neither on click nor on keyboard, in dark or in light:
+   `:focus, :focus-visible { outline: none; }` and
+   `html { -webkit-tap-highlight-color: transparent; }`. No other focus indicator in its place (no
+   ring, shadow or border). This is a deliberate departure from accessibility guidelines, which
+   recommend a "visible focus": the owner's decision, flagged here once,
+   then not raised again. As built: `styles/base.css`.
+2. **No internal scrolling.** No frame scrolls inside the page, neither table, nor list, nor tabs,
+   nor journal, at every width and at 150% text size. In order: reduce (margins, font, field width),
+   split into several lines, stack (table turned into cards, container queries). The only exception:
+   the navigation rail. Direct consequences:
+   - the explorer grid is virtualised on the **window's** scrolling;
+   - a journal shows its last lines and opens the full journal in a dedicated page;
+   - a long table is paginated or stacked;
+   - under a window height of 40 rem, the activity bar folds to its first operation and says how many
+     others are running (UI-16).
+3. **Automatic "no internal scrolling" check** from wave 07: a browser test places each component in
+   containers 280 to 900 px wide and checks that no element has a scrolling overflow, then sweeps
+   every screen at 375, 768, 1024, 1280 and 1440 px wide and at 150% text. 960 and 1920 px are not
+   swept: 960 px is bracketed by 768 and 1024 px, and 1920 px only widens. The wave 11 audit sweep at
+   these two widths found nothing (UI-14).
+4. **No decorative button.** A visible control does something. A function not yet delivered does not
+   appear.
+5. **Confirmation for every important operation**: generate or regenerate a collection (Generate,
+   Generate again), integrate an update, install an application update and restart, empty a cache,
+   change the library folder. The confirmation says what is going to happen and what will not be
+   touched.
+6. **Useful errors**: what happened, what was not changed, what can be done, and access to the
+   technical detail. Never "An error occurred".
+7. **Complete states**: every screen has its empty, loading, error and work-in-progress states,
+   designed and tested.
+8. **No hard-coded string**: everything goes through the translation files (a single language, `en`,
+   D-134); a check verifies it.
+
+## 6. Key screens: particular requirements
+
+These screens are delivered (waves 07 and 08). Every screen of a long operation shows its empty,
+loading, error and work-in-progress states (rule 7 of section 5). Routes carry a preset (D-86): a
+Dashboard counter opens the screen already filtered.
+
+### Explorer
+
+As delivered (`renderer/screens/explorer/`):
+
+- Grid virtualised on the **window's** scrolling (`VirtualGrid`): only the visible cells exist. Each
+  cell asks the engine for its 128 px thumbnail (`thumbnails.ensure`, D-82) then loads it through
+  `mas-asset://thumbnail/…`; never the full-resolution image. A queue (`thumbnailQueue.ts`) limits the
+  number of simultaneous requests. Three thumbnail sizes (`SegmentedControl`).
+- Instant search (120 ms after the last keystroke), done by the engine on an in-memory index (D-83):
+  name in English, identifier, case- and accent-insensitive, one simple typo tolerated. When a word is
+  corrected, the screen says so.
+- Combinable filters, with the number of elements for each value: type, category, render, creative
+  tab, version added, new or modified at the latest update, status, entity group, with or without
+  variants, date added. Values of the same filter are ORed, filters between them are ANDed. Each
+  filter in force is a removable chip (`FilterChips`); a button removes them all. Sort: game order,
+  name, identifier.
+- An element's variants are folded under it; a switch unfolds them.
+- The **entity gallery** (F-515) is the same grid, opened on entities and their variants.
+- Sheet in the inspector (`AssetSheet`, F-505): image on a checkerboard at real size, what the index
+  knows about the element (identifiers, variant, category, tabs, stack size, dimensions, versions,
+  historical data, fingerprints), earlier images, variants. Real actions: copy the identifier or the
+  key, open the file, open the folder, regenerate (confirmed, refused with the reason on a frozen
+  collection), compare with a variant, "see in the other versions" (F-306: the screen says when the
+  element does not exist in a version).
+- When the inspector moves below the content (workspace under 64 em: narrow window or enlarged text),
+  the sheet does not go after the whole grid: it is shown in the page, just above the grid, as soon
+  as an element is opened (double click, `Enter`, "Go to the sheet"); a simple click selects without
+  moving the page. "Back to the element in the grid" and closing the sheet bring the opened element
+  back on screen, with the keyboard on it. The jump to the sheet is immediate under
+  `prefers-reduced-motion`.
+- By keyboard: arrows, `Page Up`/`Page Down`, `Home`/`End` and `Enter` in the grid (section 8).
+
+### Comparison (Updates and Explorer)
+
+A single component, `ImageComparator`, serves the explorer's comparison page, the review of an update
+and the historical timeline:
+
+- Four modes: side by side, overlay with a slider, blink (250, 500 or 1,000 ms), colourised
+  difference (computed in the window, `imageDiff`). Zoom and pan shared between the two images
+  (`useZoomPan`, `ZoomControls`).
+- Metadata of both images and the reason for the change when it is known.
+- Keys `1` to `4`, `+`, `-` and `0` are listened to by the component itself, only when the screen that
+  carries it asks for it (`shortcuts` prop).
+- The comparator reads the pixels in a canvas: the image protocol is declared `corsEnabled` for the
+  window's pages only (D-84).
+
+### History of an element
+
+A page of its own (`ElementHistoryScreen`, F-514): the element's image in each collection of the
+library, in version order, with its absences (a collection where it does not exist is stated, not
+hidden). An element with several renders (icon, block view, angles) has a timeline per render, chosen
+above. Choosing two points opens their comparison.
+
+### Updates and update review
+
+- The overview lists each collection with its gap to the latest stable version and the state of its
+  plan: no plan, preview running, plan waiting, last integration.
+- Launching a preview, integrating, rejecting the plan: tracked operations, with confirmation before
+  the integration (rule 5). `LIBRARY/` is never changed by the review.
+- **The review** (`UpdateReviewScreen`, F-405, F-508) is a page: new and modified elements one by one.
+  A modified element opens in the comparator (collection image against new image, with the reason), a
+  new element in the viewer (`ImageViewer`). Accept, reject, skip, go back, by keyboard or mouse.
+  Grouped actions are confirmed.
+- Decisions go through the engine (`updates.decide`). The window shows them immediately and sends
+  them in order, one request at a time; a refused decision is removed and its message shown. Every
+  action, single or grouped, can be undone (`decisionsStore`).
+- The end of the review leads to the integration. A regeneration is refused while a plan waits.
+
+### Rendering Studio
+
+- The client state in plain words: stopped, starting, studio ready, rendering, stopping, error; its
+  version, its agent, the graphics processor and the capabilities announced at the handshake.
+- Progress per render type and per category, throughput, estimated remaining time; latest renders in
+  a band; errors grouped by cause, with a retry.
+- Start a render, stop the session cleanly, resume an interrupted session.
+- The last lines of the journal are on the screen; the full journal has its own page
+  (`StudioLogScreen`), because a journal that scrolls in a frame is forbidden (rule 2). Only
+  `session.log` is read.
+- The rest of the window stays usable during the render (F-511). The state comes from the engine's
+  observer (D-85): it lives in memory, so after an engine restart the screen starts again from zero.
+
+### Versions
+
+- Stable versions (snapshots on request), each with its agent family or the reason why it is not
+  supported, its presence in the data folder, the space it takes and the collections that use it. The
+  latest stable is set apart, with the gap of each current collection.
+- Install, verify, remove from the cache. The catalogue holds several hundred versions: they are
+  shown twenty per page (`Pagination`), never in a scrolling frame.
+- Cache cleaning and operations that read the version store never run at the same time; the second is
+  refused with the reason (D-87).
+
+### Reports and report
+
+- The list of reports (generation, update, verification), newest to oldest, filtered by collection,
+  type, date and result, fifty per page.
+- A report opens in the window (`ReportScreen`): summary, counts, alerts, element lists, failures,
+  control sample, anomalies of a verification with their suggestion, categories changed by hand. Its
+  standalone HTML page opens in the browser.
+- The verification of a library is started from the screen (`LibraryVerifyPanel`).
+
+### Dashboard
+
+- One main action, chosen according to the state.
+- No figure without a link: every counter and every indicator leads to the screen it counts, already
+  filtered (`dashboardLinks.ts`); a counter at zero leads nowhere.
+- Pending updates (F-516): a newer stable version, images in a staging area. Detection changes
+  nothing.
+- The latest Minecraft versions, with whether they can be rendered or not.
+
+## 7. Window and system
+
+- Minimum size 960 × 600; position and size are remembered.
+- Title bar integrated with the theme.
+- A single instance of the application; a second launch brings the window back.
+- Closing the window during a generation asks for confirmation and offers to let it finish.
+- `shell.openFolder` only opens the library, the logs and the data folder: it does not open a game
+  session's folder. The studio journal opens the data folder and shows the session's path.
+
+## 8. Keyboard shortcuts
+
+Decision D-88 (provisional, awaiting the owner). The single list is
+`renderer/shell/shortcutList.ts`; the help it feeds (`?` key, or the shell's button,
+`ShortcutsDialog`) therefore never says anything other than what the keys do. Global keys are
+listened to once by the shell (`globalShortcuts.ts`); those of a screen are listened to by the
+screen, and a test checks that the shell never takes a screen key.
+
+| Group | Key | Effect |
+|---|---|---|
+| Everywhere | `Ctrl+K` or `/` | Puts the cursor in the screen's search; with no search, opens Explorer and places it there |
+| Everywhere | `Alt+1` to `Alt+8` | Opens the sections in the rail's order (on an AZERTY keyboard, the digit-row keys also work, without Shift) |
+| Everywhere | `?` | Opens the shortcuts help |
+| Everywhere | `Esc` | Closes the help |
+| Explorer | Arrows | Move the selection in the grid |
+| Explorer | `Page Up`, `Page Down` | Go up and down one page |
+| Explorer | `Home`, `End` | First and last element |
+| Explorer | `Enter` | Opens the sheet |
+| Review | `A`, `R`, `S` | Accept, reject, skip the element |
+| Review | `←`, `→` | Previous, next element |
+| Review | `U`, `Ctrl+Z` | Undo the last action |
+| Comparator | `1` to `4` | Side by side, overlay, blink, difference (on an AZERTY keyboard, `&`, `é`, `"`, `'` also work, without Shift) |
+| Comparator | `+`, `-`, `0` | Zoom in, zoom out, refit (`à` also works as `0` on an AZERTY keyboard) |
+
+A key typed in an input field stays with the field (`useShortcuts`), and global keys do nothing while
+a screen's dialog box is open. On a slider, a radio button or a tab, the review's arrows stay with the
+control (the comparator's overlay slider). No focus outline is added to show the target of a shortcut
+(rule 1 of section 5).

@@ -1,0 +1,636 @@
+# Architecture
+
+This document describes the **target** architecture. Until a part is built, it carries the wave
+that builds it. When the code departs from this document, the document is corrected in the same
+commit (never documentation that describes an architecture that is gone).
+
+The reasons for the choices are in [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) (`D-xx`
+references).
+
+## 1. Overview
+
+```text
+┌─────────────────────────── Desktop application (Electron) ───────────────────────────┐
+│                                                                                       │
+│  Window (React)   ⇄  Main process      ⇄  Engine process (utilityProcess)            │
+│  apps/desktop        windows, menus,      packages/core                               │
+│  renderer            app updates,         ┌───────────────────────────────────┐      │
+│                      typed IPC            │ minecraft/  versions, Java, launch   │      │
+│                                           │ session/    render sessions, queue   │      │
+│  Command line ──────────────────────────▶│ resources/  jar, graph, fingerprints │      │
+│  packages/cli (mas)   same engine,        │ library/    collections, transactions│      │
+│                       without Electron    │ diff/       comparison, update plan  │      │
+│                                           │ workflows/  complete sequences       │      │
+│                                           │ export/     PNG, JSON, CSV, ZIP, sprites
+│                                           └──────────────┬────────────────────┘      │
+└──────────────────────────────────────────────────────────┼───────────────────────────┘
+                                                           │ TCP 127.0.0.1, JSON per line
+                                                           │ (docs/AGENT_PROTOCOL.md)
+                              ┌────────────────────────────▼─────────────────────────────┐
+                              │ Official Minecraft client (Java), the collection's version │
+                              │ + mod loader + CAPTURE AGENT (agents/…)                    │
+                              │ studio world → enumeration → off-screen render → PNG       │
+                              └────────────────────────────────┬─────────────────────────┘
+                                                               │ PNG files
+                                                               ▼
+      Session folder (temporary)  →  staging area  →  the collection's library
+                                                               │
+                                                               ▼  index.json (public contract)
+                                             Hemisphere launcher, Herald, others (packages/sdk)
+```
+
+Three documented boundaries, and only three:
+
+| Boundary | Between | Contract |
+|---|---|---|
+| Application IPC | Window ⇄ engine | Typed commands and events, zod schemas in `packages/contracts` |
+| Agent protocol | Engine ⇄ Minecraft client | [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md) |
+| Export contract | Library ⇄ consumers | [ASSET_FORMAT.md](ASSET_FORMAT.md) |
+
+## 2. Repository layout
+
+```text
+cubefolio/
+├── apps/
+│   └── desktop/                 Electron application (waves 07, 08, 10)
+│       ├── src/main/            Main process: windows, IPC, application updates
+│       ├── src/engine/          Entry point of the engine process (loads packages/core)
+│       ├── src/preload/         Secure bridge
+│       ├── src/renderer/        React interface (the window)
+│       ├── src/shared/          Constants and functions shared by the main process and the window
+│       └── resources/           Bundled licences; the agent jars are not there (see 3.6)
+├── packages/
+│   ├── contracts/               zod schemas + types: protocol, index, profiles, reports, IPC
+│   ├── core/                    The engine (no dependency on Electron or React)
+│   ├── cli/                     Command line `mas`
+│   └── sdk/                     Reading an exported library, for the launcher and Herald
+├── agents/
+│   ├── common/                  Java 8, without Minecraft: protocol, session loop, image
+│   └── adapters/
+│       ├── fabric-26/           One self-contained Gradle build per version family
+│       ├── legacy-1.8/
+│       └── …
+├── docs/                        Documentation
+├── scripts/                     Repository tools (checks, agent build, release)
+├── tests/                       Cross-cutting tests: end to end, visual expectations, fixtures
+├── assets/                      Application identity only
+└── .github/                     Issue and pull request templates, (disabled) workflows
+```
+
+Conventions taken from the launcher: files in `camelCase.ts`, components in `PascalCase.tsx`,
+aliases `@shared`, `@renderer` in the application. The lint rule `mas/filename-case` checks the
+case of file names.
+
+The tree above is the target. What really exists (state of wave 05 for the rendering packages; the
+`packages/core` and `packages/sdk` lines go up to wave 09 and the `apps/desktop` line up to wave 10):
+
+| Folder | Actual content |
+|---|---|
+| `packages/contracts` | `agentProtocol` (envelope and fourteen messages: `hello`, `welcome`, `ready`, `heartbeat`, `log`, `error`, `shutdown`, `bye`, then `enumerate`, `inventory`, `render`, `rendered`, `failed`, `cancel`), `agentsManifest` (manifest of the built agents), `cliOutput` (`--json` outputs of the command line), `renderSettings`, `sessionManifest`, `visualExpectations`, `assetNaming`, `assetFormat` (format version number; contract 1.0 frozen in wave 09, D-97), `exportProfile`, `spriteSheets`, `exportManifest` and `exportCliOutput` (wave 09: export profiles, `sprites.json`, `export.json`, outputs of `mas export`), `doctor`, `settings` (including the licence attestation), `jsonSchemas`; JSON schemas generated in `schemas/` |
+| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP); `minecraft` and `session` each have their own `README.md` |
+| `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status`, `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
+| `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0, read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
+| `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`), and their JUnit tests |
+| `agents/adapters` | Six families (wave 05), each proved only on the versions of `agents/dist/agents.json`: `fabric-26` (26.2 and 26.3, one jar per version), `fabric-1.21.5-1.21.11` (1.21.11), `fabric-1.19.3-1.20.4` (1.20.1) and `fabric-1.15-1.16` (1.16.5) on Fabric; `legacy-1.9-1.12` (1.12.2) and `legacy-1.8` (1.8) on Ornithe. Icons, block views and entity portraits (`docs/VERSION_COMPATIBILITY.md`) |
+| `tests/` | `fixtures/protocol` (examples shared by TS and Java), `fixtures/synthetic`, `tooling` (tests of the tooling), `real` (tests with the real game, `npm run test:mc`) |
+| `scripts/eslint/` | Local ESLint extension: rules `mas/boundaries` and `mas/filename-case` |
+| `apps/desktop` | Waves 07 to 10 (wave 09 adds export, wave 10 the application updates, the installer and the fuses, described in 3.6 and in section 7); wave 07: main process, bridge, engine and window (components, layout, texts, states, First run, Dashboard, Collections and Settings screens, simulated engine), described in 3.6 and in `apps/desktop/README.md`; interface tests in `tests/ui/` and `tests/e2e/` |
+
+The packages publish their TypeScript source: Node 24 runs it directly (type erasure),
+`tsc --build` is only used to check types.
+
+## 3. The modules and their responsibilities
+
+The eight components requested by the specification correspond to the following modules.
+
+| Requested component | Module | Wave |
+|---|---|---|
+| Desktop UI | `apps/desktop/src/renderer` | 07, 08 |
+| Backend | `packages/core` + `apps/desktop/src/engine` | 02 to 06 |
+| Minecraft Version Manager | `packages/core/src/minecraft` | 02 |
+| Rendering Engine | `packages/core/src/session` + `agents/*` | 03 |
+| Entity Capture Engine | `agents/*` (entity studio) + `session` | 04 |
+| Asset Database | `packages/core/src/library` + `resources` + `diff` | 06 |
+| Update Manager | `apps/desktop/src/main/updater` | 10 |
+| GitHub Release Manager | `scripts/release` (run from the maintainer's PC, D-132) | 10 |
+
+### 3.1 `packages/contracts`
+
+Single source of all formats. Each format is a zod schema, from which the TypeScript type and a
+published JSON schema are derived (`packages/contracts/schemas/*.schema.json`, copied into each
+export).
+
+- `agentProtocol`: engine ⇄ agent messages (wave 00: envelope and six messages; wave 02:
+  `ready`, `log`, levels `AGENT_LOG_LEVELS`).
+- `agentsManifest`: `agents/dist/agents.json`, the list of built agents, their exact versions,
+  their loader and the fingerprint of their jar (wave 02).
+- `cliOutput`: `--json` outputs of `mas versions`, `mas java`, `mas cache`, `mas session smoke`
+  (wave 02).
+- `doctor`: report of `mas doctor`; `settings`: settings file (wave 00), `licenseOwnership`
+  ownership attestation (wave 02).
+- `assetFormat`: version of the export format (wave 00); `assetIndex`: the public index of a
+  collection.
+- `exportProfile` (the five provided profiles and the rules for personal profiles), `spriteSheets`
+  (`sprites.json`), `exportManifest` (`export.json`) and `exportCliOutput` (plan, result and profiles of
+  `mas export`, problems of an export): wave 09. Contract 1.0 is frozen (D-97): the three public
+  schemas are pinned by fingerprint by `packages/contracts/test/frozenSchemas.test.ts`.
+- `minecraftCache`: record of an installed Java runtime (`.mas-runtime.json`) and index of the
+  loader profiles (`mas-loader-profiles.json`). These are internal cache files of the engine, with
+  no published JSON schema (TEC-02, D-119). The formats of Mojang and of the loaders stay in
+  `core/minecraft`.
+- `profile`, `collection`, `libraryManifest`.
+- `updatePlan`, `report`, `journal`.
+- `ipc`: commands and events between window and engine.
+
+Rule: no module redefines a format locally.
+
+### 3.2 `packages/core` — the engine
+
+No import of Electron, React or the DOM. Runs under Node (command line, tests) as well as in the
+engine process of the application.
+
+| Folder | Role | Main interfaces |
+|---|---|---|
+| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices` |
+| `session/` | Protocol server, handshake, session life cycle, launching the game with the agent, session logs (wave 02); render plan, job queue with back-pressure, quality checks, session manifest, resume and quarantine, visual expectations (wave 03) | `RenderSession`, `SessionLauncher`, `AgentLink`, `startAgentServer`, `createGameLauncher`; `planRender`, `runRender`, `checkRenderedFile`, `createManifestWriter`, `readSessionManifest`, `evaluateExpectations` (wave 03) |
+| `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06) | `openResourceReader`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint` |
+| `imaging/` | PNG reading and writing, pixel hash, image measurements, comparison of two images (pure functions); comparison of two PNG files and difference image (wave 06); reduction of an image to a maximum size, by area average in premultiplied alpha, without native dependency (`resize.ts`, wave 08, D-82); writing of a PNG in bands of rows for large sprite sheets (`pngStream.ts`, wave 09, D-91, Node only) | `decodePng`, `encodePng`, `pixelHash`, `imageStats`, `compareImages`, `silhouetteIoU`; `compareImageBuffers`, `differenceImage`; `resizeToFit`, `fittedSize`; `createPngStreamEncoder` |
+| `library/` | Library, collections, profiles, index, staging area, journal, verification (wave 06); search index of the explorer, in memory, one simple typo tolerated (`search.ts`, wave 08, D-83) | `initLibrary`, `openLibrary`, `createCollection`, `openCollection`, `runTransaction`, `recoverCollection`, `buildAssetIndex`, `verifyCollection`; `buildSearchIndex` |
+| `diff/` | Comparison of an enumeration with a collection, update plan, integration plan, reports (wave 06) | `planUpdate`, `applyRenderResults`, `applyDecisions`, `planIntegration`, `buildReport`, `renderReportHtml` |
+| `export/` | Exports of a collection to a self-contained folder or a ZIP file (wave 09, ASSET_FORMAT part C): provided and personal profiles, plan and writing, sizes without enlargement, the export's `index.json`, CSV, sprite sheets, HTML catalogue, streamed ZIP; described after the table | `listExportProfiles`, `findExportProfile`, `saveExportProfile`, `deleteExportProfile`, `planExport`, `runExport`, `exportDestination`, `ExportError`, `createZipWriter`, `buildSpriteSheets`, `csvText`, `catalogueHtml` |
+| `watch/` | Detection of a new Minecraft version (wave 06) | `checkLatestRelease` |
+| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath` |
+| `platform/` | Paths, settings, atomic writes, safe join of paths coming from outside, logging (wave 00); safe reading of archives, file locks, process tree (wave 02) | `resolvePaths`, `loadPaths`, `readSettings`, `atomicWriteFile`, `safeJoin`, `safeJoinReal`, `createLogger`, `extractArchive`, `readArchiveEntry`, `acquireLock`, `killProcessTree` |
+
+Allowed dependencies between folders (an arrow = "may import"):
+
+```text
+workflows ─▶ session, diff, library, resources, export, imaging, watch
+diff      ─▶ library, resources, imaging
+export    ─▶ library, imaging, platform
+session   ─▶ minecraft, imaging
+watch     ─▶ minecraft
+library, resources, imaging, minecraft ─▶ platform
+```
+
+`library`, `resources` and `imaging` import no other folder of `core` (the table in
+`scripts/eslint/mas-plugin.mjs` gives them an empty list; `platform` and `contracts` are free):
+in particular `library` does not depend on `imaging` and receives the PNG decoder as a parameter
+(`PngDecoder`, `library/indexBuilder.ts`); `diff` or `workflows` provides it. The table above and
+the `mas/boundaries` rule agree: no discrepancy found.
+
+`diff` never starts a session: it receives an enumeration (a `contracts` format) and an index.
+`workflows` is the only folder that chains the others; none of them imports it. Everyone may
+import `contracts` and `platform`. Nothing imports `cli` or `apps/desktop`.
+
+The lint rule `mas/boundaries` (`scripts/eslint/mas-plugin.mjs`, tested by
+`tests/tooling/boundaries.test.ts`) checks these boundaries, and also:
+
+- between packages: `core` and `sdk` import only `contracts` (in fact, the SDK imports it only in its tests: no runtime dependency, D-95); `cli` imports `contracts` and `core`;
+  `contracts` imports no package of the repository; no package imports `apps/*`;
+- no package imports Electron or React;
+- a folder of `core` does not import the package's `src/index.ts` (no detour through the entry
+  point), and a folder absent from the table above is refused until it is added to it;
+- `@xmcl/*` is imported only by `packages/core/src/minecraft/minecraftRuntime.ts` (D-05): import,
+  re-export, dynamic import and type import are refused everywhere else.
+
+#### `export/` and `imaging/pngStream.ts` as wave 09 built them
+
+`export/` imports only `library/`, `imaging/`, `platform/` and `@mas/contracts` (rule `mas/boundaries`).
+It reads only `LIBRARY/index.json` and the images of `LIBRARY/` of the last integrated revision, never
+`NEW/` or `UPDATED/`: an export can therefore run during a generation, and nothing is written into the
+library. Images go through one by one: memory does not grow with the collection.
+
+| File | Role |
+|---|---|
+| `exporter.ts` | `planExport` (writes nothing: elements, files, estimated size, state of the destination, blocking problems) and `runExport`: writing under a temporary name next to the destination, `export.json` last, then renaming; an interrupted export leaves nothing that looks like a valid export; stops if the collection changes during the export |
+| `destination.ts` | Folder or `.zip` file; only an absent destination, an empty folder or a previous export is written; a previous export is replaced only on request: it is moved aside, then sent to the Recycle Bin on a fixed local drive (`platform/recycleBin.ts`), never permanently deleted (D-93); a destination inside the user's Minecraft folder, or containing it, is refused (`destination-in-minecraft`, `platform/minecraftFolder.ts`, D-110) |
+| `profiles.ts` | The five provided profiles of the contract (`launcher`, `herald`, `archive`, `web`, `sprites-64`, read-only) and the personal profiles of `settings.json` (`exports.profiles`): unique names, never a provided name |
+| `resize.ts` | Size of an exported image: reduction by area average in premultiplied alpha (`imaging/resizeToFit`), never an enlargement, an image already at the right size copied byte for byte (D-92); tile of a sheet |
+| `layout.ts` | Image paths: layouts `category`, `type` and `flat`; two paths equal up to case are a collision, nothing is renamed (D-96) |
+| `exportIndex.ts`, `csvWriter.ts` | The export's `index.json` (format of part B restricted to the exported elements) and `index.csv` (C.3) |
+| `spriteSheetBuilder.ts` | Sheets `sheets/<group>-<n>.png` and `sprites.json` (C.4): one row of tiles at a time, streamed by `imaging/pngStream.ts` |
+| `catalogue.ts` | `catalogue.html`: a self-contained page, inline style and script allowed by their fingerprints, nothing loaded from elsewhere |
+| `zipWriter.ts` | ZIP written on the fly, UTF-8 names, PNG stored, without ZIP64: beyond 65,534 entries or 4 GiB, `ZipLimitError` (D-94) |
+| `exportError.ts` | `ExportError`: a code from `EXPORT_PROBLEM_CODES` and the problems found, each with at most 50 element keys and their count |
+
+`imaging/pngStream.ts` writes a PNG in bands of rows, with the same filter choice as `encodePng`:
+memory holds only the last row, the rows not yet compressed and the compressed output.
+It is used for sprite sheets, too large to be held whole. Images are reduced in pure JavaScript,
+without `sharp` (D-91). The export writes into no library and therefore does not use
+`library/Transaction`; destination paths go through `safeJoin`, reading a previous ZIP goes through
+`listArchiveEntries` and personal profiles through `updateSettings`, all from `platform/`.
+
+#### `library/`, `resources/`, `diff/`, `watch/` as wave 06 built them
+
+Only `library/transaction.ts` and `library/staging.ts` write into a library
+(`tests/tooling/libraryWrites.test.ts` checks it); everything else goes through them. `export/`
+never writes into a library: it writes its destination, kept outside the library, and
+`settings.json`, only from `exporter.ts`, `destination.ts`, `zipWriter.ts` and `profiles.ts`
+(same test).
+
+| File | Role | Main functions |
+|---|---|---|
+| `library/transaction.ts` | Journaled transaction, recovery after a cut, collection and library locks, refusal of frozen collections, links and full disk | `runTransaction`, `recoverCollection`, `acquireCollectionLock`, `acquireLibraryLock`, `requireWriteLock`, `assertNotFrozen`, `assertDiskReady`, `LibraryError` |
+| `library/staging.ts` | Staging area: pending images, difference images, update plan, discard | `stageImage`, `stageDiffImage`, `writeUpdatePlan`, `readUpdatePlan`, `listStagedVersions`, `discardStaging` |
+| `library/library.ts`, `collection.ts` | Library folder; creation, opening, renaming, freezing and duplication of collections | `initLibrary`, `openLibrary`, `withLibraryLock`, `listCollections`; `createCollection`, `openCollection`, `renameCollection`, `freezeCollection`, `duplicateCollection` |
+| `library/indexBuilder.ts` | Public index of a collection; the PNG decoder is a parameter (`PngDecoder`) | `buildAssetIndex`, `buildAssetRecord`, `imageFacts`, `readCollectionIndex` |
+| `library/naming.ts`, `categories.ts`, `profiles.ts`, `history.ts`, `archive.ts` | Collision-free asset paths, categories (rules, carry-overs, corrections), profiles, history, archive copies of replaced images | `assignPaths`, `decideCategory`, `validateProfile`, `appendHistory`, `integrationImageSteps` |
+| `library/verifier.ts` | Verification of a collection | `verifyCollection` |
+| `resources/resourceReader.ts`, `resourceGraph.ts`, `fingerprinter.ts` | Jar reading (size limits), resource graph by era (`legacy`, `flattened`, `item-definitions`), fingerprint of each render target | `openResourceReader`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint` |
+| `diff/updatePlanner.ts` | Compares an enumeration with the index, produces the plan, takes renders into account, applies decisions | `planUpdate`, `applyRenderResults`, `applyDecisions`, `isPlanStale`, `planAlerts` |
+| `diff/controlSample.ts` | Deterministic control sample | `selectControlSample` |
+| `diff/integrationPlan.ts` | Integration plan of a validated plan (files to copy, next index) | `planIntegration` |
+| `diff/reportWriter.ts` | Update report, as data then as HTML | `buildReport`, `renderReportHtml` |
+| `watch/versionWatcher.ts` | Latest stable version of the catalogue, state of each tracked collection (`up-to-date`, `behind`, `not-tracked`) | `checkLatestRelease` |
+| `imaging/imageComparer.ts` | Comparison of two PNGs: `identical`, `equivalent`, `different`, `incomparable` | `compareImageBuffers`, `differenceImage` |
+
+`workflows/` chains session, plan, staging area and integration; it is the only one to assemble
+these folders. It does not prepare the game: the caller (CLI, window) passes it a `GameAccess`
+(`workflows/types.ts`: version, client jar, agent, sessions folder, opening of a session),
+because `workflows` does not import `minecraft`. Render sessions live outside the library
+(D-73).
+
+#### `minecraft/` and `session/` as wave 02 built them
+
+File-by-file detail: `packages/core/src/minecraft/README.md` and
+`packages/core/src/session/README.md`.
+
+- `createMinecraftServices({ dataDir })` assembles, on a data folder, the official `Downloader`,
+  the `VersionCatalog`, the `AgentCatalog` (`agents/dist/` or `MAS_AGENTS_DIR`), the
+  `MinecraftRuntime`, the `JavaRuntimes` and the `InstanceManager`.
+- `prepareVersion` fixes the order: agent of the exact version, then game and loader, then Java.
+- `MinecraftRuntime`: `install` (through `installer.ts` and the `Downloader`, never through `@xmcl`),
+  `status` (without network), `buildLaunch` (natives and command line, through `@xmcl/core`).
+- `session/gameLauncher.ts` is the real `SessionLauncher`: it prepares the instance, builds the
+  command with the `-Dmas.*` properties and starts the `GameProcess`. `createRenderSession` receives a
+  `SessionLauncher`: tests give it a fake game (`session/testing/`).
+- The engine's only network access is the `Downloader` (`download.ts`), controlled by the allow-list
+  of `officialHosts.ts`.
+
+Differences from the original plan, written down so they are not lost:
+
+- `@xmcl/installer` is no longer a dependency (removed at the end of wave 02): installation goes
+  through `installer.ts`, `loaderInstaller.ts` and `javaRuntimes.ts` (D-05). Only `@xmcl/core` remains.
+- Legacy Fabric, the second choice for old versions (D-02), is not supported: no `legacy-fabric`
+  loader type, and its hosts are not in the allow-list (D-37). The known loaders are `fabric` and
+  `ornithe`.
+- Wave 03: the job queue is not a separate `JobQueue` class. `runRender`
+  (`session/renderRun.ts`) sends at most 16 jobs at a time, writes the session manifest
+  (`sessionStore.ts`), checks each image (`qualityChecks.ts`), restarts the game after a crash
+  and quarantines an element that makes it crash three times (D-42).
+
+### 3.3 `packages/cli` — `mas`
+
+Thin wrapper around the engine. Used in waves 01 to 06, in end-to-end tests and for troubleshooting; since wave 09, `mas export run|profiles list|profiles show` exports a whole collection (categories and the explorer selection go through the application).
+Shape of the commands: `mas <domain> <action> [options]`, human-readable output by default, `--json` for
+machine output. The list is kept up to date in `packages/cli/README.md` (wave 00: `mas --version`,
+`mas doctor`).
+
+### 3.4 `packages/sdk`
+
+Read-only library for the Hemisphere launcher, Herald and build scripts (wave 09,
+version 1.0.0). It is no longer a skeleton. It **has no runtime dependency** (D-95): neither
+`@mas/core`, nor zod, nor even `@mas/contracts` (a development dependency, for tests); it
+uses only `node:fs` (`realpathSync`, in `paths.ts`), `node:fs/promises` and `node:path`, so that its folder can be copied as is into
+another repository. It never writes and never reads outside the folder it is given.
+
+- `openLibrary(folder)` opens the `LIBRARY/` folder of a collection or an export folder and returns
+  a `Library` (`src/library.ts`): header, elements in index order, lookup by key,
+  identifier and variant, filters by type, category, creative tab, status and entity group,
+  image path kept inside the folder, `export.json` and sprite sheets of an export.
+- `validate.ts` checks the format and the major version first (an unknown major names the SDK to use,
+  `SdkFormatError`), ignores the fields of a newer minor, refuses a duplicate key, a sprite
+  on a missing sheet and any path that leaves the folder (`paths.ts`); errors in `errors.ts`.
+- `types.ts` redeclares the types of the contracts: a test checks that they agree and that the SDK reads
+  the files with the same values as `@mas/contracts`. `schemas/` carries the three public JSON schemas
+  as an exact copy, compared with `packages/contracts/schemas/`.
+- Its major version follows that of the formats it reads (D-98): SDK 1.x reads `mas.asset-index`,
+  `mas.sprite-sheets` and `mas.export` 1.x. `examples/hemisphere-sd.ts` shows the launcher's icon
+  chain (ASSET_FORMAT D.5). Installation and detail: `packages/sdk/README.md`.
+
+### 3.5 `agents/` — the capture agents
+
+```text
+agents/common            Java 8, no Minecraft class (package io.github.kyoonit.mas)
+  protocol/              messages, strict JSON codec, protocol version        (waves 00, 02)
+  session/               connection, handshake, heartbeats, watchdog, shutdown
+                         (MasAgent, AgentConfig, LineReader: wave 02); JobScheduler, session
+                         files, job failures (wave 03)
+  imaging/               transparency by double render, content frame, PNG    (wave 01);
+                         pass composition, missing-texture checkerboard       (wave 03)
+  framing/               automatic framing (AutoFraming)                      (wave 03)
+  catalog/               merging of entries, variant keys, inventory, catalogue of
+                         assemblies (resources/catalog/assemblies.json)       (wave 03)
+  bridge/                GameBridge interface that each adapter implements    (wave 02)
+  studio/                shared elements of the studio world (`Camera`)
+
+agents/adapters/<family>    self-contained Gradle build
+  src/…/*.java           GameBridge implementation for this family, entry point of the mod
+  src/…/mixin/           hooks into the game
+  src/main/resources/catalog/entities.json   entity catalogue of the family
+```
+
+Each build writes a descriptor (family, exact game versions, loader, protocol);
+`scripts/build-agents.mjs` derives `agents/dist/agents.json` from them (`AgentsManifestSchema`), with the SHA-256
+and the size of each jar. The engine chooses the agent in this manifest by exact version (D-28).
+
+`GameBridge`, the interface that each adapter provides. Wave 02 (real code):
+
+| Method | Role |
+|---|---|
+| `describe()` | `GameDescription`, the content of `hello` except the token: agent (family, version, render revision), game (version, loader, Java), graphics card, capabilities (D-35: all false in wave 02) |
+| `enterStudio(settings, listener)` | Create or open the studio world with the settings of `welcome`, then notify the agent (`StudioListener`): ready (`StudioReport`) or failure |
+| `shutdown(reason)` | Ask the game to close; callable from any thread |
+
+Since wave 03, `renderBackend()` gives access to the game for `enumerate` and `render`: a
+`RenderBackend` (`bridge/RenderBackend.java`), used on the render thread only. It returns `null`
+if the adapter renders nothing; the agent then answers `unsupported`. Its methods: `maxCanvas()`, `enumerate(kinds, includeVariants)`,
+`prepare(target)`, `draw(prepared, placement, canvas, background)` (one render pass) and `release(prepared)`.
+
+Everything that does not depend on the version (protocol, double render, framing, PNG writing, job
+queue) is in `common` and is written only once.
+
+Agent security: without the session system properties (`mas.port`, `mas.token`), the mod does
+**nothing**. It therefore cannot act if it ends up by mistake in another installation.
+
+### 3.6 `apps/desktop`
+
+Electron 44 application, built by electron-vite (`apps/desktop/electron.vite.config.ts`).
+Four parts, one `src/` folder each, each built for its process:
+
+| Part | Folder | Content | Rules |
+|---|---|---|---|
+| Main process | `src/main/` | Single instance, window, `mas-asset://` protocol, IPC router, engine host, close guard | No long work, no direct access to a library. |
+| Bridge | `src/preload/` | `window.mas` (type `MasBridge`) | Sandbox script, built as CommonJS (`out/preload/index.cjs`). |
+| Engine | `src/engine/` | `utilityProcess` that runs `@mas/core` | An engine crash does not take the window down. |
+| Window | `src/renderer/` | React 19, Tailwind 4 | `contextIsolation`, sandbox, no Node. |
+
+`src/shared/` carries `product.ts` (product name, Windows application model identifier,
+external addresses) and `assetUrls.ts` (constants and functions: reading and building the `mas-asset://`
+addresses).
+
+**Application updates** (wave 10, `src/main/updater/`, D-100 to D-107). The main process
+checks, downloads and installs updates through `electron-updater`. It verifies the
+**Ed25519** signature of the channel file (`latest.yml` or `beta.yml`, with its `.sig`) against the
+keys of `releaseKeys.json` before offering the version, then recomputes the **SHA-512** of the
+installer before it can be launched; a file that does not match is deleted. Two
+channels: `stable` (never a pre-release) and `beta` (which also receives the next stable release).
+"Install now" is refused during an engine operation or while a studio game client is running;
+the request is kept and offered again. Detail: `updateManager.ts`,
+`updateSignature.ts`, `channels.ts`.
+
+**Main process.**
+
+- *Single instance* (`requestSingleInstanceLock`): a second launch brings the window back.
+- *Window*: minimum size 960 × 600, position and size remembered in `window-state.json` of the
+  configuration folder (schema `WindowStateSchema`, `packages/contracts/src/windowState.ts`;
+  position brought back onto a screen that still exists, centred by default if the file is missing or
+  unreadable). Title bar hidden, replaced by the native overlay bar
+  (`titleBarOverlay`, 36 px) in the theme's colours (`src/main/commands/titleBar.ts`).
+- *IPC router* (`ipcRouter.ts`): validates the envelope, the command and the payload before relaying,
+  and the result of `main` commands; the engine host (below) validates each result and
+  each engine event before forwarding them. Commands whose
+  owner is `main` run here (`commands/mainCommands.ts`: dialogs, opening a
+  folder, external links, title bar theme, answer to closing); the others are
+  relayed to the engine.
+- *`mas-asset://` protocol* (`assetProtocol.ts`, D-84): the window reads PNG images through three
+  hosts, and nothing else: `mas-asset://collection/<collectionId>/<zone>/<path>.png` (image of a
+  collection), `mas-asset://thumbnail/<collectionId>/<sha256>.png` (128 px thumbnail, D-82) and
+  `mas-asset://session/<sessionId>/<path>.png` (render of a running game session, for the
+  studio). A single function, `parseAssetUrl` of `src/shared/assetUrls.ts`, reads the raw address
+  segment by segment before any normalisation (`..`, `.`, device names, query,
+  fragment, identifiers and port refused, 403); the window builds its addresses with the
+  functions of the same file (`src/renderer/ipc/imageUrls.ts`). The folder comes from the engine; the
+  path is followed through links by `safeJoinReal` of `@mas/core/safePath` and kept inside that
+  folder.
+- *Window security*: `security.ts` and `contentSecurityPolicy.ts` (section 7).
+- *Close guard* (`closeGuard.ts`): closing during an operation is held back, the window
+  receives `app.closeRequested` and answers `keep-running` or `stop-and-close` (clean engine
+  shutdown, game sessions included).
+- *Engine host* (`engineHost.ts`, `restartPolicy.ts`): starts the engine, relays its messages,
+  restarts it after its death with a delay that doubles (500 ms to 8 s); beyond three deaths in two
+  minutes it stays in the `crashed` state and waits for `engine.restart`.
+
+**Bridge.** `src/preload/` imports only `electron` and `@mas/contracts/ipc/channels` (constants without
+zod). It exposes `window.mas` through `contextBridge`; `ipcRenderer` never reaches the page.
+
+**Engine.** `src/engine/` loads `@mas/core`, revalidates everything it receives and runs the commands
+and long operations: a single game session at a time, cancellation through `operations.cancel`,
+clean shutdown on `shutdown`. `src/engine/testing/` is the test entry point (fake agent of
+`@mas/core/testing`, synthetic jar written under `<data>/e2e-synthetic/`): it is built only
+by `electron-vite build --mode e2e` and accepts only `testMode: true`; the production entry point
+refuses `testMode`.
+
+**Window.** `src/renderer/`: `styles/` (tokens, CSS of components and layout, embedded
+fonts), `components/`, `layout/` (title bar, rail, context bar, inspector, activity
+banner), `i18n/` (one JSON file per namespace for the single language `en`; no language setting, D-134), `state/` (state stores),
+`ipc/` (typed IPC client on top of `window.mas`), `navigation/` (in-memory routes),
+`shell/` (assembled structure, entry gates: start-up, first run, folder not found),
+`screens/` (`firstRun/`, `libraryMissing/`, `dashboard/`, `collections/`, `settings/`, and since
+wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `exports/` in wave 09),
+`testing/` (simulated engine, reserved for development and interface tests) and `dev/`
+(`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
+
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 60 commands, each with a
+request schema, a result schema and an owner (`main` for 15, including the four
+`appUpdate.*` of wave 10, `engine` for the other 45); 7 events (`engine.status`,
+`operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
+`appUpdate.state`); 10 long operations
+(`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,
+`collections.verify`, `collections.regenerate`, `updates.preview`, `versions.install`,
+`cache.clean`, and `exports.run` since wave 09), which answer with an `op-…` identifier then each time send a complete
+snapshot; error codes (`{ code, message, detail? }`, those of core pass through unchanged). A
+new command is added to the contract first. Wave 08 added the commands of the explorer
+(`explorer.search`, `explorer.asset`, `explorer.across`, `thumbnails.ensure`), of updates
+(`updates.preview`, `updates.decide`, `updates.integrationSummary`, `collections.regenerate`), of the
+studio (`studio.status`, `studio.log`), of reports (`reports.list`, `reports.get`), of versions
+(`versions.install`, `versions.verify`), the paths (`paths.image`, `paths.report`,
+`paths.session`) and, on the `main` side, `shell.openImage` and `shell.openReport` (schemas in
+`ipc/workflows.ts`).
+
+**Export (wave 09).** The window only asks for an export; the engine writes it
+(`src/engine/exportCommands.ts`, which calls the `export/` folder of `@mas/core`). The contract adds five
+engine commands: `exports.profiles` (the provided profiles, then the personal ones), `exports.saveProfile`,
+`exports.deleteProfile` (with confirmation), `exports.plan` (what the export would write, nothing written) and
+`exports.run`, which is an **operation** of kind `export` (followed by snapshots like the others, cancellable;
+it only reads the collection: it runs alongside any other operation, and only a second export of
+the same collection is refused). The scope of a request (`ExportRequest`) is the whole collection, some
+categories, element keys or the explorer's current search, which the engine converts into keys
+(`explorerCommands.ts`). On the `main` side, `dialog.chooseFolder` takes a purpose (`library` or `export`) and
+`shell.openExport` opens an export's folder or shows its ZIP file. Screens: `screens/exports/`
+(panel, summary, result) opened from a collection's page and the explorer, and the "Export
+profiles" section of Settings. Detail: `apps/desktop/README.md`.
+
+**Window routes** (`src/renderer/navigation/navigation.ts`, D-86): a union of fifteen
+screens; a route may carry what the screen opens (explorer filter, collection of the updates,
+reports filter), and the screen is remounted from scratch when these fields change
+(`routeKey`). Comparison, an element's history, the review of an update, a session's log
+and a report are full pages, not overlaid windows.
+
+**Boundaries** (ESLint rule `mas/boundaries`, `scripts/eslint/mas-plugin.mjs`):
+
+| Folder | May import |
+|---|---|
+| `src/main/` | `electron`, `@mas/contracts`; from `@mas/core`, only `@mas/core/paths` and `@mas/core/safePath` |
+| `src/preload/` | `electron` and `@mas/contracts/ipc/channels`; the rest as `import type` |
+| `src/engine/` | `@mas/core`; `@mas/core/testing` only from `src/engine/testing/` |
+| `src/renderer/` | `@mas/contracts` and `src/shared/`; neither Electron, nor Node, nor `@mas/core` |
+| everywhere | never `@mas/cli` or `@mas/sdk`; no relative import that leaves `apps/desktop/src` |
+
+The rule `mas/no-literal-ui-text` forbids any hard-coded text in the window (outside
+`src/renderer/dev/` and tests).
+
+**Language.** The interface is English only (D-134). The texts stay in i18next translation files
+(`src/renderer/i18n/locales/en/<namespace>.json`), one file per namespace; `languages.ts` declares the
+single language `en`, and there is no language setting.
+
+**Folders**: configuration `%APPDATA%/Cubefolio` (this is also Electron's `userData`), data
+`%LOCALAPPDATA%/Cubefolio`, library
+`Documents/Cubefolio Library` by default; `MAS_CONFIG_DIR`, `MAS_DATA_DIR` and
+`MAS_LIBRARY_DIR` override them (tests, trials). The agent jars are not in the repository:
+`scripts/release/stageAgents.mjs` places those of `agents/dist/agents.json` in
+`.mas-data/release/agents/`, and electron-builder copies them into `resources/agents/` of the package.
+
+**Differences from the original plan.** The plan placed the window in `src/renderer/src/…`; the
+code places it directly in `src/renderer/`. Translations are split by namespace
+(`locales/<language>/<namespace>.json`) rather than in a single file per language.
+
+## 4. Data on disk
+
+Three distinct locations, never mixed.
+
+```text
+%APPDATA%\Cubefolio\            Light settings (Electron's userData folder)
+  settings.json, window state
+
+%LOCALAPPDATA%\Cubefolio\         Heavy data, rebuildable
+  minecraft\   versions\ libraries\ assets\  Shared store, official layout;
+               mas-loader-profiles.json      which loader profile belongs to which version
+  runtimes\    <Java component>\             Mojang Java runtimes (.mas-runtime.json written last)
+  instances\   <version>__<family>\          Isolated instance (wave 02):
+                 game\                       game folder: options.txt, mods\ (the agent only),
+                                             saves\ (studio world), logs\, crash-reports\
+                 natives\                    natives extracted at launch
+                 instance.lock               lock: one session at a time per instance
+  sessions\    <id>\                         session.log, game.log; session.json (manifest
+                                             mas-session/1), images\, rejected\,
+                                             contact-sheet.html (wave 03);
+                                             session.lock: held by a render (D-120)
+  references\  <version>\                    Local reproducibility references (wave 03)
+  thumbnails\  <collection>\<sha[0..2]>\     128 px thumbnails, one per image, named by the fingerprint
+               <sha256>.png                  of their source (wave 08, D-82); never in the library,
+                                             never deleted automatically
+  catalog\     version_manifest_v2.json      Copy of Mojang's version manifest (wave 02)
+  logs\        main.log, main.1.log          Log of the main process and of the engine (D-109): 1 MiB, one previous file kept
+
+<Chosen library folder>\                     Default: Documents\Cubefolio Library
+  library.json
+  collections\<id>\  LIBRARY\ NEW\ UPDATED\ ARCHIVE\ REPORTS\ METADATA\ TEMP\
+```
+
+- The three locations are computed by `platform/paths`, **not by Electron**: the command
+  line and the application therefore read the same `settings.json` (licence attestation, library
+  folder, default settings).
+- In development and in tests, the `MAS_DATA_DIR` variable replaces `%LOCALAPPDATA%\…` (for example
+  `.mas-data/`, ignored by Git), `MAS_LIBRARY_DIR` replaces the library folder and
+  `MAS_CONFIG_DIR` replaces the settings folder.
+- `sessions\` grows without limit: nothing in it is deleted automatically. Its size is given by
+  `mas cache status` and Settings › Cache. It is emptied with `mas cache clean --sessions --yes`, refused
+  while a render holds a session (D-120).
+- Uninstalling removes the application, not the data or the library.
+- The library detail is in [ASSET_FORMAT.md](ASSET_FORMAT.md).
+
+## 5. How a generation runs
+
+```text
+1. Profile          The collection provides version, categories, render settings.
+2. Preparation      minecraft/ (prepareVersion): the agent of the exact version is chosen, otherwise
+                    refusal before any download; then the version, its loader, its
+                    libraries, its resources and its Java are present and verified;
+                    the isolated instance is locked and receives the agent's jar alone.
+3. Launch           session/ opens the local server (127.0.0.1, single-use token), launches the
+                    client with the -Dmas.* properties, waits for hello and answers welcome.
+4. Studio           The agent enters the studio world and sends ready; its capabilities are
+                    in the hello.
+5. Enumeration      The agent sends the list of elements. The engine crosses it with the profile.
+6. Planning         diff/ decides what to render: everything (first generation) or only what is
+                    needed (update, D-11).
+7. Render           The engine sends jobs in batches; the agent renders, computes the
+                    transparency, writes the PNG into the session folder, answers.
+8. Check            The engine checks each image (dimensions, not empty, content not cut off,
+                    no missing texture) and computes its fingerprint.
+9. Staging area     Images go into NEW/ and UPDATED/, with the plan and the report.
+10. Integration     After validation: transaction to LIBRARY/, archive, new index.
+11. Shutdown        The engine sends shutdown and waits for bye or for the game to exit; failing that, it
+                    kills the game's process tree and logs it. The instance lock is
+                    released when the game exits.
+```
+
+Wave 02 implemented steps 2, 3, 4 and 11 (`mas session smoke`); the others arrived with waves
+03 to 06.
+
+A first generation follows the same path: everything is `new`, and integration remains an
+explicit step (I-6).
+
+## 6. Failures and recovery
+
+| Failure | Behaviour |
+|---|---|
+| The client crashes or freezes (no more heartbeat) | The session goes to error, the process is killed, the jobs not done remain pending. Resuming restarts a client and continues. |
+| A render fails | The job is marked `failed` with the reason. The session continues. The report lists the failures. No replacement image. |
+| Three crashes on the same element | The element is quarantined for the session and reported. |
+| The application closes during a generation | The session state is on disk; at restart, a resume is offered. |
+| Cut during an integration | The journal is replayed or rolled back at start-up (D-12). |
+| Version not supported by an agent | `UnsupportedVersionError` before any download and any launch: version, expected family, built versions, what to do. |
+| Download cut or file damaged | The partial `.part` file is kept and resumed (`Range`); a wrong fingerprint deletes it; three attempts per URL, then the next URL; in the end, `DownloadError` with the list of attempts. Nothing is installed without a verified fingerprint. |
+| Offline | The version catalogue falls back to its dated copy, with a warning; loader profiles and Java runtimes already installed are read back from disk. Open point: a loader library without SHA-1 in its profile makes the `.sha1` file be requested at each installation, even if already present; an offline restart is therefore not guaranteed. |
+| Instance already in use | `InstanceLockedError`; a lock left by a dead process on the same machine is taken over, with a warning. |
+| The engine dies during a session | On the engine side, the exit hooks kill the game's tree; if the engine is killed without being able to react, the agent's watchdog closes the game, then `Runtime.halt(70)` after 15 s. No orphan Java. |
+| Disk full | Space checked per volume before any download (`InsufficientSpaceError`, margin of 256 MiB); check before generation (later); clear error during, without corruption (atomic writes). |
+
+## 7. Security
+
+Summary; the detail is in [SECURITY.md](../SECURITY.md).
+
+- Isolated window, IPC validated by schema, no remote content loaded. Settings checked in the
+  code of `apps/desktop/src/main/`:
+  - `webPreferences` (`security.ts`): `contextIsolation`, sandbox, neither Node nor `<webview>`,
+    `webSecurity`, mixed content refused, `devTools` only in development;
+  - a single permission granted, writing to the clipboard, to the main frame of an entry
+    page; no other (camera, notifications, devices), no download;
+  - library folder refused if it is a network folder, a drive root, inside `.minecraft` or inside the
+    application folders (`src/engine/folderPolicy.ts`);
+  - any request that does not target the window's files (`out/renderer`), `data:`, `blob:`,
+    `mas-asset:` or, in development, `devtools:` and the local Vite server is cancelled;
+  - navigation limited to the window's entry pages (a reload), redirects and new
+    windows refused; links to the Internet go through the `shell.openExternal` command;
+  - content security policy (`contentSecurityPolicy.ts`): `default-src 'none'`,
+    `script-src 'self'`, no remote source; the one in `index.html` is the production
+    policy (a test compares them), the development one adds only what Vite needs.
+    `frame-ancestors` is not there: a `meta` element cannot carry it, and the window is
+    never framed;
+  - `mas-asset://`: PNG images through three hosts only (`collection`, `thumbnail`, `session`),
+    GET method only, path guarded by `safeJoinReal` (section 3.6);
+  - bridge: `window.mas` alone, without `ipcRenderer`; the main process and the engine revalidate
+    each message; the development server is loaded only outside a packaged application and at
+    a local address;
+  - Electron fuses set at packaging (`apps/desktop/electron-builder.yml`, D-107):
+    `runAsNode`, `enableNodeOptionsEnvironmentVariable` and `enableNodeCliInspectArguments`
+    turned off; `enableCookieEncryption`, `enableEmbeddedAsarIntegrityValidation` and
+    `onlyLoadAppFromAsar` turned on.
+- Downloads only from official hosts (allow-list), fingerprints verified.
+- Archive reading protected against outgoing paths and abusive sizes.
+- Protocol server bound to `127.0.0.1`, single-use token per session.
+- No account sign-in (D-06). No embedded secret.
+
+## 8. What the architecture makes possible later
+
+| Evolution | Extension point already planned |
+|---|---|
+| Resource packs | The profile carries a list of packs; the isolated instance loads them; the source fingerprint includes their files. |
+| Equipment, saddles, held items, poses | The entity render job carries a `staging` field (equipment, pose) ignored in version 1. |
+| Several viewing angles | The camera is a named preset of the job; adding one does not change the protocol. |
+| Animations | The job carries a frozen `tick`; a sequence is a list of jobs. |
+| Other systems (Linux, macOS) | The engine uses only `platform/` for paths and processes. |
+| Modded content | Identifiers always keep their namespace. |

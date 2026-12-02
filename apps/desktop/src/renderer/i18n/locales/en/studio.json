@@ -1,0 +1,258 @@
+{
+  "subtitle": "What the game client is doing now. The rest of the window stays usable while it renders.",
+  "loading": "Reading the state of the game client…",
+  "state": {
+    "stopped": {
+      "title": "No game client running",
+      "body": "Minecraft starts by itself when a render is launched, and closes when it is done."
+    },
+    "preparing": {
+      "title": "Preparing the game",
+      "body": "The version, its Java runtime and the capture agent are checked before Minecraft starts."
+    },
+    "starting": {
+      "title": "Minecraft is starting",
+      "body": "The game client is loading with the capture agent. This can take a minute."
+    },
+    "ready": {
+      "title": "Ready to render",
+      "body": "The game client is running and the agent answers. Rendering starts in a moment."
+    },
+    "rendering": {
+      "title": "Rendering",
+      "body": "The game draws each element and the agent captures it with its transparency."
+    },
+    "stopping": {
+      "title": "Stopping",
+      "body": "The renders already made are kept, then the game client closes."
+    },
+    "error": {
+      "title": "The game client stopped on an error",
+      "body": "The renders already made are kept. The cause is given below."
+    }
+  },
+  "error": {
+    "title": "The state of the game client could not be read",
+    "untouched": "Nothing was changed: no render, no collection.",
+    "stale": "The state shown may be out of date"
+  },
+  "reminder": {
+    "title": "Do not touch the Minecraft window",
+    "body": "Leave the game window as it is while it renders: do not close it, resize it or click in it. You can keep using this window meanwhile."
+  },
+  "closed": {
+    "title": "The game client was closed by hand",
+    "body": "The Minecraft window was closed before the end. The renders already made are kept.",
+    "noResume": "Launch the render again when you are ready."
+  },
+  "resume": {
+    "title": "A render of {{name}} was interrupted",
+    "body": {
+      "generate": "The first generation of {{name}} can resume where it stopped: the renders already made are kept.",
+      "updates": "The preview of {{name}} was interrupted. Its version is chosen again in Updates.",
+      "choose": "The regeneration of {{name}} was interrupted. Choose again what to render below."
+    },
+    "action": {
+      "generate": "Resume the generation",
+      "updates": "Open Updates",
+      "choose": "Choose what to render"
+    },
+    "refused": "The render could not resume"
+  },
+  "lastError": {
+    "title": "Cause of the stop",
+    "untouched": "The renders already made and the collections are unchanged."
+  },
+  "client": {
+    "title": "Game client",
+    "version": "Minecraft version",
+    "none": "None",
+    "operation": "Operation",
+    "operationValue": "{{kind}} · {{name}}",
+    "agent": "Capture agent",
+    "agentValue": "{{family}} · agent {{version}} · render revision {{revision}}",
+    "notYet": "Not known yet",
+    "gpu": "Graphics",
+    "gpuValue": "{{backend}} · {{renderer}}",
+    "backend": {
+      "opengl": "OpenGL",
+      "vulkan": "Vulkan"
+    },
+    "unknownRenderer": "unknown graphics card",
+    "started": "Started",
+    "session": "Session",
+    "capabilities": "Announced capabilities"
+  },
+  "capability": {
+    "inventory": "Inventory view",
+    "blockstate": "Placed blocks",
+    "entity": "Entities",
+    "variants": "Variants",
+    "hiddenWindow": "Hidden window",
+    "directAlpha": "Direct transparency",
+    "yes": "yes",
+    "no": "no",
+    "maxCanvas": "Largest canvas: {{size, number}} px"
+  },
+  "progress": {
+    "title": "Progress",
+    "lastRun": "Last run",
+    "none": "No render yet in this session.",
+    "overall": "All elements",
+    "doneOnly": "{{done}} done",
+    "doneOf": "{{done}} of {{total}}",
+    "done": "Done",
+    "remaining": "Remaining",
+    "unknown": "Not known yet",
+    "rendered": "Rendered",
+    "failed": "Failed",
+    "rate": "Rate",
+    "rateValue": "{{rate}} per second",
+    "eta": "Time left",
+    "byRender": "By render type",
+    "byCategory": "By category"
+  },
+  "recent": {
+    "title": "Latest renders",
+    "sub": "The last images captured, newest first.",
+    "none": "No image captured yet."
+  },
+  "failures": {
+    "title": "Failures",
+    "none": "No failure in the last run.",
+    "sub_one": "{{count, number}} element failed, grouped by cause.",
+    "sub_other": "{{count, number}} elements failed, grouped by cause.",
+    "count_one": "{{count, number}} element",
+    "count_other": "{{count, number}} elements",
+    "unlisted_one": "And {{count, number}} more element, not listed here.",
+    "unlisted_other": "And {{count, number}} more elements, not listed here.",
+    "relaunch_one": "Render {{count, number}} element again",
+    "relaunch_other": "Render {{count, number}} elements again",
+    "partial": "Only the {{listed, number}} elements listed are rendered again, out of {{total, number}} failures.",
+    "refused": "The failures could not be rendered again",
+    "confirm": {
+      "title_one": "Render {{count, number}} element of {{name}} again?",
+      "title_other": "Render {{count, number}} elements of {{name}} again?",
+      "description": "Minecraft {{version}} starts and renders only these elements.",
+      "render_one": "{{count, number}} element rendered again",
+      "render_other": "{{count, number}} elements rendered again"
+    }
+  },
+  "log": {
+    "title": "Journal",
+    "sub": "The last lines of the session.",
+    "none": "The journal is empty.",
+    "open": "Full journal",
+    "noTime": "—",
+    "level": {
+      "debug": "Debug",
+      "info": "Info",
+      "warn": "Warning",
+      "error": "Error"
+    },
+    "source": {
+      "agent": "Agent",
+      "game": "Game",
+      "engine": "Studio"
+    }
+  },
+  "stop": {
+    "action": "Stop the render",
+    "stopping": "Stopping…",
+    "failed": "The render could not be stopped",
+    "confirm": {
+      "title": "Stop the render of {{name}}?",
+      "description": "The render stops cleanly after the current element, and can be resumed later.",
+      "closes": "The game client closes",
+      "stops": "The elements not rendered yet are left for later",
+      "kept": "The renders already made",
+      "keep": "Keep rendering"
+    }
+  },
+  "launch": {
+    "title": "Launch a render",
+    "sub": "Everything, or only some render types or categories.",
+    "loading": "Reading the collections…",
+    "noCollections": {
+      "title": "No collection to render",
+      "body": "Create a collection first: it chooses the Minecraft version and what to render.",
+      "action": "Create a collection"
+    },
+    "collection": "Collection",
+    "chooseCollection": "Choose a collection",
+    "collectionOption": "{{name}} · Minecraft {{version}}",
+    "unknownVersion": "unknown version",
+    "firstHint": "Never generated: the first generation renders everything with Minecraft {{version}}.",
+    "regenerateHint": "The new renders of Minecraft {{version}} are staged, then reviewed in Updates before they enter the collection.",
+    "mode": "What to render",
+    "modes": {
+      "all": "Everything",
+      "renders": "By render type",
+      "categories": "By category"
+    },
+    "rendersLegend": "Render types",
+    "categoriesLegend": "Categories",
+    "startFirst": "Start the first generation",
+    "start": "Start the render",
+    "what": {
+      "all": "everything",
+      "renders": "the render types {{list}}",
+      "categories": "the categories {{list}}"
+    },
+    "refused": "The render could not start",
+    "refusedUntouched": "Nothing was changed: the collection is as it was.",
+    "confirm": {
+      "titleFirst": "Start the first generation of {{name}}?",
+      "title": "Render {{what}} of {{name}} again?",
+      "titleAll": "Render all of {{name}} again?",
+      "description": "Minecraft {{version}} starts on its own and renders with the game’s own engine.",
+      "prepare": "Minecraft {{version}} and its Java runtime are installed in the studio’s cache if needed",
+      "renderAll": "Every element of the collection is rendered",
+      "staged": "The renders wait in a staging area, apart from the collection",
+      "renderChosen": "Only {{what}} are rendered again",
+      "review": "You review the differences in Updates before anything enters the collection",
+      "library": "The images already in the collection",
+      "minecraft": "Your own Minecraft installation"
+    }
+  },
+  "blocked": {
+    "noCollection": "Choose a collection first.",
+    "problem": "This collection has a problem to settle first, in its page.",
+    "recovering": "This collection is being repaired after an interruption.",
+    "frozen": "This collection is frozen: its images no longer change.",
+    "gameRunning": "A game client is already running: wait for the end or stop it.",
+    "busy": "Another operation uses this collection or the cache. Wait for its end.",
+    "staged": "Renders are already waiting in Updates. Integrate or discard them first.",
+    "neverGenerated": "This collection was never generated: start its first generation.",
+    "unsupported": "Minecraft {{version}} is not supported by a capture agent yet.",
+    "license": "Confirm first in Settings that you own Minecraft.",
+    "nothingChosen": "Choose at least one render type or category.",
+    "licenseAction": "Open Settings",
+    "stagedAction": "Open Updates"
+  },
+  "logPage": {
+    "back": "Rendering Studio",
+    "title": "Session journal",
+    "latest": "The latest session.",
+    "error": "The journal could not be read",
+    "loading": "Reading the journal…",
+    "empty": {
+      "title": "No session yet",
+      "body": "A journal is written each time the game client starts for a render.",
+      "action": "Open the Rendering Studio"
+    },
+    "folder": "Session folder",
+    "folderFailed": "The session folder could not be found",
+    "folderGone": "The folder of this session no longer exists.",
+    "folderHint": "The window cannot open this folder itself yet: copy its path, or open the data folder that holds it.",
+    "copy": "Copy the path",
+    "copied": "Path copied",
+    "copyFailed": "The path could not be copied.",
+    "openData": "Open the data folder",
+    "folderNotOpened": "The folder could not be opened.",
+    "lines": "Journal lines",
+    "noLines": "No line in this journal.",
+    "range": "Lines {{first}} to {{last}} of {{total}}",
+    "pages": "Pages of the journal"
+  }
+}

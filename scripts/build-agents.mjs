@@ -1,0 +1,251 @@
+// Builds or tests the capture agents with their own Gradle wrapper, one standalone build at a time.
+//   node scripts/build-agents.mjs build   compile, test and assemble (gradlew build)
+//   node scripts/build-agents.mjs test    run every test task (gradlew check)
+// Builds: agents/common, then each agents/adapters/* that has a gradlew.
+// In build mode, each adapter's descriptor build/mas/agent.json is validated (same rules as
+// AgentEntrySchema of @mas/contracts, checked by hand: this script has no npm dependency), its jar is
+// copied to agents/dist/ and agents/dist/agents.json is written atomically, once every build passed.
+// No adapter: the manifest holds an empty list. Two agents claiming one game version: failure.
+// An adapter whose gradle.properties lists "minecraft_versions=<v>,<v>" is built once per version
+// ("gradlew <task> -Pminecraft_version=<v>", in that order): one jar and one manifest entry each, and
+// each descriptor must claim exactly its version. Without that line, one plain run.
+// Works when the repository path contains spaces; exits with the first failing build's code.
+// --root <folder> builds the agents of another tree (used by tests/tooling/buildAgents.test.ts).
+import { spawnSync } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const TASKS = { build: ['build'], test: ['check'] }
+
+const [mode, option, folder, ...rest] = process.argv.slice(2)
+const rootGiven = option === '--root' && folder !== undefined
+if (!Object.hasOwn(TASKS, mode) || rest.length > 0 || (option !== undefined && !rootGiven)) {
+  console.error('Usage: node scripts/build-agents.mjs build|test [--root <folder>]')
+  process.exit(2)
+}
+const root = rootGiven ? resolve(folder) : join(dirname(fileURLToPath(import.meta.url)), '..')
+
+function builds() {
+  const found = [join(root, 'agents', 'common')]
+  const adapters = join(root, 'agents', 'adapters')
+  if (existsSync(adapters)) {
+    for (const entry of readdirSync(adapters, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isDirectory()) found.push(join(adapters, entry.name))
+    }
+  }
+  return found
+}
+
+function gradle(dir, tasks, extra) {
+  const args = [...tasks, '--console=plain', '--warning-mode=fail', ...extra]
+  if (process.env.CI) args.push('--no-daemon')
+  // gradlew.bat is a batch file, which Windows starts only through cmd.exe. With /s, cmd removes the
+  // outer pair of quotes of the command, so the quoted script path (it may contain spaces) gets a
+  // second pair around the whole command. The arguments are plain words, without quotes.
+  if (process.platform === 'win32') {
+    const script = join(dir, 'gradlew.bat')
+    return spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${script}" ${args.join(' ')}"`], {
+      cwd: dir,
+      stdio: 'inherit',
+      windowsVerbatimArguments: true,
+    })
+  }
+  return spawnSync(join(dir, 'gradlew'), args, { cwd: dir, stdio: 'inherit' })
+}
+
+const FAMILY = /^[a-z][a-z0-9.-]*$/
+// A game version given to Gradle as a property: a plain word, safe on a cmd.exe command line.
+const GAME_VERSION = /^[0-9A-Za-z][0-9A-Za-z._-]*$/
+const JAR_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*\.jar$/
+const LOADERS = ['fabric', 'ornithe']
+const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0
+const isCount = (value, min) => Number.isInteger(value) && value >= min
+const posix = (path) => path.replaceAll('\\', '/')
+
+class DescriptorError extends Error {}
+
+/**
+ * The game versions an adapter is built for, one run each, from "minecraft_versions" in its
+ * gradle.properties; null when there is no such line (one plain run).
+ */
+function gameVersionsOf(dir, name) {
+  const file = join(dir, 'gradle.properties')
+  if (!existsSync(file)) return null
+  const line = readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .map((text) => /^\s*minecraft_versions\s*[=:]\s*(.*?)\s*$/.exec(text))
+    .find((match) => match !== null)
+  if (line === undefined) return null
+  const versions = line[1].split(',').map((version) => version.trim())
+  if (versions.some((version) => !GAME_VERSION.test(version))) {
+    throw new DescriptorError(
+      `${name}: "minecraft_versions" of gradle.properties is not a list of versions: ${line[1]}`,
+    )
+  }
+  if (new Set(versions).size !== versions.length) {
+    throw new DescriptorError(`${name}: "minecraft_versions" of gradle.properties lists a version twice`)
+  }
+  return versions
+}
+
+/** Writes through a temporary file in the same folder, then renames: never a half-written target. */
+function atomicWrite(target, write) {
+  const temp = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString('hex')}.tmp`)
+  write(temp)
+  renameSync(temp, target)
+}
+
+/**
+ * Reads and checks build/mas/agent.json of an adapter; returns its manifest entry and the jar's bytes,
+ * read at once (the next run of an adapter built per version rewrites its build folder).
+ */
+function readDescriptor(dir, name) {
+  const buildDir = join(dir, 'build')
+  const file = join(buildDir, 'mas', 'agent.json')
+  if (!existsSync(file)) {
+    throw new DescriptorError(`${name}: Gradle succeeded but wrote no descriptor (${posix(relative(root, file))})`)
+  }
+  let d
+  try {
+    d = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new DescriptorError(`${name}: descriptor is not valid JSON (${error.message})`)
+  }
+  const bad = (what) => new DescriptorError(`${name}: invalid descriptor: ${what}`)
+  if (d === null || typeof d !== 'object' || Array.isArray(d)) throw bad('not an object')
+  if (typeof d.family !== 'string' || !FAMILY.test(d.family)) throw bad('"family" is not a family name')
+  if (d.family !== basename(dir)) throw bad(`"family" is "${d.family}", expected the folder name "${basename(dir)}"`)
+  if (!isNonEmptyString(d.agentVersion)) throw bad('"agentVersion" is empty')
+  if (!isCount(d.renderRevision, 0)) throw bad('"renderRevision" is not an integer >= 0')
+  if (!Array.isArray(d.protocol) || d.protocol.length === 0 || !d.protocol.every((v) => isCount(v, 1))) {
+    throw bad('"protocol" is not a non-empty list of integers >= 1')
+  }
+  if (!Array.isArray(d.gameVersions) || d.gameVersions.length === 0 || !d.gameVersions.every(isNonEmptyString)) {
+    throw bad('"gameVersions" is not a non-empty list of versions')
+  }
+  if (new Set(d.gameVersions).size !== d.gameVersions.length) throw bad('"gameVersions" lists a version twice')
+  const loader = d.loader
+  if (
+    loader === null ||
+    typeof loader !== 'object' ||
+    !LOADERS.includes(loader.kind) ||
+    !isNonEmptyString(loader.version)
+  ) {
+    throw bad(`"loader" must be {"kind": ${LOADERS.join(' | ')}, "version": non-empty}`)
+  }
+  if (!isNonEmptyString(d.jar) || d.jar.includes('\0') || /^[\\/]/.test(d.jar) || /^[A-Za-z]:/.test(d.jar)) {
+    throw bad('"jar" is not a relative path')
+  }
+  const parts = d.jar.split(/[\\/]+/)
+  if (parts.some((part) => part === '..' || part === '.' || part === '')) {
+    throw bad(`"jar" is not a clean path inside build/: ${d.jar}`)
+  }
+  const jarName = parts[parts.length - 1]
+  if (!JAR_NAME.test(jarName)) throw bad(`jar name is not a plain .jar file name: ${jarName}`)
+  const jarPath = join(buildDir, ...parts)
+  if (!existsSync(jarPath) || !statSync(jarPath).isFile()) throw bad(`jar not found in build/: ${d.jar}`)
+  return {
+    bytes: readFileSync(jarPath),
+    entry: {
+      family: d.family,
+      agentVersion: d.agentVersion,
+      renderRevision: d.renderRevision,
+      protocol: d.protocol,
+      gameVersions: d.gameVersions,
+      loader: { kind: loader.kind, version: loader.version },
+      jar: { file: jarName },
+    },
+  }
+}
+
+/** Copies the jars to agents/dist/ and writes agents.json; throws DescriptorError on a conflict. */
+function publish(found) {
+  const versionOwner = new Map()
+  const jarOwner = new Map()
+  for (const { entry } of found) {
+    for (const version of entry.gameVersions) {
+      const other = versionOwner.get(version)
+      if (other !== undefined) {
+        throw new DescriptorError(`game version ${version} is claimed by two agents: ${other} and ${entry.family}`)
+      }
+      versionOwner.set(version, entry.family)
+    }
+    const other = jarOwner.get(entry.jar.file)
+    if (other !== undefined) {
+      throw new DescriptorError(`jar name ${entry.jar.file} is produced by two agents: ${other} and ${entry.family}`)
+    }
+    jarOwner.set(entry.jar.file, entry.family)
+  }
+  const dist = join(root, 'agents', 'dist')
+  mkdirSync(dist, { recursive: true })
+  const agents = found
+    .map(({ entry, bytes }) => {
+      atomicWrite(join(dist, entry.jar.file), (temp) => writeFileSync(temp, bytes))
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+      return { ...entry, jar: { file: entry.jar.file, sha256, size: bytes.length } }
+    })
+    // A stable sort: the entries of one family keep the order of its minecraft_versions.
+    .sort((a, b) => a.family.localeCompare(b.family))
+  const manifest = { schema: 1, generatedAt: new Date().toISOString(), agents }
+  const target = join(dist, 'agents.json')
+  atomicWrite(target, (temp) => writeFileSync(temp, `${JSON.stringify(manifest, null, 2)}\n`))
+  console.log(`\nAgents manifest: ${agents.length} agent(s) in ${posix(relative(root, target))}`)
+}
+
+/** Runs `fn`; a DescriptorError ends the script with its message and exit code 1. */
+function orExit(fn) {
+  try {
+    return fn()
+  } catch (error) {
+    if (!(error instanceof DescriptorError)) throw error
+    console.error(error.message)
+    process.exit(1)
+  }
+}
+
+const found = []
+for (const dir of builds()) {
+  const name = relative(root, dir).replaceAll('\\', '/')
+  if (!existsSync(join(dir, 'gradlew'))) {
+    console.error(`${name}: no Gradle wrapper (gradlew); every agent build has its own`)
+    process.exit(1)
+  }
+  const adapter = dirname(dir) === join(root, 'agents', 'adapters')
+  const versions = adapter ? orExit(() => gameVersionsOf(dir, name)) : null
+  for (const version of versions ?? [null]) {
+    const extra = version === null ? [] : [`-Pminecraft_version=${version}`]
+    console.log(`\n== ${name}: gradlew ${[...TASKS[mode], ...extra].join(' ')}`)
+    const result = gradle(dir, TASKS[mode], extra)
+    if (result.error) {
+      console.error(`${name}: cannot start Gradle (${result.error.message})`)
+      process.exit(1)
+    }
+    if (result.status !== 0) {
+      console.error(`${name}: Gradle failed (exit code ${result.status ?? `signal ${result.signal}`})`)
+      process.exit(result.status || 1)
+    }
+    if (mode === 'build' && adapter) {
+      const built = orExit(() => readDescriptor(dir, name))
+      const claimed = built.entry.gameVersions
+      if (version !== null && (claimed.length !== 1 || claimed[0] !== version)) {
+        console.error(
+          `${name}: the build for Minecraft ${version} claims ${JSON.stringify(claimed)}, not ["${version}"]`,
+        )
+        process.exit(1)
+      }
+      found.push(built)
+    }
+  }
+}
+if (mode === 'build') {
+  try {
+    publish(found)
+  } catch (error) {
+    if (!(error instanceof DescriptorError)) throw error
+    console.error(`agents: ${error.message}`)
+    process.exit(1)
+  }
+}
+console.log(`\nAgents: ${mode} succeeded.`)

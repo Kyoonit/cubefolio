@@ -1,0 +1,510 @@
+/*
+ * The window structure (src/renderer/layout/, docs/UI_DESIGN.md, section 2). The page scrolls; the
+ * title bar and the rail are fixed, the context bar and the activity band stick to the top and the
+ * bottom of the workspace. The rail is the only part allowed to scroll on its own.
+ *
+ * Title bar: Electron's title bar overlay leaves Windows its buttons on the right and describes the
+ * free area with the titlebar-area-* variables; without them (a browser) the bar spans the width.
+ */
+
+/* ---------------------------------------------------------------- frame */
+.mas-frame {
+  min-block-size: 100dvh;
+}
+
+.mas-frame__titlebar {
+  position: fixed;
+  z-index: 30;
+  inset-block-start: env(titlebar-area-y, 0px);
+  inset-inline-start: env(titlebar-area-x, 0px);
+  inline-size: env(titlebar-area-width, 100%);
+  block-size: var(--mas-titlebar-height);
+  background: var(--mas-bg);
+}
+
+.mas-frame__rail {
+  position: fixed;
+  z-index: 25;
+  inset-block: var(--mas-titlebar-height) 0;
+  inset-inline-start: 0;
+  inline-size: var(--mas-rail-width);
+  /* The one exception to "no internal scrolling" (docs/UI_DESIGN.md, section 5, rule 2). */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-inline-end: 1px solid var(--mas-line);
+  background: var(--mas-bg);
+}
+
+.mas-frame__main {
+  container: mas-frame / inline-size;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+  margin-inline-start: var(--mas-rail-width);
+  padding-block-start: var(--mas-titlebar-height);
+}
+
+.mas-frame__context {
+  position: sticky;
+  z-index: 20;
+  inset-block-start: var(--mas-titlebar-height);
+}
+
+.mas-frame__context:empty,
+.mas-frame__activity:empty {
+  display: none;
+}
+
+.mas-frame__body {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  /* Room under the content for the notification stack (Frame measures it), workspace and inspector alike. */
+  padding-block-end: var(--mas-notes-height, 0px);
+}
+
+.mas-frame__notes {
+  display: contents;
+}
+
+.mas-frame__workspace {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: var(--mas-space-6) var(--mas-space-8) var(--mas-space-12);
+}
+
+.mas-frame__inspector {
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--mas-line);
+  background: var(--mas-surface);
+}
+
+.mas-frame__activity {
+  position: sticky;
+  z-index: 20;
+  inset-block-end: 0;
+}
+
+/*
+ * Inspector on the right once the workspace is wide (≈ a 1024 px window at 100 % text). A screen
+ * reads --mas-inspector-beside (layout/inspectorPlacement.ts) to know where its sheet goes.
+ */
+@container mas-frame (width >= 64em) {
+  .mas-frame__body {
+    --mas-inspector-beside: 1;
+  }
+
+  .mas-frame__body[data-inspector] {
+    grid-template-columns: minmax(0, 1fr) var(--mas-inspector-width);
+    min-block-size: 100%;
+  }
+
+  .mas-frame__inspector {
+    align-self: stretch;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--mas-line);
+  }
+
+  .mas-frame__inspector[data-sticky='true'] > .mas-frame__inspector-content {
+    position: sticky;
+    inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
+  }
+}
+
+@container mas-frame (width < 40em) {
+  .mas-frame__workspace {
+    padding: var(--mas-space-4) var(--mas-space-3) var(--mas-space-8);
+  }
+}
+
+/* ---------------------------------------------------------------- title bar */
+.mas-titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--mas-space-3);
+  box-sizing: border-box;
+  block-size: 100%;
+  padding-inline: var(--mas-space-4);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.mas-titlebar__title {
+  min-inline-size: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+}
+
+.mas-titlebar__content {
+  display: flex;
+  align-items: center;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-titlebar :is(button, a, input, select, textarea, [role='button'], [tabindex]) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* ---------------------------------------------------------------- rail */
+.mas-rail {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--mas-space-4);
+  box-sizing: border-box;
+  min-block-size: 100%;
+  padding: var(--mas-space-2) 0.375rem;
+}
+
+.mas-rail__list {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-rail__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3125rem;
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--mas-space-2) 0.125rem;
+  border: 0;
+  border-radius: var(--mas-radius-control);
+  background: transparent;
+  color: var(--mas-text-muted);
+  font: inherit;
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--mas-duration-fast) var(--mas-ease-out),
+    color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-rail__item:hover {
+  background: var(--mas-hover);
+  color: var(--mas-text);
+}
+
+.mas-rail__item--current,
+.mas-rail__item--current:hover {
+  background: var(--mas-selected);
+  color: var(--mas-text);
+}
+
+.mas-rail__item--current .mas-icon {
+  color: var(--mas-accent);
+}
+
+.mas-rail__label {
+  max-inline-size: 100%;
+  hyphens: auto;
+}
+
+/*
+ * Narrow window (a browser page or a phone; the Electron window is at least 960 px wide): the rail
+ * keeps its icons only, the labels stay for assistive technologies. A media query, since the rail
+ * sits outside the mas-frame container.
+ */
+@media (width < 40em) {
+  :root {
+    --mas-rail-width: 3.5rem;
+  }
+
+  .mas-rail {
+    padding-inline: 0.25rem;
+  }
+
+  .mas-rail__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------------------------------------------------------------- context bar */
+.mas-contextbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-6);
+  box-sizing: border-box;
+  min-block-size: 3rem;
+  padding: var(--mas-space-2) var(--mas-space-8);
+  border-block-end: 1px solid var(--mas-line);
+  background: var(--mas-bg);
+}
+
+.mas-contextbar__item {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.mas-contextbar__label {
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  line-height: 1.3;
+}
+
+.mas-contextbar__value {
+  min-inline-size: 0;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
+}
+
+@container mas-frame (width < 40em) {
+  .mas-contextbar {
+    padding-inline: var(--mas-space-3);
+    column-gap: var(--mas-space-4);
+  }
+}
+
+/* ---------------------------------------------------------------- activity band */
+.mas-activity {
+  container-type: inline-size;
+  box-sizing: border-box;
+  padding: var(--mas-space-2) var(--mas-space-8);
+  border-block-start: 1px solid var(--mas-line);
+  background: var(--mas-surface);
+  animation: mas-enter var(--mas-duration) var(--mas-ease-out);
+}
+
+.mas-activity__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-activity__item + .mas-activity__item {
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-activity__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 18rem);
+  align-items: center;
+  gap: var(--mas-space-1) var(--mas-space-6);
+  padding: var(--mas-space-2) var(--mas-space-2);
+  margin-inline: calc(-1 * var(--mas-space-2));
+  border-radius: var(--mas-radius-control);
+  font-size: var(--mas-text-sm);
+  transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
+}
+
+.mas-activity__row--open {
+  cursor: pointer;
+}
+
+.mas-activity__row--open:hover {
+  background: var(--mas-hover);
+}
+
+.mas-activity__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1) var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-activity__title {
+  min-inline-size: 0;
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-activity__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--mas-weight-medium);
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The whole row is the target of its title button. */
+.mas-activity__open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.mas-activity__stage {
+  color: var(--mas-text-muted);
+}
+
+.mas-activity__progress {
+  display: grid;
+  grid-template-columns: minmax(4rem, 1fr) auto;
+  align-items: center;
+  gap: var(--mas-space-3);
+}
+
+.mas-activity__count {
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-activity__error {
+  grid-column: 1 / -1;
+  color: var(--mas-danger);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-activity__more {
+  margin: 0;
+  padding-block: var(--mas-space-1);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+@container (width < 40em) {
+  .mas-activity__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mas-activity__progress {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mas-space-1);
+  }
+}
+
+@container mas-frame (width < 40em) {
+  .mas-activity {
+    padding-inline: var(--mas-space-3);
+  }
+}
+
+/*
+ * A short window (960 × 600 at 150 % text left the band 46 % of the height): the band folds to one
+ * line, the first operation, and counts the others (the screen of an operation has the detail).
+ * rem here is the browser's 16 px, so the threshold (640 px) does not move with the text size.
+ */
+.mas-activity__rest {
+  display: none;
+}
+
+@media (max-height: 40rem) {
+  /* The band and its "clear" button side by side. */
+  .mas-frame__activity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    background: var(--mas-surface);
+  }
+
+  .mas-frame__activity > .mas-activity {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+  }
+
+  .mas-shell-activity-foot {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    padding-inline: var(--mas-space-3);
+  }
+
+  .mas-activity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mas-space-4);
+    padding-block: var(--mas-space-1);
+  }
+
+  .mas-activity__list {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+
+  /* One line when the width allows: the stage gives way with an ellipsis (its screen has the full text), and drops to a second line only when even 8rem of it do not fit. */
+  .mas-activity__stage {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mas-activity__item:nth-child(n + 2),
+  .mas-activity__more,
+  .mas-activity__error {
+    display: none;
+  }
+
+  .mas-activity__rest {
+    display: block;
+    flex: none;
+    margin: 0;
+    color: var(--mas-text-muted);
+    font-size: var(--mas-text-xs);
+  }
+}
+
+/* ---------------------------------------------------------------- inspector */
+.mas-inspector {
+  display: grid;
+  gap: var(--mas-space-6);
+  box-sizing: border-box;
+  padding: var(--mas-space-6);
+}
+
+.mas-inspector__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mas-space-2);
+}
+
+.mas-inspector__title {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+}
+
+.mas-inspector__head .mas-button--icon {
+  margin-block-start: -0.125rem;
+}
+
+.mas-inspector__body {
+  display: grid;
+  gap: var(--mas-space-6);
+  min-inline-size: 0;
+}
+
+.mas-inspector__section {
+  display: grid;
+  gap: var(--mas-space-2);
+}
+
+.mas-inspector__section-title {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-strong);
+}

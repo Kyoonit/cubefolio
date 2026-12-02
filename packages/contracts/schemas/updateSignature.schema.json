@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "mas.update-signature"
+    },
+    "version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "algorithm": {
+      "type": "string",
+      "const": "ed25519"
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "product": {
+      "type": "string",
+      "minLength": 1
+    },
+    "appVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-beta\\.([1-9][0-9]*))?$"
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "stable",
+        "beta"
+      ]
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sha512": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{86}==$"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{86}==$"
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "algorithm",
+    "keyId",
+    "product",
+    "appVersion",
+    "channel",
+    "file",
+    "sha512",
+    "signature"
+  ],
+  "additionalProperties": {},
+  "title": "MAS update signature",
+  "description": "latest.yml.sig or beta.yml.sig of a release."
+}
