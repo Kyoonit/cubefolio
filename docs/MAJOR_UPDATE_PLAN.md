@@ -10,7 +10,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | Wave | Scope | Size | Status |
 |---|---|---|---|
 | U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
-| U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 2 December 2026 (branch `feature/u1-interface-rename`), awaiting the owner's validation; see section 9 |
+| U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
 | U2 | Updater hardening (the updater already exists) | Small | Planned |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Planned |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
@@ -354,4 +354,4 @@ opened):
 - Not tried again in the real window: the installation dialog (`shell/InstallConfirm.tsx`). It is a
   `ConfirmDialog`, the component tried on the development pages above.
 
-**Next.** U2 (updater hardening), in a new session, after the owner validates U1.
+**Validated** by the owner on 4 December 2026. **Next.** U2 (updater hardening), in a new session.
