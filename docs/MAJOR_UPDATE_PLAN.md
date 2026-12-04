@@ -11,7 +11,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 |---|---|---|---|
 | U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
 | U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
-| U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), awaiting the owner's validation; see section 10 |
+| U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), validated by the owner on 4 December 2026; see section 10 |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Planned |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
@@ -474,5 +474,5 @@ port (D-107):
   `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\`, not to `%LOCALAPPDATA%`
   itself. The results are not affected; the paths to delete are those.
 
-**Next.** U3 (sizes, several sizes at once, live render feed), in a new session after the owner's
-validation.
+**Validated** by the owner on 4 December 2026. **Next.** U3 (sizes, several sizes at once, live
+render feed), in a new session.
