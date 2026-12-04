@@ -116,9 +116,13 @@ export class FakePort implements UpdaterPort {
   quitAndInstallError: Error | null = null
   #progress: ((progress: DownloadProgress) => void) | null = null
 
-  configure(options: { feed: FeedSource }): void {
+  /** The electron-updater channel of each configure() call (latest or beta). */
+  readonly electronChannels: string[] = []
+
+  configure(options: { feed: FeedSource; electronChannel: string }): void {
     this.feed = options.feed
     this.configured.push(options.feed)
+    this.electronChannels.push(options.electronChannel)
   }
   checkForUpdates(): Promise<UpdateCheckOutcome | null> {
     this.checkedFeeds.push(this.feed!)

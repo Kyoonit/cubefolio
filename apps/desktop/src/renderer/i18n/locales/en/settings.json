@@ -201,7 +201,8 @@
     },
     "upToDate": {
       "badge": "Up to date",
-      "text": "Version {{version}} is the latest one for this channel."
+      "text": "Version {{version}} is the latest one for this channel.",
+      "noStable": "No stable version higher than {{version}} is published yet."
     },
     "available": {
       "headline": "Version {{version}}",

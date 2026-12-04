@@ -122,8 +122,8 @@ itself, from the official servers, the first time a version is used.
 
 Cubefolio checks for updates about 10 seconds after start and then every 6 hours (Settings →
 Updates). Downloading and installing always wait for your approval, and an update never touches
-your settings, data or library. The **Stable** channel (default) receives stable releases; choose
-**Beta** to receive pre-releases too.
+your settings, data or library. The **Stable** channel receives stable releases, **Beta** receives
+pre-releases too; until you choose, a pre-release follows Beta and a stable version follows Stable.
 
 ### Uninstall
 

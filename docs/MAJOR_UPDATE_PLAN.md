@@ -476,3 +476,10 @@ port (D-107):
 
 **Validated** by the owner on 4 December 2026. **Next.** U3 (sizes, several sizes at once, live
 render feed), in a new session.
+
+**After the validation.** The owner replaced the installed build with the published
+`1.0.0-beta.1` (which reads `Kyoonit/cubefolio`); its first check showed "The list of releases
+could not be read": with no channel chosen it followed `stable`, where GitHub has no release yet.
+Fixed on `fix/prerelease-update-channel` (from this branch, built in a temporary worktree under
+`.claude/worktrees/` because U3 was working in the project folder): a pre-release follows `beta`
+until the user chooses, and an empty channel is up to date (D-102, amended).

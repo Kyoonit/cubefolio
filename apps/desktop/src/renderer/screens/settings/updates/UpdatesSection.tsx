@@ -6,7 +6,7 @@
 // are parsed blocks (ReleaseNotesView), a failed installation has its panel above the status, the
 // errors that the release page gets around offer it, and the window names what to open, never an
 // address (appUpdate.open).
-import { UPDATE_CHANNELS, type UpdateChannel } from '@mas/contracts'
+import { defaultUpdateChannel, UPDATE_CHANNELS, type UpdateChannel } from '@mas/contracts'
 import { type UpdateState } from '@mas/contracts/ipc'
 import { Download, ExternalLink, Info, RefreshCw, RotateCw, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -51,6 +51,8 @@ export function UpdatesSection() {
   const live = useStore(app.operations, (state) => state.active)
   const update = view.state.data
   const now = useNowUntil(update?.error?.code === 'rate-limited' ? update.nextRetryAt : null)
+  // With no channel chosen, the one of the installed version (a pre-release follows beta).
+  const channel = settings.channel ?? defaultUpdateChannel(update?.installedVersion ?? '')
 
   return (
     <SettingsSection id="updates" title={t('updates.title')} description={t('updates.description')}>
@@ -65,16 +67,16 @@ export function UpdatesSection() {
       ) : (
         <>
           <SettingRow label={t('updates.installed')} hint={update.installedVersion} mono />
-          <SettingRow label={t('updates.channel.label')} hint={t(`updates.channel.hint.${settings.channel}`)}>
+          <SettingRow label={t('updates.channel.label')} hint={t(`updates.channel.hint.${channel}`)}>
             <Segmented<UpdateChannel>
               label={t('updates.channel.label')}
-              value={settings.channel}
+              value={channel}
               disabled={saving}
               options={UPDATE_CHANNELS.map((value) => ({ value, label: t(`updates.channel.${value}`) }))}
               onChange={(channel) => void app.settings.updateUpdates({ channel })}
             />
           </SettingRow>
-          {waitsForHigherStable(update, settings.channel) ? (
+          {waitsForHigherStable(update, channel) ? (
             <p className="mas-panel__note" data-testid="updates-no-downgrade">
               <Icon icon={Info} size="sm" />
               <span>{t('updates.channel.noDowngrade', { version: update.installedVersion })}</span>
@@ -174,7 +176,11 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
         <div className="mas-updates__status" data-phase="up-to-date">
           <p className="mas-updates__line" role="status">
             <StatusBadge status="ok">{t('updates.upToDate.badge')}</StatusBadge>
-            <span>{t('updates.upToDate.text', { version: update.installedVersion })}</span>
+            <span>
+              {t(waitsForHigherStable(update, update.channel) ? 'updates.upToDate.noStable' : 'updates.upToDate.text', {
+                version: update.installedVersion,
+              })}
+            </span>
           </p>
           {checkedAt === null ? null : <p className="mas-panel__text">{checkedAt}</p>}
         </div>

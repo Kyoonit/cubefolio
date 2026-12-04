@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { collectLayout, expectNoViolations, focusViolations, missingKeys, type Violation } from './checks.ts'
 
-const PRESETS = ['available', 'downloaded', 'failed', 'rate-limited', 'stalled', 'mirror'] as const
+const PRESETS = ['available', 'downloaded', 'failed', 'rate-limited', 'stalled', 'mirror', 'no-stable'] as const
 const WIDTHS = [375, 768, 1024, 1280, 1440]
 
 /** What each state shows in the section, besides the status. */
@@ -17,6 +17,7 @@ const MARKS: Readonly<Record<(typeof PRESETS)[number], string>> = {
   'rate-limited': '[data-testid="updates-retry"]',
   stalled: '[data-testid="updates-retry"]',
   mirror: '[data-testid="updates-mirror"]',
+  'no-stable': 'text=No stable version higher than 1.0.0-beta.1 is published yet.',
 }
 
 async function openApp(page: Page, query: string): Promise<void> {

@@ -152,6 +152,18 @@ export function boundRetryAt(at: Date, now: Date): Date {
   return new Date(now.getTime() + wait)
 }
 
+/**
+ * electron-updater found no release at all for the channel: on GitHub, the stable channel while only
+ * pre-releases are published (`/releases/latest` names none). Nothing to offer, not a failure.
+ */
+export function isNothingPublished(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: unknown }).code === 'ERR_UPDATER_NO_PUBLISHED_VERSIONS'
+  )
+}
+
 /** Sorts a failure of electron-updater or of the network into the codes the window explains. */
 export function classifyUpdateError(error: unknown, now: Date = new Date()): ClassifiedUpdateError {
   const e = (error ?? {}) as { code?: unknown; statusCode?: unknown; status?: unknown; message?: unknown }

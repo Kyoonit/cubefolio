@@ -23,7 +23,15 @@ import { type UpdateChannel } from '@mas/contracts'
 export type SimAppUpdateOutcome = 'up-to-date' | 'available' | 'mirror' | UpdateErrorCode
 
 /** The states the development page can start in (`?update=`). */
-export const SIM_UPDATE_PRESETS = ['available', 'downloaded', 'failed', 'rate-limited', 'stalled', 'mirror'] as const
+export const SIM_UPDATE_PRESETS = [
+  'available',
+  'downloaded',
+  'failed',
+  'rate-limited',
+  'stalled',
+  'mirror',
+  'no-stable',
+] as const
 export type SimAppUpdatePreset = (typeof SIM_UPDATE_PRESETS)[number]
 
 export function isSimUpdatePreset(value: string | null): value is SimAppUpdatePreset {
@@ -299,6 +307,10 @@ export function createSimAppUpdate(host: SimAppUpdateHost): {
             lastCheckedAt: at,
             nextRetryAt: inMinutes(at, 15),
           })
+          return
+        case 'no-stable':
+          // A pre-release installed, the stable channel chosen, and no stable version above it yet.
+          apply({ phase: 'up-to-date', installedVersion: '1.0.0-beta.1', channel: 'stable', lastCheckedAt: at })
           return
       }
     },

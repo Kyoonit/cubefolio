@@ -264,7 +264,7 @@ function startApplication(): void {
     /** Reads the update settings from the engine, once it is ready. */
     async function refreshUpdatePreferences(): Promise<void> {
       const reply = await host.request('settings.get', {})
-      const preferences = reply.ok ? preferencesFromSettingsView(reply.result) : null
+      const preferences = reply.ok ? preferencesFromSettingsView(reply.result, app.getVersion()) : null
       if (preferences !== null) manager.setPreferences(preferences)
     }
     const folders = createFolderCache((payload) => host.request('paths.folder', payload))
@@ -339,7 +339,7 @@ function startApplication(): void {
         const reply = await host.request(command, payload)
         if (command === 'library.setFolder' || command === 'library.init') folders.clear()
         if (command === 'settings.update' && reply.ok) {
-          const preferences = preferencesFromSettingsView(reply.result)
+          const preferences = preferencesFromSettingsView(reply.result, app.getVersion())
           if (preferences !== null) manager.setPreferences(preferences)
         }
         return reply

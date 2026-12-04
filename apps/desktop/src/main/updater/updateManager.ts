@@ -3,12 +3,12 @@
 // it against a simulated feed. Order of trust: electron-updater reads the update file, the Ed25519
 // signature of that file is fetched and checked BEFORE a version is offered, the installer is
 // downloaded, and its SHA-512 is computed again before it can be installed, "now" or "on exit".
-import { DEFAULT_UPDATE_SETTINGS, channelOfVersion, compareReleaseVersions, type UpdateChannel } from '@mas/contracts'
+import { channelOfVersion, compareReleaseVersions, defaultUpdateChannel, type UpdateChannel } from '@mas/contracts'
 import type { UpdateBusy, UpdateErrorCode, UpdateInstallResult, UpdateSource, UpdateState } from '@mas/contracts/ipc'
 import { channelSettings, signatureUrl, type FeedSource } from './channels.ts'
 import { installAttempt, type InstallRecordStore } from './installRecord.ts'
 import { parseReleaseNotes, type ParsedReleaseNotes, type RawReleaseNotes } from './releaseNotes.ts'
-import { FetchError, classifyUpdateError } from './updateErrors.ts'
+import { FetchError, classifyUpdateError, isNothingPublished } from './updateErrors.ts'
 import { verifyUpdateSignature, type SignedUpdate } from './updateSignature.ts'
 
 export const STARTUP_CHECK_DELAY_MS = 10_000
@@ -160,7 +160,7 @@ export class UpdateManager {
     this.#state = {
       phase: unavailableReason === null ? 'idle' : 'unavailable',
       installedVersion: deps.installedVersion,
-      channel: DEFAULT_UPDATE_SETTINGS.channel,
+      channel: defaultUpdateChannel(deps.installedVersion),
       unavailableReason,
       available: null,
       progress: null,
@@ -173,7 +173,7 @@ export class UpdateManager {
       proposeInstall: false,
     }
     if (unavailableReason === null) {
-      this.#configure(DEFAULT_UPDATE_SETTINGS.channel)
+      this.#configure(this.#state.channel)
       deps.updater.onProgress((progress) => this.#onProgress(progress))
     }
   }
@@ -594,7 +594,16 @@ export class UpdateManager {
     const feed = source === 'mirror' && this.#mirror !== null ? this.#mirror : this.#deps.feed
     // Each check starts from the primary feed again; the download follows the feed of the last check.
     if (this.#configuredFeed !== feed) this.#configure(channel, feed)
-    const outcome = await this.#deps.updater.checkForUpdates()
+    let outcome: UpdateCheckOutcome | null
+    try {
+      outcome = await this.#deps.updater.checkForUpdates()
+    } catch (error) {
+      // No release at all on this channel yet (the stable channel while only pre-releases exist): the
+      // installed version is the newest there is, which is not a failure (and not a mirror's job).
+      if (!isNothingPublished(error)) throw error
+      this.#deps.log?.(`no version is published on the ${channel} channel yet`)
+      return { kind: 'none' }
+    }
     if (outcome === null) throw new Refusal('unknown', 'the updater is not active in this build')
     const info = outcome.updateInfo
     // A pre-release found on the stable channel is ignored: stable never offers a beta. Nor is a
