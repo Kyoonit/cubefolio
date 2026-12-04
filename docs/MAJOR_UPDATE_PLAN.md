@@ -13,7 +13,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
 | U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), validated by the owner on 4 December 2026; see section 10 |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
-| U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), waiting for the owner's validation; see section 12 |
+| U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | Planned |
 | U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
@@ -755,4 +755,5 @@ and data were not opened).
   before pre-2 was dropped, not listed in `agents.json`), and in `%USERPROFILE%\.gradle` the 26.4
   artefacts and Loom 1.19.7. `.mas-data\u3-trial` was not touched.
 
-**Next.** U5 (missing versions after 1.8, then before 1.8), in a new session, once U4 is validated.
+**Validated** by the owner on 4 December 2026. **Next.** U5 (missing versions after 1.8, then before
+1.8), in a new session.
