@@ -3,6 +3,7 @@
 // runs here: the window is created first, the engine starts beside it, and the work of
 // @mas/core happens in the engine process only.
 import { readFile, rm, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -42,7 +43,8 @@ import {
   type NativeDialogValues,
 } from './nativeDialogs.ts'
 import { createAutoUpdaterPort, fetchText, sha512OfFile } from './updater/autoUpdaterPort.ts'
-import { feedSource, parseUpdateTestConfig } from './updater/channels.ts'
+import { feedSource, mirrorSource, parseUpdateTestConfig } from './updater/channels.ts'
+import { createInstallRecordStore, installAttemptFile, installerLogFile } from './updater/installRecord.ts'
 import { preferencesFromSettingsView } from './updater/preferences.ts'
 import { releaseKeys, trustedKeys } from './updater/releaseKey.ts'
 import { UpdateManager } from './updater/updateManager.ts'
@@ -101,6 +103,9 @@ function startApplication(): void {
     'main',
     `${PRODUCT.name} ${app.getVersion()} started (pid ${process.pid}, ${app.isPackaged ? 'packaged' : 'not packaged'})`,
   )
+  // Wave U2: registered now, so before electron-updater's own `quit` listener (BaseUpdater.addQuitHandler
+  // adds it only once a download has ended): the installation marker is written before the installer starts.
+  app.on('quit', (_event, exitCode) => updates?.quitting(exitCode))
   // Last event of the application: what is still queued is written at once.
   app.on('quit', () => mainLog?.flushSync())
   const devServer = devServerUrl(process.env, __MAS_DEV__, app.isPackaged)
@@ -155,14 +160,38 @@ function startApplication(): void {
   })
   app.on('web-contents-created', (_event, contents) => hardenAnyContents(contents))
   app.on('window-all-closed', () => app.quit())
+  let quitPrepared = false
+  let quitPreparing = false
+  // The engine stops first (when it still runs), then the update manager checks an installer planned
+  // for the exit again (wave U2, beforeQuit); only then does the application really quit.
   app.on('will-quit', (event) => {
-    if (engineStopped || engine === null) return
+    if (quitPrepared || (engine === null && updates === null)) return
     event.preventDefault()
-    void engine.shutdown(SHUTDOWN_GRACE_MS).finally(() => {
-      engineStopped = true
+    if (quitPreparing) return
+    quitPreparing = true
+    void prepareFinalQuit().finally(() => {
+      quitPrepared = true
       app.quit()
     })
   })
+  async function prepareFinalQuit(): Promise<void> {
+    if (!engineStopped && engine !== null) {
+      await engine
+        .shutdown(SHUTDOWN_GRACE_MS)
+        .catch((error: unknown) =>
+          log('the engine did not stop cleanly', error instanceof Error ? error.message : error),
+        )
+    }
+    engineStopped = true
+    const manager = updates
+    if (manager === null) return
+    await manager
+      .beforeQuit()
+      .catch((error: unknown) =>
+        log('the update could not be checked before quitting', error instanceof Error ? error.message : error),
+      )
+    manager.dispose()
+  }
 
   void app.whenReady().then(() => {
     if (!__MAS_DEV__) Menu.setApplicationMenu(null)
@@ -192,6 +221,11 @@ function startApplication(): void {
     })
     engine = host
     const updateTest = parseUpdateTestConfig(__MAS_UPDATE_TEST__, log)
+    const installRecord = createInstallRecordStore({
+      markerFile: installAttemptFile(dataDir),
+      // The installer writes under %LOCALAPPDATA%\<executable name> (its PRODUCT_FILENAME): see installRecord.ts.
+      installerLogFile: installerLogFile(process.env, homedir(), path.parse(process.execPath).name),
+    })
     const manager = new UpdateManager({
       updater: createAutoUpdaterPort(log),
       fetchText,
@@ -212,12 +246,21 @@ function startApplication(): void {
       packaged: app.isPackaged,
       installedVersion: app.getVersion(),
       product: PRODUCT.appUserModelId,
-      feed: feedSource(updateTest, PRODUCT.releases),
+      feed: feedSource(updateTest),
+      mirror: mirrorSource(updateTest, PRODUCT.updateMirror, log),
       keys: trustedKeys(updateTest, releaseKeys(undefined, log)).keys,
+      installRecord,
       log,
     })
     updates = manager
-    app.on('will-quit', () => manager.dispose())
+    // Did the last installation finish? (wave U2: a marker written just before the installer ran)
+    if (app.isPackaged) {
+      manager
+        .loadInstallRecord()
+        .catch((error: unknown) =>
+          log('the installation marker could not be read', error instanceof Error ? error.message : error),
+        )
+    }
     /** Reads the update settings from the engine, once it is ready. */
     async function refreshUpdatePreferences(): Promise<void> {
       const reply = await host.request('settings.get', {})
@@ -286,6 +329,9 @@ function startApplication(): void {
           check: () => manager.check(),
           download: () => manager.download(),
           install: (when) => manager.install(when),
+          noteLink: (version, link) => manager.noteLink(version, link),
+          installerLogFile: () => manager.installerLogFile(),
+          dismissFailure: () => manager.dismissFailure(),
         },
         log,
       }),

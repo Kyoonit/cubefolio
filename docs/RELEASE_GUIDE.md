@@ -36,8 +36,10 @@ Installed application (electron-updater): checks, downloads, verifies, installs
 ```
 
 The repository is written in one place in the code, `apps/desktop/src/shared/product.ts`
-(`PRODUCT.releases`), and copied into the `publish` entry of `apps/desktop/electron-builder.yml`:
-keep the two in agreement by hand when either changes.
+(`PRODUCT.releases`), and copied into the `publish` entry of `apps/desktop/electron-builder.yml`.
+`npm run check` refuses an `electron-builder.yml` whose `appId`, `productName`, `artifactName` or
+`publish` entry disagrees with `product.ts` (`npm run product:check`, `scripts/check-product.mjs`), and
+a `PRODUCT.updateMirror` that is neither empty nor a plain `https` address ending with `/`.
 
 Why the releases sit in a public repository: an installed application cannot read the releases of a
 private repository without a token, and a token must never be shipped in the application (I-7). The
@@ -115,7 +117,7 @@ unpacked application), and removes any other file from the release (a screenshot
 |---|---|---|
 | `<Product>-Setup-X.Y.Z.exe` | yes | NSIS installer (today `Cubefolio-Setup-X.Y.Z.exe`) |
 | `<Product>-Setup-X.Y.Z.exe.blockmap` | yes | Differential download |
-| `latest.yml` | yes (stable) | Update file of the `stable` channel: version, file, SHA-512 |
+| `latest.yml` | yes (stable) | Update file of the `stable` channel: version, file, SHA-512, release notes of every version |
 | `latest.yml.sig` | yes (stable) | Ed25519 signature of `latest.yml` |
 | `beta.yml` | yes | Update file of the `beta` channel |
 | `beta.yml.sig` | yes | Ed25519 signature of `beta.yml` |
@@ -140,7 +142,27 @@ installer, which electron-updater does by itself when the old blockmap is missin
   the `latest.yml` left in the folder is not part of the release: it is neither signed nor
   published.
 - The release notes are the matching section of `CHANGELOG.md` (`npm run release:notes`). A beta
-  without its own section uses the section of `X.Y.Z`.
+  without its own section uses the section of `X.Y.Z`. They are the body of the GitHub release.
+- **The update files also carry the notes of every version** (wave U2). Since only two releases
+  stay on GitHub, the installed application cannot read there the notes of the versions between its
+  own and the latest. `release:build-info` therefore writes into `latest.yml`, then copies into
+  `beta.yml`, one top-level line
+
+  ```yaml
+  releaseNotes: [{"version":"1.0.1","note":"<Markdown of the section>"}, {"version":"1.0.0","note":"…"}]
+  ```
+
+  in JSON form, which is valid YAML and pure ASCII (other characters are written `\uXXXX`):
+  electron-updater reads it with the rest of the file, and its GitHub provider then no longer asks
+  GitHub for notes. It holds the `CHANGELOG.md` section of each release version (`## [X.Y.Z…]`;
+  `[Unreleased]` and other headings are left out), newest first, the version built first (its own
+  section, or `X.Y.Z` for a beta without one), never a version newer than it. It stops at 40
+  versions or 96 KiB of notes (`FEED_NOTES_LIMITS`, `packages/contracts/src/release.ts`): older
+  versions are left out, never one in the middle. A version without its section stops the step;
+  only a test build (section 7.2) of such a version takes the `[Unreleased]` section. Running the
+  step again replaces the line. The signature covers the version, the installer and its SHA-512
+  only (D-100), not the notes; `release:verify` checks that the line is readable, newest first and
+  starts with the version built.
 
 The installer contains the application and the capture agents (our own code). It contains **no
 Minecraft file**, no mod loader and no Java runtime: all of that is downloaded from the official
@@ -408,15 +430,168 @@ Decision D-102. The signature is always verified by the application, never by th
 |---|---|
 | Start | If automatic checking is on (default: yes), first check about 10 seconds after start, then every 6 hours |
 | "Check for updates" button | Immediate check, result shown even when there is nothing new |
-| Update available | Discreet notification: installed version, available version, release notes as plain text |
-| Download | On the user's action, or automatic if the setting is on (default: no); progress visible in the activity bar; resuming an interrupted download relies on the electron-updater cache |
-| Verification | Ed25519 signature of the update file, verified **before** the version is offered; SHA-512 of the installer recomputed **before** it can be installed, and a file that does not match is deleted. A missing signature means refusal. |
-| Installation | "Install and restart": refused while an engine operation is running (generation, preview, integration, export…) or while a game client of the studio is not stopped. The application says which ones, keeps the request and offers it again at the end. Before launching the installer, it stops the engine and its game sessions. "Install when I close the application" installs when the user quits. |
+| Update available | Discreet notification: installed version, available version, and the release notes of **every version since the installed one**, read from the update file (section 3), rendered from Markdown (a safe subset: headings, paragraphs, lists, `code`, emphasis; a link opens in the system browser, never in the window). A small indicator in the title bar, outside Settings, says when an update is available, ready to install, or did not finish. |
+| Download | On the user's action, or automatic if the setting is on (default: no); progress visible in the activity bar |
+| Stalled download | A watchdog stops a download that has received nothing for 60 s and starts it again at once, up to 3 times per download; then the error "stalled", retried on the network schedule below. What electron-updater's cache (section 7.1) really keeps across a restart: a **complete** download in `pending\` (reused without downloading again), and in a differential download the blocks that did not change, copied again from the cached installer of the installed version. It **never** keeps the partial bytes of a cut full download: that one starts again from its first byte. |
+| Rate limits | 429, or 403 with `Retry-After` or `x-ratelimit-remaining: 0`: the error "rate-limited" with its own message, and no request at all (a manual check included) before the time the server gave (`Retry-After` in seconds or as a date, or `x-ratelimit-reset`), kept between 30 s and 24 h. A 429 without a time follows the network schedule. Another 403 is an update-file error. |
+| Verification | Ed25519 signature of the update file, verified **before** the version is offered; SHA-512 of the installer recomputed **before** it can be installed, and again just before the installer starts, for "Install and restart" **and** "Install when I close the application"; a file that does not match is deleted, never launched. A missing signature means refusal. |
+| Installation | "Install and restart": refused while an engine operation is running (generation, preview, integration, export…) or while a game client of the studio is not stopped. The application says which ones, keeps the request and offers it again at the end. Before launching the installer, it stops the engine and its game sessions. "Install when I close the application" installs when the user quits. Just before the installer runs, the application writes `updates\install-attempt.json` in its data folder (from, to, time, how). |
+| Failed installation | At the next start, a version that did not change while `install-attempt.json` says an installation started means "the update did not finish": the application says so, shows the lines the installer wrote since then (`%LOCALAPPDATA%\<executable name>\logs\installer.log`, section 7.2) and a link to the release page. Settings, data and library are never touched. |
 | Network or disk failure | Clear message, new check after 5 min, 15 min, 1 h, 3 h, then every 6 h. No blocking error. |
+| Mirror | Optional second feed, `PRODUCT.updateMirror` in `product.ts`: **empty today** (decision T-3 of the major update plan). When set, it is tried only after a check of GitHub failed with a network error or a rate limit, and its files are verified with the same keys (`<mirror><channel file>.sig`): a mirror cannot offer anything the release key did not sign. |
 | Signature, fingerprint or update-file error | No automatic retry: the error stays on screen until the next check |
 | Channel | `stable` by default, `beta` as a choice in Settings. `stable` never offers a pre-release. Changing channel forgets what the old one had offered. No downgrade: leaving `beta` for `stable` waits for a stable version higher than the installed one. The application compares versions itself (semver, pre-releases included) and offers only a strictly newer version, on top of electron-updater's `allowDowngrade=false` (D-108). |
 | Data | Settings, data and library are never touched by an update |
 | No release key | Empty key list (`releaseKeys.json`): updates are unavailable (`no-release-key`) |
+
+### 7.1 The update cache
+
+electron-updater keeps its files in `%LOCALAPPDATA%\@masdesktop-updater`: electron-builder names the
+folder after the package of the application, `@mas/desktop`, made safe for a file name and followed
+by `-updater`. It holds:
+
+- `installer.exe`: a copy of the installer of the installed version, which the NSIS installer itself
+  writes there at every installation. A differential download starts from it: the blocks that did
+  not change are copied from this file, only the others are downloaded.
+- `current.blockmap`: the blockmap of that installer, kept after an update downloaded differentially.
+  Without it, electron-updater downloads the blockmap of the installed version from the release,
+  which exists only while that release is one of the two kept (D-136); otherwise it downloads the
+  whole installer.
+- `pending\`: a downloaded update (the installer and `update-info.json`), and a `temp-…` file while
+  a download runs. A download that fails is removed: only a complete download is ever reused.
+
+The uninstaller does not delete this folder, even when the user asks to delete the settings and data
+(D-106): it can keep an installer of about 120 MiB. It is deleted by hand.
+
+### 7.2 Trying an update locally
+
+A real update between two builds made on this PC, with nothing published (D-103). Everything below
+runs in the project folder; nothing of it may ever be published (`release:verify` without a test
+configuration and `release:publish --yes` refuse such a build).
+
+**A separate identity.** The trial builds take another product name, application id and package
+name, so that they install beside a real Cubefolio and never touch it: the same `appId` would make
+the trial installer run the real installation's uninstaller, the same `productName` would replace
+its install folder and its Start menu shortcut, and the same package name would share its update
+cache, `%LOCALAPPDATA%\@masdesktop-updater`. These are electron-builder options on the command line
+(`-c.…`); `electron-builder.yml` itself is not changed. The installer's file name stays
+`Cubefolio-Setup-<version>.exe` (its `artifactName`), which the release scripts expect.
+
+1. **A test key, outside the repository** (never in `releaseKeys.json`):
+
+   ```powershell
+   npm run release:keys -- --out C:\path\outside\repo\update-test-key.pem
+   ```
+
+2. **The test configuration**, `.mas-data\u2-trial\update-test.json` (ignored by Git; public keys and
+   addresses only). `mirrorUrl` is optional: it makes the build try a second local feed after the
+   first one failed with a network error or a rate limit. The application accepts only `http` on
+   `127.0.0.1` or `localhost`.
+
+   ```json
+   {
+     "publicKeys": ["<the public key printed by release:keys>"],
+     "feedUrl": "http://127.0.0.1:45780/",
+     "mirrorUrl": "http://127.0.0.1:45781/"
+   }
+   ```
+
+3. **Two builds of two versions**, the one installed first (here 1.0.1) and the one offered (1.0.2).
+   `MAS_UPDATE_TEST_CONFIG` must be set **before** `npm run build`: the keys and the feed are built
+   into the application. The version comes from electron-builder's `extraMetadata`, so no
+   `package.json` changes. The capture agents must have been built once (`npm run agents:build`).
+
+   ```powershell
+   $env:MAS_UPDATE_TEST_CONFIG = "$PWD\.mas-data\u2-trial\update-test.json"
+   ```
+
+   ```powershell
+   npm run build
+   ```
+
+   ```powershell
+   npm run dist --workspace @mas/desktop -- "-c.productName=Cubefolio U2 Trial" "-c.appId=io.github.kyoonit.cubefolio.u2trial" "-c.extraMetadata.name=cubefolio-u2trial" "-c.extraMetadata.version=1.0.1" "-c.directories.output=../../.mas-data/u2-trial/dist-1.0.1"
+   ```
+
+   Every `-c.…` option stays in double quotes: PowerShell would otherwise split `-c.appId=…` in two.
+   Then the same `dist` command for 1.0.2, both `1.0.1` replaced by `1.0.2`. The update cache of these
+   builds is `%LOCALAPPDATA%\cubefolio-u2trial-updater`.
+
+4. **Update files, notes and signatures in test mode**, for each build folder (here 1.0.2; the same
+   for 1.0.1). A version without its `CHANGELOG.md` section takes the `[Unreleased]` section in the
+   release notes (section 3).
+
+   ```powershell
+   npm run release:build-info -- --dir .mas-data/u2-trial/dist-1.0.2 --version 1.0.2
+   ```
+
+   ```powershell
+   $env:MAS_UPDATE_SIGNING_KEY_FILE = "C:\path\outside\repo\update-test-key.pem"
+   ```
+
+   ```powershell
+   npm run release:sign -- --dir .mas-data/u2-trial/dist-1.0.2 --version 1.0.2
+   ```
+
+   ```powershell
+   npm run release:verify -- --dir .mas-data/u2-trial/dist-1.0.2 --version 1.0.2
+   ```
+
+5. **The feed folder**, `.mas-data\u2-trial\feed`: the published files of 1.0.2
+   (`Cubefolio-Setup-1.0.2.exe`, its `.blockmap`, `latest.yml`, `beta.yml` and their `.sig`), plus
+   `Cubefolio-Setup-1.0.1.exe.blockmap`: right after an installation the cache has no blockmap of the
+   installed version, and the differential download reads it from the feed. Leave that file out to
+   try the full download instead.
+
+6. **Serve it** with the test feed (`scripts/release/testFeed.mjs`), on `127.0.0.1` only; every
+   request is printed with its range, status and bytes. Ctrl+C stops it. A second one on port 45781
+   serves the mirror.
+
+   ```powershell
+   npm run release:test-feed -- --dir .mas-data/u2-trial/feed --port 45780
+   ```
+
+   One fault per run, applied to the first `--times N` matching requests only (default 1), so that
+   the next attempt works:
+
+   | Option | Effect | Tries |
+   |---|---|---|
+   | `--fault stall --after <bytes>` | the installer stops after that many bytes, socket open and silent | the 60 s watchdog and its restarts |
+   | `--fault cut --after <bytes>` | the connection is cut after that many bytes | a cut download |
+   | `--fault corrupt [--at <offset>]` | one byte of the installer is inverted (default: the middle) | the SHA-512 check: the download is refused and removed (a differential download falls back to a full one) |
+   | `--fault 429 --retry-after <s> [--http-date]` | the update file answers 429 with `Retry-After` | "rate-limited", and the mirror |
+   | `--fault 403 --retry-after <s>` | the update file answers 403, `x-ratelimit-remaining: 0`, `x-ratelimit-reset` | "rate-limited", and the mirror |
+
+   `--target <end of the file name>` changes the files a fault applies to (default: `.exe` for
+   stall, cut and corrupt, `.yml` for 429 and 403). Several ranges in one request are answered as
+   `multipart/byteranges`, as the differential download of a generic feed asks; with stall and cut,
+   only a response longer than `--after` counts.
+
+7. **Install 1.0.1** from `.mas-data\u2-trial\dist-1.0.1`, then start it with its settings, data and
+   library kept under `.mas-data\`, so that the trial never reads or writes the real ones:
+
+   ```powershell
+   $env:MAS_CONFIG_DIR = "$PWD\.mas-data\u2-trial\config"; $env:MAS_DATA_DIR = "$PWD\.mas-data\u2-trial\data"; $env:MAS_LIBRARY_DIR = "$PWD\.mas-data\u2-trial\library"
+   ```
+
+   and start `Cubefolio U2 Trial.exe` from that PowerShell window (its install folder is the one the
+   installer showed). It offers 1.0.2. An empty configuration folder starts on the welcome screen,
+   where the title bar has no indicator yet; a copy of an existing `settings.json` in it goes
+   straight to the dashboard. `--remote-debugging-port=<port>` on the command line lets a script
+   drive the window (D-107).
+
+**What to read afterwards.** The application writes `updates\install-attempt.json` in its data folder
+(`MAS_DATA_DIR`) just before the installer runs. The installer appends its lines to
+`%LOCALAPPDATA%\Cubefolio U2 Trial\logs\installer.log` (`%LOCALAPPDATA%\Cubefolio\logs\installer.log`
+for the real application): the folder is named after the executable, whatever `MAS_DATA_DIR` says.
+That file is UTF-16 text with one line per event, `YYYY-MM-DD HH:MM:SS start version=… updated=0|1
+silent=0|1` when the installer starts and `… installed version=…` once its files are in place; it
+starts again above 256 KiB (`apps/desktop/build/installer.nsh`). A `start` line without its
+`installed` line, and a version that did not change, is an installation that did not finish.
+
+Afterwards, uninstall Cubefolio U2 Trial from the Windows settings, then delete by hand
+`%LOCALAPPDATA%\cubefolio-u2trial-updater`, `%LOCALAPPDATA%\Cubefolio U2 Trial` and
+`.mas-data\u2-trial`.
 
 ## 8. Windows code signing (decision D-17)
 

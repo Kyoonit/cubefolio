@@ -9,9 +9,12 @@
 //             huge-library           20,000 elements
 //   ?step=400       duration of one step of an operation, in milliseconds
 //   ?text=150       text at 150 %
+//   ?update=available | downloaded | failed | rate-limited | stalled | mirror
+//                   the update of the application starts in this state (wave U2)
 import '../styles/fonts.ts'
 import '../styles/index.css'
 import { mountApp } from '../shell/mount.ts'
+import { isSimUpdatePreset } from '../testing/simulatedAppUpdate.ts'
 import { createSimulatedEngine, scenarioFromSearch } from '../testing/simulatedEngine.ts'
 
 const container = document.getElementById('root')
@@ -25,6 +28,8 @@ const engine = createSimulatedEngine({
   scenario: scenarioFromSearch(window.location.search),
   ...(Number.isFinite(step) && step > 0 ? { stepMs: step } : {}),
 })
+const updatePreset = search.get('update')
+if (isSimUpdatePreset(updatePreset)) engine.appUpdate.preset(updatePreset)
 
 const missing: string[] = []
 const appState = mountApp(container, engine, {

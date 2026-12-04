@@ -31,12 +31,33 @@ export interface ReportsPreset {
   readonly results?: readonly ReportResult[]
 }
 
+/** The sections of Settings, in their order on the page (each one is `#settings-<id>`). */
+export const SETTINGS_SECTIONS = [
+  'library',
+  'rendering',
+  'game',
+  'license',
+  'cache',
+  'exports',
+  'updates',
+  'appearance',
+  'folders',
+  'about',
+] as const
+export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]
+
+/** Brings a section of Settings to the top of the page (its scroll margin keeps it under the bars). */
+export function scrollToSection(id: SettingsSectionId): void {
+  document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start' })
+}
+
 export type Route =
   | { readonly screen: 'dashboard' }
   | { readonly screen: 'collections' }
   | { readonly screen: 'collection-new' }
   | { readonly screen: 'collection'; readonly id: string }
-  | { readonly screen: 'settings' }
+  /** Settings; with a section, the page opens on it (the title bar's update indicator, wave U2). */
+  | { readonly screen: 'settings'; readonly section?: SettingsSectionId }
   /** The explorer of a collection; null opens the current collection (or the first one). */
   | { readonly screen: 'explorer'; readonly collectionId: string | null; readonly preset?: ExplorerPreset }
   /** Two images of the same element (two collections, or two variants) in the comparator. */

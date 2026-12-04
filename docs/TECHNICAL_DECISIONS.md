@@ -2088,8 +2088,8 @@ same commit. A fingerprint is never updated alone.
   version, another product or another installer is therefore refused. The signature is verified
   **before** the version is offered. The SHA-512 of the downloaded file is recomputed **before** it
   can be installed, and again just before "Install now" (wave 10 audit, finding N6); a file that does
-  not match is deleted, never launched. Limit: "On exit" lets electron-updater launch the installer
-  when the application closes, without this second computation.
+  not match is deleted, never launched. "On exit" computes it again too since wave U2 (D-147; the
+  limit stated here before is removed).
 - **`.sig` file.** JSON `mas.update-signature` 1.0 (`UpdateSignatureSchema`), next to the channel
   file in the release: `latest.yml.sig`, `beta.yml.sig`. A missing signature (404) means refusal,
   not "no update".
@@ -2138,7 +2138,8 @@ same commit. A fingerprint is never updated alone.
 - **Retries.** After a network or disk error, a new check is scheduled after 5 min, 15 min, 1 h,
   3 h, then every 6 h. A signature, checksum or channel file error is not retried automatically:
   it stays displayed until the next check. Resuming an interrupted download relies on
-  electron-updater's cache.
+  electron-updater's cache. **Amended by D-146** (wave U2): a download watchdog, the server's wait
+  honoured on 429 and 403, and what "resume" really means.
 - **Channels.** `stable` never offers a pre-release. Changing channel forgets what the old channel
   had offered or downloaded. There is no going back: a user who leaves `beta` for `stable` waits
   for a stable version higher than the one they have.
@@ -2178,6 +2179,8 @@ same commit. A fingerprint is never updated alone.
   release.
 - The list of a release's files is written once, in `scripts/release/lib/releaseFiles.mjs`.
   Signing, verification and publication read it, and publication uploads only those files.
+- **Amended by D-144** (wave U2): `latest.yml` gains a `releaseNotes` line before `beta.yml` is
+  copied from it; the two stay identical.
 
 ### D-105 — Installer contents
 
@@ -2224,7 +2227,7 @@ same commit. A fingerprint is never updated alone.
 - **Update cache.** electron-updater stores downloaded installers in
   `%LOCALAPPDATA%\@masdesktop-updater`, a name taken from the `@mas/desktop` package. Uninstalling
   does not delete it, even on Yes: it can keep an installer of about 117 MiB. Measured by
-  `npm run test:update` (audit, finding N5); to be deleted by hand.
+  `npm run test:update` (audit, finding N5); to be deleted by hand. Its name and content: D-152.
 - Left to the owner: ask this question or never delete anything; delete only known subfolders
   rather than the whole folders; refuse in the application a library placed in these folders;
   also delete the update cache on Yes.
@@ -3079,6 +3082,10 @@ Replaces the two trees of D-135.
     override is now on `body` (60 px more workspace at 375 px).
   - Known gap: the checker flags words split across lines and scrolling boxes, not a long word that
     sticks out of a box narrower than the page while staying visible.
+- **Fixed in wave U2.** `apps/desktop/tsconfig.layout.json` (`rootDir: test/layout`) wrote its build
+  information to the root of `node_modules` (`node_modules/tsconfig.layout.tsbuildinfo`), where
+  `npm sbom` read it as a package and failed (`EINVALIDPURLTYPE`), so `release:build-info` could not
+  run. `tsBuildInfoFile` now puts it in its cache folder.
 
 ### D-139 — A collection's folder follows its display name (`library.json` 1.1)
 
@@ -3222,6 +3229,248 @@ plan). Implemented in wave U1 (audit item A-5).
   true until U4 (version support model, snapshot agents).
 - **Rejected**: hiding snapshots until U4 (the setting would keep showing nothing), and a status
   model now (U4 replaces the boolean `supported`).
+
+### D-143 — `product.ts` is the only source of the releases repository, `npm run check` holds the rest to it
+
+**Status: Accepted (wave U2, 4 December 2026, audit item A-12).**
+
+- `PRODUCT.releases` in `apps/desktop/src/shared/product.ts` is the only place the repository is
+  written. The main process reads it for the feed (`feedSource()`), and the GitHub address of a
+  signature is `releaseAssetUrl(version, '<channel file>.sig')`, built with `releaseTag()` of
+  `packages/contracts/src/release.ts`; `releasePageUrl()` gives the release page.
+  `src/main/updater` writes no `github.com/` address any more (a unit test checks it), and the
+  release scripts use `releaseTag()` too.
+- electron-builder cannot import `product.ts`, so `electron-builder.yml` keeps a copy.
+  `npm run product:check` (`scripts/check-product.mjs`, the last step of `npm run check`) refuses a
+  copy that disagrees: `appId`, `productName`, `artifactName` (`<artifactName>-Setup-${version}.${ext}`)
+  and one `publish` entry `provider: github` with `owner`/`repo` equal to `PRODUCT.releases` and no
+  other key than `releaseType` (a `token`, a `host` or `vPrefixedTagName` would change where or how
+  updates are read). A `publish` nested in a platform or target section (`win`, `nsis`…), which
+  would win in `app-update.yml` unchecked, is refused (independent review). It also refuses a `PRODUCT.updateMirror` that is not `''` or an `https` address
+  ending with `/` without credentials, query or fragment (D-149).
+- **No dependency**: a small strict reader of those keys. What it does not understand (flow style,
+  anchors, tags, block scalars, tabs, a key written twice…) is refused, never guessed. Tests:
+  `scripts/test/checkProduct.test.ts`; the repository scripts now have unit tests
+  (`vitest.config.ts` includes `scripts/test/`, type-checked by `tsconfig.tools.json`).
+- **Why it mattered.** The installed `1.0.0-beta.1` of the owner, built on 30 November before D-133,
+  reads `Kyoonit/cubefolio-releases` (its `app-update.yml` and its bundled `product.ts`), a
+  repository that does not exist: it will never see an update and must be replaced once by hand.
+
+### D-144 — The channel files carry the release notes of every version
+
+**Status: Accepted (wave U2, 4 December 2026)**: amends D-104 (the channel files are no longer a
+plain copy of electron-builder's `latest.yml`) and follows D-136.
+
+- **Why.** D-136 keeps two GitHub releases. Without notes in the channel file, electron-updater's
+  GitHub provider shows GitHub's text of the latest release only, so a user two versions behind
+  would never read what changed in between. electron-updater keeps the channel file's
+  `releaseNotes` when it holds one (GitHub and generic providers alike), and no other request is
+  needed.
+- **What.** `release:build-info` (`scripts/release/lib/feedNotes.mjs`, called by
+  `writeChannelFiles`) writes into `latest.yml`, then copies into `beta.yml`, one top-level line
+  `releaseNotes: [{"version":"…","note":"<Markdown>"}, …]`: JSON flow style, valid YAML, pure ASCII
+  (`\uXXXX` beyond it). Entries are the `CHANGELOG.md` sections of release versions, newest first,
+  starting with the version built and never newer, within `FEED_NOTES_LIMITS` (40 versions, 96 KiB);
+  the first older version that does not fit ends the list, so there is never a gap. A version built
+  without its own section stops the step, except a test build (D-103), which takes `[Unreleased]`.
+  Running the step again gives the same bytes. `release:verify` checks the line of every channel
+  file.
+- **Proof.** `scripts/test/feedNotes.test.ts` reads the written files with electron-updater's own
+  `parseUpdateInfo` and gets the entries back, and with our `parseUpdateYml` (version, path, SHA-512
+  unchanged).
+- **Limit.** The Ed25519 signature (D-100) covers product, version, channel, installer and SHA-512,
+  not the channel file's bytes, so the notes are not authenticated: someone able to change the
+  channel file of a release could change the text shown, never what is installed. D-145 bounds that
+  text. Signing the notes would change the signed message format and is left for later.
+
+### D-145 — Release notes: a safe Markdown subset parsed by the main process, links by number
+
+**Status: Accepted (wave U2, 4 December 2026).**
+
+- **Choice of versions.** `parseReleaseNotes(raw, installed, offered)`
+  (`apps/desktop/src/main/updater/releaseNotes.ts`) keeps the entries newer than the installed version
+  and not newer than the offered one, newest first, the first of a duplicate kept. `complete` is true
+  when the list reaches back to the installed version; a single string (GitHub's HTML of the latest
+  release) is the offered version alone and never complete. The window offers the release page when
+  `complete` is false.
+- **Parsed in the main process, drawn by React.** The main process turns the notes into the AST of
+  `ReleaseNotesSchema` (`packages/contracts/src/ipc/updates.ts`): headings 1 to 3, paragraphs,
+  one-level lists, code blocks; inline text, code, strong, emphasis, link. The window never receives
+  markup or an address and never sets HTML. The parser is hand-written for this subset, linear in
+  the size of the notes (100 000 `*`, `[`, `` ` ``, `<` or nested markers each parse in well under a
+  second, unit tests). Raw HTML is text; images are their description, nothing is loaded; control and
+  bidirectional characters are removed. GitHub's HTML (the fallback) is mapped onto the same AST;
+  `script`, `style`, `svg` and the like are dropped with their content.
+- **Links.** Only an absolute `https:` address with a host, no credentials and at most 2 048
+  characters becomes a link: `{ text, link: <number>, host }`, the host in lower case (punycode, so a
+  look-alike name shows as `xn--…`). Anything else stays text. The main process keeps the addresses of
+  the version offered now and opens link N only on `appUpdate.open` (`note-link`), after checking it
+  again (`safeNoteLink`).
+- **Bounds** (`RELEASE_NOTES_LIMITS`): 40 versions, 300 blocks per version, 200 pieces per
+  paragraph, 4 000 characters per piece, 200 links per version; `truncated` says that something was
+  cut. Every result passes `ReleaseNotesSchema.parse`, hostile inputs included.
+- **Rejected**: HTML in the window (`dangerouslySetInnerHTML`, even sanitised: one sanitiser mistake
+  is script in a window that has the IPC bridge); a Markdown library (a dependency whose HTML output
+  would still need sanitising); sending addresses to the window. The plain-text helpers of wave 10
+  are removed.
+- **Consequence**: `CHANGELOG.md` sections are written in this subset; anything else shows as text.
+
+### D-146 — Download watchdog and server rate limits
+
+**Status: Accepted (wave U2, 4 December 2026)**: amends D-102 (retries).
+
+- **Watchdog.** A 60 s timer (`DOWNLOAD_STALL_MS`) starts with the download and again at each
+  progress event. When it fires, the manager cancels electron-updater's download with the
+  `CancellationToken` it gave it, waits for that download to end, then starts it again, at most
+  3 times per download (`MAX_DOWNLOAD_RESUMES`, shown as `progress.resumes`). One more stall, or a
+  cancelled download that has not ended 60 s later, is the error `stalled`, retried on the network
+  schedule. The wait matters: `downloadUpdate()` returns the download in progress while its promise
+  is set.
+- **What "resume" means.** electron-updater keeps no partial bytes of a cut full download (its
+  temporary file is deleted). A restart downloads the installer from zero, except that a complete
+  valid file in `pending\` is reused and a differential download copies the unchanged blocks from
+  the cached `installer.exe` (D-152). The window promises nothing more.
+- **Rate limits** (`updater/updateErrors.ts`). 429 is `rate-limited`; 403 is `rate-limited` with
+  `Retry-After` or `x-ratelimit-remaining: 0`, `feed` otherwise. The wait comes from `Retry-After`
+  (seconds or HTTP date) or `x-ratelimit-reset` (epoch seconds), kept between 30 s and 24 h, a value
+  beyond what a date holds counting as 24 h; a 429 without a time follows the normal schedule, one
+  step per check even when the mirror fails too. electron-updater's `HttpError` holds its headers in
+  its message (`\nHeaders: {json}`), read there. On the stable channel, the GitHub provider asks
+  `/releases/latest` and wraps its failure twice (`ERR_UPDATER_LATEST_VERSION_NOT_FOUND`, then
+  `ERR_UPDATER_INVALID_RELEASE_FEED`), with the stack and the release feed's XML after the headers:
+  the status is read from `HttpError: <status>` in the text and the headers' JSON object is cut out
+  (found by the independent review; before, a 429 there was a "feed" error, with no wait, no retry
+  and no mirror). **No request reaches that server before `nextRetryAt`**, a manual check included:
+  it answers the same state, and the window says until when.
+- **Limit.** A cancelled download that never ends (60 s after the cancellation) stays electron-updater's
+  download in progress: until the application restarts, a new download joins it and ends `stalled`
+  again. electron-updater offers no way to drop it.
+- **Rejected**: a resumable downloader of our own (HTTP ranges on a partial file), which would
+  bypass electron-updater's checks and cache for a gain the differential download mostly gives; asking
+  GitHub again before its time on a manual check, which prolongs the limit.
+
+### D-147 — "On exit" checks the installer again before it starts
+
+**Status: Accepted (wave U2, 4 December 2026)**: removes the limit stated in D-100.
+
+- `install('on-quit')` only records the choice. `beforeQuit()`, which the `will-quit` handler awaits
+  after the engine has stopped, computes the installer's SHA-512 again: a mismatch deletes the file,
+  installs nothing and shows the error `hash`; a match marks the quit as verified.
+- electron-updater's `autoInstallOnAppQuit` is **never** turned on (`autoUpdaterPort.ts`; a unit test
+  reads the updater folder for it), so electron-updater adds no quit handler of its own. Our `quit`
+  listener (`UpdateManager.quitting`, registered at startup) does, only for a verified quit with exit
+  code 0: it writes the marker (D-148), then calls electron-updater's `install(true, false)`, the call
+  its own handler would make (silent, the application not run after). When that call starts
+  nothing, the marker is removed again.
+- A quit that skips `will-quit` (`app.exit`), or that comes while a download is ending, installs
+  nothing.
+- **Limit.** For "Install and restart" the second check runs just before the engine stops, so the
+  engine's stop (`SHUTDOWN_GRACE_MS`, 10 s of grace) passes between the check and the installer's start. Two quick
+  clicks both run the check; only one installer starts (electron-updater's `quitAndInstallCalled`).
+- **After the independent review.** The first version turned `autoInstallOnAppQuit` on for the whole
+  download, because electron-updater adds its handler only when that flag is on as a download ends.
+  The flag then stayed on while the downloaded file was hashed: a quit at that moment ran the
+  installer without the user's choice, the second check or the marker. Fixed as above.
+- **Rejected**: hashing in the synchronous `quit` event (it would freeze the quit); letting
+  electron-updater's handler install (it cannot wait for our check or write our marker).
+
+### D-148 — A failed installation is reported at the next start
+
+**Status: Accepted (wave U2, 4 December 2026).**
+
+- **Marker.** `<data>\updates\install-attempt.json` (`InstallAttemptSchema`, `mas.install-attempt`
+  1.0: `from`, `to`, `startedAt`, `via`) is written just before the installer starts: for "Install
+  now", after the second SHA-512 check and the engine stop, removed again if `quitAndInstall()`
+  throws; for "On exit", synchronously in Electron's `quit` event, only when `beforeQuit()` verified
+  the file and the exit code is 0 (our listener is registered at startup, before electron-updater's).
+- **Next start** (packaged build): the version is `to`: done, the marker goes. It is `from`: the
+  update did not finish; `installFailure` gives the version, the start time, the way, and up to 40
+  lines of the installer's log. Any other version: a stale marker, removed. The marker stays until
+  the user dismisses the notice (`appUpdate.dismissFailure`) or a new installation replaces it. An
+  unreadable marker is logged and left in place.
+- **Installer log.** `apps/desktop/build/installer.nsh` appends to
+  `%LOCALAPPDATA%\<executable name>\logs\installer.log` (`Cubefolio` for the real build) a line
+  `YYYY-MM-DD HH:MM:SS start version=<v> updated=<0|1> silent=<0|1>` in `customInit` and
+  `… installed version=<v>` at the end of `customInstall`, UTF-16LE with its byte order mark,
+  restarted above 256 KiB. Errors are ignored and never stop the installation. The application reads
+  it from the end (1 MiB at most), by its byte order mark, from two minutes before `startedAt`. A
+  `start` line without `installed` is an installation that stopped. **Limit**: an installation started
+  by hand that switches to "all users" (an elevated second instance) leaves a `start` line of the
+  first instance without its `installed` line, and the elevated instance writes to the profile of
+  the account that elevated; updates run silently in the mode already installed and never do this.
+- **Data never touched**: the notice reads and shows; the library, the collections and the settings
+  are not changed, and the installer's own rollback (the old version stays when its uninstaller
+  fails) is electron-builder's.
+
+### D-149 — An optional mirror of the update feed, empty for now
+
+**Status: Accepted (wave U2, 4 December 2026)**: decision T-3 of the major update plan.
+
+- `PRODUCT.updateMirror` in `product.ts` is `''`: no mirror. When set (an `https` address ending
+  with `/`, checked by `npm run check` and again by the application), it serves at its root the same
+  files as the latest release: `latest.yml`, `beta.yml`, their `.sig`, the installers and blockmaps.
+- It is tried (a generic feed) only after a primary check failed with `network` or `rate-limited`;
+  a refusal (signature, feed, version) never falls back. The signature is read at
+  `<mirror><channel file>.sig` and checked with the same keys, so a mirror can offer nothing the
+  release key did not sign. `available.source` says `primary` or `mirror`; the next check starts from
+  the primary again unless it is still rate-limited. A test build reads its own local `mirrorUrl`.
+
+### D-150 — The window: notes drawn, a failure panel, an indicator in the title bar
+
+**Status: Accepted (wave U2, 4 December 2026).**
+
+- **Notes** (`screens/settings/updates/ReleaseNotesView.tsx`): React elements only. One heading per
+  version when there are several, newest first; the notes' own levels fit under it. `truncated` and
+  `complete: false` add a sentence, the latter with the release page. A link is an inline element with
+  `role="button"` showing its host, "(github.com)", so that it flows with the sentence; it asks
+  `appUpdate.open({ target: 'note-link', version, link })`. `opened: false` shows a sentence. The
+  release page is asked by version, which must be a release version (`ReleaseVersionSchema`) and is
+  encoded in the address, so a window cannot make it any other GitHub page (independent review).
+- **Errors** that the release page gets around (`network`, `rate-limited`, `stalled`, `feed`) offer
+  "Open the release page" and say the installer can be downloaded by hand. `rate-limited` and `stalled`
+  have their own title; "Check for updates" stays disabled until `nextRetryAt` and comes back by
+  itself. A version found on the mirror and a download restarted after a stall say so.
+- **Failure panel** (`InstallFailurePanel.tsx`), above the status while `installFailure` is set: the
+  version, when and how it started, that the installed version still works and nothing of the user's
+  was touched, then the installer's lines in a `pre` that wraps and grows the page (no inner scroll).
+  Buttons: open the installer's log (when it exists), open the release page, dismiss. One warning
+  notice per failure.
+- **Indicator** (`shell/UpdateIndicator.tsx`), at the end of the title bar, the one place present on
+  every screen that is neither the rail nor a notice: "Update did not finish", "Update ready to
+  install" or "Update available", in that order, nothing otherwise. Below a 26 rem bar it keeps its
+  icon and the word "Update". A click opens Settings at the Updates section (the settings route gains
+  an optional `section`).
+- **Rejected**: a badge on the rail (it does not say what waits); a permanent banner (too loud for an
+  available version); a native `<button>` for links (an atomic box whose brackets wrapped alone).
+
+### D-151 — A local test feed with faults
+
+**Status: Accepted (wave U2, 4 December 2026)**: extends D-103.
+
+- `npm run release:test-feed -- --dir <folder> [--port 45780]` (`scripts/release/testFeed.mjs`) serves
+  a folder on `127.0.0.1` only (GET, HEAD, paths confined to the folder) and prints every request with
+  its range, status and bytes. Several ranges get a `multipart/byteranges` answer, as the
+  differential download of a generic feed asks (a test rebuilds a file from it with
+  electron-updater's own `DataSplitter`).
+- One fault per run, on the first `--times N` matching requests: `stall` (silent after `--after`
+  bytes), `cut`, `corrupt` (one byte inverted), `429` with `Retry-After`, `403` with
+  `x-ratelimit-remaining: 0`. The procedure, with a separate trial identity so that a trial never
+  touches an installed Cubefolio, is `docs/RELEASE_GUIDE.md` section 7.2.
+
+### D-152 — The update cache keeps its name
+
+**Status: Accepted (wave U2, 4 December 2026)**: completes D-106.
+
+- electron-updater's cache stays `%LOCALAPPDATA%\@masdesktop-updater` (named after the `@mas/desktop`
+  package). It holds `installer.exe` (a copy of the installed version's installer, written by the NSIS
+  installer at each installation, the base of the differential download), `current.blockmap` after a
+  differential download, and `pending\` (a complete download; a failed one is removed). About
+  120 MiB; documented in `docs/RELEASE_GUIDE.md` section 7.1.
+- **Why not rename it** (for example `cubefolio-updater`): every installed copy would lose its base
+  for the differential download once (a full download) and leave the old folder, about 117 MiB,
+  behind for good.
+- The uninstaller still does not delete it. Deleting it on the uninstall question's Yes stays the
+  owner's choice (D-106, "Left to the owner").
 
 ---
 

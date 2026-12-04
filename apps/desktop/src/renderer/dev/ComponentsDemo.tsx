@@ -74,6 +74,10 @@ import {
   smoothShape,
 } from './syntheticImages.ts'
 import { ExportSummary } from '../screens/exports/ExportSummary.tsx'
+import { InstallFailurePanel } from '../screens/settings/updates/InstallFailurePanel.tsx'
+import { ReleaseNotesView } from '../screens/settings/updates/ReleaseNotesView.tsx'
+import { UpdateIndicatorButton } from '../shell/UpdateIndicator.tsx'
+import { SIM_INSTALLER_LINES, simReleaseNotes } from '../testing/simulatedAppUpdate.ts'
 import { ProfileRow } from '../screens/exports/ExportProfilesSection.tsx'
 import { draftOf, takenProfileNames, type ListedProfile } from '../screens/exports/exportLogic.ts'
 import { ProfileForm } from '../screens/exports/ProfileForm.tsx'
@@ -325,6 +329,9 @@ function Specimens({ width }: { readonly width: string }) {
       </Specimen>
       <Specimen id="layout" title={t('sections.layout')} width={width}>
         <LayoutSpecimen />
+      </Specimen>
+      <Specimen id="app-update" title={t('sections.appUpdate')} width={width}>
+        <AppUpdateSpecimen />
       </Specimen>
     </div>
   )
@@ -1463,6 +1470,52 @@ function ExportsSpecimen() {
           onCancel={() => undefined}
         />
       )}
+    </>
+  )
+}
+
+/**
+ * Wave U2: the release notes (several versions, long words, addresses, code, links), a failed
+ * installation with and without what the installer wrote, and the title bar's update indicator.
+ */
+function AppUpdateSpecimen() {
+  const nothing = (): void => undefined
+  const failure = {
+    version: '0.10.0',
+    installedVersion: '0.9.0',
+    startedAt: '2026-12-04T10:31:02.000Z',
+    via: 'now' as const,
+    installerLog: true,
+    installerLines: SIM_INSTALLER_LINES,
+  }
+  return (
+    <>
+      <ReleaseNotesView
+        notes={simReleaseNotes('0.10.0', { complete: false, truncated: true })}
+        onOpenLink={nothing}
+        onOpenReleasePage={nothing}
+      />
+      <InstallFailurePanel
+        failure={failure}
+        dismissing={false}
+        onOpenLog={nothing}
+        onOpenReleasePage={nothing}
+        onDismiss={nothing}
+      />
+      <InstallFailurePanel
+        failure={{ ...failure, via: 'on-quit', installerLog: false, installerLines: [] }}
+        dismissing
+        onOpenLog={nothing}
+        onOpenReleasePage={nothing}
+        onDismiss={nothing}
+      />
+      {(['available', 'ready', 'failed'] as const).map((kind) => (
+        <div key={kind} className="h-9 rounded-control border border-line">
+          <TitleBar title={PRODUCT.name}>
+            <UpdateIndicatorButton kind={kind} onClick={nothing} />
+          </TitleBar>
+        </div>
+      ))}
     </>
   )
 }

@@ -2,12 +2,13 @@
 //   node scripts/release/verify.mjs [--dir apps/desktop/dist] [--tag vX.Y.Z] [--test-config <file> [--version <v>]] [--root <repo>]
 // Checks: every file of the release exists; every .sig is good for one accepted key; the SHA-512 of
 // the installer is the one the update files give; SHA256SUMS.txt matches the files; the versions of
-// package.json, the update files, build-info.json and the tag agree. Production mode (no test
+// package.json, the update files, build-info.json and the tag agree; every update file carries the
+// release notes line of release:build-info, readable and starting with the version built. Production mode (no test
 // configuration) also refuses an empty releaseKeys.json, a build made with a test key or a generic
 // feed, and a build made from a dirty tree. Prints every problem, exits 1 if there is one.
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { BuildInfoSchema, channelOfVersion } from '../../packages/contracts/src/release.ts'
+import { BuildInfoSchema, channelOfVersion, releaseTag } from '../../packages/contracts/src/release.ts'
 import { PRODUCT } from '../../apps/desktop/src/shared/product.ts'
 import {
   guarded,
@@ -19,6 +20,7 @@ import {
   sha256Hex,
   sha512Base64,
 } from './lib/common.mjs'
+import { feedNotesProblems, readFeedNotes } from './lib/feedNotes.mjs'
 import { acceptedKeys, testConfigFile } from './lib/keys.mjs'
 import { BUILD_INFO_FILE, releaseFiles, SUMS_FILE } from './lib/releaseFiles.mjs'
 import { checkSignature } from './lib/signature.mjs'
@@ -38,9 +40,10 @@ export async function main(argv, ctx) {
     const problems = []
     const problem = (text) => problems.push(text)
 
-    if (values['--tag'] !== undefined && values['--tag'] !== `v${version}`) {
+    const tag = releaseTag(version)
+    if (values['--tag'] !== undefined && values['--tag'] !== tag) {
       problem(
-        `the tag ${values['--tag']} does not match the version ${version} of apps/desktop/package.json (expected v${version})`,
+        `the tag ${values['--tag']} does not match the version ${version} of apps/desktop/package.json (expected ${tag})`,
       )
     }
 
@@ -67,6 +70,12 @@ export async function main(argv, ctx) {
       if (yml.path !== files.installer) problem(`${name} names ${yml.path}, expected ${files.installer}`)
       if (installerHash !== null && yml.sha512 !== installerHash) {
         problem(`${name}: the SHA-512 of ${files.installer} is not the one the file gives`)
+      }
+      try {
+        const notes = readFeedNotes(readFileSync(join(dir, name), 'utf8'), name)
+        for (const text of feedNotesProblems(notes, version)) problem(`${name} ${text}`)
+      } catch (error) {
+        problem(error instanceof ReleaseError ? error.message : String(error))
       }
       const signatureName = `${name}.sig`
       if (present(signatureName)) {

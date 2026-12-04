@@ -2,6 +2,12 @@
   "titleBar": {
     "withSection": "{{product}} · {{section}}"
   },
+  "updateIndicator": {
+    "available": "Update available",
+    "ready": "Update ready to install",
+    "failed": "Update did not finish",
+    "short": "Update"
+  },
   "context": {
     "library": "Library",
     "unknownPath": "Not known yet",
@@ -41,7 +47,9 @@
     },
     "update": {
       "title": "Update of the application · {{version}}",
-      "stage": "Downloading"
+      "stage": "Downloading",
+      "stageResumed_one": "Downloading · started again after a stall",
+      "stageResumed_other": "Downloading · started again after {{count, number}} stalls"
     }
   },
   "operation": {
@@ -143,7 +151,9 @@
       "availableBeta": "This is a pre-release. Open Settings to read the notes and download it.",
       "proposedTitle": "Version {{version}} is ready to install",
       "proposedMessage": "Nothing runs any more. Install it now? The application restarts.",
-      "install": "Install and restart"
+      "install": "Install and restart",
+      "failedTitle": "The update to {{version}} did not finish",
+      "failedMessage": "Version {{version}} is still installed and your library was not touched. Open Settings to see what the installer wrote."
     }
   },
   "close": {

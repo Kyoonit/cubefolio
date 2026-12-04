@@ -30,7 +30,7 @@ export function RoutedScreen() {
     case 'collection':
       return <CollectionScreen key={key} id={route.id} />
     case 'settings':
-      return <SettingsScreen key={key} />
+      return <SettingsScreen key={key} {...(route.section === undefined ? {} : { section: route.section })} />
     case 'explorer':
       return (
         <ExplorerScreen

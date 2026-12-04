@@ -386,16 +386,32 @@ Everything is set in **Settings → Updates**.
 | **Download updates automatically** | Off | The download starts as soon as a version is found. Installing always waits for your approval. |
 
 The **Check for updates** button looks right away. When a version is found, a notification announces it
-("Version X is available"); the release notes can be read in the settings. Then:
+("Version X is available") and a small indicator stays at the end of the title bar, on every screen:
+**Update available**, **Update ready to install** or **Update did not finish**. A click on it opens
+**Settings → Updates**. Then:
 
-1. **Download**;
-2. **Install and restart**, or **Install when I close the application**.
+1. Read the **release notes**: those of every version between yours and the new one, newest first,
+   with their headings, lists and `code`. A link shows its site in brackets, "(github.com)", and opens
+   in your browser. When older notes are not in the update file, **Open the release page** shows them;
+2. **Download**;
+3. **Install and restart**, or **Install when I close the application**.
 
 What the application guarantees:
 
 - **Signature checked.** Every update is signed. The signature is checked before the version is
-  offered to you, and the downloaded file's fingerprint is recomputed before installing. A file that
-  does not match is deleted, never run.
+  offered to you, and the downloaded file's fingerprint is recomputed after the download and again
+  right before the installer starts, with **Install and restart** as with **Install when I close the
+  application**. A file that does not match is deleted, never run.
+- **A slow connection.** A download that receives nothing for a minute is stopped and started again
+  by itself, up to three times. What was already received is not kept: the download starts again
+  from the beginning, except the parts an update shares with your version, which are taken from
+  your computer.
+- **When GitHub asks to wait.** The application waits for the time GitHub gives, says until when,
+  and asks nothing before then, not even for **Check for updates**.
+- **An update that did not finish.** If the installer stops before the end, your version stays
+  installed and works. At the next start, **Settings → Updates** says "The update to X did not
+  finish", shows what the installer wrote, and offers **Open the installer's log**, **Open the
+  release page** and **Dismiss**.
 - **No interruption.** The installation waits until no operation is running (generation, preview,
   integration, export…) and the game is closed. The screen says what is running and offers you the
   installation again afterwards.
@@ -427,7 +443,8 @@ thumbnails)?
 - On **Yes**, these two folders are deleted entirely. If you placed anything else in them, move it
   first.
 - The update cache (`%LOCALAPPDATA%\@masdesktop-updater`) remains after uninstalling, even on Yes. It
-  may hold an installer of about 117 MiB; delete it by hand if you wish.
+  holds a copy of the installed version's installer, the base of the next update's download, and
+  sometimes a downloaded update: about 120 MiB. Delete it by hand if you wish (decision D-152).
 
 These choices are provisional (decision D-106) and may change before version 1.0.
 
@@ -454,6 +471,9 @@ in the collection", for example). An error never leaves a collection half change
 | **Mojang could not be reached** | No network, or servers unavailable. | The application uses the saved copy of the version list. Try again later. |
 | **The signature of the update is not valid** or **The downloaded file is damaged** | The update was refused; nothing was installed. | Try again later; if it keeps happening, download the installer from the GitHub Releases page. |
 | **The update server could not be reached** | No network. | The application tries again by itself; **Check for updates** runs it right away. |
+| **The update server asked to wait** | GitHub receives too many requests and gave a time. | Nothing to do: the application checks again after the time shown. The installer can also be downloaded by hand with **Open the release page**. |
+| **The download stopped receiving data** | No data arrived for a minute, three times in a row. | The application tries again later; **Check for updates** runs it right away. |
+| **The update to X did not finish** | The installer stopped before the end; your version still works and nothing of yours was touched. | Read what the installer wrote, then install X from **Open the release page**, or try the update again. **Dismiss** removes the notice. |
 
 Closing the window during an operation opens a question: **Stop and close** stops what is running
 cleanly (your collections stay as they were, a generation can resume), **Keep running** lets it finish.

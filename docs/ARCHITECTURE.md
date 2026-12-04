@@ -378,6 +378,16 @@ channels: `stable` (never a pre-release) and `beta` (which also receives the nex
 the request is kept and offered again. Detail: `updateManager.ts`,
 `updateSignature.ts`, `channels.ts`.
 
+Wave U2 (D-143 to D-152) adds: one source for the repository (`src/shared/product.ts`, held to
+`electron-builder.yml` by `npm run check`); a download watchdog (60 s without data: cancel and
+start again, three times) and the server's wait honoured on 429 and 403 (`updateErrors.ts`); the
+SHA-512 checked again before installing at exit, the installer started by our own `quit` listener;
+an installation marker and the installer's log, read at the next start to report an update that did
+not finish (`installRecord.ts`); release notes for every version, read from the channel file and
+parsed into a small tree (`releaseNotes.ts`) that the window draws with React elements, links opened
+by number (`appUpdate.open`); an optional mirror of the feed, empty; and an indicator at the end of
+the title bar (`renderer/shell/UpdateIndicator.tsx`).
+
 **Main process.**
 
 - *Single instance* (`requestSingleInstanceLock`): a second launch brings the window back.
@@ -430,9 +440,9 @@ wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `expor
 `testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
-**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 60 commands, each with a
-request schema, a result schema and an owner (`main` for 15, including the four
-`appUpdate.*` of wave 10, `engine` for the other 45); 7 events (`engine.status`,
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 63 commands, each with a
+request schema, a result schema and an owner (`main` for 17, including the six
+`appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2; `engine` for the other 46); 7 events (`engine.status`,
 `operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
 `appUpdate.state`); 10 long operations
 (`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,

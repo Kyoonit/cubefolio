@@ -11,7 +11,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 |---|---|---|---|
 | U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
 | U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
-| U2 | Updater hardening (the updater already exists) | Small | Planned |
+| U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), awaiting the owner's validation; see section 10 |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Planned |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
@@ -355,3 +355,121 @@ opened):
   `ConfirmDialog`, the component tried on the development pages above.
 
 **Validated** by the owner on 4 December 2026. **Next.** U2 (updater hardening), in a new session.
+
+## 10. U2 report (4 December 2026)
+
+Branch `feature/u2-updater-hardening`, from `main` at `cc25006`. Not pushed, not merged. No release
+of `Kyoonit/cubefolio` was touched; the trials used local test builds, a test key (D-103) and the
+local test feed.
+
+**Delivered.**
+
+| Item | Result | Decision |
+|---|---|---|
+| One source for the repository | `product.ts` alone builds every address; `npm run check` runs `product:check`, which refuses an `electron-builder.yml` whose `appId`, `productName`, `artifactName` or `publish` disagree, a `publish` nested under a platform or target, and a mirror address that is not plain https | D-143 |
+| Slow or cut connections | Watchdog: no byte for 60 s cancels the download and starts it again (3 times, then `stalled`); a cut download is a network error retried on the usual schedule | D-146 |
+| Rate limits | 429, and 403 with `Retry-After` or `x-ratelimit-remaining: 0`, are `rate-limited`: the wait (30 s to 24 h) comes from `Retry-After` or `x-ratelimit-reset`; no request before then, a manual check included; the window says until when. Also read inside the errors electron-updater wraps on `/releases/latest` | D-146 |
+| Integrity on the "on exit" path | The installer's SHA-512 is computed again after the engine stops; a mismatch deletes it and installs nothing. electron-updater's own install at quit is never armed: the manager starts the installer itself, after the check and the marker | D-147 |
+| Failed installation | A marker before the installer starts; at the next start, a version that did not change shows "Update did not finish" with the installer's log (written by `installer.nsh`), the release page and Dismiss; data never touched | D-148 |
+| Changelog | The channel files carry the notes of up to 40 versions; a safe Markdown subset parsed in the main process (headings, lists, `code`, emphasis, links by number opened outside); every version between the installed one and the latest | D-144, D-145, D-150 |
+| Discretion | An indicator in the title bar when an update is available, ready, or did not finish; a click opens Settings, Updates | D-150 |
+| Fallback | `PRODUCT.updateMirror`, empty for now (T-3); when set, used after the primary feed fails, with the same signature check | D-149 |
+| Update cache | `%LOCALAPPDATA%\@masdesktop-updater` keeps its name (from the `@mas/desktop` package); documented in the user guide and the release guide, still not deleted by the uninstaller | D-152 |
+| Trial tooling | `npm run release:test-feed`: a local generic feed with faults (cut, corrupt, stall, 429, 403) | D-151 |
+
+On the way, `release:build-info` failed on a U1 defect: `apps/desktop/tsconfig.layout.json` wrote its
+`tsbuildinfo` at the root of `node_modules`, which `npm sbom` refuses. Fixed (D-138, "Fixed in wave
+U2").
+
+**Independent review.** A read-only review of the whole diff (agent that did not write it) found one
+P1, two P2 and eight P3 points. Fixed before this report:
+
+- P1-1: GitHub's `/releases/latest` errors arrive wrapped twice by electron-updater; a 429, 403 or
+  5xx there was classified `feed` (no wait, no retry, no mirror). The status and headers are now read
+  from the wrapped text (D-146).
+- P2-1: `autoInstallOnAppQuit` stayed on while the downloaded file was hashed, so a quit at that
+  moment installed without consent, second check or marker. It is never turned on now (D-147); a
+  unit test reads the updater folder for it.
+- P2-2: an out-of-range `Retry-After` or `x-ratelimit-reset` threw and left the updater stuck in
+  `checking`. Bounded (D-146).
+- P3-1: the release page took any version from the window; it is now validated and encoded (D-150).
+  P3-2: one backoff step was skipped when the primary and the mirror both failed. P3-6: a nested
+  `publish` is refused. P3-8: `docs/ARCHITECTURE.md`, `CLAUDE.md`, `SECURITY.md` and the user guide
+  aligned.
+- Written as limits: P3-3 (a cancelled download that never ends stays joined until restart, D-146),
+  P3-4 (a manual install switched to "all users", D-148), P3-5 (the "Install and restart" check runs
+  before the engine stops, D-147). P3-7 is a point for the owner below.
+
+**Checks run.**
+
+Last run on 4 December 2026, after the review fixes:
+
+- `npm run check`: lint, `tsc --build`, "Repository hygiene: 952 files inspected, no game file, no
+  image outside the allow-list, no secret.", "Docs check: 28 Markdown files, 93 relative links, all
+  resolve.", "Product check: electron-builder.yml agrees with product.ts
+  (io.github.kyoonit.cubefolio, Cubefolio, Kyoonit/cubefolio, no mirror)." Exit 0.
+- `npm test`: Vitest "Test Files 14 passed (14) / Tests 235 passed (235)"; Playwright "139 passed
+  (1.6m)". Exit 0.
+- `npm run build`: three bundles "✓ built", exit 0. The release chain on the trial builds:
+  "verified 9 files of Cubefolio 1.0.2 (stable) … [test mode]".
+
+**Trials.** Two local test builds, 1.0.1 and 1.0.2, under a separate identity (`Cubefolio U2 Trial`,
+`io.github.kyoonit.cubefolio.u2trial`) so that the owner's installation was never touched, data in
+`.mas-data/u2-trial/`, the test feed on `127.0.0.1`, the window driven over the remote debugging
+port (D-107):
+
+- Installer log: a manual install wrote `start version=1.0.1 updated=0 silent=1` then
+  `installed version=1.0.1` (UTF-16LE with its byte order mark).
+- Cut download (the feed closes at 5 MB): `net::ERR_CONTENT_LENGTH_MISMATCH`, classified network,
+  retried on schedule, nothing installed.
+- 429 with `Retry-After: 45`: "The update server asked to wait until Dec 4, 2026, 2:30 PM. Nothing
+  is asked of it before then, a check included."; the Check button disabled; the log says "no
+  request before 2026-12-04T13:30:00.019Z".
+- 403 with `x-ratelimit-*` and a local mirror: the automatic retry ran at 14:30:00 exactly, the
+  primary answered 403, then "Found on the mirror; the signature was checked."
+- Corrupted file: "sha512 checksum mismatch", the window says the downloaded file is damaged, the
+  pending folder emptied.
+- Stalled download (no byte after 5 MB): "the download stalled: started again (1 of 3)" 60 s
+  later, then downloaded.
+- Differential download: "File has 64 changed blocks … To download: 1,244 KB (1%)", answered by a
+  multi-range 206; its checksum then failed because the cached `current.blockmap` was stale after a
+  manual reinstall (an artefact of the trial), and electron-updater fell back to the full download.
+- "On exit" with one byte of the installer changed on disk: "update hash error: the installer
+  changed on disk after its download; it was deleted, download it again"; nothing installed, no
+  marker, no installer process.
+- The installation dialog in the real window: "Install version 1.0.2 and restart?…", the page
+  locked, focus on Cancel, no outline; Escape closes it and focus returns to "Install and restart".
+- Failed installation (a file of the installed application held open): the installer log has
+  `start version=1.0.2 updated=1 silent=1` and no `installed`; Windows still lists 1.0.1. At the
+  next start: "the installation of 1.0.2 … did not finish: 1.0.1 still runs", the indicator "Update
+  did not finish", the panel with the log lines, "Open the installer's log", "Open the release
+  page", "Dismiss" and a notification; Dismiss cleared it.
+- "On exit", success: the pending file reused without a request, "the installer was checked
+  again…", `install(true, false)` ran `--updated /S`, the marker `via: on-quit`; the installer log
+  `start version=1.0.2 updated=1` then `installed version=1.0.2`; at the next start "the update from
+  1.0.1 to 1.0.2 finished", the marker removed, "Update for version 1.0.2 is not available".
+- The owner's installed `Cubefolio 1.0.0-beta.1` stayed listed and untouched throughout; the trial
+  application was uninstalled silently at the end.
+
+**Limits and points for the owner.**
+
+- The installed `1.0.0-beta.1` reads the feed of `Kyoonit/cubefolio-releases`, which does not
+  exist: it never sees an update. Installing the next release by hand once fixes it (D-143).
+- The release notes are not covered by the Ed25519 signature (D-144): a changed note can mislead,
+  never install anything.
+- P3-7: "Open the release page" for incomplete notes or a failed installation targets that
+  version's tag; only two releases are kept (D-136), so it can be a 404. A link to the changelog or
+  to the list of releases would be safer: the owner's choice.
+- The update cache (about 120 MB per installer kept, 235 MB during the trial) is not deleted on
+  uninstall; deleting it stays the owner's choice (D-152).
+- `SECURITY.md` still names the `release.yml` and `ci.yml` workflows removed by D-132 (older than
+  U2).
+- The welcome screen shows no update indicator; the progress shows "0 byte of 0 byte" before the
+  first progress event (older than U2).
+- A successful differential download was not shown (it needs a third version built on the second).
+- Trial leftovers outside Git, for the owner to delete (recursive deletions are refused to Claude):
+  `%LOCALAPPDATA%\cubefolio-u2trial-updater` (235 MB), `%LOCALAPPDATA%\Cubefolio U2 Trial` and
+  `.mas-data\u2-trial` (1.1 GB).
+
+**Next.** U3 (sizes, several sizes at once, live render feed), in a new session after the owner's
+validation.

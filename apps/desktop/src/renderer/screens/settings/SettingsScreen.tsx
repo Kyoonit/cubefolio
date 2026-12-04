@@ -25,6 +25,7 @@ import { PropertyList } from '../../components/PropertyList.tsx'
 import { ScreenHeader } from '../../components/ScreenHeader.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
+import { scrollToSection, SETTINGS_SECTIONS, type SettingsSectionId } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
 import { selectThemePreference } from '../../state/settingsStore.ts'
 import { useStore } from '../../state/useStore.ts'
@@ -49,24 +50,17 @@ import {
 } from './settingsLogic.ts'
 import './settings.css'
 
-const SECTIONS = [
-  'library',
-  'rendering',
-  'game',
-  'license',
-  'cache',
-  'exports',
-  'updates',
-  'appearance',
-  'folders',
-  'about',
-] as const
+export interface SettingsScreenProps {
+  /** The section the page opens on (the route's `section`); the top of the page when absent. */
+  readonly section?: SettingsSectionId
+}
 
-export function SettingsScreen() {
+export function SettingsScreen({ section }: SettingsScreenProps) {
   const app = useAppState()
   const { t, i18n } = useTranslation('settings')
   const view = useStore(app.settings, (state) => state.view)
   const saveError = useStore(app.settings, (state) => state.saveError)
+  useOpenOnSection(section, view.data !== null)
 
   if (view.data === null) {
     if (view.status === 'error' && view.error !== null) {
@@ -104,13 +98,8 @@ export function SettingsScreen() {
     <div className="mas-settings">
       <ScreenHeader title={t('title')} description={t('description')} />
       <nav className="mas-settings__nav" aria-label={t('nav.label')}>
-        {SECTIONS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className="mas-settings__nav-item"
-            onClick={() => document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start' })}
-          >
+        {SETTINGS_SECTIONS.map((id) => (
+          <button key={id} type="button" className="mas-settings__nav-item" onClick={() => scrollToSection(id)}>
             {t(`${id}.title`)}
           </button>
         ))}
@@ -128,6 +117,26 @@ export function SettingsScreen() {
       <AboutSection />
     </div>
   )
+}
+
+/**
+ * Opens the page on `section` once the sections are drawn. The shell puts the page back at the top
+ * after a new screen's own effects, so this waits for the next frame; sections above it that finish
+ * reading a moment later may push it down, so it looks once more shortly after.
+ */
+function useOpenOnSection(section: SettingsSectionId | undefined, ready: boolean): void {
+  useEffect(() => {
+    if (section === undefined || !ready) return
+    const frame = requestAnimationFrame(() => scrollToSection(section))
+    const again = setTimeout(() => {
+      const box = document.getElementById(`settings-${section}`)?.getBoundingClientRect()
+      if (box !== undefined && Math.abs(box.top) > window.innerHeight / 3) scrollToSection(section)
+    }, 400)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(again)
+    }
+  }, [section, ready])
 }
 
 // ---- library

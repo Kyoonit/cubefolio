@@ -23,6 +23,15 @@ project's archived private repository.
 - Snapshots are listed again in Versions and in the new-collection wizard with **Show the
   snapshots**, marked not supported.
 - No word is broken across two lines any more, at any window width or text size.
+- **Updates.** The release notes are shown formatted (headings, lists, `code`, links that open in
+  your browser) for every version since the one you have, not only the latest. A small indicator
+  in the title bar says when an update is available, ready to install, or did not finish.
+- A download that receives nothing for a minute is stopped and started again by itself. When
+  GitHub asks the application to wait, it waits for the time given and says until when.
+- **Install when I close the application** now checks the installer's fingerprint again right
+  before it runs, as **Install and restart** already did.
+- An update that did not finish is reported at the next start, with what the installer wrote and
+  a link to the release page. Your library, collections and settings are never touched.
 
 ### Removed
 

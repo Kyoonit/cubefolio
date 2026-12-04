@@ -32,7 +32,12 @@ import {
 import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
 import { PLAN_DECISIONS } from '../updatePlan.ts'
 import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
-import { UPDATE_INSTALL_WHEN, UpdateInstallResultSchema, UpdateStateSchema } from './updates.ts'
+import {
+  UPDATE_INSTALL_WHEN,
+  UpdateInstallResultSchema,
+  UpdateOpenRequestSchema,
+  UpdateStateSchema,
+} from './updates.ts'
 import {
   AcrossVersionsSchema,
   DecisionSelectionSchema,
@@ -346,6 +351,13 @@ export const IPC_COMMANDS = {
    * Refused while a long operation or a game client runs: `refused` says what keeps it.
    */
   'appUpdate.install': main(z.object({ when: z.enum(UPDATE_INSTALL_WHEN) }), UpdateInstallResultSchema),
+  /**
+   * Wave U2: opens the release page, a link of the release notes (by its number) or the installer's
+   * log. The main process holds the addresses; `opened` is false when the target is unknown or gone.
+   */
+  'appUpdate.open': main(UpdateOpenRequestSchema, z.object({ opened: z.boolean() })),
+  /** Wave U2: the user read the failed installation notice: it goes (the marker file is removed). */
+  'appUpdate.dismissFailure': main(empty, UpdateStateSchema),
 
   // ---- engine: settings, licence, folders
   'settings.get': engine(empty, SettingsViewSchema),

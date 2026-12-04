@@ -17,6 +17,8 @@ export type NotificationContent =
   | { readonly type: 'update-available'; readonly version: string; readonly prerelease: boolean }
   /** The operations that delayed the installation are over: install now? */
   | { readonly type: 'update-install-proposed'; readonly version: string }
+  /** Wave U2: the last installation did not finish (once per failure). */
+  | { readonly type: 'update-install-failed'; readonly version: string; readonly installedVersion: string }
 
 export interface AppNotification {
   readonly id: string

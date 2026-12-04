@@ -144,15 +144,27 @@ layout on the simulated engine, not these settings.
    `.sig`. A signature moved to another channel, another version, another product or another
    installer is refused. A missing signature means refusal.
 2. **SHA-512 of the installer, before it can be installed.** The downloaded file is hashed again,
-   and once more just before "Install now"; if it does not match, it is deleted and never run.
-   "On close" lets electron-updater run the installer when the application closes, without this
-   second check.
+   and once more just before the installer starts, for "Install and restart" as for "Install when I
+   close the application" (D-147: installing at exit is armed only after that second check); if it
+   does not match, it is deleted and never run.
 3. **Safeguard.** No installation during an engine operation or while a studio game client is
    still open.
 4. **No token in the application.** It reads the public releases of this repository without
-   credentials.
+   credentials. The repository is written in one place, `apps/desktop/src/shared/product.ts`, and
+   `npm run check` refuses an `electron-builder.yml` that disagrees (D-143).
+5. **A mirror cannot add anything.** An optional mirror of the feed (`PRODUCT.updateMirror`, empty
+   today) is tried only when GitHub cannot be reached or asks to wait; its files go through the same
+   signature and SHA-512 checks (D-149).
 
-Format details and reasons: `docs/TECHNICAL_DECISIONS.md`, D-100 and D-102.
+**Release notes.** The notes shown in the window come from the channel file, which the signature
+does not cover (D-144): someone able to change that file could change the text shown, never what is
+installed. The main process parses them into a small tree (headings, paragraphs, lists, code, bold,
+italic, links); the window draws it with React elements, never as HTML, and never receives an
+address. A link is kept only if it is an absolute `https:` address without credentials; the window
+shows its host and asks the main process to open link number N, which opens it in the system browser
+(D-145, D-150).
+
+Format details and reasons: `docs/TECHNICAL_DECISIONS.md`, D-100, D-102 and D-143 to D-152.
 
 ### Signing keys
 

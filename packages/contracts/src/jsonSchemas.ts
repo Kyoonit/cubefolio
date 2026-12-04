@@ -52,7 +52,7 @@ import {
   ResourceGraphSchema,
 } from './libraryMetadata.ts'
 import { LibraryReportSchema } from './libraryReport.ts'
-import { BuildInfoSchema, UpdateSignatureSchema } from './release.ts'
+import { BuildInfoSchema, InstallAttemptSchema, UpdateSignatureSchema } from './release.ts'
 import { SessionManifestSchema } from './sessionManifest.ts'
 import { SettingsSchema } from './settings.ts'
 import { SpriteSheetsSchema } from './spriteSheets.ts'
@@ -84,6 +84,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   exportProfilesList: ExportProfilesListSchema,
   exportRun: ExportRunSchema,
   buildInfo: BuildInfoSchema,
+  installAttempt: InstallAttemptSchema,
   benchRender: BenchRenderSchema,
   cacheClean: CacheCleanSchema,
   cacheStatus: CacheStatusSchema,

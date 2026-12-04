@@ -202,11 +202,16 @@
     "available": {
       "headline": "Version {{version}}",
       "prerelease": "Pre-release",
-      "released": "Published on {{date}}."
+      "released": "Published on {{date}}.",
+      "mirror": "Found on the mirror; the signature was checked."
     },
     "notes": {
       "title": "Release notes",
-      "none": "No notes were published with this version."
+      "none": "No notes were published with this version.",
+      "noneForVersion": "No notes were published with this version.",
+      "truncated": "The notes were too long to show in full; the rest is on the release page.",
+      "incomplete": "Earlier changes are listed on the release page.",
+      "host": "({{host}})"
     },
     "download": "Download",
     "downloading": "Downloading version {{version}}",
@@ -238,9 +243,19 @@
     "error": {
       "untouched": "Your version {{version}} and your library are unchanged.",
       "retry": "Another attempt is planned around {{time}}.",
+      "waitUntil": "The update server asked to wait until {{time}}. Nothing is asked of it before then, a check included.",
+      "releasePageHint": "You can also download the installer by hand from the release page.",
       "network": {
         "title": "The update server could not be reached",
         "description": "Check your internet connection. The application tries again by itself, and you can check again now."
+      },
+      "rate-limited": {
+        "title": "The update server asked to wait",
+        "description": "It receives too many requests at the moment. The application checks again by itself once the wait is over."
+      },
+      "stalled": {
+        "title": "The download stopped receiving data",
+        "description": "No data arrived for a minute, again after the download was started again by itself. The application tries again later, and you can check again now."
       },
       "signature": {
         "title": "The signature of the update is not valid",
@@ -262,6 +277,29 @@
         "title": "The update failed",
         "description": "Something unexpected stopped the update. Nothing was changed; try again."
       }
+    },
+    "releasePage": "Open the release page",
+    "resumed_one": "The connection stalled; the download started again (once).",
+    "resumed_other": "The connection stalled; the download started again ({{count, number}} times).",
+    "notOpened": {
+      "release-page": "The release page could not be opened.",
+      "note-link": "This link could not be opened: check for updates again to read the notes afresh.",
+      "installer-log": "The installer's log could not be opened: it is no longer there."
+    },
+    "failure": {
+      "badge": "Not installed",
+      "title": "The update to {{version}} did not finish",
+      "started": {
+        "now": "The installation was started on {{time}}, from \"Install and restart\".",
+        "on-quit": "The installation was started on {{time}}, when the application closed."
+      },
+      "still": "{{product}} {{version}} is still installed and works as before.",
+      "untouched": "Your library, its collections and your settings were not touched.",
+      "lines": "What the installer wrote",
+      "noLines": "The installer's log holds nothing about this attempt.",
+      "noLog": "The installer wrote no log: it may not have started.",
+      "openLog": "Open the installer's log",
+      "dismiss": "Dismiss"
     }
   }
 }

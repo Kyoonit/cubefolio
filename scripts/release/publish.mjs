@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { releaseTag } from '../../packages/contracts/src/release.ts'
 import { PRODUCT } from '../../apps/desktop/src/shared/product.ts'
 import { readChangelog, releaseNotes } from './lib/changelog.mjs'
 import { guarded, parseArgs, ReleaseError, runAsScript, UsageError } from './lib/common.mjs'
@@ -58,7 +59,7 @@ export function releasesToDelete(releases, current, keep = KEPT_RELEASES) {
 export function publishPlan(version) {
   const files = releaseFiles(version)
   return {
-    tag: `v${version}`,
+    tag: releaseTag(version),
     repo: `${PRODUCT.releases.owner}/${PRODUCT.releases.repo}`,
     title: releaseTitle(version),
     prerelease: files.channel === 'beta',

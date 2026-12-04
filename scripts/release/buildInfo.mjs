@@ -2,7 +2,10 @@
 //   node scripts/release/buildInfo.mjs [--dir apps/desktop/dist] [--version <v>] [--root <repo>]
 // Channel files: electron-builder (github provider) writes only latest.yml, even for a beta; the
 // release needs beta.yml (and latest.yml for a stable), so beta.yml is written as a byte copy of it
-// (lib/releaseFiles.mjs, writeChannelFiles; D-104).
+// (lib/releaseFiles.mjs, writeChannelFiles; D-104). Both first receive the release notes of every
+// version, one top-level `releaseNotes` line from CHANGELOG.md (lib/feedNotes.mjs, wave U2): only two
+// GitHub releases stay (D-136), so the application reads the notes of the versions in between there.
+// A TEST build of a version without a CHANGELOG.md section takes the [Unreleased] section.
 // --version is accepted only with MAS_UPDATE_TEST_CONFIG (a test build of another version).
 // build-info.json (BuildInfoSchema): commit, dirty, date, tool versions, the SHA-256 of the capture
 // agents (agents/dist/agents.json) and the update keys and feed the build trusts: those of
@@ -12,6 +15,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BuildInfoSchema, RELEASE_FORMATS, channelOfVersion } from '../../packages/contracts/src/release.ts'
 import { PRODUCT } from '../../apps/desktop/src/shared/product.ts'
+import { readChangelog } from './lib/changelog.mjs'
 import { guarded, parseArgs, readJson, ReleaseError, releaseVersion, runAsScript } from './lib/common.mjs'
 import { readReleaseKeys, readTestConfig, testConfigFile } from './lib/keys.mjs'
 import { BUILD_INFO_FILE, SBOM_FILE, writeChannelFiles } from './lib/releaseFiles.mjs'
@@ -52,7 +56,7 @@ export async function main(argv, ctx) {
     const channel = channelOfVersion(version)
     if (channel === null) throw new ReleaseError(`"${version}" is not a release version`)
     // First, so that a build of another version is refused before anything is written.
-    const channelFiles = writeChannelFiles(dir, version)
+    const channelFiles = writeChannelFiles(dir, version, { changelog: readChangelog(root), test: testFile !== null })
 
     const head = ctx.run('git', ['rev-parse', 'HEAD'], { cwd: root })
     const status = ctx.run('git', ['status', '--porcelain'], { cwd: root })
@@ -108,7 +112,12 @@ export async function main(argv, ctx) {
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, BUILD_INFO_FILE), `${JSON.stringify(info, null, 2)}\n`)
     writeFileSync(join(dir, SBOM_FILE), `${JSON.stringify(bom, null, 2)}\n`)
-    if (channelFiles.length > 0) ctx.log(`wrote ${channelFiles.join(', ')} (copy of latest.yml) in ${dir}`)
+    ctx.log(
+      `release notes of ${channelFiles.notes.length} version${channelFiles.notes.length === 1 ? '' : 's'} written into latest.yml (${channelFiles.notes.join(', ')})${channelFiles.dropped > 0 ? `, ${channelFiles.dropped} older left out (FEED_NOTES_LIMITS)` : ''}`,
+    )
+    if (channelFiles.written.length > 0) {
+      ctx.log(`wrote ${channelFiles.written.join(', ')} (copy of latest.yml) in ${dir}`)
+    }
     ctx.log(
       `wrote ${BUILD_INFO_FILE} (commit ${info.commit.slice(0, 12)}, dirty ${String(info.dirty)}) and ${SBOM_FILE} in ${dir}`,
     )

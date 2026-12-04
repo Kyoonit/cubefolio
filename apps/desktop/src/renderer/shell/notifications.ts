@@ -114,7 +114,14 @@ export function describeNotification(i18n: I18n, notification: AppNotification, 
         message: i18n.t(
           content.prerelease ? 'shell:notice.update.availableBeta' : 'shell:notice.update.availableMessage',
         ),
-        action: { kind: 'open', route: { screen: 'settings' } },
+        action: { kind: 'open', route: { screen: 'settings', section: 'updates' } },
+      }
+    case 'update-install-failed':
+      return {
+        ...base,
+        title: i18n.t('shell:notice.update.failedTitle', { version: content.version }),
+        message: i18n.t('shell:notice.update.failedMessage', { version: content.installedVersion }),
+        action: { kind: 'open', route: { screen: 'settings', section: 'updates' } },
       }
     case 'update-install-proposed':
       return {

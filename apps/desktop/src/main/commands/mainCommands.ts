@@ -9,9 +9,11 @@ import {
   type ExternalLink,
   type IpcCommandName,
   type UpdateInstallResult,
+  type UpdateOpenRequest,
   type UpdateState,
 } from '@mas/contracts/ipc'
-import { EXTERNAL_LINK_URLS } from '../../shared/product.ts'
+import { EXTERNAL_LINK_URLS, releasePageUrl } from '../../shared/product.ts'
+import { safeNoteLink } from '../updater/releaseNotes.ts'
 import type { CloseAnswer } from '../closeGuard.ts'
 import type { EngineReply } from '../engineHost.ts'
 import type { MainHandlers } from '../ipcRouter.ts'
@@ -44,6 +46,12 @@ export interface MainCommandDeps {
     readonly check: () => Promise<UpdateState>
     readonly download: () => Promise<UpdateState>
     readonly install: (when: 'now' | 'on-quit') => Promise<UpdateInstallResult>
+    /** Wave U2: address of a link of the notes of the version offered now; null when unknown. */
+    readonly noteLink: (version: string, link: number) => string | null
+    /** Wave U2: the installer's log file; null when this build keeps none. */
+    readonly installerLogFile: () => string | null
+    /** Wave U2: the notice of a failed installation goes, with its marker. */
+    readonly dismissFailure: () => Promise<UpdateState>
   }
   readonly log?: (message: string, detail?: unknown) => void
 }
@@ -90,6 +98,30 @@ export function externalLinkUrl(link: ExternalLink): string {
     throw new IpcCallError({ code: 'invalid-request', message: `unknown external link: ${String(link)}` })
   }
   return url
+}
+
+/** Opens what the updates panel names (wave U2): never an address the window gave. */
+async function openUpdateTarget(deps: MainCommandDeps, request: UpdateOpenRequest): Promise<{ opened: boolean }> {
+  if (request.target === 'installer-log') {
+    const file = deps.updates.installerLogFile()
+    if (file === null || !(await deps.isFile(file).catch(() => false))) return { opened: false }
+    const problem = await deps.openPath(file)
+    if (problem !== '') deps.log?.('the installer log could not be opened', problem)
+    return { opened: problem === '' }
+  }
+  const url =
+    request.target === 'release-page'
+      ? releasePageUrl(request.version)
+      : deps.updates.noteLink(request.version, request.link)
+  // Checked again as the notes were (D-145): https, a host, no credentials, bounded.
+  if (url === null || safeNoteLink(url) === null) return { opened: false }
+  try {
+    await deps.openExternal(url)
+    return { opened: true }
+  } catch (error) {
+    deps.log?.('the link could not be opened', error instanceof Error ? error.message : error)
+    return { opened: false }
+  }
 }
 
 export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
@@ -168,6 +200,8 @@ export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
     'appUpdate.check': () => deps.updates.check(),
     'appUpdate.download': () => deps.updates.download(),
     'appUpdate.install': ({ when }) => deps.updates.install(when),
+    'appUpdate.open': (request) => openUpdateTarget(deps, request),
+    'appUpdate.dismissFailure': () => deps.updates.dismissFailure(),
     'app.answerClose': ({ answer }) => {
       // Answered at once: with `stop-and-close` the window goes away once the engine has stopped.
       void deps.answerClose(answer)
