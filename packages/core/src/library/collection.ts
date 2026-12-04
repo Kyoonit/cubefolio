@@ -11,6 +11,7 @@ import {
   type CollectionKind,
   type CollectionManifest,
   CollectionManifestSchema,
+  collectionFormatVersion,
   type CollectionProfile,
   FILE_FORMATS,
   isNewerMinor,
@@ -211,6 +212,14 @@ function validManifest(value: unknown): CollectionManifest {
   return parsed.data
 }
 
+/**
+ * The formatVersion of a collection.json rewritten from another (D-153): its own, raised to 1.1 when
+ * its profile has `sizes`, a field of 1.1, so that a manifest with sizes is never written as 1.0.
+ */
+function keptFormatVersion(manifest: CollectionManifest): string {
+  return manifest.formatVersion === '1.0' ? collectionFormatVersion(manifest.profile) : manifest.formatVersion
+}
+
 /** Refuses an id that library.json lists, regardless of case (A.4): the id never changes. */
 function assertIdFree(library: LibraryManifest, collectionId: string, root: string): void {
   const taken = library.collections.find((entry) => entry.id.toLowerCase() === collectionId.toLowerCase())
@@ -274,7 +283,8 @@ export async function createCollection(
   const now = options.now ?? (() => new Date())
   const manifest = validManifest({
     format: FILE_FORMATS.collection.format,
-    formatVersion: FILE_FORMATS.collection.version,
+    // 1.0 for a collection of one size, 1.1 with `sizes` (D-153): never FILE_FORMATS directly.
+    formatVersion: collectionFormatVersion(input.profile),
     id: input.id,
     name: input.name.trim(),
     kind: input.kind,
@@ -407,7 +417,7 @@ export async function freezeCollection(
         `"${collectionId}" has nothing integrated yet: a collection is frozen after its first integration`,
       )
     }
-    const next = validManifest({ ...current, frozen: true })
+    const next = validManifest({ ...current, formatVersion: keptFormatVersion(current), frozen: true })
     await runTransaction(
       collection,
       { operation: 'metadata', steps: [{ op: 'write', to: COLLECTION_MANIFEST_FILE, data: json(next) }] },
@@ -486,6 +496,8 @@ export async function duplicateCollection(
       const kind = target.kind ?? source.manifest.kind
       const manifest = validManifest({
         ...source.manifest,
+        // The source's format (D-153), 1.1 at least when its profile has sizes.
+        formatVersion: keptFormatVersion(source.manifest),
         id: target.id,
         name: target.name.trim(),
         kind,

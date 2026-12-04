@@ -4,7 +4,9 @@ This document is **normative**: it defines what Cubefolio writes to disk and wha
 launcher, Herald and any other software may read. The executable schemas are in
 `packages/contracts`; if the two disagree, the code or this document is fixed in the same commit.
 
-Format version described: **1.0**. Built in waves 06 (library) and 09 (exports, SDK).
+Format versions described: major **1**; each file states its minor (`library.json` and
+`history.json` 1.1, `collection.json` and `export.json` 1.1 when they hold several sizes, the
+others 1.0). Built in waves 06 (library) and 09 (exports, SDK), extended in waves U1 and U3.
 
 - Part A: the library on disk
 - Part B: the public index
@@ -283,6 +285,17 @@ Profile fields (the example values are the defaults of a new collection):
 | `compare.maxDifferentPixelsPercent` | 0 to 5 | Largest share of differing pixels in an equivalent image, in % |
 | `compare.controlSamplePercent` | 0 to 100 | Share of fingerprint-unchanged elements rendered and compared anyway |
 | `resourcePacks` | always empty in 1.0 | Reserved |
+| `sizes` | optional (1.1): 2 to 9 sizes, ascending, the largest equal to `render.size` | Sizes the collection is wanted at (D-153) |
+
+**Several sizes (format 1.1, D-153).** `profile.sizes` lists the sizes a collection is wanted at,
+for example `[16, 32, 64, 128]`. The game renders each element **once**, at the largest size, which
+is `render.size`: that master image is the only one in `LIBRARY\`, whose layout does not change.
+The smaller sizes are derived from it by the exports (C.1, C.2), never rendered and never enlarged.
+A collection.json is written with `formatVersion` `1.1` only when it holds `sizes`; a collection of
+one size is still written `1.0`, so the versions that write 1.0 can still change it. An older
+version reads a 1.1 collection but refuses to change it (B.3). The sizes are chosen when the
+collection is created; adding a size larger than `render.size` later means rendering the whole
+collection again, which this version does not offer (create a new collection at that size).
 
 ### A.6 Internal files
 
@@ -445,6 +458,7 @@ Schema: `ExportProfileSchema` (`packages/contracts/src/exportProfile.ts`).
 | `name` | Lowercase letters, digits and hyphens (48 at most) | — |
 | `label` | Free text \| null | null |
 | `size` | Target size in pixels (16 to 2,048), or `source` | `source` |
+| `sizes` | Optional (D-154): 2 to 9 sizes, each in pixels or `source`, each once; `size` then stays `source`; refused with `sprites` | Absent: one size |
 | `layout` | `category` \| `flat` \| `type` (see C.2) | `category` |
 | `include` | `types`, `renders`, `categories` (null: all), `statuses` (`active`, `removed`), `variants` (boolean) | Everything `active`, variants included |
 | `formats` | Among `png`, `json`, `csv`, `sprites`, `catalogue`; `json`, `csv` and `catalogue` require `png` | `png`, `json` |
@@ -472,6 +486,14 @@ otherwise, the same area average serves as resampling. Size equal to the source:
 Never upscaling: a size (or a sheet tile) larger than the source is refused before any write
 (`upscale`), with the resolution to regenerate.
 
+**Several sizes** (D-154). A profile with `sizes` (or an export asked with `--sizes`, or the window's
+choice of sizes) writes each size to its own folder (C.2). Every size is derived from the master
+image of `LIBRARY\` directly, one element at a time (the image is read once, each size is computed
+from it, written, then dropped: the memory used does not grow with the collection), and the
+dimensions of each result are checked. The usual sizes are 16, 32, 48, 64, 128, 256, 512, 1,024 and
+2,048 px; from a master of 128 px, 64, 32 and 16 px are exact block averages, while 48 px is a
+resampling (a warning says so when the collection is created).
+
 ### C.2 Contents of an export
 
 ```text
@@ -497,6 +519,29 @@ Never upscaling: a size (or a sheet tile) larger than the source is refused befo
 (side of the exported images), `counts` (`assets`; `files` and `bytes`: files of the export
 excluding `export.json`, and their size) and `contents` (paths of `index.json`, `index.csv`,
 `sheets/sprites.json`, `catalogue.html`, or null, and of the copied schemas).
+
+**An export of several sizes** (`mas.export` 1.1, D-154):
+
+```text
+<export>\
+├── export.json                  Manifest (mas.export 1.1), written last
+├── schema\                      asset-index-v1, export-manifest-v1
+├── 16px\                        One folder per size, ascending
+│   ├── index.json               If `json`: the elements at 16 px (format B)
+│   ├── index.csv                If `csv`
+│   ├── catalogue.html           If `catalogue`
+│   └── blocks\ items\ …         PNG, according to layout
+├── 32px\ …
+└── 128px\ …
+```
+
+Each `<N>px\` folder opens like an export of one size (the SDK's `openLibrary` takes it; it has no
+`export.json` of its own). `export.json` gains `sizes` (the sides, ascending; `size` is the largest)
+and `contents.sizes` (one entry per size: `size`, `folder`, and the paths of its `index`, `csv` and
+`catalogue`, or null); its root `contents.index`, `csv`, `catalogue` and `sprites` are null.
+`counts.assets` counts the elements once; `files` and `bytes` count every file but `export.json`.
+Sprite sheets keep a profile of one size. **An export of one size is unchanged, byte for byte**: it is
+still written `mas.export` 1.0, without `sizes`.
 
 **`index.json` of the export**: format B, valid for `asset-index-v1`. It contains only the
 exported elements (profile filters and user choice), in the order of B.2, with `path`, `width`,
@@ -657,7 +702,11 @@ What `openLibrary` does:
   `neededSdk` field say which SDK to take, for example `2.x`), invalid content
   (`SdkValidationError`, which names the file and the field) and any path that would leave the
   folder (`SdkPathError`); ignores unknown fields and reads any minor of major 1 (B.3);
-- if given the folder of a collection instead of its `LIBRARY`, the error message says so.
+- if given the folder of a collection instead of its `LIBRARY`, the error message says so;
+- since SDK 1.1.0 (D-154), reads `sizes` and `contents.sizes` of `export.json` 1.1 and the
+  `profile.sizes` of an export profile; given the root of an export of several sizes, which has no
+  `index.json`, it throws a message that names the `<N>px` folders to open, each of which opens
+  like an export of one size.
 
 It does not verify the images' fingerprints (that is the job of `mas library verify`). It never
 leaves the folder, even through a link: the real path (symbolic links and junctions followed) of
@@ -728,3 +777,8 @@ refused any change to these three schemas as
 long as their version has not changed. Any change follows B.3: adding an optional field makes a
 minor (1.1), which SDK 1.x reads; any incompatible change makes a major (2.0), with a new `-v2`
 schema and an SDK 2.x.
+
+**Minor 1.1 (wave U3, D-153 and D-154).** `collection.json` 1.1 adds the optional `profile.sizes`
+(A.5) and `export.json` 1.1 adds the optional `sizes` and `contents.sizes` (C.2); both are written
+1.1 only when they hold several sizes, and 1.0 otherwise, byte for byte as before. The schema
+`export-manifest-v1` gains these optional fields; the index and the sprite sheets are unchanged.

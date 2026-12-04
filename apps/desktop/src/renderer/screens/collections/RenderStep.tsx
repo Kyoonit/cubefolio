@@ -1,14 +1,23 @@
-// Third step of the wizard: how the images are drawn. Size, supersampling, enchantment glint,
+// Third step of the wizard: how the images are drawn. Sizes (one or several: the largest is rendered
+// by the game, the smaller ones are derived by the exports, D-153), supersampling, enchantment glint,
 // entity scale and margin, starting from Settings' render defaults or the default profile.
 import { ENTITY_SCALE_MODES, GLINT_MODES, MAX_PADDING_PERCENT, SUPERSAMPLE_FACTORS } from '@mas/contracts'
 import { useTranslation } from 'react-i18next'
-import { Select } from '../../components/Select.tsx'
 import { TextField } from '../../components/TextField.tsx'
+import { SizeChecks } from '../exports/SizeChecks.tsx'
+import { sizeRatio } from '../exports/sizeLogic.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { formatNumber } from './format.ts'
+import { formatList, formatNumber } from './format.ts'
 import { errorOf } from './reasonText.ts'
 import './screens.css'
-import { sizeChoices, type ProfileRender, type StepErrors, type WizardDraft } from './wizardLogic.ts'
+import {
+  chooseSize,
+  sizeChoices,
+  unevenDraftSizes,
+  type ProfileRender,
+  type StepErrors,
+  type WizardDraft,
+} from './wizardLogic.ts'
 
 export interface RenderStepProps {
   readonly draft: WizardDraft
@@ -25,24 +34,52 @@ export function RenderStep({ draft, onChange, errors, fromSettings }: RenderStep
   const language = i18n.language
   const { render } = draft
   const setRender = (next: Partial<ProfileRender>) => onChange({ ...draft, render: { ...render, ...next } })
+  const several = draft.sizes.length >= 2
+  const uneven = unevenDraftSizes(draft)
+  const masterText = t('wizard.render.sizeValue', { size: formatNumber(language, render.size) })
 
   return (
     <div className="mas-wizard">
       <p className="mas-page__muted">
         {fromSettings ? t('wizard.render.fromSettings') : t('wizard.render.fromDefault')}
       </p>
-      <div className="mas-wizard__fields">
-        <Select
-          label={t('wizard.render.size')}
-          value={String(render.size)}
-          options={sizeChoices(render.size).map((size) => ({
-            value: String(size),
+      <SizeChecks<number>
+        legend={t('wizard.render.sizes')}
+        options={sizeChoices(draft).map((size) => {
+          const chosen = several && draft.sizes.includes(size)
+          return {
+            value: size,
             label: t('wizard.render.sizeValue', { size: formatNumber(language, size) }),
-          }))}
-          onChange={(value) => setRender({ size: Number(value) })}
-          hint={t('wizard.render.sizeHint')}
-          {...errorOf(t, errors.size)}
-        />
+            ...(!chosen
+              ? {}
+              : {
+                  description: size === render.size ? t('wizard.render.sizeMaster') : t('wizard.render.sizeDerived'),
+                }),
+          }
+        })}
+        chosen={draft.sizes}
+        onToggle={(size, on) => onChange(chooseSize(draft, size, on))}
+        hint={several ? t('wizard.render.sizesHintSeveral', { size: masterText }) : t('wizard.render.sizesHint')}
+        {...(uneven.length === 0
+          ? {}
+          : {
+              warning: t('wizard.render.sizesUneven', {
+                count: uneven.length,
+                sizes: formatList(
+                  language,
+                  uneven.map((size) =>
+                    t('wizard.render.sizeRatio', {
+                      size: formatNumber(language, size),
+                      ratio: formatNumber(language, sizeRatio(render.size, size)),
+                    }),
+                  ),
+                ),
+                master: masterText,
+              }),
+            })}
+        {...errorOf(t, errors.size)}
+      />
+      <div className="mas-wizard__fields">
         <TextField
           label={t('wizard.render.padding')}
           value={draft.paddingText}

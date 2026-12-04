@@ -13,6 +13,7 @@ import {
 } from './assetFormat.ts'
 import { AssetIndexCollectionSchema } from './assetIndex.ts'
 import { ExportManifestScopeSchema, ExportProfileSchema } from './exportProfile.ts'
+import { SIZE_FOLDER_PATTERN } from './sizes.ts'
 import { SPRITE_SHEETS_DIR, SPRITE_SHEETS_FILE } from './spriteSheets.ts'
 
 const count = z.int().min(0)
@@ -47,8 +48,16 @@ export const ExportManifestSchema = z
     /** The profile as used, `zip` included when the command changed it. */
     profile: ExportProfileSchema,
     scope: ExportManifestScopeSchema,
-    /** Side of the exported images in pixels (the collection's size for a profile of size `source`). */
+    /**
+     * Side of the exported images in pixels (the collection's size for a profile of size `source`);
+     * for an export of several sizes, the largest of `sizes`.
+     */
     size: z.int().min(1),
+    /**
+     * mas.export 1.1 (D-154): the sides of an export of several sizes, ascending, each written to its
+     * folder `<N>px/` (contents.sizes). Absent for an export of one size.
+     */
+    sizes: z.array(z.int().min(1)).min(2).optional(),
     counts: z.object({
       /** Elements exported. */
       assets: count,
@@ -65,13 +74,50 @@ export const ExportManifestSchema = z
       catalogue: z.literal(EXPORT_FILES.catalogue).nullable(),
       /** `schema/<name>.schema.json` of each public format the export holds, export-manifest-v1 included. */
       schemas: z.array(z.string().regex(/^schema\/[a-z0-9-]+\.schema\.json$/)).min(1),
+      /**
+       * mas.export 1.1, an export of several sizes only (D-154): one entry per size, ascending. Each
+       * folder holds the images of that size (by layout) and, when asked, its own index.json,
+       * index.csv and catalogue.html, so that it opens like an export of one size; `index`, `csv`
+       * and `catalogue` above are then null.
+       */
+      sizes: z
+        .array(
+          z.object({
+            size: z.int().min(1),
+            /** `<N>px`. */
+            folder: z.string().regex(SIZE_FOLDER_PATTERN),
+            /** `<N>px/index.json`, or null. */
+            index: z.string().nullable(),
+            csv: z.string().nullable(),
+            catalogue: z.string().nullable(),
+          }),
+        )
+        .min(2)
+        .optional(),
     }),
+  })
+  .superRefine((manifest, ctx) => {
+    const several = manifest.sizes !== undefined
+    if (several !== (manifest.contents.sizes !== undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'sizes and contents.sizes are given together', path: ['sizes'] })
+    }
+    if (manifest.sizes !== undefined && manifest.sizes.at(-1) !== manifest.size) {
+      ctx.addIssue({ code: 'custom', message: 'size is the largest of sizes', path: ['size'] })
+    }
   })
   .meta({
     title: 'MAS export manifest',
     description: 'export.json of a Minecraft Asset Studio export (mas.export 1.x, docs/ASSET_FORMAT.md, C.2).',
   })
 export type ExportManifest = z.infer<typeof ExportManifestSchema>
+
+/**
+ * The `formatVersion` export.json is written with (D-154): `1.1` for an export of several sizes,
+ * `1.0` otherwise, so that an export of one size stays byte for byte what 1.0 wrote.
+ */
+export function exportManifestFormatVersion(sizes: readonly number[] | undefined): '1.0' | '1.1' {
+  return sizes === undefined ? '1.0' : '1.1'
+}
 
 /** Reads export.json (B.3): any 1.x, unknown fields ignored, another major refused clearly. */
 export function parseExportManifest(value: unknown): ExportManifest {

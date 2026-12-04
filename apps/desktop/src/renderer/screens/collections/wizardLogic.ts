@@ -13,6 +13,7 @@ import {
   MAX_CANVAS_SIZE,
   MAX_COLLECTION_ID_LENGTH,
   MAX_PADDING_PERCENT,
+  MAX_SIZES,
   MIN_CANVAS_SIZE,
   type AssetCategory,
   type CollectionKind,
@@ -20,6 +21,7 @@ import {
   type VersionsList,
 } from '@mas/contracts'
 import { type IpcPayload } from '@mas/contracts/ipc'
+import { masterSize, sizeOptions, toggleSize, unevenSizes } from '../exports/sizeLogic.ts'
 import { type Line } from './generationLogic.ts'
 
 export type ProfileRender = CollectionProfile['render']
@@ -35,8 +37,6 @@ export const CATEGORY_VIEW: Readonly<Record<AssetCategory, RenderView>> = CATEGO
 /** The language of the names that every collection has (the profile always lists it). */
 export const BASE_LANGUAGE = 'en_us'
 
-export const SIZE_CHOICES: readonly number[] = [128, 256, 512, 1024, 2048]
-
 export const WIZARD_STEPS = ['version', 'content', 'render', 'recap'] as const
 export type WizardStepId = (typeof WIZARD_STEPS)[number]
 
@@ -50,6 +50,11 @@ export interface WizardDraft {
   readonly id: string
   readonly idEdited: boolean
   readonly render: ProfileRender
+  /**
+   * The sizes the collection is wanted at, ascending (wave U3, D-153): the largest is `render.size`,
+   * rendered by the game; the others are derived by the exports. One size is the usual case.
+   */
+  readonly sizes: readonly number[]
   /** The margin as typed (a comma is read as the decimal mark). */
   readonly paddingText: string
   readonly include: ProfileInclude
@@ -68,6 +73,7 @@ export function initialDraft(renderDefaults: ProfileRender | null | undefined = 
     id: '',
     idEdited: false,
     render: { ...render, cameras: [...render.cameras] },
+    sizes: [render.size],
     paddingText: String(render.paddingPercent),
     include: { ...DEFAULT_COLLECTION_PROFILE.include },
     languages: [...DEFAULT_COLLECTION_PROFILE.languages],
@@ -291,9 +297,29 @@ export function removeLanguage(languages: readonly string[], code: string): read
 
 // ---- render
 
-/** The sizes offered: the usual ones, and the default size when it is another. */
-export function sizeChoices(current: number): number[] {
-  return [...new Set([...SIZE_CHOICES, current])].sort((a, b) => a - b)
+/** The sizes offered: SIZE_PRESETS, and a size of the draft outside them (Settings' default set by the command line). */
+export function sizeChoices(draft: Pick<WizardDraft, 'sizes'>): number[] {
+  return sizeOptions(draft.sizes)
+}
+
+/**
+ * Turns one size on or off. The largest size chosen becomes `render.size` (the game renders it);
+ * with no size left, `render.size` stays as it was and the step says to choose one.
+ */
+export function chooseSize(draft: WizardDraft, size: number, on: boolean): WizardDraft {
+  const sizes = toggleSize(draft.sizes, size, on)
+  const master = masterSize(sizes)
+  return { ...draft, sizes, render: master === null ? draft.render : { ...draft.render, size: master } }
+}
+
+/** The derived sizes of the draft whose ratio to the largest is not a whole number (a warning, not an error). */
+export function unevenDraftSizes(draft: Pick<WizardDraft, 'sizes'>): number[] {
+  return unevenSizes(draft.sizes)
+}
+
+/** The `sizes` of the profile: absent for one size (collection.json stays 1.0), the list for several. */
+export function profileSizesOf(sizes: readonly number[]): { readonly sizes?: number[] } {
+  return sizes.length >= 2 ? { sizes: [...sizes].sort((a, b) => a - b) } : {}
 }
 
 /** "4", "4.5" or "4,5"; null when it is not a number. */
@@ -362,7 +388,12 @@ export function contentStepErrors(draft: WizardDraft): StepErrors {
 export function renderStepErrors(draft: WizardDraft): StepErrors {
   const errors: Partial<Record<WizardField, Line>> = {}
   const { size } = draft.render
-  if (!Number.isInteger(size) || size < MIN_CANVAS_SIZE || size > MAX_CANVAS_SIZE) {
+  if (draft.sizes.length === 0) errors.size = error('sizesNone')
+  else if (draft.sizes.length > MAX_SIZES) errors.size = error('sizesTooMany', { max: MAX_SIZES })
+  else if (
+    draft.sizes.some((item) => !Number.isInteger(item) || item < MIN_CANVAS_SIZE || item > MAX_CANVAS_SIZE) ||
+    size !== masterSize(draft.sizes)
+  ) {
     errors.size = error('sizeRange', { min: MIN_CANVAS_SIZE, max: MAX_CANVAS_SIZE })
   }
   const padding = parsePercent(draft.paddingText)
@@ -408,6 +439,7 @@ export function buildCreatePayload(draft: WizardDraft, context: VersionContext):
     languages: [...draft.languages],
     compare: { ...DEFAULT_COLLECTION_PROFILE.compare },
     resourcePacks: [],
+    ...profileSizesOf(draft.sizes),
   }
   if (!CollectionProfileSchema.safeParse(profile).success) return null
   return { id: draft.id, name: draft.name.trim(), kind: draft.kind, minecraftVersion: draft.version, profile }

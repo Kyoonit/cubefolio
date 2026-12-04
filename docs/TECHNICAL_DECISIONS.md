@@ -3472,6 +3472,137 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
 - The uninstaller still does not delete it. Deleting it on the uninstall question's Yes stays the
   owner's choice (D-106, "Left to the owner").
 
+### D-153 — One list of sizes, and a collection wanted at several sizes (collection.json 1.1)
+
+**Status: Accepted (wave U3, 4 December 2026)**: answers A-6 and A-7 of `docs/MAJOR_UPDATE_PLAN.md`.
+
+- **One list.** `SIZE_PRESETS` (`packages/contracts/src/sizes.ts`): 16, 32, 48, 64, 128, 256, 512,
+  1,024 and 2,048 px. The wizard, Settings and the exports offer it, plus a size a file already
+  holds outside it (never dropped silently); the three lists of the window (`SIZE_CHOICES`,
+  `RENDER_SIZES`, `EXPORT_SIZES`) are gone. Files and the command line still take any integer from
+  16 to 2,048.
+- **Several sizes.** `profile.sizes` (2 to 9, ascending, the largest equal to `render.size`) records
+  the sizes a collection is wanted at. The game renders each element once, at the largest (C-3):
+  that master image is the only one in `LIBRARY\`, whose layout does not change; the smaller sizes
+  are derived by the exports (D-154). Absent: one size, as before.
+- **Format.** `FILE_FORMATS.collection.version` is 1.1, but a collection.json is written 1.1 only
+  when it holds `sizes` (`collectionFormatVersion`); a collection of one size is still written 1.0,
+  so `1.0.0-beta.1` can still change it. Duplicate and freeze keep the source's version, raised to
+  1.1 when `sizes` is present; a 1.1 file is not "newer" for this version. An older version reads a
+  1.1 collection but refuses to change it (B.3).
+- **Checks.** `validateProfile` reports the rules of `sizes` as errors, and warns for each derived
+  size that does not divide the master (at 48 px from 512 px the pixels of flat items no longer fall
+  on the grid); the wizard shows the same warning, never a block.
+- **Window.** The wizard's render step picks one size or several; the largest is marked "Rendered by
+  Minecraft", the others "Derived by the exports"; `profile.sizes` is sent only for two or more. One
+  picker, `SizeChecks` (`screens/exports/sizeLogic.ts`), serves the wizard, the export panel and the
+  profile form. `mas collection create --sizes 32,128,512` does the same.
+- **Limits.** The sizes are chosen at creation: there is no command to change them later, and a
+  size larger than the master needs a new collection rendered at that size (a regeneration of the
+  whole collection, which needs the owner's approval under I-6, is not offered in U3).
+
+### D-154 — An export of several sizes (export.json 1.1)
+
+**Status: Accepted (wave U3, 4 December 2026)**: extends D-92 to D-96.
+
+- **Request.** A profile's `sizes` (2 to 9, pixels or `source`, `size` left at `source`), the
+  request's `sizes` (the window's choice, `withExportSizes`), or `mas export run --sizes 16,32,source`.
+  Sprite sheets keep a profile of one size (refused: `invalid-profile`, or `invalid-request` for a
+  window request). `source` is the collection's `render.size`; the sides are sorted and
+  deduplicated, and a list that leaves one side (`source` and the collection's own size) is an export
+  of one size.
+- **Layout.** One folder `<N>px\` per size, ascending, each laid out like an export of one size (the
+  images by layout and, when the formats ask, its own `index.json`, `index.csv` and
+  `catalogue.html`), without an `export.json` of its own; at the root, `schema\` and `export.json`
+  1.1, written last (D-93). ZIP: the same tree. `export.json` gains `sizes` (`size` is the largest)
+  and `contents.sizes`; the root's `contents.index`, `csv`, `catalogue` and `sprites` are null;
+  `counts.assets` counts elements once.
+- **Derivation.** Each element's master is read once, checked against its SHA-256, decoded once,
+  and every size is reduced from it directly by `resizeToFit` (never from another reduced size),
+  then checked against `fittedSize` (a mismatch stops the export, `write-failed`), written and
+  dropped: memory is bounded by one element. One `upscale` problem per size larger than the master.
+- **One size unchanged.** An export of one size writes the same files with the same bytes, and
+  `export.json` 1.0 without `sizes` (`exportManifestFormatVersion`). Proved by a test, and by a
+  comparison of five profiles before and after the change (folder and ZIP): every file identical.
+  Only the copy of `schema\export-manifest-v1.schema.json` gains the optional 1.1 fields.
+- **Plan.** `ExportPlan.sizes` (null for one size); files, bytes and ZIP limits count every size.
+- **SDK 1.1.0.** Reads `sizes`, `contents.sizes` and `profile.sizes` (checked); `openLibrary` on
+  the root of an export of several sizes throws a message that names the folders to open; each
+  folder opens like an export of one size.
+- **Rejected.** An `export.json` in every size folder (duplicated, and a root without an index
+  still needs its own manifest); cascading reductions (128 → 64 → 32: rounding twice, no gain).
+- **Limits.** No sprite sheets with several sizes. A size folder opened alone has no `export.json`.
+
+### D-155 — An export kept in step with its collection
+
+**Status: Accepted (wave U3, 4 December 2026)**: the "sized output kept in step" of section 4 of
+`docs/MAJOR_UPDATE_PLAN.md`.
+
+- **Where.** `settings.json`, `exports.keptOutputs` (`KeptOutputSchema`: real path of the library,
+  collection, profile name, optional sizes, destination, ZIP, `since`, `lastRun`), at most 50, unique
+  by library, collection and destination (case ignored). The destination is a path of one computer:
+  never in the library.
+- **Keeping.** The export panel's "Keep this export in step with the collection" (whole collection
+  only) sends `keepInStep: true`; the line is written only once that export succeeded. Keeping the
+  same destination again updates the line. `too-many-kept-outputs` past 50; `settings-not-written`
+  when the export is written but the line could not be.
+- **Refresh.** After each successful `collections.integrate` in the window, the engine exports every
+  kept output of that library and collection again, one after the other, each as a normal export
+  operation (it shows in the operation list), with `replace: true`: core replaces only a previous
+  export (moved aside then to the Recycle Bin, D-93) and writes an absent or empty folder; anything
+  else is refused and recorded. `lastRun` records when, whether it succeeded and why not. Every
+  settings write replaces only `exports.keptOutputs`.
+- **Stopping.** The collection page lists its kept outputs ("Exports kept in step") with the last
+  run; "Stop keeping in step" asks first, removes the line (`exports.forget`) and leaves the files.
+- **Limits.** The command line never refreshes kept outputs. A refresh cut by the engine stopping
+  is not resumed. An export of the same collection already running makes that kept output fail
+  (recorded). A profile deleted later makes its kept output fail until it is forgotten. The export
+  panel opened from the explorer offers "The collection's sizes" only once the collection's detail
+  was read in the window.
+
+### D-156 — "Reduce animations"
+
+**Status: Accepted (wave U3, 4 December 2026)**.
+
+- `settings.desktop.reduceMotion` (Settings, Appearance) or the system's
+  `prefers-reduced-motion: reduce` turns the window's motion off. The shell writes
+  `<html data-reduce-motion="true">` beside `data-theme`; `base.css` and `components.css` apply to
+  that attribute exactly the rules they apply under the media query, and `prefersReducedMotion()`
+  follows it. The render feed (D-157) then shows its tiles in place.
+
+### D-157 — The studio's live render feed and its stages
+
+**Status: Accepted (wave U3, 4 December 2026)**: answers A-8.
+
+- **Snapshot.** `StudioSnapshot.stages` (`render`, `check`, `integrate`, `export`, each `pending`,
+  `running`, `done`, `failed` or `none`); each `recent` tile gains `seq` (the agent's answer number
+  in the run, failures counted), `render`, `category` (null until known) and `source` (`vanilla`;
+  packs and mods in U6). At most 24 tiles.
+- **Stages, from engine reports only.** `render` runs during enumeration, planning and rendering;
+  `check` during comparison, staging and report. Success: both done; `integrate` pending when
+  something was staged, else `none`; `export` pending when there are kept outputs too. Failure: the
+  running stage fails, the later ones are `none`. A stopped (resumable) run puts the running stage
+  back to `pending`. The integration and the kept outputs' refresh report `integrate` and `export`
+  for the collection of the run shown (`StudioObserver.followUp`).
+- **A-8.** "Always empty" was not reproduced: the audit cited a placeholder replaced at every
+  snapshot. The real defects: in an update or a regeneration the plan read and the enumeration
+  raced, and the totals by type and category could cover the whole collection instead of the
+  elements rendered; the generation path relied on the order of core's reports; tiles had no
+  category. Now an update or a regeneration counts the plan's `toRender` entries, a generation its
+  waiting plan or its jobs over the enumeration, and an update's enumeration is never counted.
+- **Feed.** A tile enters when a snapshot holds a larger `seq`; no timer adds or fakes one. The new
+  tiles of one snapshot enter oldest first, spaced by `min(1 / ratePerSecond, 250 ms / count)`, by a
+  CSS animation of opacity and scale (200 ms) delayed per tile; nothing moves unless the client is
+  rendering, nor under D-156. A grid that wraps, never a strip that scrolls. The progress section
+  shows planned, done, remaining, rendered, failed, rate, time left, the bars by type and by
+  category, the four stages and the source.
+- **Development pages.** Scenario `rendering` (`dev/app.html?scenario=rendering`): a first
+  generation of every element of 26.3 for about four minutes; three browser checks (at most 24
+  tiles, opacity and transform only, no animation under either reduced-motion switch).
+- **Limits.** More than 24 answers in one snapshot replace the whole feed (the truth of a fast
+  render). A resumed session counts per type and category only the jobs answered since the resume.
+  A regeneration whose images are identical has nothing to integrate (`none`).
+
 ---
 
 ## Part 3 — Tool versions at design time

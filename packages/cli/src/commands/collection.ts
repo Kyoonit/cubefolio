@@ -20,8 +20,10 @@ import {
   ENTITY_SCALE_MODES,
   GLINT_MODES,
   MAX_CANVAS_SIZE,
+  MAX_SIZES,
   MIN_CANVAS_SIZE,
   RENDER_TYPES,
+  sortedSizes,
   TRACKS_LATEST_RELEASE,
   TROPICAL_FISH_MODES,
   type CollectionKind,
@@ -66,7 +68,7 @@ import { regenerateCommand } from './update.ts'
 export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|duplicate|regenerate> [options]
 
   mas collection create <id> --type ${COLLECTION_KINDS.join('|')} --version <version> [--name <name>]
-                        [--size 512] [--supersample 1|2|4] [--glint ${GLINT_MODES.join('|')}] [--padding <percent>]
+                        [--size 512 | --sizes 32,128,512] [--supersample 1|2|4] [--glint ${GLINT_MODES.join('|')}] [--padding <percent>]
                         [--kinds ${RENDER_TYPES.join(',')}] [--categories all|<category,...>]
                         [--cameras ${CAMERA_PRESETS.join(',')}] [--entity-scale ${ENTITY_SCALE_MODES.join('|')}]
                         [--include-babies] [--tropical-fish ${TROPICAL_FISH_MODES.join('|')}] [--languages en_us,fr_fr]
@@ -75,7 +77,9 @@ export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|
       Creates an empty collection (revision 0) with its profile, validated first: a version the
       studio can render, ${MIN_CANVAS_SIZE} to ${MAX_CANVAS_SIZE} px, renders that each keep a category, languages,
       comparison thresholds (at most ${COMPARE_LIMITS.maxChannelDelta} per channel, ${COMPARE_LIMITS.maxDifferentPixelsPercent} % of the pixels). Options left out keep
-      the default profile. Its folder is collections/<name>, named after the display name (the
+      the default profile. --sizes names the sizes the collection is wanted at (at most ${String(MAX_SIZES)}):
+      the game renders the largest, the render size, and exports derive the others from it.
+      Its folder is collections/<name>, named after the display name (the
       id when --name is left out); refused when another collection or folder has it (case
       ignored), with a free name suggested. Its first generation is "mas update preview --collection <id>".
   mas collection list [--library <folder>] [--json]
@@ -106,6 +110,7 @@ const CREATE_OPTIONS = {
   version: { type: 'string' },
   name: { type: 'string' },
   size: { type: 'string' },
+  sizes: { type: 'string' },
   supersample: { type: 'string' },
   glint: { type: 'string' },
   padding: { type: 'string' },
@@ -142,13 +147,13 @@ function nameOption(text: string): string {
   return name
 }
 
-type CreateValues = {
+export type CreateValues = {
   readonly [K in keyof typeof CREATE_OPTIONS]?:
     ((typeof CREATE_OPTIONS)[K] extends { type: 'boolean' } ? boolean : string) | undefined
 }
 
 /** The default profile, with what the options change. The engine validates the result. */
-function profileFrom(kind: CollectionKind, values: CreateValues): unknown {
+export function profileFrom(kind: CollectionKind, values: CreateValues): unknown {
   const base = defaultProfile(kind)
   const render: Record<string, unknown> = { ...base.render }
   const include: Record<string, unknown> = { ...base.include }
@@ -156,6 +161,17 @@ function profileFrom(kind: CollectionKind, values: CreateValues): unknown {
   const profile: Record<string, unknown> = { ...base, render, include, compare }
   const usage = COLLECTION_USAGE
   if (values.size !== undefined) render['size'] = numberOption('size', values.size, usage, true)
+  if (values.sizes !== undefined) {
+    // The largest is the render size (D-153); one size is a collection of one size, without `sizes`.
+    const sizes = sortedSizes(listOption(values.sizes).map((text) => numberOption('sizes', text, usage, true)))
+    const largest = sizes.at(-1)
+    if (largest === undefined) throw new UsageError('--sizes names no size', usage)
+    if (values.size !== undefined && render['size'] !== largest) {
+      throw new UsageError('--size is the largest of --sizes, the size the game renders: leave --size out', usage)
+    }
+    render['size'] = largest
+    if (sizes.length > 1) profile['sizes'] = sizes
+  }
   if (values.supersample !== undefined) {
     render['supersample'] = Number(choiceOption('supersample', values.supersample, ['1', '2', '4'], usage))
   }
@@ -207,6 +223,14 @@ function describeProfile(profile: CollectionProfile): string {
       'Render',
       `${render.size} px, supersample ${render.supersample}, glint ${render.glint}, padding ${render.paddingPercent} %`,
     ],
+    ...(profile.sizes === undefined
+      ? []
+      : [
+          ['Sizes', `${profile.sizes.join(', ')} px; the largest rendered, the others derived by exports`] as [
+            string,
+            string,
+          ],
+        ]),
     ['Renders', `${renders.join(', ')}; categories ${categories}`],
     [
       'Entities',

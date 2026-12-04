@@ -29,8 +29,10 @@ import { isIntegrable, waitingPreview } from './collectionCommands.ts'
 import { assertVersionFree, startWithVersion } from './gameVersions.ts'
 import { pregenerateInBackground } from './explorerCommands.ts'
 import { collectionDir, openReadyLibrary, summaryOf } from './libraryAccess.ts'
+import { refreshKeptOutputs } from './exportCommands.ts'
+import { collectionHasKeptOutputs } from './keptOutputs.ts'
 import type { OperationContext } from './operations.ts'
-import { observeGameRun } from './studioObserver.ts'
+import { hasStaged, observeGameRun, studioOf } from './studioObserver.ts'
 
 /** Bytes when every size is known, files otherwise. Each download phase starts again from zero. */
 export function downloadProgress(progress: DownloadProgress): OperationProgress {
@@ -96,6 +98,7 @@ export const collectionOperations = {
       )
     }
     assertVersionFree(ctx, version, `generate "${id}"`, (kind) => kind === 'install')
+    const hasKeptOutputs = await collectionHasKeptOutputs(settings, root, id)
     const started = startWithVersion(ctx, version, {
       kind: 'generate',
       collectionId: id,
@@ -113,6 +116,7 @@ export const collectionOperations = {
             version,
             collectionDir: dir,
             profile: manifest.profile,
+            hasKeptOutputs,
           },
           async (studio) => {
             const startedAt = Date.now()
@@ -149,6 +153,7 @@ export const collectionOperations = {
               status = decided.plan.status
               counts = decided.counts
             }
+            studio.staged(hasStaged(preview.counts))
             return {
               schema: CLI_OUTPUT_SCHEMA_VERSION,
               library: root,
@@ -194,16 +199,25 @@ export const collectionOperations = {
       cancellable: false,
       run: async (op) => {
         op.commit()
+        studioOf(ctx).followUp(id, 'integrate', 'running')
         const result = await integrateCollection(
           { library: root, collection: id, confirm: true },
           workflowEnv(ctx, op, false),
         )
         return integrateOutput(root, dir, result)
       },
-      onFinished: () => {
+      onFinished: (snapshot) => {
         ctx.emit('library.changed', { collectionIds: [id] })
+        const integrated = snapshot.state === 'succeeded'
+        studioOf(ctx).followUp(id, 'integrate', integrated ? 'done' : 'failed')
         // The explorer's thumbnails of the new images, made while the user looks elsewhere (D-82).
         void pregenerateInBackground(ctx, id)
+        // Wave U3 (D-155): the exports kept in step with the collection are made again.
+        if (integrated) {
+          refreshKeptOutputs(ctx, id).catch((error: unknown) => {
+            ctx.log(`the kept outputs of "${id}" could not be exported again`, error)
+          })
+        }
       },
     })
     return { operationId: started.id }

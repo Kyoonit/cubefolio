@@ -16,6 +16,7 @@ import type {
   ExportInclude,
   ExportManifest,
   ExportProfile,
+  ExportSizeFolder,
   Generator,
   RenderSettings,
   Sprite,
@@ -407,14 +408,31 @@ function readSpriteSettings(r: FieldReader, value: Json, where: string): SpriteS
   })
 }
 
+/** `sizes` of a profile (mas.export 1.1), when present: sides in pixels or `source`. */
+function readProfileSizes(r: FieldReader, value: Json, where: string): readonly ('source' | number)[] | undefined {
+  if (r.get(value, 'sizes') === undefined) return undefined
+  const list = r.array(value, 'sizes', where)
+  return Object.freeze(
+    list.map((size, i): 'source' | number => {
+      if (size === 'source') return size
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 1) {
+        r.fail(at(at(where, 'sizes'), i), 'an integer of at least 1 or "source"', size)
+      }
+      return size
+    }),
+  )
+}
+
 function readProfile(r: FieldReader, record: Json): ExportProfile {
   const value = r.child(record, 'profile', '')
   const w = 'profile'
   const size = r.get(value, 'size')
+  const sizes = readProfileSizes(r, value, w)
   return Object.freeze({
     name: r.string(value, 'name', w),
     label: r.nullableString(value, 'label', w),
     size: size === 'source' ? 'source' : r.integer(value, 'size', w, 1),
+    ...(sizes === undefined ? {} : { sizes }),
     layout: r.string(value, 'layout', w),
     include: readInclude(r, r.child(value, 'include', w), at(w, 'include')),
     formats: r.strings(value, 'formats', w),
@@ -434,7 +452,57 @@ function readContentPath(r: FieldReader, record: Json, key: string, where: strin
   return value
 }
 
-/** Reads the value of an export.json: any 1.x (B.3). */
+/** `sizes` of export.json (mas.export 1.1), when present: two sides or more, ascending, the last being `size`. */
+function readManifestSizes(r: FieldReader, record: Json, size: number): readonly number[] | undefined {
+  if (r.get(record, 'sizes') === undefined) return undefined
+  const list = r.array(record, 'sizes', '')
+  const sizes = list.map((side, i) => {
+    if (typeof side !== 'number' || !Number.isSafeInteger(side) || side < 1) {
+      r.fail(at('sizes', i), 'an integer of at least 1', side)
+    }
+    return side
+  })
+  if (sizes.length < 2) r.fail('sizes', 'a list of at least two sizes', list)
+  sizes.forEach((side, i) => {
+    if (i > 0 && side <= (sizes[i - 1] ?? 0)) r.fail(at('sizes', i), `larger than the size before it`, side)
+  })
+  if (sizes.at(-1) !== size) r.fail('size', `the largest of sizes (${String(sizes.at(-1))})`, size)
+  return Object.freeze(sizes)
+}
+
+/** `contents.sizes` (mas.export 1.1): one folder per size of `sizes`, in the same order, paths inside the export. */
+function readSizeFolders(
+  r: FieldReader,
+  contents: Json,
+  sizes: readonly number[] | undefined,
+): readonly ExportSizeFolder[] | undefined {
+  const given = r.get(contents, 'sizes')
+  if (given === undefined && sizes === undefined) return undefined
+  if (given === undefined || sizes === undefined) {
+    r.fail('contents.sizes', 'given exactly when sizes is', given)
+  }
+  const list = r.array(contents, 'sizes', 'contents')
+  if (list.length !== sizes.length) r.fail('contents.sizes', `one entry per size (${String(sizes.length)})`, list)
+  return Object.freeze(
+    list.map((entry, i): ExportSizeFolder => {
+      const w = at(at('contents', 'sizes'), i)
+      const item = r.object(entry, w)
+      const size = r.integer(item, 'size', w, 1)
+      if (size !== sizes[i]) r.fail(at(w, 'size'), `the size ${String(sizes[i])} of sizes`, size)
+      const folder = readContentPath(r, item, 'folder', w)
+      if (folder === null || folder.includes('/')) r.fail(at(w, 'folder'), 'a folder name', folder)
+      return Object.freeze({
+        size,
+        folder,
+        index: readContentPath(r, item, 'index', w),
+        csv: readContentPath(r, item, 'csv', w),
+        catalogue: readContentPath(r, item, 'catalogue', w),
+      })
+    }),
+  )
+}
+
+/** Reads the value of an export.json: any 1.x (B.3); `sizes` and `contents.sizes` of 1.1 when present. */
 export function readExportManifest(value: unknown, file: string): ExportManifest {
   const formatVersion = checkHeader(value, file, 'exportManifest')
   const r: FieldReader = new FieldReader(file)
@@ -446,6 +514,9 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
   schemas.forEach((schema, i) => {
     if (!isSafeRelativePath(schema)) throw new SdkPathError(file, at(at('contents', 'schemas'), i), schema)
   })
+  const size = r.integer(record, 'size', '', 1)
+  const sizes = readManifestSizes(r, record, size)
+  const sizeFolders = readSizeFolders(r, contents, sizes)
   return Object.freeze({
     format: FORMATS.exportManifest,
     formatVersion,
@@ -459,7 +530,8 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
       categories: r.nullableStrings(scope, 'categories', 'scope'),
       keys: r.nullableInteger(scope, 'keys', 'scope', 1),
     }),
-    size: r.integer(record, 'size', '', 1),
+    size,
+    ...(sizes === undefined ? {} : { sizes }),
     counts: Object.freeze({
       assets: r.integer(counts, 'assets', 'counts', 0),
       files: r.integer(counts, 'files', 'counts', 0),
@@ -471,6 +543,7 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
       sprites: readContentPath(r, contents, 'sprites', 'contents'),
       catalogue: readContentPath(r, contents, 'catalogue', 'contents'),
       schemas,
+      ...(sizeFolders === undefined ? {} : { sizes: sizeFolders }),
     }),
   })
 }

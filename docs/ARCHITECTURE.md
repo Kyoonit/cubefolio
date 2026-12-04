@@ -470,6 +470,15 @@ categories, element keys or the explorer's current search, which the engine conv
 (panel, summary, result) opened from a collection's page and the explorer, and the "Export
 profiles" section of Settings. Detail: `apps/desktop/README.md`.
 
+**Sizes and kept outputs (wave U3).** A request may carry `sizes` (D-154), applied to the profile by
+`withExportSizes` before planning. `exports.run` with `keepInStep` records a kept output in
+`settings.json` once the export succeeded; `exports.kept` lists them and `exports.forget` removes
+one (with confirmation). After each successful `collections.integrate`, the engine
+(`src/engine/keptOutputs.ts`) exports that collection's kept outputs again, one export operation
+after the other, and records each run (D-155). The studio's observer (`studioObserver.ts`) derives
+the four stages of a run and the feed's tiles from the engine's reports only, and follows the
+integration and that refresh for the collection of the run shown (D-157).
+
 **Window routes** (`src/renderer/navigation/navigation.ts`, D-86): a union of fifteen
 screens; a route may carry what the screen opens (explorer filter, collection of the updates,
 reports filter), and the screen is remounted from scratch when these fields change

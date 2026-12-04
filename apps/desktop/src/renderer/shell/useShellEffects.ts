@@ -1,12 +1,14 @@
 // What the shell keeps in step with the stores: the first reads (once per application state, even
 // under StrictMode), Windows' dark mode, the theme of the settings, the reads sent
-// again once the engine has finished starting, and the page back at the top on each new screen.
+// again once the engine has finished starting, the setting that reduces animations (wave U3), and
+// the page back at the top on each new screen.
 import { useEffect, useState } from 'react'
 import { type Route } from '../navigation/navigation.ts'
 import { type AppState } from '../state/appState.ts'
 import { selectThemePreference } from '../state/settingsStore.ts'
 import { bindPrefersDark, type DarkModeQuery } from '../state/systemTheme.ts'
 import { useStore } from '../state/useStore.ts'
+import { applyReduceMotion } from '../styles/motion.ts'
 import { applyTheme } from '../styles/theme.ts'
 import { shouldRefreshOnReady } from './gate.ts'
 
@@ -54,6 +56,12 @@ export function useShellEffects(app: AppState, darkQuery: DarkModeQuery | null, 
   useEffect(() => {
     applyTheme(theme)
   }, [theme])
+
+  // Wave U3: the setting "Reduce animations", written on <html> beside the theme (base.css).
+  const reduceMotion = useStore(app.settings, (state) => state.view.data?.settings.desktop?.reduceMotion === true)
+  useEffect(() => {
+    applyReduceMotion(reduceMotion)
+  }, [reduceMotion])
 
   // The engine answers `engine-unavailable` while it starts: once it is ready, read again.
   useEffect(() => {

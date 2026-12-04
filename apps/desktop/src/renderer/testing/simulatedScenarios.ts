@@ -57,6 +57,12 @@ export const SIMULATED_SCENARIOS = [
   'library-missing',
   /** A first generation runs and advances until its images wait for integration. */
   'generating',
+  /**
+   * Wave U3: a first generation of every element of 26.3 runs from the start, so the Rendering
+   * Studio shows its live feed: tiles arrive at a steady rate while the game renders. The render
+   * lasts eight operation steps (`?step=` lengthens it; 300 ms each by default).
+   */
+  'rendering',
   /** A generation runs, the engine crashes, the main process restarts it. */
   'engine-crash',
   /** A journal left open by a cut is replayed shortly after start. */
@@ -99,6 +105,11 @@ export interface ScenarioScript {
   readonly recoverAfterListing: boolean
   /** Journals of earlier sessions the studio shows. */
   readonly sessions: readonly SessionSeed[]
+  /**
+   * How long the render of a game operation lasts, in ms, whatever the step (the engine turns it
+   * into steps, 8 at least); absent: 8 steps, about 2.5 s at the default 300 ms a step.
+   */
+  readonly renderMs?: number
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -654,6 +665,20 @@ function freshCurrent(): SimCollection {
   })
 }
 
+/** Every element of 26.3, never generated: the live render of the `rendering` scenario. */
+function renderingLibrary(): SimLibrary {
+  const item = collection({
+    id: 'vanilla-current',
+    name: 'Vanilla (current)',
+    kind: 'current',
+    version: '26.3',
+    createdAt: '2026-12-04T08:00:00Z',
+    profile: FULL,
+  })
+  item.folder = collectionFolderName(item.name)
+  return { collections: [item], orphans: [] }
+}
+
 /** 5,000 elements at 26.2 (tropical fish trimmed to the count), and a preview of 26.3 waiting. */
 function largeLibrary(): SimLibrary {
   const base = specsAt('26.2', EVERYTHING, { otherFish: 0 }).length
@@ -742,6 +767,14 @@ export function buildScenario(scenario: SimulatedScenario): ScenarioScript {
         crashAfterSteps: scenario === 'engine-crash' ? 9 : null,
       }
     }
+    case 'rendering':
+      return {
+        ...none,
+        world: world(settingsFor(), [[DEFAULT_LIBRARY_DIR, renderingLibrary()]]),
+        startGeneration: 'vanilla-current',
+        // About four minutes of render: time to watch the live feed.
+        renderMs: 240_000,
+      }
     case 'recovery': {
       const library = populatedLibrary()
       const current = library.collections[0]

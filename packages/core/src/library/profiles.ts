@@ -83,8 +83,9 @@ function fieldOf(path: readonly PropertyKey[]): string {
  * The problems of a profile for a new collection (wave 06, section 6.2): the schema of A.5 (size,
  * supersample, cameras, padding, categories, variants, languages, comparison thresholds), a version
  * the studio can render, categories that each have their render turned on and renders that each
- * keep a category, languages the version offers (when `languages` is given). A size that is not a
- * multiple of 16 is a warning. An empty list: the profile is valid.
+ * keep a category, languages the version offers (when `languages` is given), `sizes` ascending with
+ * `render.size` the largest (D-153). A size that is not a multiple of 16 is a warning, and so is each
+ * size of `sizes` that does not divide `render.size`. An empty list: the profile is valid.
  */
 export function validateProfile(profile: unknown, context: ProfileContext): ProfileProblem[] {
   const problems: ProfileProblem[] = []
@@ -106,6 +107,16 @@ export function validateProfile(profile: unknown, context: ProfileContext): Prof
       severity: 'warning',
       field: 'render.size',
       message: `${valid.render.size} is not a multiple of ${ICON_GRID}: the pixels of flat items will not fall on the grid`,
+    })
+  }
+  // Several sizes (D-153): each smaller size is derived from the master by area averaging (D-92),
+  // exact only for a whole ratio.
+  for (const size of valid.sizes ?? []) {
+    if (size === valid.render.size || valid.render.size % size === 0) continue
+    problems.push({
+      severity: 'warning',
+      field: 'sizes',
+      message: `${valid.render.size} is not a whole multiple of ${size}: at ${size} px, the pixels of flat items will not fall on the grid`,
     })
   }
 

@@ -358,7 +358,36 @@ the real game. Compare with the previous run. A regression becomes a fix branch.
 real-game, package, update and performance runs are retired
 ([D-137](TECHNICAL_DECISIONS.md#d-137--one-tree-the-project-folder-is-the-public-repository-the-tests-are-retired)).
 
-## 8. Reference documents
+## 8. Adding a rendering feature
+
+Wave U3 added the first features built on top of the rendered images rather than inside the agent:
+sizes derived from the master image, and the studio's live render feed. A new feature of that kind
+follows the same path.
+
+- **The game renders, the application derives.** Every image of `LIBRARY\` comes from the game
+  (I-1). What the application computes from it (a smaller size, a sprite sheet, a thumbnail) is
+  derived from that master image, never drawn otherwise, never enlarged, and its result is checked
+  (dimensions, visible pixels). A feature that needs a larger image needs a new render at that
+  size, approved first (I-6).
+- **One list of sizes.** The sizes offered are `SIZE_PRESETS` in `packages/contracts/src/sizes.ts`,
+  used by the wizard, Settings and the exports. Adding one is a change of that list, its unit test
+  (`packages/contracts/test/sizes.test.ts`), the user guide and `docs/ASSET_FORMAT.md` C.1; any
+  integer from 16 to 2,048 stays valid in files and on the command line.
+- **Formats grow by minor versions.** A new field is optional and written only when it is used
+  (`collectionFormatVersion`, `exportManifestFormatVersion`): a file that does not use it stays
+  byte for byte what the previous version wrote, and older versions keep reading and changing it.
+  Prove it with a test before and after, then run `npm run schemas:build`.
+- **The studio shows what the engine reports.** A new stage or counter is a field of
+  `StudioSnapshotSchema` (`packages/contracts/src/ipc/workflows.ts`) set by
+  `apps/desktop/src/engine/studioObserver.ts` from a real event, never from a timer; the simulated
+  engine (`apps/desktop/src/renderer/testing/simulatedStudio.ts`, scenario `rendering`) shows it on
+  the development pages, and the layout checks cover it. Motion uses transforms and opacity only,
+  stays bounded, and stops with "Reduce animations" or the system's reduced motion.
+- **Trial.** A real generation with the real game, isolated under `.mas-data\` with
+  `MAS_CONFIG_DIR`, `MAS_DATA_DIR` and `MAS_LIBRARY_DIR`, and the written files checked (dimensions,
+  transparency), as in the U3 report of `docs/MAJOR_UPDATE_PLAN.md`.
+
+## 9. Reference documents
 
 | Need | Document |
 |---|---|

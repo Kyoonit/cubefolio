@@ -40,6 +40,7 @@ import { buildScenario, DEFAULT_SCENARIO, type SimulatedScenario } from './simul
 import { SimStudio } from './simulatedStudio.ts'
 import { createWorkflows, type GameRun, type OperationSpec, type Step } from './simulatedWorkflows.ts'
 import {
+  addSizesDemo,
   CATALOG,
   CHOSEN_FOLDER,
   CONFIG_DIR,
@@ -101,6 +102,7 @@ const CONFIRMED_COMMANDS: ReadonlySet<string> = new Set([
   'collections.discard',
   'cache.clean',
   'exports.deleteProfile',
+  'exports.forget',
 ])
 
 function isConfirmed(payload: unknown): boolean {
@@ -135,6 +137,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   const script = buildScenario(scenario)
   const world = script.world
   world.engine = { ...world.engine, since: iso() }
+  // Wave U3: a collection of several sizes and its kept outputs, in the default scenario.
+  if (scenario === 'populated') addSizesDemo(world)
 
   const listeners = new Map<string, Set<(payload: unknown) => void>>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -320,6 +324,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         version: game.version,
         family: game.family,
         jobs: game.jobs,
+        keptOutputs: exports.hasKept(collectionId),
       },
       iso(),
     )
@@ -375,6 +380,9 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     running.set(id, operation)
     world.operations.set(id, snapshot)
     later(0, () => emit('operation.updated', snapshot))
+    // Wave U3 (D-157): an integration of the studio's shown run moves its `integrate` stage.
+    if (spec.kind === 'integrate' && spec.collectionId !== null)
+      studio.followUp(spec.collectionId, 'integrate', 'running', at)
     if (spec.game === null) later(stepMs, () => advance(id))
     else if (gameHolder === null) beginGame(id, operation)
     else gameQueue.push(id)
@@ -405,6 +413,15 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       store({ ...operation.snapshot, state: 'succeeded', updatedAt: at, finishedAt: at, result } as OperationSnapshot)
       if (operation.game !== null) studio.end({ state: 'succeeded' }, at)
       if (operation.changes.length > 0) changed([...operation.changes])
+      // Wave U3 (D-155, D-157): an integration that succeeded exports its collection again to each kept
+      // output; the studio's shown run follows both (`integrate`, then `export`).
+      const { kind, collectionId } = operation.snapshot
+      if (kind === 'integrate' && collectionId !== null) {
+        studio.followUp(collectionId, 'integrate', 'done', at)
+        later(0, () =>
+          exports.refreshKept(collectionId, (state) => studio.followUp(collectionId, 'export', state, iso())),
+        )
+      }
     } catch (error) {
       const failure = error instanceof SimError ? error.toIpcError() : toIpcError(error)
       store({
@@ -415,6 +432,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         error: failure,
       })
       if (operation.game !== null) studio.end({ state: 'failed', error: failure }, at)
+      const { kind, collectionId } = operation.snapshot
+      if (kind === 'integrate' && collectionId !== null) studio.followUp(collectionId, 'integrate', 'failed', at)
     }
     releaseGame(id)
   }
@@ -430,6 +449,10 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     // The next game operation on the collection resumes from the session's renders.
     if (state === 'interrupted' && played && collectionId !== null) world.interrupted.add(collectionId)
     store({ ...operation.snapshot, state, updatedAt: at, finishedAt: at, error, result: null })
+    // A stopped integration may run again (`pending`); an interrupted one failed.
+    if (kind === 'integrate' && collectionId !== null) {
+      studio.followUp(collectionId, 'integrate', state === 'cancelled' ? 'pending' : 'failed', at)
+    }
     if (played) {
       studio.end(
         state === 'cancelled'
@@ -453,6 +476,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   const workflows = createWorkflows({
     world,
     studio,
+    ...(script.renderMs === undefined ? {} : { renderSteps: Math.max(8, Math.round(script.renderMs / stepMs)) }),
     now,
     libraryDir,
     library,
@@ -693,10 +717,18 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       history(collection, 'create', `Created the ${kind} collection "${collection.id}".`, null)
       lib.collections.push(collection)
       changed([collection.id])
-      const warnings =
-        profile.render.size > 1024
+      const warnings = [
+        ...(profile.render.size > 1024
           ? [{ field: 'render.size', message: 'Images larger than 1024 pixels take much more space and time.' }]
-          : []
+          : []),
+        // Wave U3 (core library/profiles.ts): a derived size whose ratio to the master is not whole.
+        ...(profile.sizes ?? [])
+          .filter((size) => size < profile.render.size && profile.render.size % size !== 0)
+          .map((size) => ({
+            field: 'sizes',
+            message: `${String(size)} px is derived from ${String(profile.render.size)} px by a ratio that is not a whole number: its images may look slightly blurred.`,
+          })),
+      ]
       return {
         schema: CLI_OUTPUT_SCHEMA_VERSION,
         library: libraryDir(),

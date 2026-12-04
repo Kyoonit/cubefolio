@@ -212,8 +212,25 @@ class OpenedLibrary implements Library {
 }
 
 /**
+ * The folders of an export of several sizes (`16px`, `32px`…) that export.json lists, or null when
+ * the folder holds no readable export.json of several sizes.
+ */
+async function sizeFolders(root: string, realRoot: string): Promise<string[] | null> {
+  try {
+    const text = await readOptional(root, realRoot, FILES.manifest)
+    if (text === null) return null
+    const folders = readExportManifest(parseJson(text, FILES.manifest), FILES.manifest).contents.sizes
+    return folders === undefined ? null : folders.map((entry) => entry.folder)
+  } catch {
+    // An unreadable export.json: the usual message about the missing index.
+    return null
+  }
+}
+
+/**
  * Opens the LIBRARY/ folder of a collection (`collections/<id>/LIBRARY`) or an export folder, read
- * only. Reads and checks index.json, and export.json when present. Throws an SdkFormatError for a
+ * only. An export of several sizes (mas.export 1.1) is opened one size at a time, by its folder
+ * `<N>px` (each holds index.json): its root is refused with an SdkError that names those folders. Reads and checks index.json, and export.json when present. Throws an SdkFormatError for a
  * file of another format or of an unknown major (the message says which SDK to take), an
  * SdkValidationError for invalid content, an SdkPathError for a path that would leave the folder, as
  * written or through a link or a junction. The folder given may itself be a link.
@@ -231,6 +248,16 @@ export async function openLibrary(dir: string): Promise<Library> {
     )
   })
   const text = realRoot === null ? null : await readOptional(root, realRoot, FILES.index)
+  if (realRoot !== null && text === null) {
+    // An export of several sizes (mas.export 1.1) has no index at its root: one folder per size has.
+    const folders = await sizeFolders(root, realRoot)
+    if (folders !== null) {
+      throw new SdkError(
+        FILES.index,
+        `${root} is an export of several sizes, with no ${FILES.index} at its root: open one of its folders, ${folders.join(', ')} (for example ${path.join(root, folders[0] ?? '')}); each opens like an export of one size.`,
+      )
+    }
+  }
   if (realRoot === null || text === null) {
     const hint =
       realRoot !== null && (await existsInside(root, realRoot, `LIBRARY/${FILES.index}`))

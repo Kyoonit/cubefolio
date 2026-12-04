@@ -94,8 +94,13 @@ export const ExportPlanSchema = z
     /** Revision of the index read. */
     revision: count,
     profile: ExportProfileSchema,
-    /** Side of the exported images; null when the plan cannot tell (no index). */
+    /** Side of the exported images (the largest for several sizes); null when the plan cannot tell (no index). */
     size: z.int().min(1).nullable(),
+    /**
+     * Wave U3 (D-154): the sides of an export of several sizes, ascending, as they will be written
+     * (`source` resolved); null for an export of one size, or when the plan cannot tell.
+     */
+    sizes: z.array(z.int().min(1)).min(2).nullable(),
     assets: count,
     /** Files the export would write, export.json included. */
     files: count,

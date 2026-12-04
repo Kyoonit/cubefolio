@@ -1,13 +1,17 @@
 // The rendering studio (wave 08, section 6): what the game client is doing, as the window shows it.
 // The game operations (generation, preview, regeneration) hand their run to the observer: it
 // watches each session the workflows open (backend.ts, SessionWatch) and the progress of the
-// workflow, and keeps the contract's StudioSnapshot. Progress by render type and by category comes
-// from the update plan read when rendering starts (an update, a regeneration), or, for a first
-// generation that has no plan yet, from the jobs of its render request over the enumerated elements
-// (categories decided as the planner will, without the previous index). Done counts come from the
-// answers of the agent seen in this run: a resumed session shows only the jobs answered since the
-// resume per type and category (its overall count is the workflow's). `studio.updated` is sent at
-// most every 250 ms. Nothing here writes anything.
+// workflow, and keeps the contract's StudioSnapshot. Progress by render type and by category
+// (wave U3, D-157, audit A-8) counts the jobs the run really renders: the elements the update plan
+// marks `toRender` (an update preview, a regeneration: the workflow writes its plan before the
+// render session starts), or, for a first generation that has no plan yet, the jobs of its render
+// request over what its render session enumerated (categories decided as the planner will, without
+// the previous index). The enumeration of an update (stage `enumerating`) is never used: it lists
+// every element, not those the plan renders. Done counts come from the answers of the agent seen in
+// this run: a resumed session shows only the jobs answered since the resume per type and category
+// (its overall count is the workflow's). The stages of the run (render, check, then integrate and
+// export reported by the operations that follow it) come from engine reports only. `studio.updated`
+// is sent at most every 250 ms. Nothing here writes anything.
 import { performance } from 'node:perf_hooks'
 import path from 'node:path'
 import {
@@ -17,7 +21,15 @@ import {
   type InventoryEntry,
   type RenderType,
 } from '@mas/contracts'
-import type { StudioLogLine, StudioSnapshot } from '@mas/contracts/ipc'
+import {
+  STUDIO_RECENT_MAX,
+  STUDIO_STAGES,
+  type StudioLogLine,
+  type StudioSnapshot,
+  type StudioStage,
+  type StudioStages,
+  type StudioStageState,
+} from '@mas/contracts/ipc'
 import {
   decideCategory,
   MEASURE_DIR,
@@ -35,7 +47,7 @@ import type { EngineContext } from './context.ts'
 import { ipcErrorOf } from './errors.ts'
 
 export const STUDIO_EMIT_INTERVAL_MS = 250
-const RECENT_MAX = 24
+const RECENT_MAX = STUDIO_RECENT_MAX
 const LOG_TAIL_MAX = 20
 const ERROR_ITEMS_MAX = 20
 
@@ -52,6 +64,11 @@ export interface GameRunInfo {
   readonly collectionDir: string
   /** The render profile of the collection (jobs of a first generation). */
   readonly profile: CollectionProfile
+  /**
+   * Wave U3 (D-155, D-157): the collection has kept outputs in the current library, so an
+   * integration of what this run stages exports them again (stage `export` pending).
+   */
+  readonly hasKeptOutputs?: boolean | undefined
 }
 
 /** One game operation, from its start to its end, as the observer sees it. */
@@ -60,9 +77,22 @@ export interface GameRun {
   readonly watcher: SessionWatcher
   /** The workflow environment, its progress also seen by the studio. */
   env(env: WorkflowEnv): WorkflowEnv
+  /**
+   * Wave U3 (D-157): what the workflow left in the staging area: true when something waits to be
+   * integrated (new, updated or removed elements). Said by the operation before it returns.
+   */
+  staged(something: boolean): void
   /** The run ended: `error` is null when it succeeded; `stopped` when it was cancelled or interrupted. */
   finish(error: unknown, stopped: boolean): void
 }
+
+/** The stages the operations that follow a game run report (D-157). */
+export type FollowUpStage = Extract<StudioStage, 'integrate' | 'export'>
+
+/** Workflow stages of the `render` stage of the studio (enumeration and planning included). */
+const RENDER_STAGES: ReadonlySet<WorkflowProgress['stage']> = new Set(['enumerating', 'planning', 'rendering'])
+/** Workflow stages of the `check` stage: quality checks and comparison, staging, report. */
+const CHECK_STAGES: ReadonlySet<WorkflowProgress['stage']> = new Set(['comparing', 'staging', 'reporting'])
 
 interface Part {
   done: number
@@ -83,6 +113,12 @@ interface RunState {
   targets: Map<string, Target> | null
   /** Keys the agent answered in this run (rendered or failed). */
   readonly answered: Set<string>
+  /** Answers of the agent in this run, measures left out: the `seq` of the latest tile. */
+  answers: number
+  /** The plan read when rendering started (null when there is none); null until then. */
+  planTargets: Promise<Map<string, Target> | null> | null
+  /** Something waits in the staging area after this run (GameRun.staged). */
+  staged: boolean
   /** Runs are numbered: what a run that ended still reports is ignored. */
   readonly serial: number
 }
@@ -108,6 +144,36 @@ function countParts<K extends string>(parts: ReadonlyMap<K, Part>, name: 'render
   return [...parts].map(([key, part]) => ({ [name]: key, done: part.done, total: part.total }))
 }
 
+/** Something waits to be integrated after a preview: new, updated or removed elements. */
+export function hasStaged(counts: { readonly new: number; readonly updated: number; readonly removed: number }) {
+  return counts.new + counts.updated + counts.removed > 0
+}
+
+/** The stages of a run that begins: nothing done yet; `export` only when kept outputs may follow. */
+function initialStages(hasKeptOutputs: boolean): StudioStages {
+  return { render: 'pending', check: 'pending', integrate: 'pending', export: hasKeptOutputs ? 'pending' : 'none' }
+}
+
+/**
+ * The stages once the run ended without success. Stopped (cancelled or interrupted, resumable): the
+ * stage that ran goes back to `pending`, since running it again resumes it, and the later stages
+ * keep their value. Failed: the stage that ran (or the first still to come) failed, the later ones
+ * are `none`.
+ */
+function endedStages(stages: StudioStages, stopped: boolean): StudioStages {
+  const next = { ...stages }
+  if (stopped) {
+    for (const stage of STUDIO_STAGES) if (next[stage] === 'running') next[stage] = 'pending'
+    return next
+  }
+  let at = STUDIO_STAGES.findIndex((stage) => next[stage] === 'running')
+  if (at < 0) at = STUDIO_STAGES.findIndex((stage) => next[stage] === 'pending')
+  if (at < 0) return next
+  next[STUDIO_STAGES[at] as StudioStage] = 'failed'
+  for (const stage of STUDIO_STAGES.slice(at + 1)) next[stage] = 'none'
+  return next
+}
+
 export class StudioObserver {
   readonly #emit: (snapshot: StudioSnapshot) => void
   readonly #now: () => Date
@@ -123,6 +189,7 @@ export class StudioObserver {
   #capabilities: StudioSnapshot['capabilities'] = null
   #startedAt: string | null = null
   #progress: Progress | null = null
+  #stages: StudioStages | null = null
   #recent: StudioSnapshot['recent'] = []
   #errors = new Map<string, ErrorGroup>()
   #logTail: StudioLogLine[] = []
@@ -163,6 +230,7 @@ export class StudioObserver {
       startedAt: this.#startedAt,
       updatedAt: this.#now().toISOString(),
       progress: this.#progressNow(),
+      stages: this.#stages === null ? null : { ...this.#stages },
       recent: this.#recent.map((item) => ({ ...item })),
       errors: [...this.#errors.values()]
         .map((group) => ({ ...group, items: group.items.map((item) => ({ ...item })) }))
@@ -193,9 +261,13 @@ export class StudioObserver {
       sessionOpened: false,
       targets: null,
       answered: new Set(),
+      answers: 0,
+      planTargets: null,
+      staged: false,
       serial,
     }
     this.#shown = this.#run
+    this.#stages = initialStages(info.hasKeptOutputs === true)
     this.#state = 'preparing'
     this.#operation = { id: info.operationId, kind: info.kind, collectionId: info.collectionId }
     this.#sessionId = null
@@ -228,6 +300,10 @@ export class StudioObserver {
           if (run !== null) this.#onProgress(run, progress)
         },
       }),
+      staged: (something) => {
+        const run = current()
+        if (run !== null) run.staged = something
+      },
       finish: (error, stopped) => {
         if (current() === null) return
         this.#finish(error, stopped)
@@ -281,8 +357,12 @@ export class StudioObserver {
       },
       enumerated: (entries) => {
         const current = this.#run
-        if (!live() || current === null || current.stage !== 'rendering' || current.targets !== null) return
-        void this.#targetsFromEntries(current.serial, current.info, entries)
+        // Only a first generation counts its jobs from an enumeration: its one session enumerates
+        // and renders everything. An update or a regeneration renders what its plan says.
+        if (!live() || current === null || current.info.kind !== 'generate' || current.targets !== null) return
+        const { serial, info } = current
+        const planned = current.planTargets ?? Promise.resolve(null)
+        void planned.then((targets) => (targets !== null ? undefined : this.#targetsFromEntries(serial, info, entries)))
       },
       answered: (job, outcome) => {
         const current = this.#run
@@ -290,8 +370,18 @@ export class StudioObserver {
         const key = jobKey(job)
         if (key === null) return
         const at = this.#now().toISOString()
+        current.answers++
         if (outcome.kind === 'rendered') {
-          this.#recent.unshift({ key, sessionId, file: outcome.body.file, at })
+          this.#recent.unshift({
+            key,
+            sessionId,
+            file: outcome.body.file,
+            at,
+            seq: current.answers,
+            render: job.target.render,
+            category: current.targets?.get(key)?.category ?? null,
+            source: 'vanilla',
+          })
           if (this.#recent.length > RECENT_MAX) this.#recent.length = RECENT_MAX
         } else {
           const group = this.#errors.get(outcome.body.code) ?? { code: outcome.body.code, count: 0, items: [] }
@@ -308,8 +398,14 @@ export class StudioObserver {
   #onProgress(run: RunState, progress: WorkflowProgress): void {
     const stageChanged = run.stage !== progress.stage
     run.stage = progress.stage
-    if (stageChanged && progress.stage === 'rendering' && run.targets === null) {
-      void this.#targetsFromPlan(run.serial, run.info)
+    if (stageChanged) this.#stagesFrom(progress.stage)
+    if (progress.stage === 'rendering' && run.targets === null && run.planTargets === null) {
+      // The plan of an update or a regeneration is on disk once its render session starts.
+      const serial = run.serial
+      run.planTargets = this.#targetsFromPlan(run.info)
+      void run.planTargets.then((targets) => {
+        if (targets !== null) this.#setTargets(serial, targets)
+      })
     }
     if (progress.stage === 'rendering' && progress.render !== undefined) {
       const render = progress.render
@@ -332,17 +428,25 @@ export class StudioObserver {
   }
 
   /** Update and regeneration: the elements the plan renders. Null when there is no plan yet. */
-  async #targetsFromPlan(serial: number, info: GameRunInfo): Promise<void> {
+  async #targetsFromPlan(info: GameRunInfo): Promise<Map<string, Target> | null> {
     try {
       const plan = await readUpdatePlan(info.collectionDir, info.version)
-      if (plan === null) return
+      if (plan === null) {
+        if (info.kind !== 'generate') {
+          this.#log(
+            `the studio found no plan for the ${info.kind} of "${info.collectionId}": progress by type is not shown`,
+          )
+        }
+        return null
+      }
       const targets = new Map<string, Target>()
       for (const entry of plan.entries) {
         if (entry.toRender) targets.set(entry.key, { render: entry.render, category: entry.category })
       }
-      this.#setTargets(serial, targets)
+      return targets
     } catch (error) {
       this.#log(`the studio could not read the plan of "${info.collectionId}": progress by type is not shown`, error)
+      return null
     }
   }
 
@@ -366,6 +470,43 @@ export class StudioObserver {
     const run = this.#run
     if (run === null || run.serial !== serial || run.targets !== null) return
     run.targets = targets
+    // Tiles answered before the targets were known learn their category now.
+    this.#recent = this.#recent.map((tile) =>
+      tile.category === null ? { ...tile, category: targets.get(tile.key)?.category ?? null } : tile,
+    )
+    this.#changed()
+  }
+
+  /** `render` runs while the game enumerates, plans and renders; `check` once the workflow compares. */
+  #stagesFrom(stage: WorkflowProgress['stage']): void {
+    const stages = this.#stages
+    if (stages === null) return
+    if (RENDER_STAGES.has(stage) && stages.render === 'pending') {
+      this.#stages = { ...stages, render: 'running' }
+    } else if (CHECK_STAGES.has(stage) && stages.check !== 'running') {
+      this.#stages = { ...stages, render: 'done', check: 'running' }
+    }
+  }
+
+  /**
+   * Wave U3 (D-157): an operation that follows the game run reports its stage (`integrate` of what
+   * the run staged, then `export` of the kept outputs). Ignored unless it concerns the collection of
+   * the run shown, once that run ended with something to integrate.
+   */
+  followUp(collectionId: string, stage: FollowUpStage, state: StudioStageState): void {
+    const stages = this.#stages
+    const shown = this.#shown
+    if (this.#run !== null || stages === null || shown === null || shown.info.collectionId !== collectionId) return
+    if (stages.render !== 'done' || stages.check !== 'done' || stages.integrate === 'none') return
+    if (stage === 'export' && stages.integrate !== 'done') return
+    const next: StudioStages = { ...stages, [stage]: state }
+    // A failed integration exports nothing; a succeeded one says next whether kept outputs follow.
+    if (stage === 'integrate' && state === 'failed') next.export = 'none'
+    this.#stages = next
+    const what = stage === 'integrate' ? 'integration' : 'export of the kept outputs'
+    if (state === 'running') this.#line('info', 'engine', `${what} of "${collectionId}": started`)
+    else if (state === 'done') this.#line('info', 'engine', `${what} of "${collectionId}": done`)
+    else if (state === 'failed') this.#line('error', 'engine', `${what} of "${collectionId}": failed`)
     this.#changed()
   }
 
@@ -428,6 +569,19 @@ export class StudioObserver {
     }
     if (error !== null && run.sessionOpened) {
       this.#resumable = { collectionId: run.info.collectionId, kind: run.info.kind }
+    }
+    if (this.#stages !== null) {
+      if (error === null) {
+        const integrate = run.staged ? 'pending' : 'none'
+        this.#stages = {
+          render: 'done',
+          check: 'done',
+          integrate,
+          export: integrate === 'pending' && this.#stages.export === 'pending' ? 'pending' : 'none',
+        }
+      } else {
+        this.#stages = endedStages(this.#stages, stopped)
+      }
     }
     // The last progress stays visible (this.#shown), frozen at what was answered.
     this.#changed()

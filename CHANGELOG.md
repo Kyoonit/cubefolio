@@ -9,6 +9,22 @@ project's archived private repository.
 
 ## [Unreleased]
 
+### Added
+
+- **Several sizes.** A new collection can be wanted at several sizes (16 to 2,048 px): Minecraft
+  renders each element once, at the largest, and the exports derive the others, never enlarged.
+  The wizard, the exports and Settings offer one list of sizes.
+- **Exports of several sizes**: one folder per size (such as `64px` and `128px`), each with its
+  images and lists, and one `export.json` (format 1.1) at the top. An export of one size writes
+  exactly the same files as before. `mas export run --sizes` and `mas collection create --sizes` do
+  the same from the command line, and the SDK (1.1.0) reads them.
+- **Exports kept in step**: an export of a whole collection can be made again by itself after each
+  integration of that collection; the collection's page lists them and stops them.
+- **Live render feed** in Rendering Studio: the images appear as the game captures them, with the
+  stages of the run (render, check, integrate, export), the elements planned, done and remaining,
+  and progress by render type and by category.
+- **Reduce animations** in Settings → Appearance, as when Windows asks for fewer animations.
+
 ### Changed
 
 - A collection's folder now follows its name: renaming a collection moves its folder, and a new
@@ -32,6 +48,8 @@ project's archived private repository.
   before it runs, as **Install and restart** already did.
 - An update that did not finish is reported at the next start, with what the installer wrote and
   a link to the release page. Your library, collections and settings are never touched.
+- In Rendering Studio, an update or a regeneration counts by render type and by category only the
+  elements it renders, no longer the whole collection.
 
 ### Removed
 

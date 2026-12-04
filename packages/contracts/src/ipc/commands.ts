@@ -21,14 +21,16 @@ import {
   WatchCheckSchema,
 } from '../libraryCliOutput.ts'
 import { ExportPlanSchema, ExportProfilesListSchema } from '../exportCliOutput.ts'
-import { ExportProfileNameSchema, ExportProfileSchema, ExportScopeSchema } from '../exportProfile.ts'
+import { ExportProfileNameSchema, ExportProfileSchema, ExportScopeSchema, ExportSizeSchema } from '../exportProfile.ts'
 import {
   DesktopPreferencesSchema,
   GameSettingsSchema,
+  KeptOutputSchema,
   LicenseOwnershipSchema,
   SettingsSchema,
   UpdateSettingsSchema,
 } from '../settings.ts'
+import { MAX_SIZES } from '../sizes.ts'
 import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
 import { PLAN_DECISIONS } from '../updatePlan.ts'
 import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
@@ -284,8 +286,17 @@ export const ExportRequestSchema = z.object({
   destination: folder,
   /** Overrides the profile's `zip` (the `--zip` option). */
   zip: z.boolean().optional(),
+  /**
+   * Wave U3 (D-154): replaces the profile's size or sizes (withExportSizes, the `--sizes` option):
+   * one size, or several, each written to its folder `<N>px/`.
+   */
+  sizes: z.array(ExportSizeSchema).min(1).max(MAX_SIZES).optional(),
 })
 export type ExportRequest = z.infer<typeof ExportRequestSchema>
+
+/** Wave U3 (D-155): the kept outputs of the open library, one collection's or all. */
+export const KeptOutputsListSchema = z.object({ outputs: z.array(KeptOutputSchema) })
+export type KeptOutputsList = z.infer<typeof KeptOutputsListSchema>
 
 export const CLOSE_ANSWERS = [
   /** Keep the window open and the operations running. */
@@ -500,7 +511,26 @@ export const IPC_COMMANDS = {
    * Exports to a standalone folder or ZIP. `replace` is sent only after a confirmation that says the
    * previous export is moved aside, never deleted; anything that is not a previous export is refused.
    */
-  'exports.run': operation(ExportRequestSchema.extend({ replace: z.boolean() })),
+  'exports.run': operation(
+    ExportRequestSchema.extend({
+      replace: z.boolean(),
+      /**
+       * Wave U3 (D-155): keep this export in step with the collection (the scope must be the whole
+       * collection). Recorded in settings.json once the export succeeded, never before.
+       */
+      keepInStep: z.boolean().optional(),
+    }),
+  ),
+  /** Wave U3 (D-155): the kept outputs of the open library; `collectionId` null lists them all. */
+  'exports.kept': engine(z.object({ collectionId: CollectionIdSchema.nullable() }), KeptOutputsListSchema),
+  /**
+   * Wave U3 (D-155): stops keeping an export in step. The exported files are left as they are; only
+   * the line of settings.json goes. Answers the kept outputs of that collection.
+   */
+  'exports.forget': engine(
+    z.object({ collectionId: CollectionIdSchema, destination: folder, confirm }),
+    KeptOutputsListSchema,
+  ),
 
   // ---- engine: versions, watch, cache
   /** The version catalog with, for each version, its family, its agent and its install state. */

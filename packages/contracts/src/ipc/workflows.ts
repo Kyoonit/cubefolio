@@ -277,6 +277,42 @@ export const GAME_OPERATION_KINDS = ['generate', 'preview', 'regenerate'] as con
 
 const ProgressPartSchema = z.object({ done: count, total: count.nullable() })
 
+/**
+ * Wave U3 (D-157): where an image comes from. Only the game's own resources for now; the packs and
+ * mods of wave U6 add their values here.
+ */
+export const IMAGE_SOURCES = ['vanilla'] as const
+export type ImageSource = (typeof IMAGE_SOURCES)[number]
+
+/**
+ * Wave U3 (D-157): the stages of a game operation and what follows it, as the studio shows them.
+ * `render`: the game renders (enumeration included); `check`: quality checks, comparison with the
+ * collection, staging and report; `integrate`: the staged images go into the collection (an
+ * operation of its own, after the user's decision); `export`: the kept outputs of the collection
+ * exported again after that integration (D-155).
+ */
+export const STUDIO_STAGES = ['render', 'check', 'integrate', 'export'] as const
+export type StudioStage = (typeof STUDIO_STAGES)[number]
+
+/**
+ * `pending`: may still come; `running`; `done`; `failed`; `none`: does not happen for this run
+ * (nothing to integrate, no kept output, a run stopped before it). Set only from what the engine
+ * reports, never guessed from time.
+ */
+export const STUDIO_STAGE_STATES = ['pending', 'running', 'done', 'failed', 'none'] as const
+export type StudioStageState = (typeof STUDIO_STAGE_STATES)[number]
+
+export const StudioStagesSchema = z.object({
+  render: z.enum(STUDIO_STAGE_STATES),
+  check: z.enum(STUDIO_STAGE_STATES),
+  integrate: z.enum(STUDIO_STAGE_STATES),
+  export: z.enum(STUDIO_STAGE_STATES),
+})
+export type StudioStages = z.infer<typeof StudioStagesSchema>
+
+/** Latest images rendered, at most this many in the snapshot (the feed's bounded number of tiles). */
+export const STUDIO_RECENT_MAX = 24
+
 export const StudioSnapshotSchema = z.object({
   state: z.enum(CLIENT_STATES),
   /** The operation running the game, or the last one; null when none ran since the engine started. */
@@ -310,10 +346,31 @@ export const StudioSnapshotSchema = z.object({
       byCategory: z.array(ProgressPartSchema.extend({ category: z.enum(ASSET_CATEGORIES) })),
     })
     .nullable(),
-  /** Latest images rendered, newest first: `mas-asset://session/<sessionId>/<file>`. */
+  /**
+   * Wave U3 (D-157): the stages of the operation shown and of what followed it; null when no game
+   * operation ran since the engine started.
+   */
+  stages: StudioStagesSchema.nullable(),
+  /**
+   * Latest images rendered, newest first: `mas-asset://session/<sessionId>/<file>`. Wave U3 (D-157):
+   * `seq` numbers the answers of the agent in the run from 1 (a tile is new when its seq is larger
+   * than any seen), `render` and `category` (null when not known yet) say what it is, `source` where
+   * its resources come from.
+   */
   recent: z
-    .array(z.object({ key: AssetKeySchema, sessionId: nonEmpty, file: RelativePathSchema, at: IsoDateSchema }))
-    .max(24),
+    .array(
+      z.object({
+        key: AssetKeySchema,
+        sessionId: nonEmpty,
+        file: RelativePathSchema,
+        at: IsoDateSchema,
+        seq: z.int().min(1),
+        render: z.enum(RENDER_TYPES),
+        category: z.enum(ASSET_CATEGORIES).nullable(),
+        source: z.enum(IMAGE_SOURCES),
+      }),
+    )
+    .max(STUDIO_RECENT_MAX),
   /** Failures grouped by cause (the agent's error code), largest group first. */
   errors: z.array(
     z.object({

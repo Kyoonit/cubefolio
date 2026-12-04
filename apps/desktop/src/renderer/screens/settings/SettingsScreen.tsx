@@ -25,6 +25,7 @@ import { PropertyList } from '../../components/PropertyList.tsx'
 import { ScreenHeader } from '../../components/ScreenHeader.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
+import { Switch } from '../../components/Switch.tsx'
 import { scrollToSection, SETTINGS_SECTIONS, type SettingsSectionId } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
 import { selectThemePreference } from '../../state/settingsStore.ts'
@@ -43,6 +44,7 @@ import {
   hasOwnRenderDefaults,
   MEMORY_STEP_MB,
   memoryOf,
+  reduceMotionOf,
   renderDefaultsOf,
   sizeChoices,
   SUPERSAMPLES,
@@ -419,6 +421,9 @@ function AppearanceSection() {
   const { t } = useTranslation('settings')
   const theme = useStore(app.settings, selectThemePreference)
   const saving = useStore(app.settings, (state) => state.saving)
+  const reduceMotion = useStore(app.settings, (state) =>
+    state.view.data === null ? false : reduceMotionOf(state.view.data.settings),
+  )
   return (
     <SettingsSection id="appearance" title={t('appearance.title')}>
       <SettingRow label={t('appearance.theme')} hint={t('appearance.hint')}>
@@ -430,6 +435,14 @@ function AppearanceSection() {
           onChange={(next) => void app.settings.updateDesktop({ theme: next })}
         />
       </SettingRow>
+      {/* Wave U3 (D-156): settings.desktop.reduceMotion; the system's setting is honoured whatever this says. */}
+      <Switch
+        label={t('appearance.reduceMotion.label')}
+        description={t('appearance.reduceMotion.description')}
+        checked={reduceMotion}
+        disabled={saving}
+        onChange={(on) => void app.settings.updateDesktop({ reduceMotion: on })}
+      />
     </SettingsSection>
   )
 }

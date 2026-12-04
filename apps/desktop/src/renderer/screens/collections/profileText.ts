@@ -1,5 +1,5 @@
-// The profile of a collection in words, for the detail and the wizard's recap.
-import { ASSET_CATEGORIES, type CollectionProfile } from '@mas/contracts'
+// The profile of a collection in words, for the detail and the wizard's recap (its sizes, wave U3).
+import { ASSET_CATEGORIES, collectionSizes, type CollectionProfile } from '@mas/contracts'
 import { type TFunction } from 'i18next'
 import { type Property } from '../../components/PropertyList.tsx'
 import { formatList, formatNumber } from './format.ts'
@@ -30,6 +30,24 @@ export function renderText(t: TFunction, language: string, render: CollectionPro
   })
 }
 
+/**
+ * The sizes of a collection in words (wave U3): "512 px" for one size; for several, the list and
+ * which one Minecraft renders, the others being derived by the exports.
+ */
+export function collectionSizesText(
+  t: TFunction,
+  language: string,
+  profile: Pick<CollectionProfile, 'render' | 'sizes'>,
+): string {
+  const px = (size: number) => t('collections:wizard.render.sizeValue', { size: formatNumber(language, size) })
+  const sizes = collectionSizes(profile)
+  if (sizes.length < 2) return px(profile.render.size)
+  return t('collections:profile.sizesSeveral', {
+    sizes: formatList(language, sizes.map(px)),
+    master: px(profile.render.size),
+  })
+}
+
 export function entitiesText(t: TFunction, language: string, profile: CollectionProfile): string {
   const { render, include } = profile
   if (!include.entity) return t('collections:profile.noEntities')
@@ -56,6 +74,7 @@ export function profileProperties(t: TFunction, language: string, profile: Colle
       }),
     },
     { id: 'render', label: t('collections:profile.render'), value: renderText(t, language, profile.render) },
+    { id: 'sizes', label: t('collections:profile.sizes'), value: collectionSizesText(t, language, profile) },
     { id: 'entities', label: t('collections:profile.entities'), value: entitiesText(t, language, profile) },
     {
       id: 'names',

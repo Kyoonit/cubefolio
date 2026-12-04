@@ -1,7 +1,7 @@
 // The Rendering Studio (F-507, F-511; wave 08, section 6.4): what the game client does now, in plain
 // words, followed live through `studio.updated`: its state, its version, agent, graphics backend and
-// capabilities, the progress by render type and by category with the rate and the time left, the
-// latest renders, the failures grouped by cause (relaunched on request), the last lines of the
+// capabilities, the stages of the run (wave U3), the progress by render type and by category with
+// the rate and the time left, the live feed of the latest renders (RenderFeed), the failures grouped by cause (relaunched on request), the last lines of the
 // journal (the full journal has its own page), the launch of a render, the clean stop of the
 // session and the resume of an interrupted one. The rest of the window stays usable meanwhile.
 import { type IpcError } from '@mas/contracts/ipc'
@@ -16,7 +16,6 @@ import { PropertyList } from '../../components/PropertyList.tsx'
 import { ScreenHeader } from '../../components/ScreenHeader.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
-import { Thumbnail } from '../../components/Thumbnail.tsx'
 import { useNavigation } from '../../navigation/navigation.ts'
 import { formatDateTime } from '../../shell/format.ts'
 import { useAppState } from '../../state/appStateContext.ts'
@@ -29,13 +28,14 @@ import { Banner, Section } from '../collections/PageParts.tsx'
 import '../collections/screens.css'
 import { useEngineQuery } from '../collections/useEngineQuery.ts'
 import { FailurePanel } from './FailurePanel.tsx'
+import { stageViews } from './feedLogic.ts'
 import { LaunchPanel } from './LaunchPanel.tsx'
 import { LogLines } from './LogLines.tsx'
+import { RenderFeed } from './RenderFeed.tsx'
 import {
   capabilityViews,
   categoryParts,
   closedByHand,
-  elementLabel,
   EMPTY_CHOICE,
   initialCollection,
   isGameRunning,
@@ -50,6 +50,7 @@ import {
   type PartView,
   type ResumeAction,
 } from './studioLogic.ts'
+import { useReduceMotion } from './useReduceMotion.ts'
 import './studio.css'
 
 export function StudioScreen() {
@@ -63,6 +64,7 @@ export function StudioScreen() {
   const active = useStore(app.operations, (state) => state.active)
   const interrupted = useStore(app.operations, selectResumable)
   const licensed = useStore(app.settings, selectLicenseAttested)
+  const reduceMotion = useReduceMotion()
   const versions = useEngineQuery('versions.list', {})
   const [choice, setChoice] = useState<LaunchChoice>(EMPTY_CHOICE)
   const [stopping, setStopping] = useState(false)
@@ -176,6 +178,7 @@ export function StudioScreen() {
   const overall = overallView(snapshot.progress)
   const byRender = renderParts(snapshot.progress)
   const byCategory = categoryParts(snapshot.progress)
+  const stages = stageViews(snapshot.stages)
   const capabilities = capabilityViews(snapshot.capabilities)
   const handClosed = closedByHand(snapshot)
   const runRow = lastRun === null ? null : (rows.find((row) => row.id === lastRun) ?? null)
@@ -344,6 +347,21 @@ export function StudioScreen() {
         </Section>
 
         <Section heading={t('progress.title')} {...(gameRunning ? {} : { sub: t('progress.lastRun') })}>
+          {stages.length === 0 ? null : (
+            <ol className="mas-studio-stages" aria-label={t('stages.title')}>
+              {stages.map((item) => (
+                <li
+                  key={item.stage}
+                  className="mas-studio-stages__item"
+                  data-stage={item.stage}
+                  data-state={item.state}
+                >
+                  <span className="mas-studio-stages__name">{t(`stages.${item.stage}`)}</span>
+                  <StatusBadge status={item.badge}>{t(`stages.state.${item.state}`)}</StatusBadge>
+                </li>
+              ))}
+            </ol>
+          )}
           {overall === null ? (
             <p className="mas-page__muted">{t('progress.none')}</p>
           ) : (
@@ -356,6 +374,12 @@ export function StudioScreen() {
                 tone={gameRunning ? 'accent' : 'neutral'}
               />
               <dl className="mas-facts">
+                <div className="mas-facts__pair">
+                  <dt className="mas-facts__label">{t('progress.planned')}</dt>
+                  <dd className="mas-facts__value mas-num">
+                    {overall.total === null ? t('progress.unknown') : formatNumber(language, overall.total)}
+                  </dd>
+                </div>
                 <div className="mas-facts__pair">
                   <dt className="mas-facts__label">{t('progress.done')}</dt>
                   <dd className="mas-facts__value mas-num">{formatNumber(language, overall.done)}</dd>
@@ -427,22 +451,7 @@ export function StudioScreen() {
       </div>
 
       <Section heading={t('recent.title')} sub={t('recent.sub')}>
-        {snapshot.recent.length === 0 ? (
-          <p className="mas-page__muted">{t('recent.none')}</p>
-        ) : (
-          <ul className="mas-studio-strip" aria-label={t('recent.title')}>
-            {snapshot.recent.map((item) => (
-              <li key={`${item.sessionId}/${item.file}`} className="mas-studio-strip__item">
-                <Thumbnail
-                  name={elementLabel(item.key)}
-                  src={app.images.sessionImage(item.sessionId, item.file)}
-                  size="sm"
-                  lines={1}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <RenderFeed snapshot={snapshot} reduceMotion={reduceMotion} />
       </Section>
 
       <FailurePanel snapshot={snapshot} row={runRow} context={context(runRow?.collection.minecraftVersion ?? null)} />

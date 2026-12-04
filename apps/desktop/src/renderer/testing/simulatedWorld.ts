@@ -5,6 +5,7 @@
 // so that a library of 20,000 elements costs nothing until a screen reads it.
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
+  collectionFormatVersion,
   FILE_FORMATS,
   GAME_MEMORY_MB,
   TRACKS_LATEST_RELEASE,
@@ -15,6 +16,7 @@ import {
   type CollectionProfile,
   type CollectionShowOutput,
   type HistoryEntry,
+  type KeptOutput,
   type LibraryReport,
   type LibraryVerifyOutput,
   type ReportKind,
@@ -301,7 +303,8 @@ export function statusOf(collection: SimCollection): CollectionStatus {
 export function manifestOf(collection: SimCollection): CollectionManifest {
   return {
     format: FILE_FORMATS.collection.format,
-    formatVersion: FILE_FORMATS.collection.version,
+    // 1.1 only for a collection of several sizes; one size stays exactly 1.0 (D-153).
+    formatVersion: collectionFormatVersion(collection.profile),
     id: collection.id,
     name: collection.name,
     kind: collection.kind,
@@ -529,6 +532,49 @@ export function libraryStatusOf(world: SimWorld): LibraryStatus {
   }
   if (folder === null) return { state: 'not-initialized', path, problem: null, collections: null }
   return { state: 'ready', path, problem: null, collections: folder.collections.length }
+}
+
+/** The collection of the sizes demonstration (wave U3) and its sizes: Minecraft renders 512 px. */
+export const SIZES_DEMO_COLLECTION = 'vanilla-current'
+export const SIZES_DEMO_SIZES = [64, 128, 512] as const
+
+/**
+ * Wave U3 (D-153, D-155): in a library that holds it, the current collection is wanted at several
+ * sizes (collection.json 1.1) and two exports are kept in step with it, one whose last run succeeded
+ * and one that failed, so that the development pages show every new state.
+ */
+export function addSizesDemo(world: SimWorld): void {
+  const libraryDir = libraryDirOf(world)
+  const collection = world.folders.get(libraryDir)?.collections.find((item) => item.id === SIZES_DEMO_COLLECTION)
+  if (collection === undefined || collection.profile.render.size !== 512) return
+  collection.profile = { ...collection.profile, sizes: [...SIZES_DEMO_SIZES] }
+  const keptOutputs: KeptOutput[] = [
+    {
+      library: libraryDir,
+      collectionId: collection.id,
+      profile: 'web',
+      sizes: [64, 128],
+      destination: 'D:\\Demo\\Exports\\Site of the server\\vanilla-current-web',
+      zip: false,
+      since: '2026-11-20T10:00:00Z',
+      lastRun: { at: '2026-11-28T09:40:00Z', ok: true, message: null },
+    },
+    {
+      library: libraryDir,
+      collectionId: collection.id,
+      profile: 'launcher',
+      destination: 'E:\\Launcher assets\\vanilla-current-launcher.zip',
+      zip: true,
+      since: '2026-11-21T15:30:00Z',
+      lastRun: {
+        at: '2026-11-28T09:41:00Z',
+        ok: false,
+        message:
+          'E:\\Launcher assets\\vanilla-current-launcher.zip cannot be written: the drive E: is not connected. Nothing was changed there.',
+      },
+    },
+  ]
+  world.settings = { ...world.settings, exports: { ...world.settings.exports, keptOutputs } }
 }
 
 export function libraryDirOf(world: SimWorld): string {

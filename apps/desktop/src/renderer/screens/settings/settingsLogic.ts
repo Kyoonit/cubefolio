@@ -9,14 +9,13 @@ import {
   type Settings,
 } from '@mas/contracts'
 import { type CacheDetail, type CacheSelection } from '@mas/contracts/ipc'
+import { sizeOptions } from '../exports/sizeLogic.ts'
 
 export type ProfileRender = CollectionProfile['render']
 export type CachePart = (typeof CACHE_PARTS)[number]
 
 // ---- default rendering
 
-/** The sizes offered (the contract allows 16 to 2048 px; the command line may set another). */
-export const RENDER_SIZES = [128, 256, 512, 1024, 2048] as const
 export const SUPERSAMPLES = [1, 2, 4] as const
 
 /** The render settings a new collection starts with: settings.json's, the profile of A.5 otherwise. */
@@ -29,11 +28,19 @@ export function hasOwnRenderDefaults(settings: Settings): boolean {
   return settings.renderDefaults !== undefined
 }
 
-/** The sizes to offer: the standard ones, plus the current one if the command line set another. */
+/**
+ * The sizes to offer: SIZE_PRESETS, the one list of the window (wave U3), plus the current one if
+ * the command line set another (the contract allows 16 to 2048 px).
+ */
 export function sizeChoices(current: number): number[] {
-  const sizes: number[] = [...RENDER_SIZES]
-  if (!sizes.includes(current)) sizes.push(current)
-  return sizes.sort((a, b) => a - b)
+  return sizeOptions([current])
+}
+
+// ---- appearance
+
+/** Whether the window reduces its animations by the user's choice (the system's setting is honoured besides). */
+export function reduceMotionOf(settings: Settings): boolean {
+  return settings.desktop?.reduceMotion === true
 }
 
 /** The render settings with one field changed (cameras and padding kept as they are). */

@@ -2,7 +2,7 @@
 // fixed places of their files in a LIBRARY/ folder or an export folder.
 
 /** Version of this SDK. Its major is the major of the formats it reads (D-95): @mas/sdk 1.x reads 1.x. */
-export const SDK_VERSION = '1.0.0'
+export const SDK_VERSION = '1.1.0'
 
 /** Version of the asset index format this SDK was written for (docs/ASSET_FORMAT.md, B.1). */
 export const ASSET_FORMAT_VERSION = '1.0'

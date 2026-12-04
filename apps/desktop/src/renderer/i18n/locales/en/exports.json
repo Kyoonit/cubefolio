@@ -45,6 +45,26 @@
       "yes": "a ZIP file",
       "no": "a folder"
     },
+    "sizes": {
+      "legend": "Sizes of the images",
+      "profile": "The profile's size",
+      "collection": "The collection's sizes",
+      "collectionHint": "{{sizes}}, one folder per size.",
+      "choose": "Choose the sizes",
+      "chooseHint": "One size or several. Several sizes write one folder per size (such as 64px and 128px), each with its own images and lists.",
+      "chosen": "Sizes",
+      "source": "{{size}} px",
+      "sourceHint": "Size of the collection",
+      "sourceUnknown": "Size of the collection",
+      "tooLarge": "Larger than the collection's images",
+      "none": "Tick at least one size.",
+      "tooMany": "At most {{max}} sizes.",
+      "spritesOne": "This profile writes sprite sheets, which keep one size. Choose one size, or a profile without sprite sheets."
+    },
+    "keep": {
+      "label": "Keep this export in step with the collection",
+      "description": "After each integration of the collection in the studio, the export is made again at the same place, and the previous one goes to the Recycle Bin. Recorded once this export succeeds; stopped from the collection's page."
+    },
     "submit": "Export",
     "replace": "Replace the previous export",
     "startFailed": "The export could not start"
@@ -60,6 +80,8 @@
     "imageSize": "Image size",
     "imageSizeValue": "{{size}} px",
     "imageSizeUnknown": "Unknown",
+    "imageSizes": "Image sizes",
+    "folders": "One folder per size",
     "destination": "Destination",
     "state": {
       "missing": "Will be created",
@@ -145,6 +167,7 @@
       "not-recyclable": "Windows would have deleted it for good (Recycle Bin turned off, or too small for it), so it was kept. Delete it yourself when you no longer need it.",
       "recycle-failed": "It could not be sent to the Recycle Bin. Delete it yourself when you no longer need it."
     },
+    "kept": "This export is now kept in step with the collection: it is made again after each integration.",
     "warnings": "Notes",
     "warning": {
       "left-out_one": "The filters of the profile {{profile}} leave out {{count, number}} chosen element.",
@@ -189,6 +212,8 @@
   "describe": {
     "sizeSource": "Source size",
     "size": "{{size}} px",
+    "sizes": "{{sizes}} px",
+    "sizesWithSource": "Source size and {{sizes}} px",
     "formats": {
       "png": "PNG",
       "json": "JSON",
@@ -238,9 +263,9 @@
       "hint": "Optional."
     },
     "size": {
-      "label": "Image size",
+      "label": "Image sizes",
       "source": "Source size (as rendered)",
-      "hint": "Never larger than the images of the collection: an export does not enlarge them."
+      "hint": "One size, or several: each size is written to its own folder (such as 64px). Never larger than the images of the collection: an export does not enlarge them."
     },
     "layout": {
       "label": "Folders",
@@ -291,6 +316,10 @@
       "nameBuiltIn": "{{name}} is the name of a provided profile.",
       "nameTaken": "A profile is already named {{name}}.",
       "labelLength": "At most 80 characters.",
+      "sizesMissing": "Tick at least one size.",
+      "sizesTooMany": "At most {{max}} sizes.",
+      "sizeInvalid": "A size is a whole number of pixels from {{min}} to {{max}}.",
+      "spritesOneSize": "Sprite sheets keep one size: tick one size, or leave out the sprite sheets.",
       "formatsMissing": "Choose at least one format.",
       "needsPng": "{{formats}} list the exported images: keep the PNG images.",
       "wholeNumber": "A whole number from {{min}} to {{max}}.",

@@ -8,7 +8,7 @@ import { ErrorState } from '../../components/ErrorState.tsx'
 import { PropertyList } from '../../components/PropertyList.tsx'
 import { Card, Section } from './PageParts.tsx'
 import { errorProps } from './errorProps.ts'
-import { entitiesText, renderText, categoriesText, viewsText } from './profileText.ts'
+import { collectionSizesText, entitiesText, renderText, categoriesText, viewsText } from './profileText.ts'
 import { formatList } from './format.ts'
 import './screens.css'
 import { type CreatePayload, type WizardStepId } from './wizardLogic.ts'
@@ -63,7 +63,10 @@ export function RecapStep({ payload, onEdit, error }: RecapStepProps) {
         </Section>
         <Section heading={t('wizard.recap.render')} actions={edit('render')}>
           <PropertyList
-            items={[{ id: 'render', label: t('profile.render'), value: renderText(t, language, profile.render) }]}
+            items={[
+              { id: 'render', label: t('profile.render'), value: renderText(t, language, profile.render) },
+              { id: 'sizes', label: t('profile.sizes'), value: collectionSizesText(t, language, profile) },
+            ]}
           />
         </Section>
       </div>

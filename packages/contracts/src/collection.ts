@@ -14,6 +14,7 @@ import { ASSET_CATEGORIES, type AssetCategory } from './assetIndex.ts'
 import { ReportPathSchema } from './collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
 import { ENTITY_SCALE_MODES, MAX_PADDING_PERCENT } from './renderSettings.ts'
+import { SizeListSchema } from './sizes.ts'
 
 /** `tracks` of a current collection: it follows the latest stable version. */
 export const TRACKS_LATEST_RELEASE = 'latest-release'
@@ -94,14 +95,41 @@ export const CollectionProfileSchema = z
     compare: ProfileCompareSchema,
     /** Always empty in format 1.0: a collection renders the game's own resources only. */
     resourcePacks: z.array(z.unknown()).max(0, { message: 'resource packs are not supported in format 1.0' }),
+    /**
+     * mas.collection 1.1 (D-153): the sizes the collection is wanted at, ascending, the largest being
+     * `render.size` (the master image the game renders); the smaller ones are derived by the exports
+     * (D-92). Absent: one size, `render.size`, as in 1.0.
+     */
+    sizes: SizeListSchema.optional(),
   })
   .superRefine((profile, ctx) => {
     const { inventory, blockstate, entity } = profile.include
     if (!inventory && !blockstate && !entity) {
       ctx.addIssue({ code: 'custom', message: 'the profile renders nothing', path: ['include'] })
     }
+    if (profile.sizes !== undefined && profile.sizes.at(-1) !== profile.render.size) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'the largest of sizes is render.size: the game renders the largest size, the others are derived',
+        path: ['sizes'],
+      })
+    }
   })
 export type CollectionProfile = z.infer<typeof CollectionProfileSchema>
+
+/** The sizes of a collection, ascending: `sizes`, or `[render.size]` for a collection of one size. */
+export function collectionSizes(profile: Pick<CollectionProfile, 'render' | 'sizes'>): number[] {
+  return profile.sizes === undefined ? [profile.render.size] : [...profile.sizes]
+}
+
+/**
+ * The `formatVersion` a collection.json is written with (D-153): `1.1` only when it uses a field of
+ * 1.1 (`profile.sizes`), `1.0` otherwise, so that a collection of one size stays readable and
+ * writable by the versions that write 1.0.
+ */
+export function collectionFormatVersion(profile: Pick<CollectionProfile, 'sizes'>): '1.0' | '1.1' {
+  return profile.sizes === undefined ? '1.0' : '1.1'
+}
 
 /** The profile of A.5: what a new collection gets unless told otherwise. */
 export const DEFAULT_COLLECTION_PROFILE: CollectionProfile = {

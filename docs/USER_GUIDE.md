@@ -144,10 +144,18 @@ last one.
    - for entities: **Include the babies**, **Tropical fish** (named varieties, all or none) and
      **Cameras** (three-quarter, front, side, back; each camera adds a portrait of every entity);
    - the **Languages of the names**: English is always there; add for example `fr_fr`.
-3. **Render**: **Size of the images** (in pixels), **Margin (%)**, **Supersampling** (×1 fastest, ×4
+3. **Render**: **Sizes of the images** (in pixels), **Margin (%)**, **Supersampling** (×1 fastest, ×4
    smoothest edges but slower), **Enchantment glint** and **Size of the entities** (each fills its
    image, or one shared scale so that a chicken stays smaller than a horse). The suggested values come
    from **Settings → Rendering**.
+
+   Tick one size, or several (16, 32, 48, 64, 128, 256, 512, 1,024 and 2,048 px are offered).
+   Minecraft renders each element **once**, at the largest size ticked (**Rendered by Minecraft**);
+   the smaller ones are **Derived by the exports** from that image, never enlarged, and the
+   collection's page offers them when you export. A size that does not divide the largest one evenly
+   (48 px from 512 px, for example) is allowed, with a warning: its images may look slightly blurred.
+   The sizes are chosen here, once: to have a size larger than the one rendered, create a new
+   collection at that size.
 4. **Summary**: read it over, fix things with **Change**, then click **Create the collection**. The
    collection is created **empty**, at revision 0.
 
@@ -163,6 +171,13 @@ The collection's page opens. Click **Generate**.
 - Progress is shown on the collection's page, in the activity bar and in **Rendering Studio**.
   **Cancel the generation** stops cleanly: the images already rendered are kept, and **Generate again**
   will go faster.
+- **Rendering Studio** shows the run live: the **Stages of the run** (**Render**, **Check**,
+  **Integrate**, **Export**, each **To come**, **Running**, **Done**, **Failed** or **Not for this
+  run**), the elements planned, done and remaining, the rate and the time left, bars **By render
+  type** and **By category**, and, under **Latest renders**, the images as the game captures them,
+  newest first, with their source. Each new image appears with a short fade; nothing moves when the
+  game renders nothing, nor when **Reduce animations** is on (**Settings → Appearance**) or Windows
+  asks for fewer animations.
 
 At the end, the **The first images are ready** panel says how many images are waiting. The collection
 does not change until you integrate them:
@@ -317,10 +332,18 @@ and you can keep working during the export.
    | **Web** | 128 px images, PNG, JSON and a catalogue page |
    | **Sprite sheets 64 px** | Sheets of 64 px tiles on 32 columns, with the 64 px images and `index.json` |
 
-3. Give the **Destination folder** (a full path, for example `D:\Exports`, or **Choose a folder**) and
+3. Choose the **Sizes of the images**: **The profile's size**, **The collection's sizes** (when the
+   collection was created with several sizes), or **Choose the sizes** and tick one or several.
+   Several sizes write one folder per size (such as `64px` and `128px`), each with its own images and
+   lists, and one `export.json` at the top; each image is reduced from the collection's image, never
+   from a smaller one. Sprite sheets keep one size.
+4. Give the **Destination folder** (a full path, for example `D:\Exports`, or **Choose a folder**) and
    the **Name of the export**. **One ZIP file** writes a `.zip` instead of a folder.
-4. The **Summary** says what will be written: number of elements and files, estimated size, state of
-   the destination. Click **Export**.
+5. For an export of the whole collection, **Keep this export in step with the collection** makes it
+   again, at the same place, after each integration of the collection in the application (see
+   below).
+6. The **Summary** says what will be written: number of elements and files, sizes, estimated size,
+   state of the destination. Click **Export**.
 
 Export safety rules:
 
@@ -338,7 +361,20 @@ Export safety rules:
 
 At the end: **Open the folder** (or **Show the ZIP file**). Your own profiles are created in
 **Settings → Export profiles** (**New profile**, or **Duplicate** a provided profile, which cannot be
-edited). The format of the exported files is described in [ASSET_FORMAT.md](ASSET_FORMAT.md).
+edited); a profile can hold one size or several. The format of the exported files is described in
+[ASSET_FORMAT.md](ASSET_FORMAT.md).
+
+### Exports kept in step
+
+An export kept in step is made again after each integration of its collection in the application,
+with the same profile, sizes and destination; the previous one goes to the Recycle Bin, as with
+**Replace the previous export**. The collection's page lists them under **Exports kept in step**,
+with the last export and, if it failed, why. **Stop keeping in step** asks first, then stops it: the
+exported files stay where they are. At most 50 exports can be kept in step; they are recorded in the
+application's settings on this computer, not in the library.
+
+Not done: an integration made with the `mas` command line does not make the kept exports again, and
+a refresh cut by closing the application is not resumed (the next integration makes it).
 
 ## 9. Back up your library
 

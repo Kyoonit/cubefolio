@@ -44,6 +44,7 @@ export {
   type ExportManifest,
   type ExportManifestScope,
   type ExportProfile,
+  type ExportSizeFolder,
   type Generator,
   type GlintMode,
   type RenderSettings,

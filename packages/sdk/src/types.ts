@@ -237,6 +237,11 @@ export interface ExportProfile {
   readonly label: string | null
   /** Side in pixels, or `source`. */
   readonly size: 'source' | number
+  /**
+   * mas.export 1.1: several sizes instead of one (sides in pixels, or `source`); absent for an
+   * export of one size.
+   */
+  readonly sizes?: readonly ('source' | number)[]
   readonly layout: ExportLayout
   readonly include: ExportInclude
   readonly formats: readonly ExportFormat[]
@@ -253,6 +258,22 @@ export interface ExportManifestScope {
   readonly keys: number | null
 }
 
+/**
+ * One size of an export of several sizes (mas.export 1.1): its folder holds the images of that size
+ * and, when the profile asked for them, its own index.json, index.csv and catalogue.html. The folder
+ * opens with openLibrary like an export of one size (it has no export.json of its own).
+ */
+export interface ExportSizeFolder {
+  /** Side in pixels. */
+  readonly size: number
+  /** `<size>px`, relative to the export's root. */
+  readonly folder: string
+  /** `<size>px/index.json`, or null when the profile did not ask for it. */
+  readonly index: string | null
+  readonly csv: string | null
+  readonly catalogue: string | null
+}
+
 /** export.json at the root of an export (C.2). */
 export interface ExportManifest {
   readonly format: 'mas.export'
@@ -264,16 +285,23 @@ export interface ExportManifest {
   readonly sourceIndexSha256: string
   readonly profile: ExportProfile
   readonly scope: ExportManifestScope
-  /** Side of the exported images in pixels. */
+  /** Side of the exported images in pixels; for several sizes, the largest. */
   readonly size: number
+  /** mas.export 1.1: the sides of an export of several sizes, ascending; absent for one size. */
+  readonly sizes?: readonly number[]
   readonly counts: { readonly assets: number; readonly files: number; readonly bytes: number }
-  /** Relative to the export's root with `/`; null for a format not asked. */
+  /**
+   * Relative to the export's root with `/`; null for a format not asked. For several sizes,
+   * `index`, `csv`, `sprites` and `catalogue` are null and `sizes` lists the folders.
+   */
   readonly contents: {
     readonly index: string | null
     readonly csv: string | null
     readonly sprites: string | null
     readonly catalogue: string | null
     readonly schemas: readonly string[]
+    /** mas.export 1.1: one entry per size, ascending; absent for an export of one size. */
+    readonly sizes?: readonly ExportSizeFolder[]
   }
 }
 

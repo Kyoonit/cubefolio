@@ -32,7 +32,8 @@ import { runningOn } from './collectionCommands.ts'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
 import { assertNotCleaning, assertVersionFree, startWithVersion } from './gameVersions.ts'
-import { observeGameRun, type GameOperationKind } from './studioObserver.ts'
+import { collectionHasKeptOutputs } from './keptOutputs.ts'
+import { hasStaged, observeGameRun, type GameOperationKind } from './studioObserver.ts'
 
 type Changeable = Awaited<ReturnType<typeof changeable>>
 
@@ -153,9 +154,11 @@ interface GameRunPlan {
 }
 
 /** Prepares the game, runs the workflow in the studio, and answers like `mas … --json`. */
-function startGameRun(ctx: EngineContext, plan: GameRunPlan): { operationId: string } {
+async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ operationId: string }> {
   const { kind, target, version, dataDir, settings } = plan
   const id = target.summary.id
+  // Read before the operation starts: whether the export stage may follow this run's integration.
+  const hasKeptOutputs = await collectionHasKeptOutputs(settings, target.root, id)
   const started = startWithVersion(ctx, version, {
     kind,
     collectionId: id,
@@ -173,6 +176,7 @@ function startGameRun(ctx: EngineContext, plan: GameRunPlan): { operationId: str
           version,
           collectionDir: target.dir,
           profile: target.manifest.profile,
+          hasKeptOutputs,
         },
         async (studio) => {
           const startedAt = Date.now()
@@ -189,6 +193,7 @@ function startGameRun(ctx: EngineContext, plan: GameRunPlan): { operationId: str
           const preview = await plan.render(game, env, op.signal)
           // Rendered and staged: nothing is left to cut.
           op.commit()
+          studio.staged(hasStaged(preview.counts))
           return {
             schema: CLI_OUTPUT_SCHEMA_VERSION,
             library: target.root,

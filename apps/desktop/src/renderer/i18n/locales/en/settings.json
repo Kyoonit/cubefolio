@@ -26,7 +26,7 @@
     "description": "The settings proposed for a new collection.",
     "size": {
       "label": "Image size",
-      "hint": "Width and height of each image, in pixels.",
+      "hint": "Width and height of each image, in pixels. In the wizard, a new collection can take several sizes: the largest is rendered, the others are derived by the exports.",
       "value": "{{size}} px"
     },
     "supersample": {
@@ -134,7 +134,11 @@
   "appearance": {
     "title": "Appearance",
     "theme": "Theme",
-    "hint": "The system theme follows the light or dark mode of Windows."
+    "hint": "The system theme follows the light or dark mode of Windows.",
+    "reduceMotion": {
+      "label": "Reduce animations",
+      "description": "The render feed of the Rendering Studio shows its images without motion. When Windows asks for fewer animations, the studio always follows it, whatever this switch says."
+    }
   },
   "folders": {
     "title": "Folders",

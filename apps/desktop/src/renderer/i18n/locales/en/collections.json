@@ -149,6 +149,36 @@
       "version": "Minecraft",
       "summary": "What changed",
       "engineDetail": "Engine detail"
+    },
+    "kept": {
+      "title": "Exports kept in step",
+      "sub": "After each integration of this collection in the studio, these exports are made again at the same place.",
+      "loading": "Reading the exports kept in step",
+      "failed": "The exports kept in step could not be read",
+      "empty": "No export is kept in step. When you export the whole collection, tick “Keep this export in step with the collection”.",
+      "profile": "Profile",
+      "sizes": "Sizes",
+      "sizesOfProfile": "Those of the profile",
+      "kind": "Written as",
+      "zip": "One ZIP file",
+      "folder": "A folder",
+      "since": "Kept since",
+      "lastRun": "Last export",
+      "never": "Not made again yet: it will be after the next integration.",
+      "ok": "Done",
+      "runFailed": "Failed",
+      "okOn": "on {{date}}",
+      "failedOn": "on {{date}}:",
+      "stop": "Stop keeping in step",
+      "stopFailed": "The export is still kept in step",
+      "confirm": {
+        "title": "Stop keeping this export in step?",
+        "description": "The export at {{path}} will no longer be made again after an integration of the collection.",
+        "affects": "Its line in the studio's settings (settings.json)",
+        "files": "The exported files, which stay where they are",
+        "collection": "The collection and the library",
+        "confirm": "Stop keeping in step"
+      }
     }
   },
   "historyOperation": {
@@ -442,7 +472,9 @@
     "entitiesValue": "{{scale}}; cameras: {{cameras}}; {{babies}}; tropical fish: {{fish}}",
     "babiesIn": "babies included",
     "babiesOut": "adults only",
-    "names": "Languages of the names"
+    "names": "Languages of the names",
+    "sizes": "Sizes",
+    "sizesSeveral": "{{sizes}}; Minecraft renders {{master}}, the exports derive the others"
   },
   "wizard": {
     "title": "New collection",
@@ -518,9 +550,15 @@
     "render": {
       "fromSettings": "These values come from the render defaults of Settings.",
       "fromDefault": "These are the default values; Settings can change them for every new collection.",
-      "size": "Size of the images",
+      "sizes": "Sizes of the images",
       "sizeValue": "{{size}} px",
-      "sizeHint": "Side of every image, in pixels.",
+      "sizesHint": "Side of every image, in pixels. Tick several sizes to keep the collection ready at each of them.",
+      "sizesHintSeveral": "Minecraft renders the largest size, {{size}}, once per element. The smaller sizes are reduced from it by the exports, never enlarged.",
+      "sizeMaster": "Rendered by Minecraft",
+      "sizeDerived": "Derived by the exports",
+      "sizeRatio": "{{size}} px (÷{{ratio}})",
+      "sizesUneven_one": "{{sizes}} is not a whole division of {{master}}: its images are reduced by an uneven ratio and may look slightly blurred. It stays allowed.",
+      "sizesUneven_other": "{{sizes}} are not whole divisions of {{master}}: their images are reduced by an uneven ratio and may look slightly blurred. They stay allowed.",
       "padding": "Margin (%)",
       "paddingHint": "Around block views and entity portraits, from 0 to {{max}} %. Inventory icons keep the game's framing.",
       "supersample": "Supersampling",
@@ -576,6 +614,8 @@
       "camerasNone": "Choose at least one camera.",
       "languageBase": "English (en_us) must stay.",
       "sizeRange": "Between {{min}} and {{max}} pixels.",
+      "sizesNone": "Choose at least one size.",
+      "sizesTooMany": "At most {{max}} sizes.",
       "paddingRange": "A number from 0 to {{max}}.",
       "languageInvalid": "{{code}} is not a language code of Minecraft.",
       "languageTwice": "{{code}} is already listed."

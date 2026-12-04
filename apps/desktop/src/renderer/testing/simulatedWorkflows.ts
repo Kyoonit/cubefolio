@@ -120,6 +120,8 @@ export interface RunningInfo {
 export interface WorkflowContext {
   readonly world: SimWorld
   readonly studio: SimStudio
+  /** Steps of the `rendering` stage of a game operation (8 by default, about 2.5 s at 300 ms a step). */
+  readonly renderSteps?: number
   now(): Date
   libraryDir(): string
   library(): SimLibrary
@@ -412,7 +414,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
         ? []
         : [{ stage: 'enumerating' as const, progress: { done: 0, total: null, unit: 'elements' as const } }]),
       { stage: 'planning', progress: { done: count, total: count, unit: 'elements' } },
-      ...progressSteps('rendering', count, 'elements', 8),
+      ...progressSteps('rendering', count, 'elements', ctx.renderSteps ?? 8),
       ...(kind === 'generate'
         ? []
         : [{ stage: 'comparing' as const, progress: { done: count, total: count, unit: 'elements' as const } }]),

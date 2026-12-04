@@ -11,8 +11,11 @@ export const FILE_FORMATS = {
   library: { format: 'mas.library', version: '1.1' },
   /** library-journal.json, the library-level operation in progress (A.6, D-139). */
   libraryJournal: { format: 'mas.library-journal', version: '1.0' },
-  /** collections/<id>/collection.json (A.5). */
-  collection: { format: 'mas.collection', version: '1.0' },
+  /**
+   * collections/<id>/collection.json (A.5). 1.1: `profile.sizes`, optional (D-153); a collection of
+   * one size is still written 1.0 (collectionFormatVersion).
+   */
+  collection: { format: 'mas.collection', version: '1.1' },
   /** LIBRARY/index.json, the public index (part B). */
   assetIndex: { format: 'mas.asset-index', version: ASSET_FORMAT_VERSION },
   /** UPDATED/<version>/update-plan.json (A.1). */
@@ -31,8 +34,12 @@ export const FILE_FORMATS = {
   idMappings: { format: 'mas.id-mappings', version: '1.0' },
   /** METADATA/history.json (A.6). 1.1: summaryCode and summaryParams, optional. */
   history: { format: 'mas.history', version: '1.1' },
-  /** export.json at the root of an export (C.2). */
-  exportManifest: { format: 'mas.export', version: '1.0' },
+  /**
+   * export.json at the root of an export (C.2). 1.1: `sizes` and `contents.sizes`, written only by an
+   * export of several sizes (D-154); an export of one size is still written 1.0
+   * (exportManifestFormatVersion).
+   */
+  exportManifest: { format: 'mas.export', version: '1.1' },
   /** sheets/sprites.json of an export (C.4). */
   spriteSheets: { format: 'mas.sprite-sheets', version: '1.0' },
 } as const

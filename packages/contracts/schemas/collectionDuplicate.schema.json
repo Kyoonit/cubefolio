@@ -242,6 +242,16 @@
               "maxItems": 0,
               "type": "array",
               "items": {}
+            },
+            "sizes": {
+              "minItems": 2,
+              "maxItems": 9,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 2048
+              }
             }
           },
           "required": [

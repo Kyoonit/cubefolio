@@ -255,14 +255,18 @@ left for examination, the collection then refuses any modification. `library ver
 nothing: an open transaction is one of the findings it reports.
 
 **`collection create`.** `--type` and `--version` are required. The profile options, all optional,
-start from the kind's default profile: `--size` (16 to 2048 px), `--supersample 1|2|4`,
+start from the kind's default profile: `--size` (16 to 2048 px) or `--sizes 32,128,512` (several
+sizes, at most 9: the game renders the largest, which becomes the render size, and the exports derive
+the others from it; one value is a collection of one size; `--size` with `--sizes` must be their
+largest, D-153), `--supersample 1|2|4`,
 `--glint off|frozen`, `--padding <percentage>`, `--kinds inventory,blockstate,entity`,
 `--categories all|<category,…>`, `--cameras default,front,side,back`, `--entity-scale fit|shared`,
 `--include-babies`, `--tropical-fish named|all|none`, `--languages en_us,fr_fr`,
 `--max-channel-delta`, `--max-different-pixels` (percentage), `--control-sample` (percentage). The
 profile is validated before any write by `validateProfile`: a version a capture agent can render
 (otherwise code `1`, nothing is created), size limits, categories whose render type is selected,
-languages, comparison thresholds. Warnings (size that is not a multiple of 16...) go to standard
+languages, comparison thresholds. Warnings (size that is not a multiple of 16, a size of `--sizes`
+that does not divide the render size...) go to standard
 error and into `warnings` of the JSON. A malformed option value (`--supersample 3`, `--size big`,
 unknown kind, invalid identifier) is a usage error (code `2`), before any reading of the library.
 
@@ -305,8 +309,8 @@ of `settings.json`, `exports.profiles`). The library is only read. The format wr
 
 | Command | Effect | `--json` schema |
 |---|---|---|
-| `mas export run --collection <id> --profile <name> --out <folder> [--zip] [--replace] [--dry-run] [--library <folder>]` | Exports. Relative `--out`: resolved from the current folder. It must be absent or empty. `--zip` writes a single `<folder>.zip` file whatever the profile (the `archive` profile does it by itself). Readable progress on standard error (not with `--json`); Ctrl+C cancels and leaves nothing that looks like a valid export (code `130`). | `ExportRunSchema` |
-| `mas export run ... --dry-run` | Writes nothing: elements, image size, files, estimated size, state of the destination and blocking problems | `ExportPlanSchema` |
+| `mas export run --collection <id> --profile <name> --out <folder> [--sizes <size,...>] [--zip] [--replace] [--dry-run] [--library <folder>]` | Exports. Relative `--out`: resolved from the current folder. It must be absent or empty. `--sizes` replaces the profile's size (see below). `--zip` writes a single `<folder>.zip` file whatever the profile (the `archive` profile does it by itself). Readable progress on standard error (not with `--json`); Ctrl+C cancels and leaves nothing that looks like a valid export (code `130`). | `ExportRunSchema` |
+| `mas export run ... --dry-run` | Writes nothing: elements, image size (or sizes and their folders), files, estimated size, state of the destination and blocking problems | `ExportPlanSchema` |
 | `mas export profiles list` | The provided profiles, then the personal ones by name | `ExportProfilesListSchema` |
 | `mas export profiles show <name>` | A whole profile; unknown name: error, code `1` | `ExportProfileShowSchema` |
 
@@ -316,7 +320,19 @@ npm run mas -- export run --collection current --profile web --out ./export/web 
 npm run mas -- export run --collection current --profile launcher --out ./export/launcher
 npm run mas -- export run --collection current --profile archive --out ./export/archive --json
 npm run mas -- export run --collection current --profile launcher --out ./export/launcher --replace
+npm run mas -- export run --collection current --profile launcher --out ./export/sizes --sizes 16,32,64,source
 ```
+
+**`--sizes`.** Pixels or `source` (the collection's size), separated by commas, at most 9, in any
+order. One value exports one size, exactly as a profile of that size (`export.json` 1.0). Two or more
+export one folder per size, ascending (`16px/`, `32px/`...), each laid out like an export of one size
+(images, and its own `index.json`, `index.csv`, `catalogue.html` when the profile asks for them),
+with `export.json` 1.1 at the root listing them (`sizes`, `contents.sizes`; D-154). Every size is
+derived from the collection's own images, never enlarged: a size above them is an `upscale` problem
+that names the size and the render size to regenerate the collection at. A profile with sprite sheets
+keeps one size (`invalid-profile`). With `--json`, the plan gives `sizes` (null for one size) and the
+result's `manifest` gives `sizes` and `contents.sizes`. A size equal to the collection's, named twice
+(`64,source` on a 64 px collection), counts once.
 
 **`--replace`.** Without it, a destination that already contains a previous export (`export.json` of
 format `mas.export`, in the folder or in the ZIP) is refused. With it, the old export is MOVED aside,
@@ -337,5 +353,6 @@ shows the text of `warnings` (D-123).
 done: unknown profile or collection, problem of an `ExportError` (code in brackets, then at most 10
 problems and, for each, at most 10 element keys with their total), or `--dry-run` with at least one
 problem (the plan is still printed, on standard output). `2`: usage error (`--collection`,
-`--profile` or `--out` missing, unknown subcommand, `--replace` with `--dry-run`). `130`:
+`--profile` or `--out` missing, unknown subcommand, `--replace` with `--dry-run`, a `--sizes` value that
+is neither a whole number nor `source`). `130`:
 interrupted. Errors go to standard error, as text, also with `--json`, like the other commands.

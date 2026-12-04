@@ -1,7 +1,8 @@
 // The detail of a collection (F-501): its facts, counts and profile, its actions (each disabled
 // with its reason), the operation running on it followed live, the staged images to integrate or
 // discard, and its history. A frozen collection says so; a collection already filled says, honestly,
-// that its update goes through the command line in this wave.
+// that its update goes through the command line in this wave. Wave U3: its sizes (in the profile)
+// and the exports kept in step with it.
 import { type CollectionDetail, type FolderTarget, type IpcError } from '@mas/contracts/ipc'
 import {
   ArrowLeft,
@@ -46,6 +47,7 @@ import { detailProps, errorProps } from './errorProps.ts'
 import { formatDate, formatNumber } from './format.ts'
 import { latestGeneration, stagedSummary } from './generationLogic.ts'
 import { historySentence, historyText } from './historyText.ts'
+import { KeptOutputsSection } from './KeptOutputsSection.tsx'
 import { OperationPanel } from './OperationPanel.tsx'
 import { Banner, ReasonList, Section, StatTile, Tiles } from './PageParts.tsx'
 import { profileProperties } from './profileText.ts'
@@ -201,6 +203,11 @@ export function CollectionScreen({ id }: { readonly id: string }) {
     (data.show.staged.length === 0 || data.staged?.plan?.status === 'integrated')
   const elements = data.counts?.total ?? data.facts.elements
   const history: HistoryEntry[] = [...data.show.history.recent].reverse()
+  // The kept outputs are read again when an operation of the collection ends (an export, an integration).
+  const endedOperations = operations
+    .filter((operation) => operation.state !== 'running')
+    .map((operation) => operation.id)
+    .join(' ')
   const refused =
     refusedAction !== null && startError !== null && startError.command === `collections.${refusedAction}`
       ? startError.error
@@ -424,6 +431,8 @@ export function CollectionScreen({ id }: { readonly id: string }) {
           />
         </Section>
       </div>
+
+      {manifest.revision === 0 ? null : <KeptOutputsSection collectionId={id} refreshKey={endedOperations} />}
 
       <Section heading={t('detail.history.title')} sub={t('detail.history.count', { count: data.show.history.total })}>
         {history.length === 0 ? (

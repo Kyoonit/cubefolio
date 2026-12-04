@@ -99,6 +99,7 @@
     "lastRun": "Last run",
     "none": "No render yet in this session.",
     "overall": "All elements",
+    "planned": "Planned",
     "doneOnly": "{{done}} done",
     "doneOf": "{{done}} of {{total}}",
     "done": "Done",
@@ -112,10 +113,30 @@
     "byRender": "By render type",
     "byCategory": "By category"
   },
+  "stages": {
+    "title": "Stages of the run",
+    "render": "Render",
+    "check": "Check",
+    "integrate": "Integrate",
+    "export": "Export",
+    "state": {
+      "pending": "To come",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "none": "Not for this run"
+    }
+  },
   "recent": {
     "title": "Latest renders",
-    "sub": "The last images captured, newest first.",
+    "sub": "The images captured, newest first, as the game renders them.",
     "none": "No image captured yet."
+  },
+  "feed": {
+    "source": "Source:"
+  },
+  "source": {
+    "vanilla": "Vanilla"
   },
   "failures": {
     "title": "Failures",

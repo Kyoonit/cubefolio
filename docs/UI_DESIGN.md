@@ -117,7 +117,9 @@ Snapshot, Custom).
 - **Icons**: a single family (lucide), 1.5 px stroke, through the `Icon` component.
 - **Motion**: 120 to 200 ms, ease-out; presence and position transitions. Colour feedback on hover and
   press (background, border, text) is also allowed, 200 ms at most. All motion is turned off under
-  `prefers-reduced-motion: reduce`, scrolling included.
+  `prefers-reduced-motion: reduce`, scrolling included, and the same way when **Reduce animations**
+  is on in Settings (`<html data-reduce-motion="true">`, D-156): every rule written for the media
+  query is written for that attribute too.
 - **State colours**: new, modified, removed always have the same colour **and** a label or an icon
   (never colour alone).
 
@@ -221,8 +223,8 @@ As delivered (`renderer/screens/explorer/`):
   sheet"). The sheet does not go after the whole grid: it is shown in the page, just above the grid,
   as soon as an element is opened (double click, `Enter`, "Go to the sheet"); a simple click selects
   without moving the page. "Back to the element in the grid" and closing the sheet bring the opened element
-  back on screen, with the keyboard on it. The jump to the sheet is immediate under
-  `prefers-reduced-motion`.
+  back on screen, with the keyboard on it. The jump to the sheet is immediate under reduced motion
+  (`prefers-reduced-motion` or **Reduce animations**).
 - By keyboard: arrows, `Page Up`/`Page Down`, `Home`/`End` and `Enter` in the grid (section 8).
 
 ### Comparison (Updates and Explorer)
@@ -265,8 +267,14 @@ above. Choosing two points opens their comparison.
 
 - The client state in plain words: stopped, starting, studio ready, rendering, stopping, error; its
   version, its agent, the graphics processor and the capabilities announced at the handshake.
-- Progress per render type and per category, throughput, estimated remaining time; latest renders in
-  a band; errors grouped by cause, with a retry.
+- Progress per render type and per category, planned, done and remaining, throughput, estimated
+  remaining time, the four stages of the run (render, check, integrate, export) and the source;
+  errors grouped by cause, with a retry.
+- The live render feed (D-157): at most 24 tiles in a grid that wraps, never a strip that scrolls.
+  A tile enters only when the engine reports a new answer (`seq`); the tiles of one snapshot enter
+  oldest first, spaced by the measured rate, with a 200 ms fade and scale (opacity and transform
+  only). Nothing moves while the client is not rendering, nor under reduced motion (system or
+  setting).
 - Start a render, stop the session cleanly, resume an interrupted session.
 - The last lines of the journal are on the screen; the full journal has its own page
   (`StudioLogScreen`), because a journal that scrolls in a frame is forbidden (rule 2). Only

@@ -11,7 +11,7 @@ and D), which is authoritative.
 - **Read-only**: the SDK never writes anything and never reads outside the folder it is given, even
   through a symbolic link or a junction (see "Checks on opening").
 - **Formats read**: `mas.asset-index`, `mas.sprite-sheets` and `mas.export`, major 1 (any minor
-  `1.x`). SDK version: **1.0.0**. The SDK's major follows the major of the formats it reads:
+  `1.x`). SDK version: **1.1.0** (1.1: exports of several sizes, D-154). The SDK's major follows the major of the formats it reads:
   `@mas/sdk 2.x` will read `2.x` formats.
 
 ## Installation
@@ -104,6 +104,30 @@ it was given (`lib.dir`), not under its real path.
 
 All errors inherit from `SdkError` (property `file`, relative to the given folder).
 
+## Exports of several sizes (mas.export 1.1)
+
+An export of several sizes (D-154) has `export.json` 1.1 at its root and one folder per size,
+ascending (`16px/`, `32px/`...), each holding the images of that size and, when the profile asked for
+them, its own `index.json`, `index.csv` and `catalogue.html`. The root has no `index.json`:
+`openLibrary(root)` throws an `SdkError` whose message names the folders to open. Each folder opens
+like an export of one size (its paths are relative to it; `lib.export` is null, the folder has no
+`export.json` of its own):
+
+```ts
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { openLibrary, readExportManifest } from '@mas/sdk'
+
+const manifest = readExportManifest(JSON.parse(await readFile(path.join(root, 'export.json'), 'utf8')), 'export.json')
+manifest.sizes                                // [16, 32, 64], absent for an export of one size
+manifest.contents.sizes                       // [{ size: 16, folder: '16px', index: '16px/index.json', csv, catalogue }, ...]
+const icons16 = await openLibrary(path.join(root, '16px'))
+```
+
+`readExportManifest` reads `sizes` (ascending, the last one being `size`), `contents.sizes` (one
+entry per size, in the same order, safe paths) and `profile.sizes` when they are present; an export of
+one size keeps the 1.0 layout and has none of them (the properties are absent, not null).
+
 ## Example: the launcher's icon chain
 
 `examples/hemisphere-sd.ts` produces, from an export of the `sprites-64` profile, the Shopping
@@ -132,9 +156,10 @@ On a library without sheets, the example stops and says what to do:
 
 ## Tests
 
-The SDK tests were retired (D-137) and are archived in the private repository
-`Kyoonit/minecraft-asset-studio` (commit 01b9ab9). They used synthetic libraries and exports (JSON
-written by the `@mas/contracts` functions, small PNGs made with `node:zlib`): no image of the game.
+The older SDK tests were retired (D-137) and are archived in the private repository
+`Kyoonit/minecraft-asset-studio` (commit 01b9ab9). `test/exportSizes.test.ts` (wave U3) checks the
+reading of `export.json` 1.1 and the opening of an export of several sizes, on synthetic JSON written
+by the `@mas/contracts` functions: no image of the game.
 
 ## Limits
 

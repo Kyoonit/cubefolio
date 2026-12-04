@@ -5,7 +5,14 @@
 // Options come from the address so that a browser test can set them: ?theme=dark|light|system
 // &text=100|150 &w=280…900 (specimen width, none = full) &view=components|frame
 // &inspector=0|1 (frame view).
-import { BUILT_IN_EXPORT_PROFILES, ExportPlanSchema, ExportProfileSchema, type ExportPlan } from '@mas/contracts'
+import {
+  BUILT_IN_EXPORT_PROFILES,
+  ExportPlanSchema,
+  ExportProfileSchema,
+  type ExportPlan,
+  type ExportSize,
+  type KeptOutput,
+} from '@mas/contracts'
 import {
   Copy,
   FolderOpen,
@@ -73,7 +80,20 @@ import {
   shapeVariants,
   smoothShape,
 } from './syntheticImages.ts'
-import { ExportSummary } from '../screens/exports/ExportSummary.tsx'
+import { ChoiceGroup } from '../screens/collections/ChoiceGroup.tsx'
+import { formatNumber } from '../screens/collections/format.ts'
+import { KeptOutputItem } from '../screens/collections/KeptOutputsSection.tsx'
+import { ExportSummary, SizeFolders } from '../screens/exports/ExportSummary.tsx'
+import { SizeChecks } from '../screens/exports/SizeChecks.tsx'
+import {
+  exportSizeOptions,
+  sizeOptions,
+  sizeRatio,
+  toggleExportSize,
+  toggleSize,
+  unevenSizes,
+  type ExportSizeMode,
+} from '../screens/exports/sizeLogic.ts'
 import { InstallFailurePanel } from '../screens/settings/updates/InstallFailurePanel.tsx'
 import { ReleaseNotesView } from '../screens/settings/updates/ReleaseNotesView.tsx'
 import { UpdateIndicatorButton } from '../shell/UpdateIndicator.tsx'
@@ -323,6 +343,9 @@ function Specimens({ width }: { readonly width: string }) {
       </Specimen>
       <Specimen id="exports" title={t('sections.exports')} width={width}>
         <ExportsSpecimen />
+      </Specimen>
+      <Specimen id="sizes" title={t('collections:wizard.render.sizes')} width={width}>
+        <SizesSpecimen />
       </Specimen>
       <Specimen id="grid" title={t('sections.grid')} width={width}>
         <GridSpecimen />
@@ -1392,6 +1415,17 @@ const DEMO_PROFILES: readonly ListedProfile[] = [
       languages: ['fr_fr', 'de_de'],
     }),
   },
+  {
+    builtIn: false,
+    // Wave U3: a personal profile of several sizes, the source size among them.
+    profile: ExportProfileSchema.parse({
+      name: 'every-size',
+      label: 'Every size for the site',
+      size: 'source',
+      sizes: ['source', 16, 32, 48, 64, 128, 256],
+      formats: ['png', 'json', 'csv', 'catalogue'],
+    }),
+  },
 ]
 
 function demoPlan(overrides: Partial<ExportPlan>): ExportPlan {
@@ -1405,6 +1439,7 @@ function demoPlan(overrides: Partial<ExportPlan>): ExportPlan {
     assets: 1_874,
     files: 1_876,
     estimatedBytes: 61_440_000,
+    sizes: null,
     destination: {
       path: 'D:\\Exports\\Hemisphere launcher\\assets of the interface\\vanilla-26-3-launcher',
       state: 'missing',
@@ -1416,6 +1451,14 @@ function demoPlan(overrides: Partial<ExportPlan>): ExportPlan {
 
 const DEMO_PLANS: readonly ExportPlan[] = [
   demoPlan({}),
+  // Wave U3: an export of several sizes, one folder per size.
+  demoPlan({
+    profile: ExportProfileSchema.parse({ name: 'web', size: 'source', sizes: [16, 32, 48, 64, 128, 256, 512] }),
+    size: 512,
+    sizes: [16, 32, 48, 64, 128, 256, 512],
+    files: 13_130,
+    destination: { path: 'D:\\Exports\\Site of the server\\every size\\vanilla-26-3-web', state: 'empty' },
+  }),
   demoPlan({ destination: { path: 'D:\\Exports\\vanilla-26-3-launcher', state: 'previous-export' } }),
   demoPlan({
     profile: ExportProfileSchema.parse({ name: 'herald', size: 512 }),
@@ -1443,6 +1486,7 @@ const DEMO_PLANS: readonly ExportPlan[] = [
 function ExportsSpecimen() {
   const taken = takenProfileNames(DEMO_PROFILES)
   const personal = DEMO_PROFILES[2]
+  const several = DEMO_PROFILES[3]
   return (
     <>
       {DEMO_PLANS.map((plan) => (
@@ -1470,6 +1514,164 @@ function ExportsSpecimen() {
           onCancel={() => undefined}
         />
       )}
+      {several === undefined ? null : (
+        <ProfileForm
+          title={several.profile.label}
+          initial={draftOf(several.profile)}
+          replaces={several.profile.name}
+          taken={taken}
+          busy={false}
+          error={null}
+          onSave={() => undefined}
+          onCancel={() => undefined}
+        />
+      )}
+    </>
+  )
+}
+
+const DEMO_KEPT: readonly KeptOutput[] = [
+  {
+    library: 'D:\\Cubefolio\\Library',
+    collectionId: 'vanilla-26-3',
+    profile: 'web',
+    sizes: ['source', 64, 128],
+    destination: 'D:\\Exports\\Site of the server\\assets kept in step with the collection\\vanilla-26-3-web',
+    zip: false,
+    since: '2026-11-20T10:00:00Z',
+    lastRun: { at: '2026-11-28T09:40:00Z', ok: true, message: null },
+  },
+  {
+    library: 'D:\\Cubefolio\\Library',
+    collectionId: 'vanilla-26-3',
+    profile: 'launcher',
+    destination: 'E:\\Launcher assets\\vanilla-26-3-launcher.zip',
+    zip: true,
+    since: '2026-11-21T15:30:00Z',
+    lastRun: {
+      at: '2026-11-28T09:41:00Z',
+      ok: false,
+      message: 'E:\\Launcher assets\\vanilla-26-3-launcher.zip cannot be written: the drive E: is not connected.',
+    },
+  },
+  {
+    library: 'D:\\Cubefolio\\Library',
+    collectionId: 'vanilla-26-3',
+    profile: 'herald',
+    destination: 'D:\\Exports\\vanilla-26-3-herald',
+    zip: false,
+    since: '2026-12-01T08:00:00Z',
+    lastRun: null,
+  },
+]
+
+/**
+ * Wave U3: the sizes of the wizard's render step (several ticked, one uneven ratio), the choice of
+ * sizes of the export panel, the exports kept in step, and the "Reduce animations" switch of Settings.
+ */
+function SizesSpecimen() {
+  const { t, i18n } = useTranslation(['collections', 'exports', 'settings'])
+  const language = i18n.language
+  const [sizes, setSizes] = useState<number[]>([48, 64, 128, 512])
+  const [mode, setMode] = useState<ExportSizeMode>('choose')
+  const [chosen, setChosen] = useState<ExportSize[]>([64, 128, 256])
+  const [reduce, setReduce] = useState(true)
+  const master = Math.max(...sizes)
+  const px = (size: number) => t('collections:wizard.render.sizeValue', { size: formatNumber(language, size) })
+  const uneven = unevenSizes(sizes)
+  return (
+    <>
+      <SizeChecks<number>
+        legend={t('collections:wizard.render.sizes')}
+        options={sizeOptions(sizes).map((size) => ({
+          value: size,
+          label: px(size),
+          ...(sizes.includes(size)
+            ? {
+                description:
+                  size === master
+                    ? t('collections:wizard.render.sizeMaster')
+                    : t('collections:wizard.render.sizeDerived'),
+              }
+            : {}),
+        }))}
+        chosen={sizes}
+        onToggle={(size, on) => setSizes(toggleSize(sizes, size, on))}
+        hint={t('collections:wizard.render.sizesHintSeveral', { size: px(master) })}
+        {...(uneven.length === 0
+          ? {}
+          : {
+              warning: t('collections:wizard.render.sizesUneven', {
+                count: uneven.length,
+                sizes: uneven
+                  .map((size) =>
+                    t('collections:wizard.render.sizeRatio', {
+                      size: formatNumber(language, size),
+                      ratio: formatNumber(language, sizeRatio(master, size)),
+                    }),
+                  )
+                  .join(', '),
+                master: px(master),
+              }),
+            })}
+      />
+      <ChoiceGroup<ExportSizeMode>
+        legend={t('exports:panel.sizes.legend')}
+        value={mode}
+        options={[
+          {
+            value: 'profile',
+            label: t('exports:panel.sizes.profile'),
+            description: t('exports:describe.size', { size: 256 }),
+          },
+          {
+            value: 'collection',
+            label: t('exports:panel.sizes.collection'),
+            description: t('exports:panel.sizes.collectionHint', {
+              sizes: t('exports:describe.sizes', { sizes: '64, 128, 512' }),
+            }),
+          },
+          { value: 'choose', label: t('exports:panel.sizes.choose'), description: t('exports:panel.sizes.chooseHint') },
+        ]}
+        onChange={setMode}
+      />
+      <SizeChecks<ExportSize>
+        legend={t('exports:panel.sizes.chosen')}
+        options={exportSizeOptions(512).map((option) => ({
+          value: option.value,
+          label:
+            option.value === 'source'
+              ? t('exports:panel.sizes.sourceUnknown')
+              : t('exports:describe.size', { size: option.value }),
+          disabled: option.disabled,
+          ...(option.disabled
+            ? { description: t('exports:panel.sizes.tooLarge') }
+            : option.source
+              ? { description: t('exports:panel.sizes.sourceHint') }
+              : {}),
+        }))}
+        chosen={chosen}
+        onToggle={(size, on) => setChosen(toggleExportSize(chosen, size, on))}
+        error={t('exports:panel.sizes.spritesOne')}
+      />
+      <Checkbox
+        label={t('exports:panel.keep.label')}
+        description={t('exports:panel.keep.description')}
+        checked
+        onChange={() => undefined}
+      />
+      <SizeFolders sizes={[16, 32, 48, 64, 128, 256, 512, 1024, 2048]} />
+      <ul className="mas-kept-outputs">
+        {DEMO_KEPT.map((output) => (
+          <KeptOutputItem key={output.destination} output={output} onStop={() => undefined} />
+        ))}
+      </ul>
+      <Switch
+        label={t('settings:appearance.reduceMotion.label')}
+        description={t('settings:appearance.reduceMotion.description')}
+        checked={reduce}
+        onChange={setReduce}
+      />
     </>
   )
 }
