@@ -468,8 +468,11 @@ port (D-107):
   first progress event (older than U2).
 - A successful differential download was not shown (it needs a third version built on the second).
 - Trial leftovers outside Git, for the owner to delete (recursive deletions are refused to Claude):
-  `%LOCALAPPDATA%\cubefolio-u2trial-updater` (235 MB), `%LOCALAPPDATA%\Cubefolio U2 Trial` and
-  `.mas-data\u2-trial` (1.1 GB).
+  `cubefolio-u2trial-updater` (235 MB) and `Cubefolio U2 Trial`, and `.mas-data\u2-trial` (1.1 GB).
+  The trial was started from the Claude desktop application, a packaged Windows application: what
+  it wrote to `%LOCALAPPDATA%` went to the package's copy,
+  `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\`, not to `%LOCALAPPDATA%`
+  itself. The results are not affected; the paths to delete are those.
 
 **Next.** U3 (sizes, several sizes at once, live render feed), in a new session after the owner's
 validation.
