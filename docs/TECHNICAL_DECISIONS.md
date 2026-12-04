@@ -3539,8 +3539,8 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
   `export.json` 1.0 without `sizes` (`exportManifestFormatVersion`). Proved by a test, and in the
   wave's trial on 2,612 images rendered by Minecraft 26.3: five profiles (web, archive in a ZIP
   file, sprites-64, a personal 48 px profile with CSV and catalogue, a personal 32 px one) exported
-  by the code before U3 (`086f18c`) and after, every image, index, CSV, catalogue and sprite sheet
-  byte-identical. Only the copy of `schema\export-manifest-v1.schema.json` gains the optional 1.1
+  by the code before U3 (`086f18c`) and after: every image and sprite sheet byte-identical, every
+  index, CSV and catalogue too once the export date written in it is set aside. Only the copy of `schema\export-manifest-v1.schema.json` gains the optional 1.1
   fields, and `counts.bytes` of `export.json` grows by exactly as much (1,622 bytes).
 - **Contract.** `contents.sizes` lists the sizes of `sizes`, in the same order, each in its `<N>px`
   folder (checked by `ExportManifestSchema` since the review).

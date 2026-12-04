@@ -12,7 +12,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
 | U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
 | U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), validated by the owner on 4 December 2026; see section 10 |
-| U3 | Size presets, several sizes in one generation, live render feed | Medium | Planned |
+| U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`); see section 11 |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | Planned |
@@ -256,6 +256,7 @@ to say "loader not supported yet" instead of failing.
 | `library.json` 1.1 (folder names) | None: a 1.0 library stays valid | Windows keeps a file open: retries, then nothing changed; an older application cannot read a 1.1 library (no downgrade, D-108) |
 | `collection.json` 1.1 (sizes, environment) | Absent fields mean today's behaviour; rewritten on the first write only (as `history` 1.1) | Older readers accept any 1.x (`checkFormatHeader`) |
 | `export.json` 1.1 (sizes) | None | A single-size export must stay byte-identical: compared on a real export before and after |
+| `settings.json` (profile `sizes`, `exports.keptOutputs`, `desktop.reduceMotion`, wave U3) | None: absent fields mean today's behaviour | A kept line keeps the fields a later version adds; a version older than U3 that rewrites the file drops `sizes` from a personal profile (D-155) |
 | Index 1.1 (`source`) | None | The SDK ignores unknown fields (B.3) |
 | Layered sources | Vanilla fingerprints unchanged | Checked by fingerprinting the owner's real collection before and after: zero difference |
 | Per-environment instances | Vanilla keeps the shared instance | Disk use grows with each modded collection; shown in Settings › Cache |
@@ -483,3 +484,117 @@ could not be read": with no channel chosen it followed `stable`, where GitHub ha
 Fixed on `fix/prerelease-update-channel` (from this branch, built in a temporary worktree under
 `.claude/worktrees/` because U3 was working in the project folder): a pre-release follows `beta`
 until the user chooses, and an empty channel is up to date (D-102, amended).
+
+## 11. U3 report (4 December 2026)
+
+Branch `feature/u3-sizes-live-feed`, from `feature/u2-updater-hardening` at `086f18c`. Commits
+`f9f2a6d` (the wave), `cc8e8cf` (`feature/u2-updater-hardening` merged again after `007034e`, a
+pre-release follows the beta channel) and `e825be3` (the review fixes). Not pushed, not merged into
+`main`.
+
+**Delivered.**
+
+| Item | Result | Decision |
+|---|---|---|
+| 3.1 Presets | `SIZE_PRESETS` in `packages/contracts/src/sizes.ts` (16 to 2,048 px), used by the wizard, Settings, the export panel and the profile form through one picker (`SizeChecks`); the three former lists of the window are gone; a size a file already holds outside the list is kept, shown, and stays offered once unticked | D-153 |
+| 3.2 Several sizes (collection) | `profile.sizes` (2 to 9, ascending, the largest = `render.size`); the game renders the largest once; `collection.json` written 1.1 only with `sizes`; duplicate and freeze keep the version; a warning for a size that does not divide the master; `mas collection create --sizes` | D-153 |
+| 3.2 Several sizes (export) | `<N>px\` folders, each with its images and lists, `export.json` 1.1 at the root with `sizes` and `contents.sizes` (tied to `sizes` and their folders by the contract); every size reduced from the master directly, one element at a time, the size written in each PNG header checked against `fittedSize`; never enlarged; sprite sheets keep one size; an export of one size gives the same files as before (1.0); `mas export run --sizes`; SDK 1.1.0 | D-154 |
+| Kept outputs (section 4) | `settings.json` `exports.keptOutputs` (at most 50); refreshed after each integration in the window, recorded with its last run; listed and stopped on the collection page; one destination serves one collection, and a refresh replaces only an export of that collection | D-155 |
+| 3.3 Live feed | Tiles from the engine's answers only (`seq`), paced by the measured rate, opacity and scale only, at most 24, a wrapping grid; planned, done, remaining, rendered, failed, rate, time left; the four stages; the source; `byRender` and `byCategory` | D-157 |
+| 3.3 Reduce animations | Settings, Appearance; `data-reduce-motion` on `<html>` beside the system preference | D-156 |
+| A-8 | "Always empty" not reproduced; the real defect was a race between the plan read and the enumeration of an update or a regeneration (totals over the whole collection): fixed | D-157 |
+
+`docs/MAINTENANCE.md` gains "Adding a rendering feature" (section 8 of this plan).
+
+**Independent review.** A read-only review of the whole diff (agent that did not write it) found no
+critical point, two important and eleven minor ones. Fixed before this report (`e825be3`):
+
+- I-1: the trial was not yet written anywhere. It is below; the one-size comparison is in D-154.
+- I-2: two collections could be kept in step to the same folder, each refresh then sending the
+  other's export to the Recycle Bin. A destination kept for another collection or library, or inside
+  or around another kept destination, is now refused (`kept-destination-taken`), before the export
+  and when the line is written; before each refresh, the previous export must be one of the same
+  collection (D-155). Two engine tests; refused in the real window too (below).
+- M-1: the size check compared the reduction with itself; it now reads the PNG header written.
+  M-2: `docs/ASSET_FORMAT.md` names the two things that change in a one-size export (the schema
+  copy, `counts.bytes`). M-4: the refresh checks that the open library is the line's. M-5: a kept
+  line keeps unknown fields. M-6: an off-list size stays offered once unticked. M-7: the contract
+  checks `contents.sizes`. M-10: lists use the locale's list format. M-11: this section.
+- Written as limits: M-3, M-8, M-9 (below).
+
+**Checks run.**
+
+Last run on 4 December 2026, on `e825be3`:
+
+- `npm run check`: lint, `tsc --build`, "Repository hygiene: 977 files inspected, no game file, no
+  image outside the allow-list, no secret.", "Docs check: 28 Markdown files, 93 relative links, all
+  resolve.", "Product check: electron-builder.yml agrees with product.ts
+  (io.github.kyoonit.cubefolio, Cubefolio, Kyoonit/cubefolio, no mirror)." Exit 0.
+- `npm test`: Vitest "Test Files 27 passed (27) / Tests 354 passed (354)"; Playwright "183 passed
+  (2.8m)". Exit 0.
+- `npm run build`: three bundles "✓ built", exit 0.
+
+**Trials.** The built application, started with `MAS_CONFIG_DIR`, `MAS_DATA_DIR` and
+`MAS_LIBRARY_DIR` on `.mas-data/u3-trial/` (a copy of the game cache, a new library; the owner's
+library was not opened), driven over the remote debugging port:
+
+- Wizard: 16, 32, 64 and 128 px ticked, 512 px unticked; the picker shows 128 px "Rendered by
+  Minecraft", the others "Derived by the exports". `collection.json` written 1.1 with
+  `sizes: [16, 32, 64, 128]` and `render.size: 128`.
+- Generation on Minecraft 26.3 (every element): 2,622 rendered in 57 s, 2,612 new, 10 failed
+  `empty_render` (entities with nothing to draw: `marker`, `interaction`, the displays, `air`…);
+  integrated as revision 1.
+- Export (web profile, "The collection's sizes", kept in step) in 10 s: 2,612 elements, 10,458
+  files, 39 MB, `export.json` 1.1 with `sizes [16,32,64,128]`. Every written PNG decoded again: in
+  each of `16px\` to `128px\`, 2,612 PNG, all RGBA, all at exactly the folder's size, none larger;
+  2,596 with fully transparent pixels, the other 16 the stained glass panes, translucent over
+  their whole square.
+- Memory, sampled every 5 s: the engine process went from 144 MB to 194–212 MB during the export
+  and back to 105 MB, without growing with the element count; the game peaked at 1,957 MB private
+  (1,275 MB working set) while rendering.
+- One size unchanged: five profiles (web, archive as ZIP, sprites-64, a personal 48 px profile with
+  CSV and catalogue, a personal 32 px one) exported from this library by the pre-U3 command line
+  (`086f18c`) and the new one, 2,616 to 2,620 files each: every image and sprite sheet
+  byte-identical, every index, CSV and catalogue too once the export date written in it is set
+  aside; `export.json` stays 1.0, only `counts.bytes` grows by the 1,622 bytes the schema copy
+  gains.
+- Update and kept output: a second collection on 26.2 (inventory icons, 32 and 64 px), live feed
+  sampled every half second: 1,936 planned, 98 to 135 per second, never more than 24 tiles, the
+  `mas-feed-enter` animation only, the grid never overflowing or scrolling; integrated, exported
+  at 32 and 64 px kept in step. Keeping the first collection's export to the same folder was refused
+  ("another export kept in step uses this folder…"), the 26.2 export untouched. Then updated to
+  26.3: 751 rendered (121 new, 3 changed, 1,306 unchanged by fingerprint, 626 by comparison, 1
+  failed), the totals by category equal to the 751 rendered (A-8); 124 changes integrated, then the
+  Export stage went from Running to Done by itself: the kept export rewritten (revision 2, 2,056
+  elements, 4,116 files, every PNG at 32 or 64 px), the previous one in the Recycle Bin.
+- Reduce animations: on, `<html data-reduce-motion="true">`, transitions 0 s, no motion in the
+  feed; off, the attribute gone and transitions back to 0.16 s.
+
+**Limits and points for the owner.**
+
+- M-8: the sizes of a collection are chosen at its creation and cannot be changed afterwards; "a size
+  larger than the master means a regeneration, approved first" (section 4) is not built (D-153).
+  `mas export run` has `--sizes` but no "the collection's sizes" option. The owner's choice: accept,
+  or plan it in a later wave.
+- M-3: `settings.json` is written without a lock between processes (as before U3): a refresh's
+  `lastRun` written at the same moment as another settings change can lose one of the two (D-155).
+- M-9: each refresh sends a whole export (every size) to the Recycle Bin, under Windows' own size
+  limit for it (D-155).
+- A version older than U3 that rewrites `settings.json` drops `sizes` from a personal profile
+  (section 7).
+- The command line never refreshes kept outputs; a refresh cut by the engine stopping is not
+  resumed; the export panel opened from the explorer offers the collection's sizes only once the
+  collection was opened in the window (D-155). More than 24 answers in one snapshot replace the
+  whole feed (D-157).
+- Seen during the trial, older than U3: the export result counts its files without `export.json`
+  (10,458) while the plan counts it (10,459); on a new empty library, "collections.list failed: This
+  folder holds no library yet" stays in the activity bar; the feed's tiles reuse the one-line
+  `Thumbnail`, so a long id ends in an ellipsis (`minecraft:li…`); the rate reads "Not known yet"
+  once a run is over.
+- Trial leftovers outside Git, for the owner to delete (recursive deletions are refused to Claude):
+  `.mas-data\u3-trial` (the game cache copy, the library, the exports, the pre-U3 code under
+  `baseline\` with links to `node_modules`, and the comparison folders), and in the Recycle Bin
+  `update-sizes.replaced-20261204-155016`, the kept export replaced during the trial.
+
+**Next.** U4 (version support model, snapshot rendering, asset change detection), in a new session,
+once the owner has validated U3.
