@@ -12,7 +12,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
 | U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
 | U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), validated by the owner on 4 December 2026; see section 10 |
-| U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`); see section 11 |
+| U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | Planned |
@@ -596,5 +596,5 @@ library was not opened), driven over the remote debugging port:
   `baseline\` with links to `node_modules`, and the comparison folders), and in the Recycle Bin
   `update-sizes.replaced-20261204-155016`, the kept export replaced during the trial.
 
-**Next.** U4 (version support model, snapshot rendering, asset change detection), in a new session,
-once the owner has validated U3.
+**Validated** by the owner on 4 December 2026. **Next.** U4 (version support model, snapshot
+rendering, asset change detection), in a new session.
