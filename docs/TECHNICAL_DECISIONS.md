@@ -3532,12 +3532,18 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
   `counts.assets` counts elements once.
 - **Derivation.** Each element's master is read once, checked against its SHA-256, decoded once,
   and every size is reduced from it directly by `resizeToFit` (never from another reduced size),
-  then checked against `fittedSize` (a mismatch stops the export, `write-failed`), written and
-  dropped: memory is bounded by one element. One `upscale` problem per size larger than the master.
+  encoded, and the width and height written in the PNG header are checked against `fittedSize` (a
+  mismatch stops the export, `write-failed`); then written and dropped: memory is bounded by one
+  element. One `upscale` problem per size larger than the master.
 - **One size unchanged.** An export of one size writes the same files with the same bytes, and
-  `export.json` 1.0 without `sizes` (`exportManifestFormatVersion`). Proved by a test, and by a
-  comparison of five profiles before and after the change (folder and ZIP): every file identical.
-  Only the copy of `schema\export-manifest-v1.schema.json` gains the optional 1.1 fields.
+  `export.json` 1.0 without `sizes` (`exportManifestFormatVersion`). Proved by a test, and in the
+  wave's trial on 2,612 images rendered by Minecraft 26.3: five profiles (web, archive in a ZIP
+  file, sprites-64, a personal 48 px profile with CSV and catalogue, a personal 32 px one) exported
+  by the code before U3 (`086f18c`) and after, every image, index, CSV, catalogue and sprite sheet
+  byte-identical. Only the copy of `schema\export-manifest-v1.schema.json` gains the optional 1.1
+  fields, and `counts.bytes` of `export.json` grows by exactly as much (1,622 bytes).
+- **Contract.** `contents.sizes` lists the sizes of `sizes`, in the same order, each in its `<N>px`
+  folder (checked by `ExportManifestSchema` since the review).
 - **Plan.** `ExportPlan.sizes` (null for one size); files, bytes and ZIP limits count every size.
 - **SDK 1.1.0.** Reads `sizes`, `contents.sizes` and `profile.sizes` (checked); `openLibrary` on
   the root of an export of several sizes throws a message that names the folders to open; each
@@ -3558,7 +3564,15 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
 - **Keeping.** The export panel's "Keep this export in step with the collection" (whole collection
   only) sends `keepInStep: true`; the line is written only once that export succeeded. Keeping the
   same destination again updates the line. `too-many-kept-outputs` past 50; `settings-not-written`
-  when the export is written but the line could not be.
+  when the export is written but the line could not be. A line keeps a field it does not know (a
+  later version's) when it is rewritten.
+- **One destination, one collection** (independent review, I-2). Each refresh replaces the export it
+  finds, so a destination already kept for another collection or another library, or one inside or
+  around another kept destination, is refused (`kept-destination-taken`), before the export and
+  again when the line is written. Before each refresh, the previous export at the destination must
+  be one of the same collection (its `export.json`, in the folder or the ZIP file), and the library
+  open in the studio must still be the one the line names; otherwise the run fails, is recorded, and
+  nothing is replaced.
 - **Refresh.** After each successful `collections.integrate` in the window, the engine exports every
   kept output of that library and collection again, one after the other, each as a normal export
   operation (it shows in the operation list), with `replace: true`: core replaces only a previous
@@ -3571,7 +3585,11 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
   is not resumed. An export of the same collection already running makes that kept output fail
   (recorded). A profile deleted later makes its kept output fail until it is forgotten. The export
   panel opened from the explorer offers "The collection's sizes" only once the collection's detail
-  was read in the window.
+  was read in the window. `settings.json` is read, changed and written without a lock between
+  processes (as before U3): a refresh's `lastRun` written at the same moment as another change of
+  the settings can lose one of the two. Each refresh sends a whole export (every size) to the
+  Recycle Bin, whose own size limit Windows applies. A version older than U3 that rewrites
+  `settings.json` drops `sizes` from a personal profile (it did not know the field).
 
 ### D-156 — "Reduce animations"
 

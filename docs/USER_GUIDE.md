@@ -371,7 +371,9 @@ with the same profile, sizes and destination; the previous one goes to the Recyc
 **Replace the previous export**. The collection's page lists them under **Exports kept in step**,
 with the last export and, if it failed, why. **Stop keeping in step** asks first, then stops it: the
 exported files stay where they are. At most 50 exports can be kept in step; they are recorded in the
-application's settings on this computer, not in the library.
+application's settings on this computer, not in the library. A folder kept in step for one
+collection cannot be kept for another, nor can a folder inside it or around it; and if the folder
+holds another collection's export by then, it is not replaced and the failure is shown.
 
 Not done: an integration made with the `mas` command line does not make the kept exports again, and
 a refresh cut by closing the application is not resumed (the next integration makes it).

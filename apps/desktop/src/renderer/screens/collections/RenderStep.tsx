@@ -1,7 +1,8 @@
 // Third step of the wizard: how the images are drawn. Sizes (one or several: the largest is rendered
 // by the game, the smaller ones are derived by the exports, D-153), supersampling, enchantment glint,
 // entity scale and margin, starting from Settings' render defaults or the default profile.
-import { ENTITY_SCALE_MODES, GLINT_MODES, MAX_PADDING_PERCENT, SUPERSAMPLE_FACTORS } from '@mas/contracts'
+import { ENTITY_SCALE_MODES, GLINT_MODES, MAX_PADDING_PERCENT, sortedSizes, SUPERSAMPLE_FACTORS } from '@mas/contracts'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TextField } from '../../components/TextField.tsx'
 import { SizeChecks } from '../exports/SizeChecks.tsx'
@@ -34,6 +35,9 @@ export function RenderStep({ draft, onChange, errors, fromSettings }: RenderStep
   const language = i18n.language
   const { render } = draft
   const setRender = (next: Partial<ProfileRender>) => onChange({ ...draft, render: { ...render, ...next } })
+  // A size outside the presets that the draft held when the step opened stays offered once unticked.
+  const [opened] = useState(() => sizeChoices(draft))
+  const offered = sortedSizes([...opened, ...sizeChoices(draft)])
   const several = draft.sizes.length >= 2
   const uneven = unevenDraftSizes(draft)
   const masterText = t('wizard.render.sizeValue', { size: formatNumber(language, render.size) })
@@ -45,7 +49,7 @@ export function RenderStep({ draft, onChange, errors, fromSettings }: RenderStep
       </p>
       <SizeChecks<number>
         legend={t('wizard.render.sizes')}
-        options={sizeChoices(draft).map((size) => {
+        options={offered.map((size) => {
           const chosen = several && draft.sizes.includes(size)
           return {
             value: size,

@@ -175,7 +175,8 @@ describe('the sizes of an export', () => {
   it('says the sizes in words and names their folders', () => {
     expect(sizesFact(['source'])).toEqual({ key: 'describe.sizeSource', values: {} })
     expect(sizesFact([256])).toEqual({ key: 'describe.size', values: { size: 256 } })
-    expect(sizesFact([128, 16])).toEqual({ key: 'describe.sizes', values: { sizes: '16, 128' } })
+    expect(sizesFact([128, 16])).toEqual({ key: 'describe.sizes', values: { sizes: '16 and 128' } })
+    expect(sizesFact([16, 32, 64, 128])).toEqual({ key: 'describe.sizes', values: { sizes: '16, 32, 64, and 128' } })
     expect(sizesFact([64, 'source'])).toEqual({ key: 'describe.sizesWithSource', values: { sizes: '64' } })
     expect(sizesText('en', [128, 'source', 16], (size) => (size === 'source' ? 'source' : `${String(size)} px`))).toBe(
       'source, 16 px, and 128 px',

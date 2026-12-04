@@ -213,6 +213,16 @@ describe('an export of several sizes', () => {
       })),
     })
     expect(result.manifest).toEqual(manifest)
+    // The contract ties contents.sizes to sizes: same sizes, same order, each in its <N>px folder.
+    const raw = JSON.parse(await readText(dir, 'export.json')) as typeof manifest
+    const listed = raw.contents.sizes ?? []
+    const swapped = { ...raw, contents: { ...raw.contents, sizes: [listed[1], listed[0], listed[2]] } }
+    expect(() => parseExportManifest(swapped)).toThrow(/contents\.sizes/)
+    const renamed = {
+      ...raw,
+      contents: { ...raw.contents, sizes: listed.map((e) => ({ ...e, folder: `x${e.folder}` })) },
+    }
+    expect(() => parseExportManifest(renamed)).toThrow()
 
     // Each folder: its own index, paths relative to it, images derived straight from the master.
     for (const n of [16, 64, 256]) {

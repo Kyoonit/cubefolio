@@ -483,7 +483,8 @@
               "zip",
               "since",
               "lastRun"
-            ]
+            ],
+            "additionalProperties": {}
           }
         }
       },

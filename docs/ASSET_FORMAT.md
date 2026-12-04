@@ -490,7 +490,8 @@ Never upscaling: a size (or a sheet tile) larger than the source is refused befo
 choice of sizes) writes each size to its own folder (C.2). Every size is derived from the master
 image of `LIBRARY\` directly, one element at a time (the image is read once, each size is computed
 from it, written, then dropped: the memory used does not grow with the collection), and the
-dimensions of each result are checked. The usual sizes are 16, 32, 48, 64, 128, 256, 512, 1,024 and
+dimensions written in each reduced PNG are checked against the side the contract gives
+(`fittedSize`). The usual sizes are 16, 32, 48, 64, 128, 256, 512, 1,024 and
 2,048 px; from a master of 128 px, 64, 32 and 16 px are exact block averages, while 48 px is a
 resampling (a warning says so when the collection is created).
 
@@ -540,8 +541,10 @@ Each `<N>px\` folder opens like an export of one size (the SDK's `openLibrary` t
 and `contents.sizes` (one entry per size: `size`, `folder`, and the paths of its `index`, `csv` and
 `catalogue`, or null); its root `contents.index`, `csv`, `catalogue` and `sprites` are null.
 `counts.assets` counts the elements once; `files` and `bytes` count every file but `export.json`.
-Sprite sheets keep a profile of one size. **An export of one size is unchanged, byte for byte**: it is
-still written `mas.export` 1.0, without `sizes`.
+Sprite sheets keep a profile of one size. **An export of one size is unchanged**: it is still
+written `mas.export` 1.0, without `sizes`, and its images, lists, catalogue and sprite sheets are
+the same bytes as before. Only the copy of `schema\export-manifest-v1.schema.json` gains the optional
+1.1 fields, and `counts.bytes` grows by as much.
 
 **`index.json` of the export**: format B, valid for `asset-index-v1`. It contains only the
 exported elements (profile filters and user choice), in the order of B.2, with `path`, `width`,
@@ -780,5 +783,5 @@ schema and an SDK 2.x.
 
 **Minor 1.1 (wave U3, D-153 and D-154).** `collection.json` 1.1 adds the optional `profile.sizes`
 (A.5) and `export.json` 1.1 adds the optional `sizes` and `contents.sizes` (C.2); both are written
-1.1 only when they hold several sizes, and 1.0 otherwise, byte for byte as before. The schema
+1.1 only when they hold several sizes, and 1.0 otherwise, as before (C.2). The schema
 `export-manifest-v1` gains these optional fields; the index and the sprite sheets are unchanged.

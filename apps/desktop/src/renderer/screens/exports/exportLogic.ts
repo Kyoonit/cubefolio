@@ -32,6 +32,8 @@ import {
   type RenderType,
   type SpriteGrouping,
 } from '@mas/contracts'
+import { APP_LANGUAGE } from '../../i18n/resources.ts'
+import { formatList } from '../collections/format.ts'
 import { orderedExportSizes } from './sizeLogic.ts'
 
 export type ListedProfile = ExportProfilesListOutput['profiles'][number]
@@ -104,18 +106,20 @@ export function profileTitle(listed: ListedProfile): TextOf {
 
 /**
  * The words of the sizes of a profile or of an export: "Source size", "256 px", or for several
- * sizes "16, 64 and 256 px" (with "source size and" first when it is one of them).
+ * sizes "16, 64, and 256 px", or "Source size and 16, 64 px" when the source size is one of them
+ * (the lists are the locale's, never a separator written here).
  */
 export function sizesFact(sizes: readonly ExportSize[]): TextOf {
   const ordered = orderedExportSizes(sizes)
-  const pixels = ordered.filter((size): size is number => size !== 'source')
+  const pixels = ordered.filter((size): size is number => size !== 'source').map((size) => String(size))
   if (ordered.length === 1) {
-    return ordered[0] === 'source' ? text('describe.sizeSource') : text('describe.size', { size: pixels[0] ?? 0 })
+    return ordered[0] === 'source' ? text('describe.sizeSource') : text('describe.size', { size: Number(pixels[0]) })
   }
-  const list = pixels.join(', ')
   return ordered.includes('source')
-    ? text('describe.sizesWithSource', { sizes: list })
-    : text('describe.sizes', { sizes: list })
+    ? text('describe.sizesWithSource', {
+        sizes: new Intl.ListFormat(APP_LANGUAGE, { style: 'short', type: 'unit' }).format(pixels),
+      })
+    : text('describe.sizes', { sizes: formatList(APP_LANGUAGE, pixels) })
 }
 
 /** One line that says what a profile writes: size or sizes, formats, folder or ZIP. */

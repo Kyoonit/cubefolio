@@ -8,7 +8,9 @@ import { type StudioSnapshot } from '@mas/contracts/ipc'
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Thumbnail } from '../../components/Thumbnail.tsx'
+import { APP_LANGUAGE } from '../../i18n/resources.ts'
 import { useAppState } from '../../state/appStateContext.ts'
+import { formatList } from '../collections/format.ts'
 import { EMPTY_FEED, feedMotion, feedSources, nextFeed, type FeedState } from './feedLogic.ts'
 import { elementLabel } from './studioLogic.ts'
 
@@ -49,7 +51,12 @@ export function RenderFeed({ snapshot, reduceMotion }: RenderFeedProps) {
       {sources.length === 0 ? null : (
         <p className="mas-studio-feed__source">
           <span className="mas-studio-feed__source-label">{t('feed.source')}</span>{' '}
-          <span>{sources.map((source) => t(`source.${source}`)).join(', ')}</span>
+          <span>
+            {formatList(
+              APP_LANGUAGE,
+              sources.map((source) => t(`source.${source}`)),
+            )}
+          </span>
         </p>
       )}
       {feed.tiles.length === 0 ? (

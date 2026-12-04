@@ -35,10 +35,12 @@ import type { CommandHandlers, EngineContext } from './context.ts'
 import { EngineError, ipcErrorOf } from './errors.ts'
 import { explorerKeys } from './explorerCommands.ts'
 import {
+  destinationRefusal,
   forgetKeptOutput,
   keepRefusal,
   keptOutputsOf,
   libraryKeyOf,
+  previousExportCollection,
   recordKeptOutput,
   recordLastRun,
 } from './keptOutputs.ts'
@@ -279,7 +281,10 @@ async function keptOutputFor(ctx: EngineContext, request: ExportRequest, options
     since: ctx.now().toISOString(),
     lastRun: null,
   }
-  const refusal = keepRefusal((await ctx.locations()).settings, keep)
+  const { settings } = await ctx.locations()
+  const taken = destinationRefusal(settings, keep)
+  if (taken !== null) throw new EngineError('kept-destination-taken', taken)
+  const refusal = keepRefusal(settings, keep)
   if (refusal !== null) throw new EngineError('too-many-kept-outputs', refusal)
   return keep
 }
@@ -306,8 +311,28 @@ interface KeptRunOutcome {
   readonly message: string | null
 }
 
-/** Exports one kept output again through the normal export operation and waits for its end. */
-function exportKeptOutput(ctx: EngineContext, output: KeptOutput): Promise<KeptRunOutcome> {
+/**
+ * Exports one kept output again through the normal export operation and waits for its end. The
+ * previous export found at the destination must be one of the same collection: another one (written
+ * there by hand, or by an older version) is never replaced, and the run fails.
+ */
+async function exportKeptOutput(ctx: EngineContext, output: KeptOutput): Promise<KeptRunOutcome> {
+  // The export reads the library open now: it must still be the one this output was kept for
+  // (another library chosen meanwhile would export its own collection of the same id there).
+  const library = await libraryKeyOf((await ctx.locations()).paths.libraryDir.path)
+  if (library.toLowerCase() !== output.library.toLowerCase()) {
+    return {
+      ok: false,
+      message: `the library open in the studio is ${library}, not ${output.library}: this export was not made again`,
+    }
+  }
+  const found = await previousExportCollection(output.destination, output.zip)
+  if (found !== null && found.toLowerCase() !== output.collectionId.toLowerCase()) {
+    return {
+      ok: false,
+      message: `${output.destination} holds an export of the collection "${found}", not of "${output.collectionId}": it was not replaced`,
+    }
+  }
   return new Promise((resolve) => {
     const request: ExportRequest = {
       collectionId: output.collectionId,

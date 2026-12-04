@@ -88,13 +88,17 @@ export function exportImages(
     }
     master ??= decodePng(source)
     const reduced = resizeToFit(master, side)
+    const png = encodePng(reduced)
+    // Checked on the bytes written (the PNG header), against the side the contract gives: what the
+    // encoder wrote, not only what the reduction answered.
     const expected = fittedSize(master.width, master.height, side)
-    if (reduced.width !== expected.width || reduced.height !== expected.height) {
+    const header = Buffer.from(png.buffer, png.byteOffset, png.byteLength)
+    const written = { width: header.readUInt32BE(16), height: header.readUInt32BE(20) }
+    if (written.width !== expected.width || written.height !== expected.height) {
       throw new SizeMismatchError(
-        `the ${String(master.width)}×${String(master.height)} px master reduced to ${String(side)} px is ${String(reduced.width)}×${String(reduced.height)} px, not ${String(expected.width)}×${String(expected.height)} px`,
+        `the ${String(master.width)}×${String(master.height)} px master reduced to ${String(side)} px was written ${String(written.width)}×${String(written.height)} px, not ${String(expected.width)}×${String(expected.height)} px`,
       )
     }
-    const png = encodePng(reduced)
     return { png, facts: exportedFacts(reduced, png), reduced: true }
   })
 }

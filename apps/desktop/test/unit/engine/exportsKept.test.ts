@@ -248,6 +248,98 @@ describe('kept outputs (D-155)', () => {
   )
 })
 
+describe('kept destinations never replace another collection (review I-2)', () => {
+  test(
+    'a destination kept for another collection, or inside or around another kept one, is refused',
+    { timeout: 90_000 },
+    async () => {
+      const engine = await generatedEngine()
+      await engine.newCollection('other', { kind: 'custom' })
+      await engine.generateAndIntegrate('other')
+      expect((await exportOnce(engine, request(engine, 'kept'), { keepInStep: true })).state).toBe('succeeded')
+
+      const same = await engine.refusal('exports.run', {
+        ...request(engine, 'kept', { collectionId: 'other' }),
+        replace: true,
+        keepInStep: true,
+      })
+      expect(same.code).toBe('kept-destination-taken')
+      expect(same.message).toContain('"blocks"')
+
+      const inside = await engine.refusal('exports.run', {
+        ...request(engine, path.join('kept', 'inner'), { collectionId: 'other' }),
+        replace: false,
+        keepInStep: true,
+      })
+      expect(inside.code).toBe('kept-destination-taken')
+
+      await mkdir(path.join(engine.root, 'nest'), { recursive: true })
+      expect((await exportOnce(engine, request(engine, path.join('nest', 'a')), { keepInStep: true })).state).toBe(
+        'succeeded',
+      )
+      const around = await engine.refusal('exports.run', {
+        ...request(engine, 'nest', { collectionId: 'other' }),
+        replace: false,
+        keepInStep: true,
+      })
+      expect(around.code).toBe('kept-destination-taken')
+
+      // The same collection keeping the same destination again is still an update of its line.
+      const again = await exportOnce(engine, request(engine, 'kept', { profile: 'web' }), {
+        keepInStep: true,
+        replace: true,
+      })
+      expect(again.state).toBe('succeeded')
+      expect(keptOf(await engine.readSettings())).toHaveLength(2)
+      // Nothing was written for the refused requests.
+      expect(await exists(path.join(engine.root, 'kept', 'inner'))).toBe(false)
+    },
+  )
+
+  test(
+    "a refresh finds another collection's export at its destination: it fails and replaces nothing",
+    { timeout: 90_000 },
+    async () => {
+      const engine = await generatedEngine('current')
+      await engine.newCollection('other', { kind: 'custom' })
+      await engine.generateAndIntegrate('other')
+      // An export of "other", written there without keeping it; then a line of "blocks" pointing at
+      // it, as a hand-edited settings.json or an older version could leave.
+      expect((await exportOnce(engine, request(engine, 'shared', { collectionId: 'other' }))).state).toBe('succeeded')
+      const destination = path.resolve(engine.root, 'shared')
+      const settings = await engine.readSettings()
+      const line: KeptOutput = {
+        library: await realPathOf(engine.dirs.library),
+        collectionId: 'blocks',
+        profile: 'launcher',
+        destination,
+        zip: false,
+        since: '2026-12-01T10:00:00.000Z',
+        lastRun: null,
+      }
+      await engine.writeSettings({ ...settings, exports: { ...settings.exports, keptOutputs: [line] } })
+      const before = await readdir(destination)
+
+      await engine.finished((await engine.call('updates.preview', { id: 'blocks', version: '26.3' })).operationId)
+      await engine.call('updates.decide', {
+        id: 'blocks',
+        selection: { allNew: true, allUpdated: true },
+        decision: 'accepted',
+      })
+      const integrated = await engine.finished(
+        (await engine.call('collections.integrate', { id: 'blocks', confirm: true })).operationId,
+      )
+      expect(integrated.state).toBe('succeeded')
+      await engine.until(() => engine.studio.at(-1)?.stages?.export === 'failed', 30_000, 'the export stage to end')
+
+      const [after] = keptOf(await engine.readSettings())
+      expect(after?.lastRun?.ok).toBe(false)
+      expect(after?.lastRun?.message).toContain('holds an export of the collection "other"')
+      expect(await readdir(destination)).toEqual(before)
+    },
+  )
+})
+
 describe('settings.json kept whole', () => {
   test(
     'saving and deleting a profile or updating settings never drops kept outputs; reduceMotion round-trips',

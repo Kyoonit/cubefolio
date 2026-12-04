@@ -74,8 +74,9 @@ export const MAX_KEPT_OUTPUTS = 50
  * that collection in the window, the engine exports it again to the same place, replacing the
  * previous export (moved aside, then to the Recycle Bin, D-93; never deleted for good). Per machine:
  * the destination is a path of this computer, so it lives in settings.json, never in the library.
+ * Loose: a field a later version adds to a line survives a rewrite by this one.
  */
-export const KeptOutputSchema = z.object({
+export const KeptOutputSchema = z.looseObject({
   /** Real path of the root of the library the collection belongs to: nothing runs for another library. */
   library: z.string().min(1),
   collectionId: CollectionIdSchema,

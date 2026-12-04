@@ -77,6 +77,9 @@ export function ProfileForm({ title, initial, replaces, taken, busy, error, onSa
   const { t, i18n } = useTranslation('exports')
   const [draft, setDraft] = useState(initial)
   const [tried, setTried] = useState(false)
+  const [openedPixels] = useState(() =>
+    initial.sizes.filter((size) => size !== 'source' && /^\d+$/.test(size)).map(Number),
+  )
   const outcome = profileOfDraft(draft, taken, replaces)
   const problems: DraftProblems = outcome.ok ? {} : outcome.problems
   const shownError = (field: DraftField): { error?: string } => {
@@ -88,9 +91,10 @@ export function ProfileForm({ title, initial, replaces, taken, busy, error, onSa
   const set = <K extends keyof ProfileDraft>(field: K, value: ProfileDraft[K]) =>
     setDraft((current) => ({ ...current, [field]: value }))
 
-  // The presets, and a size written by hand outside them (offered so that it can be kept or removed).
+  // The presets, and a size written by hand outside them (offered so that it can be kept or removed;
+  // one the form opened with stays offered once unticked).
   const pixels = draft.sizes.filter((size) => size !== 'source' && /^\d+$/.test(size)).map(Number)
-  const sizes: string[] = ['source', ...sizeOptions(pixels).map(String)]
+  const sizes: string[] = ['source', ...sizeOptions([...openedPixels, ...pixels]).map(String)]
   const sprites = draft.formats.includes('sprites')
 
   return (

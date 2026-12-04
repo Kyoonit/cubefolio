@@ -13,7 +13,7 @@ import {
 } from './assetFormat.ts'
 import { AssetIndexCollectionSchema } from './assetIndex.ts'
 import { ExportManifestScopeSchema, ExportProfileSchema } from './exportProfile.ts'
-import { SIZE_FOLDER_PATTERN } from './sizes.ts'
+import { SIZE_FOLDER_PATTERN, sizeFolder } from './sizes.ts'
 import { SPRITE_SHEETS_DIR, SPRITE_SHEETS_FILE } from './spriteSheets.ts'
 
 const count = z.int().min(0)
@@ -103,6 +103,19 @@ export const ExportManifestSchema = z
     }
     if (manifest.sizes !== undefined && manifest.sizes.at(-1) !== manifest.size) {
       ctx.addIssue({ code: 'custom', message: 'size is the largest of sizes', path: ['size'] })
+    }
+    const folders = manifest.contents.sizes
+    if (manifest.sizes !== undefined && folders !== undefined) {
+      const same =
+        folders.length === manifest.sizes.length &&
+        folders.every((entry, i) => entry.size === manifest.sizes?.[i] && entry.folder === sizeFolder(entry.size))
+      if (!same) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'contents.sizes lists the sizes of sizes, in the same order, each in its folder <N>px',
+          path: ['contents', 'sizes'],
+        })
+      }
     }
   })
   .meta({

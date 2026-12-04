@@ -107,6 +107,7 @@
     "not-enough-space": "The disk of the destination does not have enough free space.",
     "too-many-elements": "Too many elements are chosen for one export.",
     "too-many-kept-outputs": "At most 50 exports can be kept in step with their collections. Stop keeping one of them in step first, on its collection's page.",
+    "kept-destination-taken": "Another export kept in step uses this folder, or a folder inside or around it: each would replace the other's export. Choose a folder apart from it.",
     "settings-not-written": "The export was written, but it could not be kept in step: the settings file could not be saved. Try again, or export again later with the option ticked.",
     "invalid-path": "The path is not valid: give a full path."
   }
