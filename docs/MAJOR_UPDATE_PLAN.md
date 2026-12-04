@@ -13,7 +13,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 4 December 2026 (branch `feature/u1-interface-rename`), validated by the owner on 4 December 2026; see section 9 |
 | U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), validated by the owner on 4 December 2026; see section 10 |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
-| U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
+| U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), waiting for the owner's validation; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | Planned |
 | U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
@@ -261,7 +261,9 @@ to say "loader not supported yet" instead of failing.
 | Layered sources | Vanilla fingerprints unchanged | Checked by fingerprinting the owner's real collection before and after: zero difference |
 | Per-environment instances | Vanilla keeps the shared instance | Disk use grows with each modded collection; shown in Settings › Cache |
 | Shared modal scroll lock | — | Every dialog tried again (confirmation, rename, shortcuts, installation) |
-| More agent jars | — | Installer size measured at each addition |
+| More agent jars | — | Installer size measured at each addition (wave U4: +2.8 MB for eleven snapshots, D-163) |
+| `fabric-26` render revision 2 (guardian's eye, wave U4) | None | The next update of a 26.2 or 26.3 collection renders every element again and compares it; the guardians come out modified once (D-163) |
+| `<data>/catalog/asset-changes.json` (wave U4) | None: written by the first check | A file that does not parse is copied aside before it is replaced; a result of another rules revision is no longer shown, and the next check of its version replaces it (D-159) |
 
 ## 8. Working method
 
@@ -598,3 +600,159 @@ library was not opened), driven over the remote debugging port:
 
 **Validated** by the owner on 4 December 2026. **Next.** U4 (version support model, snapshot
 rendering, asset change detection), in a new session.
+
+## 12. U4 report (4 December 2026)
+
+Branch `feature/u4-snapshots-versions`, from `main` at `24f2508`. Commits `363c191` (the wave, with
+the review fixes) and the one of this report. Not pushed, not merged into `main`.
+
+**Delivered.**
+
+| Item | Result | Decision |
+|---|---|---|
+| 4.1 Support model | Each version row carries `supported`, `partial`, `not-yet` or `error` with its reason (`partial-coverage`, `no-family`, `no-agent`, `agent-unusable`) and the version it is compared with (`previous`), computed by the engine; `partial` only from a declared `coverage` (`coverage_<version>` in `gradle.properties`), and a render type it leaves out fails with the reason; the list grouped by series, dated, filtered by kind (all, stable, snapshots) and availability; an install is offered only to a version an agent can render; the kind `snapshot` reads **Fixed version** (stored value unchanged) | D-158, D-160 |
+| 4.3 Asset changes | `core/src/resources/assetDiff.ts` (SHA-256 of every `assets/` file of the client jar, SHA-1 of the asset index; visual or not, groups, the four classes, adaptation signals); `mas versions diff <a> <b>` and `mas versions scan --series <s>`; results kept in `<data>/catalog/asset-changes.json` while they still hold; downloads only on demand, after the ownership attestation, through the `Downloader` (Mojang hosts, SHA-1); in the window **Check changes** and **Check the series**, confirmed first, cancellable, with the verdict on each version; rules revision 2 sets the interface's textures apart (found by the real trial) | D-159, D-160 |
+| 4.2 Snapshot rendering | Fabric's id form (`26.4-snapshot-N` read as `26.4-alpha.N`, found by a real launch); variants `mc263` (snapshot 1), new `mc264s2` (snapshots 2 to 5), `mc264` (snapshot 6 onwards), found by compiling all 14; Loom 1.19.7; `node scripts/build-agents.mjs --try <version>` (0 compiles, 1 needs adaptation, 2 could not try); eleven snapshots declared after a complete real generation each; the guardian's eye fixed (render revision 2); Vulkan by default in 26.4 checked again; installer +2.8 MB | D-161, D-162, D-163 |
+
+`docs/MAINTENANCE.md` gains section 2.5, "Adding a snapshot" (section 8 of this plan).
+
+Work method. The first drafts of the core, engine, command line and window parts were written by
+Sonnet sub-agents; at the owner's request ("absolutely not Sonnet"), every part was reworked by Opus
+sub-agents and by this session before anything was kept, and every later agent ran on Opus. The
+drafts were reworked rather than deleted (nothing was committed, and the guard refuses `git
+restore`).
+
+**Independent review.** A read-only review of the whole wave by an Opus agent that wrote none of it
+(contracts, core, command line, engine, window, agent build, documents) found no blocking point, two
+major and four minor ones. Fixed before this report, the two major ones each with a test seen
+failing first (`installState.test.ts`, `renderCoverage.test.ts`):
+
+- Major: a check of asset changes puts the version file and the client jar in the shared store, and
+  the install state read that as **Partly installed**, with **Finish the install**, on every compared
+  version, though the confirmation says "Nothing is installed". One rule now, in the core, for the
+  list, the status and the command line (three copies before): `partial` only once an install has
+  begun (D-159). In the real window, snapshot 10, pre-1 and pre-2 read **Not installed** and are still
+  listed under **In the cache**.
+- Major (latent, no agent declares a coverage yet): `partial` was only shown. The launcher now carries
+  the entry's coverage into the session, and every job of a type it leaves out fails `unsupported`
+  with the reason, the measures of the shared scale included (D-158).
+- Minor: section 7 said that results of another rules revision were set aside; the code replaces
+  them at the next check of their version. The section now says so.
+- Written as limits (below): the asset indexes kept for checks, the contract's cross-field checks,
+  `mas versions diff` with its arguments reversed.
+
+The review could not run the layout tests (the trial window was open), `tsc --build`, the agents'
+Java build or the installer: they were run here (below).
+
+**Checks run.**
+
+Last run on 4 December 2026, after the review fixes:
+
+- `npm run check`: lint, `tsc --build`, "Repository hygiene: 1010 files inspected, no game file, no
+  image outside the allow-list, no secret.", "Docs check: 28 Markdown files, 93 relative links, all
+  resolve.", "Product check: electron-builder.yml agrees with product.ts (io.github.kyoonit.cubefolio,
+  Cubefolio, Kyoonit/cubefolio, no mirror)." Exit 0.
+- `npm test`: Vitest "Test Files 38 passed (38) / Tests 452 passed (452)"; Playwright "216 passed
+  (4.0m)". Exit 0.
+- `npm run build`: three bundles "✓ built", exit 0.
+- `npm run agents:build` (JDK 25, eighteen jars): "Agents manifest: 18 agent(s) in
+  agents/dist/agents.json", "Agents: build succeeded." Exit 0.
+- `npm run dist` and `npm run release:inspect`: below (Installer).
+
+**Trials** (real game, RTX 3080, NVIDIA driver of the machine, data isolated under
+`.mas-data/u4-trial/` with `MAS_CONFIG_DIR`, `MAS_DATA_DIR`, `MAS_LIBRARY_DIR`; the owner's library
+and data were not opened).
+
+- **Compiling.** All 14 versions of 26.4 compile with one of the three variants; Loom 1.19.6 cannot
+  set up pre-3 and rc-1 (`NumberFormatException` on LWJGL `3.4.3-mojang`), 1.19.7 can. The 26.2
+  and 26.3 jars rebuilt with it have the same classes and resources, byte for byte; only the
+  manifest's `Fabric-Loom-Version` line differs.
+- **First launch of a weekly snapshot.** `26.4-snapshot-6` was refused by Fabric Loader, which
+  showed its own "Incompatible mods found!" window on the owner's screen: the loader reads it as
+  `26.4-alpha.6`. Fixed in `build.gradle.kts` (D-161); the smoke then reached `ready` in 14.2 s.
+- **Complete generations** (icons, block views, entity portraits, 512 px, supersample 4, OpenGL) of
+  26.3 and twelve 26.4 versions, each followed by `render check`: from 2,913 images out of 2,930
+  jobs (26.3) to 2,951 out of 2,968 (snapshot 7 onwards), every image passed, each time the 14
+  elements without a visual and the 3 `unsupported` fluids of 26.3. What changed from one version
+  to the next is in `docs/VERSION_COMPATIBILITY.md`, 5.6.
+- **The guardian.** Its eye changed at almost every version. The same version rendered twice gave
+  the same eye (18 of 18); the cause is the eye following the studio world's player, placed by each
+  version's world. Fixed (D-163); with the revision 2 jars the guardian and the elder guardian give
+  one image each on the 14 versions of 26.x tried, and whole generations of 26.3 and 26.4-rc-1
+  change nothing else (2,911 of 2,913 and 2,948 of 2,951 identical, `sheep#white` apart).
+- **Graphics backend** (D-16). With `MAS_GRAPHICS_BACKEND=default`, 26.4-rc-1 chooses Vulkan;
+  Vulkan against OpenGL on its whole generation: 2,949 of 2,951 identical, `end_gateway` and
+  `end_portal` within the tolerance of D-11.
+- **Asset scan** of the 26.4 series, first from the command line (60 s, three asset indexes
+  downloaded), then from the window after rules revision 2: "14 versions compared. Nothing had to be
+  downloaded."; `modified` for snapshots 1 to 9 and pre-3, `unchanged` for snapshot 10, pre-1, pre-2
+  and rc-1. Pre-2 read `modified` under revision 1 for two spectator sprites only.
+- **The application** (`npm run build`, then `npx electron .` in `apps/desktop` with the trial
+  folders, driven over the remote debugging port): the welcome (licence statement carried over from
+  the U3 trial, library created in the trial folder); Versions on Snapshots: the 26.4 series, each
+  version with its verdict and what it was compared with; **Check the series** confirmed then run;
+  the wizard with **Fixed version** on `26.4-snapshot-7` (pre-1 and snapshot 10 offered but not
+  selectable); **Generate**: 2,951 new, 17 failed (the same 17), in about four minutes; integrated as
+  revision 1, 2,951 PNG on disk. Each of them, decoded, against the command-line generation of the
+  same snapshot: 2,948 identical, the guardian, the elder guardian (fixed since) and `sheep#white`
+  apart. Restarted after the last agent build (eighteen agents, pre-2 dropped): eleven 26.4 versions
+  **Supported**; snapshot 10, pre-1 and pre-2 **Not supported yet** with "No capture agent is built
+  for this exact version yet (family fabric-26)."; pre-2 reads "No asset change, compared with
+  26.4-pre-1", its other files "3 modified". (The window started before that build still showed
+  pre-2 Supported: the engine reads the agent list when it starts, which matters only in
+  development.)
+- **Installer.** `npm run dist` before and after: 123,078,950 bytes with seven agents, 125,847,395
+  with eighteen (+2.8 MB, +2.2%); rebuilt on the final code, after the review fixes: 125,847,684
+  bytes, 4,971,094 bytes of agents staged (18 jars and `agents.json`); `npm run release:inspect`
+  passed ("Inspection passed: no game file, no loader, no Java runtime, no test engine, no fake agent;
+  every agent jar matches agents.json."). Nothing was installed.
+
+**Limits and points for the owner.**
+
+- **The scan says more than the images.** Snapshots 8 and 9 changed shaders only, pre-3 one block
+  model (`snow_height2`): each reads `modified` and keeps its jar, though its images are those of the
+  version before it (D-163). Shaders stay visual, "when in doubt". The other way round, the game's
+  code is invisible to the scan: a snapshot that changes how something is drawn without changing a
+  file reads `unchanged` (D-159).
+- **Small changes no file explains** (shaders, atlas layout: `iron_trapdoor` at snapshot 5, 141 edge
+  pixels up to 193/255) are kept as the game draws them; an update of a collection across those
+  versions shows them as modified (D-163).
+- **`sheep#white`** still moves by one pixel (4/255) between two launches, as since wave 05, within
+  the tolerance of D-11. **Vulkan** against OpenGL differs on `end_gateway` and `end_portal` within the
+  same tolerance; the engine keeps asking for OpenGL (D-124).
+- **The guardian's eye** was found on `fabric-26` only. The other modern families (1.16.5, 1.20.1,
+  1.21.11) were not checked for the same dependence on the studio world's player: U5, which renders
+  their neighbours, should compare two versions' guardians first. Revision 2 means that the next
+  update of a 26.x collection renders every element again and marks the guardians modified once.
+- **Snapshot jars stay** after 26.4's release, until the owner decides (D-163): eleven jars, about
+  275 KB each, in every installer.
+- **No witnesses for the snapshots.** They were proven by complete generations and `render check`,
+  not by the witness list of the tested versions; `mas render run` ends with exit code 1 on every
+  26.x generation because of the three `unsupported` fluids (as before U4).
+- **Support model** (D-158): a weekly snapshot published before the last hotfix of the previous line
+  is put in that line's series; a regular snapshot published on 1 April would be taken for a joke;
+  a jar rewritten with the same size and date keeps its last verdict in the list (a launch still
+  checks it in full); the 1.8 snapshots read `no-family`. An id with spaces (`1.14 Pre-Release 1`)
+  cannot be compared (D-159).
+- **From the review, not fixed.** The asset indexes a check keeps (`<data>\catalog\asset-indexes\`,
+  1.8 MB for three) are neither measured nor cleaned by Settings → Cache, and a check downloads the
+  index of an installed version again. The list's contract does not cross-check `supported` against
+  the support status, nor the version compared with against `previous` (the engine fills both from
+  one source). `mas versions diff <a> <b>` with a newer `a` gives the classes of the change
+  backwards, without a warning.
+- **Window.** The licence banner and the refusals without the ownership attestation are covered by
+  unit tests only: no simulated scenario opens the window without it. Two simulated versions (26.1
+  and 26.1.1) still read Supported in the simulator, which its populated collection uses.
+- **Downloads made by the trial**, all from Mojang's hosts with their SHA-1: the version files and
+  client jars of the 14 versions of 26.4 and three asset indexes; the trial data folder holds about
+  2.8 GB.
+- **Ownership attestation** of the trial was carried over from the U3 trial's settings (the owner's
+  statement of 4 December 2026), not given again.
+- **Trial leftovers outside Git**, for the owner to delete (recursive deletions are refused to
+  Claude): `.mas-data\u4-trial` (game cache, sessions, library, screenshots, logs, scripts),
+  `.mas-data\release\agents` (the eighteen staged agents), `apps\desktop\dist` (the installer built
+  for the measure, never installed), `agents\dist\mas-agent-fabric-26-0.5.0+26.4-pre-2.jar` (built
+  before pre-2 was dropped, not listed in `agents.json`), and in `%USERPROFILE%\.gradle` the 26.4
+  artefacts and Loom 1.19.7. `.mas-data\u3-trial` was not touched.
+
+**Next.** U5 (missing versions after 1.8, then before 1.8), in a new session, once U4 is validated.
