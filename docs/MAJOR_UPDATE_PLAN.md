@@ -757,4 +757,6 @@ and data were not opened).
   artefacts and Loom 1.19.7. `.mas-data\u3-trial` was not touched.
 
 **Validated** by the owner on 4 December 2026. **Next.** U5 (missing versions after 1.8, then before
-1.8), in a new session.
+1.8), in a new session. The app refused to start it at once (too many sessions started or working):
+it waits as a card for the owner to start, with its brief (branch `feature/u5-historical-versions`
+from the tip of `feature/u4-snapshots-versions`).
