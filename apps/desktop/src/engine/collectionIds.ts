@@ -1,5 +1,5 @@
 // The id of a new collection when the window gives only its name (wave 07, section 6.3): lower case
-// letters, digits and dashes, accents dropped, then `-2`, `-3`… when the id or its folder is taken.
+// letters, digits and dashes, accents dropped, then `-2`, `-3`… when the id is taken.
 import { MAX_COLLECTION_ID_LENGTH } from '@mas/contracts'
 import type { CollectionListing } from '@mas/core'
 
@@ -16,20 +16,13 @@ export function slugOf(name: string): string {
   return slug === '' ? 'collection' : slug
 }
 
-/** Ids and folder names already used in the library, lower case (ids and folders are unique, case aside). */
+/**
+ * Ids already used in the library, lower case (unique, case aside). The folder of a collection
+ * follows its display name (D-139) and is no longer its id: folders are the business of core,
+ * which refuses a name whose folder is taken (`name-taken`).
+ */
 export function takenIds(listing: CollectionListing): Set<string> {
-  const taken = new Set<string>()
-  for (const collection of listing.collections) {
-    taken.add(collection.id.toLowerCase())
-    taken.add(lastSegment(collection.path).toLowerCase())
-  }
-  for (const orphan of listing.orphans) taken.add(lastSegment(orphan).toLowerCase())
-  return taken
-}
-
-function lastSegment(relative: string): string {
-  const parts = relative.split('/')
-  return parts[parts.length - 1] ?? relative
+  return new Set(listing.collections.map((collection) => collection.id.toLowerCase()))
 }
 
 /** The id derived from `name`, with the first free suffix. */

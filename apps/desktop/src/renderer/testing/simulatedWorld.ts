@@ -124,7 +124,14 @@ export interface SimCollection {
   missing: Set<string>
   reports: SimReport[]
   history: HistoryEntry[]
+  /** The folder under collections/ (D-139); the id when absent (a collection made before the rename followed the name). */
+  folder?: string
+  /** A scenario where Windows keeps a file of this folder open: every rename is refused (`folder-in-use`). */
+  renameRefusal?: 'folder-in-use'
 }
+
+/** The folder name of a collection under collections/. */
+export const folderOf = (collection: SimCollection): string => collection.folder ?? collection.id
 
 export interface SimLibrary {
   collections: SimCollection[]
@@ -315,7 +322,7 @@ function listingOf(collection: SimCollection): CollectionListOutput['collections
   const readable = collection.problem === null
   return {
     id: collection.id,
-    path: `collections/${collection.id}`,
+    path: `collections/${folderOf(collection)}`,
     kind: collection.kind,
     name: readable ? collection.name : null,
     frozen: readable ? collection.frozen : null,
@@ -355,7 +362,7 @@ function showOf(libraryDir: string, collection: SimCollection): CollectionShowOu
   return {
     schema: CLI_OUTPUT_SCHEMA_VERSION,
     library: libraryDir,
-    dir: collectionDir(libraryDir, collection.id),
+    dir: collectionDir(libraryDir, folderOf(collection)),
     collection: manifestOf(collection),
     transactionOpen: collection.transactionOpen,
     staged: stagedVersions(collection),
@@ -380,7 +387,7 @@ export function stagedImagesOf(plan: SimPlan): { newImages: number; updatedImage
 }
 
 export function planFileOf(libraryDir: string, collection: SimCollection, version: string): string {
-  return join(collectionDir(libraryDir, collection.id), 'UPDATED', version, 'update-plan.json')
+  return join(collectionDir(libraryDir, folderOf(collection)), 'UPDATED', version, 'update-plan.json')
 }
 
 export function stagedShowOf(libraryDir: string, collection: SimCollection): UpdateShowOutput | null {
@@ -396,7 +403,7 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
     schema: CLI_OUTPUT_SCHEMA_VERSION,
     library: libraryDir,
     collectionId: collection.id,
-    dir: collectionDir(libraryDir, collection.id),
+    dir: collectionDir(libraryDir, folderOf(collection)),
     kind: collection.kind,
     minecraftVersion: collection.minecraftVersion,
     revision: collection.revision,

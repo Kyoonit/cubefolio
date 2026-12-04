@@ -55,7 +55,6 @@
 .mas-page__text {
   margin: 0;
   color: var(--mas-text-muted);
-  overflow-wrap: anywhere;
 }
 
 .mas-page__strong {
@@ -65,13 +64,11 @@
 
 .mas-page__mono {
   font-family: var(--mas-font-mono);
-  overflow-wrap: anywhere;
 }
 
 .mas-page__muted {
   color: var(--mas-text-muted);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
 }
 
 /* ---- sections and cards */
@@ -129,7 +126,6 @@
   font-size: var(--mas-text-md);
   font-weight: var(--mas-weight-strong);
   line-height: var(--mas-leading-tight);
-  overflow-wrap: anywhere;
 }
 
 .mas-card__row {
@@ -189,14 +185,12 @@
 .mas-banner__title {
   margin: 0;
   font-weight: var(--mas-weight-strong);
-  overflow-wrap: anywhere;
 }
 
 .mas-banner__body {
   display: grid;
   gap: var(--mas-space-2);
   color: var(--mas-text-muted);
-  overflow-wrap: anywhere;
 }
 
 .mas-banner__body p {
@@ -265,20 +259,17 @@
 .mas-tile__label {
   color: var(--mas-text-muted);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
 }
 
 .mas-tile__value {
   font-size: var(--mas-text-lg);
   font-weight: var(--mas-weight-strong);
   line-height: var(--mas-leading-tight);
-  overflow-wrap: anywhere;
 }
 
 .mas-tile__hint {
   color: var(--mas-text-muted);
   font-size: var(--mas-text-xs);
-  overflow-wrap: anywhere;
 }
 
 .mas-tile__chevron {
@@ -315,7 +306,6 @@
   flex: 1 1 14rem;
   min-inline-size: 0;
   color: var(--mas-text-muted);
-  overflow-wrap: anywhere;
 }
 
 .mas-commands {
@@ -328,7 +318,6 @@
   color: var(--mas-text);
   font-size: var(--mas-text-sm);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .mas-commands__line::before {
@@ -446,7 +435,6 @@
   align-items: baseline;
   gap: 0 var(--mas-space-2);
   font-weight: var(--mas-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .mas-choice[data-disabled] .mas-choice__label {
@@ -463,7 +451,6 @@
 .mas-choice__reason {
   color: var(--mas-text-muted);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
 }
 
 .mas-choice__reason {
@@ -529,7 +516,6 @@
   background: var(--mas-surface-raised);
   font-family: var(--mas-font-mono);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
 }
 
 .mas-chip--fixed {
@@ -600,7 +586,6 @@
 .mas-facts__value {
   margin: 0;
   font-weight: var(--mas-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 /* ---- inline forms (rename, duplicate) */
@@ -622,4 +607,25 @@
   gap: 0.15rem;
   min-inline-size: 0;
   justify-items: start;
+}
+
+/* The folder a name gives (D-139): a path breaks only after a backslash, never inside a word. */
+.mas-folder-preview {
+  display: block;
+  margin-block-start: var(--mas-space-1);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-folder-preview__path {
+  font-family: var(--mas-font-mono, ui-monospace, monospace);
+  color: var(--mas-text);
+}
+
+.mas-folder-preview--taken {
+  color: var(--mas-danger);
+}
+
+.mas-folder-preview--taken .mas-folder-preview__path {
+  color: inherit;
 }

@@ -213,7 +213,9 @@
   overflow: hidden;
   padding-block: calc((var(--mas-control-height) - 1lh - 2px) / 2);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  /* A word moves whole to the next line; only a string longer than the field is cut (owner rule). */
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-input:hover:not(:disabled) {
@@ -413,36 +415,47 @@
 }
 
 /* ---------------------------------------------------------------- confirmation dialog */
+/* The dialog element is the full-window layer around the box (.mas-dialog__panel): it holds the
+   backdrop clicks and, only when the box is taller than the window (150 % text, a short window),
+   it scrolls in place of the page, which the shared scroll lock keeps still. */
 .mas-dialog {
   box-sizing: border-box;
-  inline-size: min(34rem, calc(100vw - 2rem));
+  inline-size: 100%;
+  block-size: 100%;
   max-inline-size: none;
   max-block-size: none;
-  /* Centred in the window (the reset of the base layer sets every margin to 0). */
-  margin: auto;
-  padding: 0;
-  overflow: visible;
-  border: 1px solid var(--mas-line);
-  border-radius: var(--mas-radius-surface);
-  background: var(--mas-surface);
+  margin: 0;
+  padding: var(--mas-space-4);
+  border: 0;
+  background: transparent;
   color: var(--mas-text);
-  box-shadow: var(--mas-shadow-overlay);
-}
-
-/* Taller than the window (150 % text, narrow window): placed in the page from where it was opened,
-   so the page scrolls to the rest of it; the dialog itself never scrolls. */
-.mas-dialog[data-tall] {
-  position: absolute;
-  inset-block: var(--mas-dialog-top, 1rem) auto;
-  margin-block: 0 1rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .mas-dialog[open] {
-  animation: mas-enter var(--mas-duration-slow) var(--mas-ease-out);
+  display: grid;
 }
 
 .mas-dialog::backdrop {
   background: var(--mas-backdrop, rgb(0 0 0 / 0.5));
+}
+
+.mas-dialog__panel {
+  box-sizing: border-box;
+  /* Auto margins centre the box and never push its top out of reach when it is taller. */
+  margin: auto;
+  inline-size: min(34rem, 100%);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+  box-shadow: var(--mas-shadow-overlay);
+}
+
+.mas-dialog[open] .mas-dialog__panel {
+  animation: mas-enter var(--mas-duration-slow) var(--mas-ease-out);
 }
 
 .mas-dialog__body {
@@ -515,6 +528,11 @@
 }
 
 /* ---------------------------------------------------------------- notification */
+/* The frame is the container the note measures itself against (a box cannot query its own width). */
+.mas-note-frame {
+  container: mas-note / inline-size;
+}
+
 .mas-note {
   --mas-tone: var(--mas-info);
   display: grid;
@@ -567,6 +585,25 @@
 
 .mas-note__action {
   margin-block-start: var(--mas-space-2);
+}
+
+/* Narrow: icon and close button on the first line, the text under them across the whole width. */
+@container mas-note (width < 14em) {
+  .mas-note {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--mas-space-2);
+    padding-inline-start: var(--mas-space-3);
+  }
+
+  .mas-note__text {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .mas-note > .mas-button {
+    grid-row: 1;
+    grid-column: 2;
+  }
 }
 
 .mas-note-stack {
@@ -877,12 +914,16 @@
   font-weight: var(--mas-weight-medium);
   text-align: start;
   vertical-align: bottom;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-datalist__td {
   padding: var(--mas-space-2) var(--mas-space-3);
   border-block-end: 1px solid var(--mas-line);
   vertical-align: middle;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-datalist__cell--end {
@@ -931,131 +972,47 @@
   inset: 0;
 }
 
-/* Cards: the same declarations for the three breakpoints (narrow, medium, wide lists). */
-@container (width < 30em) {
-  .mas-datalist--stack-sm :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
-    display: block;
-  }
-
-  .mas-datalist--stack-sm .mas-datalist__head {
-    display: none;
-  }
-
-  .mas-datalist--stack-sm tbody {
-    display: grid;
-    gap: var(--mas-space-2);
-  }
-
-  .mas-datalist--stack-sm .mas-datalist__row {
-    padding: var(--mas-space-2) var(--mas-space-3);
-    border: 1px solid var(--mas-line);
-    border-radius: var(--mas-radius-surface);
-  }
-
-  .mas-datalist--stack-sm .mas-datalist__td {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--mas-space-3);
-    padding: 0.1875rem 0;
-    border: 0;
-    text-align: start;
-  }
-
-  .mas-datalist--stack-sm .mas-datalist__td--primary {
-    padding-block-end: var(--mas-space-1);
-  }
-
-  .mas-datalist--stack-sm .mas-datalist__label {
-    display: inline;
-    color: var(--mas-text-muted);
-    font-size: var(--mas-text-xs);
-    font-family: var(--mas-font-sans);
-  }
+/* Cards: set by DataList.tsx when the table does not fit its container, or the container is under
+   the list's breakpoint. A card cell puts its label and its value side by side, wrapping between
+   words. */
+.mas-datalist[data-layout='cards'] :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
+  display: block;
 }
 
-@container (width < 44em) {
-  .mas-datalist--stack-md :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
-    display: block;
-  }
-
-  .mas-datalist--stack-md .mas-datalist__head {
-    display: none;
-  }
-
-  .mas-datalist--stack-md tbody {
-    display: grid;
-    gap: var(--mas-space-2);
-  }
-
-  .mas-datalist--stack-md .mas-datalist__row {
-    padding: var(--mas-space-2) var(--mas-space-3);
-    border: 1px solid var(--mas-line);
-    border-radius: var(--mas-radius-surface);
-  }
-
-  .mas-datalist--stack-md .mas-datalist__td {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--mas-space-3);
-    padding: 0.1875rem 0;
-    border: 0;
-    text-align: start;
-  }
-
-  .mas-datalist--stack-md .mas-datalist__td--primary {
-    padding-block-end: var(--mas-space-1);
-  }
-
-  .mas-datalist--stack-md .mas-datalist__label {
-    display: inline;
-    color: var(--mas-text-muted);
-    font-size: var(--mas-text-xs);
-    font-family: var(--mas-font-sans);
-  }
+.mas-datalist[data-layout='cards'] .mas-datalist__head {
+  display: none;
 }
 
-@container (width < 58em) {
-  .mas-datalist--stack-lg :is(.mas-datalist__table, tbody, .mas-datalist__row, .mas-datalist__td) {
-    display: block;
-  }
+.mas-datalist[data-layout='cards'] tbody {
+  display: grid;
+  gap: var(--mas-space-2);
+}
 
-  .mas-datalist--stack-lg .mas-datalist__head {
-    display: none;
-  }
+.mas-datalist[data-layout='cards'] .mas-datalist__row {
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+}
 
-  .mas-datalist--stack-lg tbody {
-    display: grid;
-    gap: var(--mas-space-2);
-  }
+.mas-datalist[data-layout='cards'] .mas-datalist__td {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--mas-space-3);
+  padding: 0.1875rem 0;
+  border: 0;
+  text-align: start;
+}
 
-  .mas-datalist--stack-lg .mas-datalist__row {
-    padding: var(--mas-space-2) var(--mas-space-3);
-    border: 1px solid var(--mas-line);
-    border-radius: var(--mas-radius-surface);
-  }
+.mas-datalist[data-layout='cards'] .mas-datalist__td--primary {
+  padding-block-end: var(--mas-space-1);
+}
 
-  .mas-datalist--stack-lg .mas-datalist__td {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--mas-space-3);
-    padding: 0.1875rem 0;
-    border: 0;
-    text-align: start;
-  }
-
-  .mas-datalist--stack-lg .mas-datalist__td--primary {
-    padding-block-end: var(--mas-space-1);
-  }
-
-  .mas-datalist--stack-lg .mas-datalist__label {
-    display: inline;
-    color: var(--mas-text-muted);
-    font-size: var(--mas-text-xs);
-    font-family: var(--mas-font-sans);
-  }
+.mas-datalist[data-layout='cards'] .mas-datalist__label {
+  display: inline;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-family: var(--mas-font-sans);
 }
 
 /* ---------------------------------------------------------------- image on a checkerboard */
@@ -1152,8 +1109,6 @@
 
 .mas-segmented__label {
   min-inline-size: 0;
-  /* Last resort when a single word is wider than the whole band. */
-  overflow-wrap: anywhere;
 }
 
 .mas-segmented--sm .mas-segmented__option {
@@ -1341,6 +1296,7 @@ button.mas-pages__page:hover {
 }
 
 .mas-thumb__frame {
+  container-type: inline-size;
   position: relative;
   display: grid;
   place-items: center;
@@ -1401,6 +1357,24 @@ button.mas-pages__page:hover {
   padding: 0.125rem;
 }
 
+/* Large text in a small box: a badge keeps its colour and icon, its word goes to assistive
+   technologies only (a word is never split over two lines). The tooltip of the cell names it. */
+@container (width < 5.625rem) {
+  .mas-thumb__badges .mas-badge {
+    padding: 0.125rem;
+  }
+
+  .mas-thumb__badges .mas-badge__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .mas-thumb__name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1413,6 +1387,8 @@ button.mas-pages__page:hover {
   line-height: 1.25;
   text-align: center;
   text-overflow: ellipsis;
+  /* A single word wider than the cell is cut with an ellipsis, never split (full name: tooltip). */
+  overflow-wrap: normal;
 }
 
 .mas-thumb[data-lines='1'] .mas-thumb__name {
@@ -1437,7 +1413,8 @@ button.mas-pages__page:hover {
    The hidden sizer has the size of one cell: a Thumbnail of the grid's size. */
 .mas-vgrid {
   --mas-vgrid-image: 96px;
-  --mas-vgrid-cell-inline: calc(var(--mas-vgrid-image) + 2 * var(--mas-space-2) + 2px);
+  /* Larger text widens the cell (the image keeps its size) so that names keep their words. */
+  --mas-vgrid-cell-inline: calc(var(--mas-vgrid-image) + 2 * var(--mas-space-2) + 2px + max(0px, 3rem - 48px));
   --mas-vgrid-cell-block: calc(
     var(--mas-vgrid-image) + 2 * var(--mas-space-2) + 2px + var(--mas-space-1) + 2.5 * var(--mas-text-xs)
   );
@@ -1857,8 +1834,8 @@ button.mas-pages__page:hover {
 }
 
 /* ---------------------------------------------------------------- keyboard shortcuts */
-.mas-dialog--shortcuts {
-  inline-size: min(36rem, calc(100vw - 2rem));
+.mas-dialog--shortcuts .mas-dialog__panel {
+  inline-size: min(62rem, 100%);
 }
 
 .mas-kbd {
@@ -1874,18 +1851,22 @@ button.mas-pages__page:hover {
   font-size: var(--mas-text-xs);
   line-height: 1.4;
   text-align: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
+/* The groups flow into as many columns as the width allows (a group is never cut in two). */
 .mas-shortcuts {
-  container-type: inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mas-space-4);
+  column-width: 17rem;
+  column-gap: var(--mas-space-6);
 }
 
 .mas-shortcuts__group {
+  container-type: inline-size;
   display: grid;
   gap: var(--mas-space-2);
+  margin-block-end: var(--mas-space-4);
+  break-inside: avoid;
 }
 
 .mas-shortcuts__title {
@@ -1931,9 +1912,12 @@ button.mas-pages__page:hover {
 .mas-shortcuts__description {
   margin: 0;
   font-size: var(--mas-text-sm);
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
-@container (width < 22em) {
+/* A narrow column (a narrow window, 150 % text): the key above what it does. */
+@container (width < 17em) {
   .mas-shortcuts__row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--mas-space-1);

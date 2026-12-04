@@ -9,7 +9,29 @@ project's archived private repository.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- A collection's folder now follows its name: renaming a collection moves its folder, and a new
+  collection or a copy gets a folder named after its name. The rename shows the folder it will
+  give, refuses a folder already used (with a free name offered in one click), says so when
+  Windows keeps the folder open, and is finished or undone at the next opening if it is cut. The
+  library file moves to format 1.1; an older library keeps its folders until each rename.
+- The explorer keeps the preview of the selected element always in view and fully visible; its
+  details follow in the page. The collection, search and gallery controls sit on one aligned row.
+- Dialogs lock the page behind them, close on a click outside, and give the focus back to what
+  opened them. The keyboard shortcuts are shown in columns.
+- Snapshots are listed again in Versions and in the new-collection wizard with **Show the
+  snapshots**, marked not supported.
+- No word is broken across two lines any more, at any window width or text size.
+
+### Removed
+
+- The last traces of the former language choice. The window stays English only.
+
+### Development
+
+- A light local test suite (`npm test`): unit tests and layout checks of the window on the
+  simulated engine (D-138).
 
 ## [1.0.0-beta.1] — First public beta
 

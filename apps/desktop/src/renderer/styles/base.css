@@ -30,8 +30,14 @@ body {
   min-block-size: 100dvh;
   font-size: var(--mas-text-base);
   background: var(--mas-bg);
-  /* Long words, paths and ids wrap instead of pushing a frame wider than the page. */
-  overflow-wrap: anywhere;
+  /*
+   * A word never splits over two lines (docs/UI_DESIGN.md): boxes size to their longest word and
+   * wrap between words. `break-word` is only the last resort against a single word wider than the
+   * whole window; unlike `anywhere`, it never lets a box shrink below its longest word. Paths and ids
+   * break at their separators (components/BreakableText.tsx).
+   */
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 /* Numbers line up in counters, tables and progress (docs/UI_DESIGN.md, section 4). */

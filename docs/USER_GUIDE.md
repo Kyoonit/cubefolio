@@ -131,9 +131,11 @@ last one.
 1. **Version**: choose the Minecraft version in the list. Only versions with a capture agent can be
    chosen; for the others, the reason is written. **Show the snapshots** and **Show every version**
    widen the list. Then give:
-   - a **Name**, shown in the application and editable later (suggested: `Vanilla <version>`);
-   - an **Id**: lower case letters, digits, dots, dashes and underscores. It names the collection's
-     folder and **never changes**;
+   - a **Name**, shown in the application and editable later (suggested: `Vanilla <version>`). It
+     also names the collection's folder, shown under the field (section 5, "The folder of a
+     collection follows its name");
+   - an **Id**: lower case letters, digits, dots, dashes and underscores. It identifies the
+     collection in exports and commands and **never changes**;
    - the **Kind** (see above). The version you choose suggests one.
 2. **Content**:
    - the **Views**: **Inventory icons** (blocks and items as the inventory shows them), **Block views**
@@ -172,9 +174,39 @@ does not change until you integrate them:
 
 A **Historical** collection becomes frozen at that moment.
 
-On a collection's page you also find **Verify**, **Rename** (only the displayed name changes),
-**Duplicate** (the copy keeps the images and the profile, with its own history), **Export** and
-**Open the folder**, as well as the **History** of its operations.
+On a collection's page you also find **Verify**, **Rename** (see below), **Duplicate** (the copy
+keeps the images and the profile, with its own history), **Export** and **Open the folder**, as well
+as the **History** of its operations.
+
+### The folder of a collection follows its name
+
+The name you give a collection also names its folder in the library: renaming "Vanilla 1.16.5" to
+"Survival icons" moves `collections\Vanilla 1.16.5` to `collections\Survival icons`. The same rule
+names the folder of a new collection and of a copy. The collection's identifier never changes.
+
+- Characters Windows does not allow in a folder name (`< > : " / \ | ? *`) become `_`, runs of spaces
+  become one space, and the folder name stops at 64 characters (the displayed name keeps up to 200).
+  Under the name field, the dialog shows the folder the name gives, or says that the folder stays.
+- **Two collections never share a folder.** Folders are compared without regard to case, so "Icons"
+  and "icons" collide. When the folder is taken, by another collection or by any other folder in
+  `collections`, the dialog says so and offers a free name such as "Icons (2)": **Use "Icons (2)"**
+  fills the field. **Rename** stays unavailable until the name is free. A name already used by
+  another collection, case ignored, is refused the same way. The same applies when you create or
+  duplicate a collection.
+- **Folder in use.** If an Explorer window, a terminal or an antivirus keeps a file of the folder
+  open, Windows refuses the move. Cubefolio tries again for a few seconds, then says so; nothing was
+  changed. Close the window or program that uses the folder and rename again.
+- A rename is refused while the collection is being generated, integrated, verified or exported, or
+  while the whole library is verified. While a rename runs, the other actions on that collection
+  (export included) wait for it. A frozen collection cannot be renamed.
+- **Interrupted rename.** If the application or the computer stops in the middle of a rename, the
+  next opening of the library finishes it or undoes it, so that the folder and the name agree. If it
+  can do neither, the library still opens, the dashboard and that collection show the problem, and
+  renames are refused until it is settled: the message names the file `library-journal.json` and
+  says what to do. Cubefolio never deletes that file.
+- A library made by an earlier version keeps its folders (named after the identifiers) until each
+  collection is renamed. Once a folder follows a name, an earlier version of Cubefolio can no longer
+  open the library.
 
 ## 6. Update a collection
 
@@ -248,6 +280,11 @@ is known about the element (identifiers, category, dimensions, versions, fingerp
 variants). Actions: **Copy the identifier**, **Copy the key**, **Open the file**, **Show in its
 folder**, and **Regenerate this element** (the new image waits for your review in **Updates** before
 replacing the old one; refused on a frozen collection).
+
+On a wide window, the preview of the selected element (image, name, copy and open buttons) stays
+beside the grid while you scroll, and its details follow below it. On a narrow window or with large
+text, a bar under the context bar names the selected element; **Go to the sheet** (or `Enter`, or a
+double click) shows its whole sheet above the grid.
 
 ### Compare
 

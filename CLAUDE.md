@@ -25,7 +25,7 @@ documents section 11 points to for the area.
 | I-5 | **Library integrity**: transactional writes, no automatic deletion, historical collections frozen. |
 | I-6 | **Explicit approval** before any change to a collection. |
 | I-7 | **No secrets**, no password asked for, never read another launcher's sessions. |
-| I-8 | **No hidden failure.** Nothing is "done" without a check actually run: `npm run check`, a build, a trial in the application (D-137). |
+| I-8 | **No hidden failure.** Nothing is "done" without a check actually run: `npm run check`, `npm test`, a build, a trial in the application (D-137, D-138). |
 | I-9 | **The repository is the project's memory.** Nothing essential lives only in a conversation. |
 | I-10 | **Stable, versioned export contract** ([`docs/ASSET_FORMAT.md`](docs/ASSET_FORMAT.md)). |
 
@@ -78,13 +78,17 @@ Firm rules:
 
 ## 5. Commands
 
-There are no automated test suites any more (D-137): they were retired with the development copy
-and remain only in the archived private repository `Kyoonit/minecraft-asset-studio`. A change is
-checked with `npm run check`, a build, and a trial in the application.
+The test suite is light and local (D-138, amending D-137): Vitest for the pure logic of the contracts, the
+core and the window, Playwright on the development pages (simulated engine, installed Microsoft Edge, no game
+data) for the layout rules. The old suites remain only in the archived private repository
+`Kyoonit/minecraft-asset-studio`. Rendering with the real game stays a manual trial. A change is checked with
+`npm run check`, `npm test`, a build, and a trial in the application.
 
 | Command | Effect |
 |---|---|
-| `npm run check` | Lint, types, repository hygiene and Markdown links. **Run before every commit.** |
+| `npm run check` | Lint, types, repository hygiene and Markdown links. **Run before every commit** (and `npm test` when logic or layout changed). |
+| `npm test` | `npm run test:unit` (Vitest: `packages/*/test`, `apps/desktop/test/unit`) then `npm run test:layout` (Playwright, Edge, `apps/desktop/test/layout`: no internal scroll, no broken word, no missing key, no focus outline). Local only; reports in `test-results/` (ignored by Git) |
+| `npm run test:unit`, `npm run test:layout` | One half of `npm test` each |
 | `npm run typecheck` | `tsc --build` on every package |
 | `npm run lint`, `npm run format` | ESLint (no warning tolerated) then `prettier --check`; `format` rewrites with Prettier |
 | `npm run hygiene:check` | Refuses jars, images outside the allow-list, large files, secret patterns |

@@ -1,16 +1,13 @@
 // A collection of a library (docs/ASSET_FORMAT.md, A.5): open (for reading or writing), create,
 // rename, duplicate, freeze. Every write is a transaction (transaction.ts); a frozen collection
 // refuses them all, except the verification report (README.md).
-import { lstat, readdir, readFile } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import {
   ARCHIVE_DIR,
   ASSET_INDEX_PATH,
-  canonicalAssetIndex,
-  checkFormatHeader,
   COLLECTION_LOCK_FILE,
   COLLECTION_MANIFEST_FILE,
-  collectionDirPath,
   type CollectionKind,
   type CollectionManifest,
   CollectionManifestSchema,
@@ -23,14 +20,27 @@ import {
   METADATA_DIR,
   METADATA_FILES,
   REPORTS_DIR,
-  stringifyAssetIndex,
   TRACKS_LATEST_RELEASE,
 } from '@mas/contracts'
 import { errorCode } from '../platform/atomicWrite.ts'
 import { safeJoin } from '../platform/safePath.ts'
+import {
+  chooseCollectionFolder,
+  type CollectionFolderChoice,
+  type CollectionRenamed,
+  collectionNames,
+  collectionsOnDisk,
+  type FolderRenameOptions,
+  indexWithHeader,
+  nameSteps,
+  nameTakenError,
+  renameCollectionFolder,
+  settleLibraryJournal,
+} from './folderRename.ts'
 import { collectionFolder, type LibraryHandle, openLibrary, readLibraryManifest, withLibraryLock } from './library.ts'
 import {
   acquireCollectionLock,
+  assertLibraryWritable,
   assertNotFrozen,
   type CollectionLock,
   type CollectionWriteTarget,
@@ -201,48 +211,47 @@ function validManifest(value: unknown): CollectionManifest {
   return parsed.data
 }
 
-/** Refuses an id that library.json lists, or whose folder exists, regardless of case (A.4). */
-function assertIdFree(library: LibraryManifest, collectionId: string, root: string): string {
-  const relative = collectionDirPath(collectionId)
-  const taken = library.collections.find(
-    (entry) =>
-      entry.id.toLowerCase() === collectionId.toLowerCase() || entry.path.toLowerCase() === relative.toLowerCase(),
-  )
+/** Refuses an id that library.json lists, regardless of case (A.4): the id never changes. */
+function assertIdFree(library: LibraryManifest, collectionId: string, root: string): void {
+  const taken = library.collections.find((entry) => entry.id.toLowerCase() === collectionId.toLowerCase())
   if (taken !== undefined) {
     throw new LibraryError(
       'already-exists',
-      `the library ${root} already has a collection "${taken.id}": ids and folders are unique`,
+      `the library ${root} already has a collection "${taken.id}": ids are unique`,
     )
   }
-  return relative
 }
 
-/** A new index header (id, name, kind) on the current index.json, or null without index. */
-async function indexWithHeader(
-  dir: string,
-  header: Pick<CollectionManifest, 'id' | 'name' | 'kind'>,
-): Promise<string | null> {
-  let text: string
-  try {
-    text = await readFile(safeJoin(dir, ...ASSET_INDEX_PATH.split('/')), 'utf8')
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return null
-    throw error
+/**
+ * The folder of a new collection, from its display name (D-139): `collections/<folder>`, refused
+ * with LibraryError `name-taken` (and a free suggestion) when another collection or another entry of
+ * collections/ has it, case ignored. Under the library lock.
+ */
+async function newCollectionFolder(root: string, library: LibraryManifest, name: string): Promise<string> {
+  assertLibraryWritable(library, root)
+  const names = await collectionNames(root, library)
+  const choice: CollectionFolderChoice = chooseCollectionFolder(
+    library,
+    await collectionsOnDisk(root),
+    name,
+    undefined,
+    names,
+  )
+  if (!choice.free) throw nameTakenError(choice)
+  return choice.path
+}
+
+function recoveryOptions(options: CollectionOptions) {
+  return {
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.disk === undefined ? {} : { disk: options.disk }),
+    ...(options.onWarning === undefined ? {} : { onWarning: options.onWarning }),
   }
-  const value: unknown = JSON.parse(text)
-  const version = checkFormatHeader(value, 'assetIndex')
-  if (isNewerMinor(`${version.major}.${version.minor}`, 'assetIndex')) {
-    throw new LibraryError(
-      'newer-format',
-      `${ASSET_INDEX_PATH} is newer than this version writes: it cannot be rewritten without losing fields`,
-    )
-  }
-  const index = canonicalAssetIndex(value)
-  return stringifyAssetIndex({ ...index, collection: { ...index.collection, ...header } })
 }
 
 export interface NewCollection {
   readonly id: string
+  /** The display name, trimmed; the folder is named after it (D-139). */
   readonly name: string
   readonly kind: CollectionKind
   /** The version chosen at creation (A.5): the content's version until the first integration. */
@@ -252,8 +261,9 @@ export interface NewCollection {
 }
 
 /**
- * Creates a collection: its folder collections/<id>/, collection.json (revision 0) by a `create`
- * transaction, then its line in library.json, all under library.lock. Returns collection.json.
+ * Creates a collection: its folder collections/<folder>/ named after the display name (D-139),
+ * collection.json (revision 0) by a `create` transaction, then its line in library.json, all under
+ * library.lock. Returns collection.json. LibraryError `name-taken` when the folder is used.
  */
 export async function createCollection(
   library: LibraryHandle | string,
@@ -266,7 +276,7 @@ export async function createCollection(
     format: FILE_FORMATS.collection.format,
     formatVersion: FILE_FORMATS.collection.version,
     id: input.id,
-    name: input.name,
+    name: input.name.trim(),
     kind: input.kind,
     frozen: false,
     minecraftVersion: input.minecraftVersion,
@@ -277,8 +287,10 @@ export async function createCollection(
     lastGeneration: null,
   })
   return withLibraryLock(root, async (libraryLock) => {
+    await settleLibraryJournal(root, libraryLock, recoveryOptions(options))
     const current = await readLibraryManifest(root)
-    const relative = assertIdFree(current, manifest.id, root)
+    assertIdFree(current, manifest.id, root)
+    const relative = await newCollectionFolder(root, current, manifest.name)
     const dir = safeJoin(root, ...relative.split('/'))
     await createCollectionFolder(libraryLock, dir, options.disk)
     const steps: TransactionStep[] = [
@@ -315,21 +327,62 @@ async function register(
   await replaceLibraryManifest(libraryLock, { ...latest, collections: [...latest.collections, entry] })
 }
 
-/** Changes the display name (collection.json, and the index header when there is one); never the id nor the folder. */
+export interface RenameCollectionOptions extends CollectionOptions, FolderRenameOptions {
+  readonly now?: () => Date
+  readonly disk?: DiskEnvironment
+}
+
+/**
+ * Changes the display name (collection.json, and the index header when there is one) and moves
+ * the folder to the one the new name gives (D-139); the id never changes. Under the library lock,
+ * the collection opened for writing. When the folder keeps its name (same name, or `Name (n)` of
+ * it), one name transaction; otherwise the journaled move of folderRename.ts. Errors: LibraryError
+ * `frozen`, `locked`, `name-taken` (with a free suggestion), `folder-in-use` (nothing changed).
+ */
 export async function renameCollection(
   library: LibraryHandle | string,
   collectionId: string,
   name: string,
-  options: CollectionOptions = {},
-): Promise<CollectionManifest> {
-  return withCollection(library, collectionId, options, async (collection) => {
-    assertNotFrozen(collection.manifest, `rename the collection "${collectionId}"`)
-    const next = validManifest({ ...collection.manifest, name })
-    const steps: TransactionStep[] = [{ op: 'write', to: COLLECTION_MANIFEST_FILE, data: json(next) }]
-    const index = await indexWithHeader(collection.dir, { id: next.id, name: next.name, kind: next.kind })
-    if (index !== null) steps.unshift({ op: 'write', to: ASSET_INDEX_PATH, data: index })
-    await runTransaction(collection, { operation: 'rename', steps }, transactionOptions(options))
-    return next
+  options: RenameCollectionOptions = {},
+): Promise<CollectionRenamed> {
+  const root = path.resolve(typeof library === 'string' ? library : library.root)
+  return withLibraryLock(root, async (libraryLock) => {
+    await settleLibraryJournal(root, libraryLock, { ...recoveryOptions(options), required: true })
+    const current = await readLibraryManifest(root)
+    const collection = await openCollection({ root, manifest: current }, collectionId, {
+      ...recoveryOptions(options),
+      write: true,
+    })
+    try {
+      assertNotFrozen(collection.manifest, `rename the collection "${collectionId}"`)
+      const names = await collectionNames(root, current)
+      const choice = chooseCollectionFolder(current, await collectionsOnDisk(root), name, collectionId, names)
+      const next = validManifest({ ...collection.manifest, name: choice.name })
+      const previousPath = current.collections.find((entry) => entry.id === collectionId)?.path ?? choice.path
+      if (choice.unchanged) {
+        const steps = await nameSteps(collection.dir, next)
+        await runTransaction(collection, { operation: 'rename', steps }, transactionOptions(options))
+        return { manifest: next, path: previousPath, previousPath }
+      }
+      if (!choice.free) throw nameTakenError(choice)
+      const lock = collection.lock
+      if (lock === null) throw new LibraryError('locked', `the collection "${collectionId}" is not open for writing`)
+      return await renameCollectionFolder(
+        {
+          root,
+          libraryLock,
+          dir: collection.dir,
+          lock,
+          previous: collection.manifest,
+          next,
+          fromPath: previousPath,
+          toPath: choice.path,
+        },
+        options,
+      )
+    } finally {
+      await collection.close()
+    }
   })
 }
 
@@ -404,6 +457,7 @@ function frozenAfterCopy(kind: CollectionKind, source: CollectionManifest): bool
 
 export interface DuplicateTarget {
   readonly id: string
+  /** The display name of the copy, trimmed; its folder is named after it (D-139). */
   readonly name: string
   /** Kind of the copy; the source's by default. */
   readonly kind?: CollectionKind
@@ -423,15 +477,17 @@ export async function duplicateCollection(
   const root = path.resolve(typeof library === 'string' ? library : library.root)
   const now = options.now ?? (() => new Date())
   return withLibraryLock(root, async (libraryLock) => {
+    await settleLibraryJournal(root, libraryLock, recoveryOptions(options))
     const current = await readLibraryManifest(root)
-    const relative = assertIdFree(current, target.id, root)
+    assertIdFree(current, target.id, root)
+    const relative = await newCollectionFolder(root, current, target.name)
     const source = await openCollection({ root, manifest: current }, sourceId, { ...options, write: true })
     try {
       const kind = target.kind ?? source.manifest.kind
       const manifest = validManifest({
         ...source.manifest,
         id: target.id,
-        name: target.name,
+        name: target.name.trim(),
         kind,
         tracks: kind === 'current' ? TRACKS_LATEST_RELEASE : source.manifest.minecraftVersion,
         frozen: frozenAfterCopy(kind, source.manifest),

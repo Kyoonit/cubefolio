@@ -84,6 +84,10 @@ export const LIBRARY_ERROR_CODES = [
   'invalid-manifest',
   'not-confirmed',
   'write-failed',
+  /** The folder a name gives is used by another collection or folder of collections/ (D-139). */
+  'name-taken',
+  /** Windows keeps a file of the collection folder open, so the folder cannot be moved (D-139). */
+  'folder-in-use',
 ] as const
 export type LibraryErrorCode = (typeof LIBRARY_ERROR_CODES)[number]
 
@@ -378,15 +382,21 @@ export interface LibraryLock {
 }
 
 class HeldLock {
-  readonly dir: string
-  readonly root: string
+  #dir: string
   #file: FileLock
   #held = true
 
   constructor(dir: string, file: FileLock) {
-    this.dir = dir
-    this.root = dir
+    this.#dir = dir
     this.#file = file
+  }
+
+  get dir(): string {
+    return this.#dir
+  }
+
+  get root(): string {
+    return this.#dir
   }
 
   get held(): boolean {
@@ -396,6 +406,12 @@ class HeldLock {
   async release(): Promise<void> {
     this.#held = false
     await this.#file.release()
+  }
+
+  /** The folder was moved with the lock file inside it: the lock now belongs to `dir`. */
+  moveTo(dir: string, lockFile: string): void {
+    this.#dir = dir
+    this.#file.moveTo(lockFile)
   }
 }
 
@@ -437,6 +453,19 @@ export async function acquireCollectionLock(collectionDir: string, options: Lock
     if (error instanceof LockHeldError) throw lockedError(`the collection "${path.basename(dir)}"`, error)
     throw explainWriteError(error, dir)
   }
+}
+
+/**
+ * The collection folder was renamed while this process held its lock (D-139): collection.lock
+ * moved with it, so the lock now belongs to `collectionDir`, and its release (and the cleanup at
+ * process exit) removes the file at its new place. Moves nothing on the disk.
+ */
+export function moveCollectionLock(lock: CollectionLock, collectionDir: string): void {
+  if (!(lock instanceof HeldLock) || !lock.held) {
+    throw new LibraryError('locked', `the lock of ${lock.dir} is not held by this process`, lock.dir)
+  }
+  const dir = path.resolve(collectionDir)
+  lock.moveTo(dir, abs(dir, COLLECTION_LOCK_PATH))
 }
 
 /** Takes library.lock at the root of a library, held while library.json changes. */
@@ -496,10 +525,31 @@ export async function createLibraryFolders(libraryRoot: string, environment: Dis
   }
 }
 
-/** Replaces library.json atomically, under the library lock. */
+/**
+ * Refuses a library.json of a newer minor than this version writes (LibraryError `newer-format`):
+ * it was read without the fields this version does not know, and rewriting it would lose them and
+ * its version mark. Reading it stays possible.
+ */
+export function assertLibraryWritable(manifest: Pick<LibraryManifest, 'formatVersion'>, root: string): void {
+  if (!isNewerMinor(manifest.formatVersion, 'library')) return
+  throw new LibraryError(
+    'newer-format',
+    `${LIBRARY_MANIFEST_FILE} of ${root} has the format ${manifest.formatVersion}, newer than the ` +
+      `${FILE_FORMATS.library.version} this version writes: it can be read but not changed without losing fields. ` +
+      'Update Cubefolio to change this library',
+    root,
+  )
+}
+
+/**
+ * Replaces library.json atomically, under the library lock. Always written in the format this
+ * version writes (1.1 since D-139): a 1.0 library becomes 1.1 at its first change; one of a newer
+ * minor is refused (assertLibraryWritable).
+ */
 export async function replaceLibraryManifest(lock: LibraryLock, manifest: LibraryManifest): Promise<void> {
   if (!lock.held) throw new LibraryError('locked', `the lock of the library ${lock.root} was released`, lock.root)
-  const valid = LibraryManifestSchema.parse(manifest)
+  assertLibraryWritable(manifest, lock.root)
+  const valid = LibraryManifestSchema.parse({ ...manifest, formatVersion: FILE_FORMATS.library.version })
   const target = path.join(lock.root, LIBRARY_MANIFEST_FILE)
   try {
     await atomicWriteFile(target, json(valid))
@@ -809,7 +859,7 @@ function checkSpec(spec: TransactionSpec, policy: Policy): void {
       if (next.id !== policy.collectionId) {
         throw new LibraryError(
           'invalid-manifest',
-          `the new ${COLLECTION_MANIFEST_FILE} has the id ${next.id}, the folder is ${policy.collectionId}`,
+          `the new ${COLLECTION_MANIFEST_FILE} has the id ${next.id}, the collection is ${policy.collectionId}`,
         )
       }
       if (next.revision !== policy.toRevision) {
@@ -1223,6 +1273,21 @@ function writtenRevision(spec: TransactionSpec): number | null {
   return null
 }
 
+/** Id of the collection.json a spec writes, when it writes a readable one. */
+function writtenCollectionId(spec: TransactionSpec): string | null {
+  for (const step of spec.steps) {
+    if (step.op !== 'write' || !('data' in step) || lower(step.to) !== lower(COLLECTION_MANIFEST_FILE)) continue
+    try {
+      const value: unknown = JSON.parse(decodeText(step.data))
+      const id = typeof value === 'object' && value !== null ? (value as Record<string, unknown>).id : null
+      return typeof id === 'string' ? id : null
+    } catch {
+      return null // checkSpec explains what is wrong with it
+    }
+  }
+  return null
+}
+
 function resolveLock(target: CollectionWriteTarget | string, given: CollectionLock | undefined): CollectionLock | null {
   if (typeof target !== 'string') return requireWriteLock(target)
   if (given === undefined) return null
@@ -1270,11 +1335,13 @@ async function transact(dir: string, spec: TransactionSpec, options: Transaction
     )
   }
   const current = await readManifestFile(dir)
-  const collectionId = current?.manifest.id ?? path.basename(dir)
+  // A creation (or a duplication) takes the id of the collection.json it writes: since D-139 the
+  // folder is named after the display name, not the id. A 1.0 folder still bears its id.
+  const collectionId = current?.manifest.id ?? writtenCollectionId(spec) ?? path.basename(dir)
   if (!CollectionIdSchema.safeParse(collectionId).success) {
     throw new LibraryError(
       'invalid-manifest',
-      `${dir} is not a collection folder: its name is not a collection id`,
+      `${dir} is not a collection folder: it has no ${COLLECTION_MANIFEST_FILE} and its creation writes none`,
       dir,
     )
   }

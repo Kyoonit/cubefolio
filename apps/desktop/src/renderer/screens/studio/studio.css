@@ -45,7 +45,6 @@
   margin: 0;
   font-size: var(--mas-text-md);
   font-weight: var(--mas-weight-strong);
-  overflow-wrap: anywhere;
 }
 
 .mas-studio-caps {
@@ -125,13 +124,11 @@
 
 .mas-studio-failures__cause {
   font-weight: var(--mas-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .mas-studio-failures__code {
   color: var(--mas-text-faint);
   font-size: var(--mas-text-xs);
-  overflow-wrap: anywhere;
 }
 
 .mas-studio-failures__items {
@@ -150,13 +147,8 @@
   font-size: var(--mas-text-sm);
 }
 
-.mas-studio-failures__key {
-  overflow-wrap: anywhere;
-}
-
 .mas-studio-failures__message {
   color: var(--mas-text-muted);
-  overflow-wrap: anywhere;
 }
 
 /* ---- journal lines: they wrap, the page scrolls */
@@ -201,7 +193,6 @@
 .mas-studio-log__message {
   font-size: var(--mas-text-sm);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .mas-studio-log__line[data-level='error'] .mas-studio-log__message {

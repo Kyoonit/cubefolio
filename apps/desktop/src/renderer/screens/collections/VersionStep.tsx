@@ -2,6 +2,7 @@
 // Minecraft from versions.list. A version without a capture agent stays listed, disabled, with why.
 import { COLLECTION_KINDS, type VersionsList } from '@mas/contracts'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
@@ -9,6 +10,7 @@ import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { Switch } from '../../components/Switch.tsx'
 import { TextField } from '../../components/TextField.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
+import { FolderPreview, type FolderCheck } from './FolderPreview.tsx'
 import { formatDate } from './format.ts'
 import { Section } from './PageParts.tsx'
 import { errorProps } from './errorProps.ts'
@@ -37,11 +39,22 @@ export interface VersionStepProps {
   readonly errors: StepErrors
   readonly versions: EngineQuery<VersionsList>
   readonly taken: ReadonlySet<string>
+  /** The folder the name gives, asked from the engine (D-139). */
+  readonly folder: FolderCheck
   readonly filters: VersionFilters
   readonly onFilters: (filters: VersionFilters) => void
 }
 
-export function VersionStep({ draft, onChange, errors, versions, taken, filters, onFilters }: VersionStepProps) {
+export function VersionStep({
+  draft,
+  onChange,
+  errors,
+  versions,
+  taken,
+  folder,
+  filters,
+  onFilters,
+}: VersionStepProps) {
   const { t, i18n } = useTranslation('collections')
   const list = versions.data
   const latestRelease = list?.catalog.latest.release ?? null
@@ -72,7 +85,12 @@ export function VersionStep({ draft, onChange, errors, versions, taken, filters,
           label={t('wizard.version.name')}
           value={draft.name}
           onChange={(name) => onChange(setName(draft, name, taken))}
-          hint={t('wizard.version.nameHint')}
+          hint={
+            <>
+              {t('wizard.version.nameHint')}
+              <FolderPreview folder={folder} onUse={(name) => onChange(setName(draft, name, taken))} />
+            </>
+          }
           {...errorOf(t, errors.name)}
           required
         />
@@ -143,7 +161,7 @@ export function VersionStep({ draft, onChange, errors, versions, taken, filters,
             value={draft.version}
             options={choices.choices.map((choice) => ({
               value: choice.id,
-              label: <span className="mas-page__mono">{choice.id}</span>,
+              label: <span className="mas-page__mono">{breakable(choice.id)}</span>,
               meta: meta(choice),
               disabled: !choice.supported,
               ...(choice.supported

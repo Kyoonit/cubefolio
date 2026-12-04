@@ -168,7 +168,6 @@
   background: var(--mas-bg);
   font-family: var(--mas-font-mono);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
 }
 
 .mas-panel__note {

@@ -1,6 +1,7 @@
 // Facts about one thing, label then value (the inspector's sheet, a collection's profile). Pairs sit
 // side by side when there is room and stack otherwise.
 import { type ReactNode } from 'react'
+import { breakable } from './BreakableText.tsx'
 import { classNames } from './classNames.ts'
 
 export interface Property {
@@ -24,7 +25,7 @@ export function PropertyList({ items }: { readonly items: readonly Property[] })
               item.numeric === true && 'mas-num',
             )}
           >
-            {item.value}
+            {item.mono === true ? breakable(item.value) : item.value}
           </dd>
         </div>
       ))}

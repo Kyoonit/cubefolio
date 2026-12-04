@@ -11,7 +11,7 @@ import { ASSET_CATEGORIES, AssetKeySchema } from '../assetIndex.ts'
 import { CACHE_PARTS, CacheStatusSchema, VersionStatusSchema, VersionsListSchema } from '../cliOutput.ts'
 import { CollectionProfileSchema, ProfileRenderSchema } from '../collection.ts'
 import { OperationIdSchema, RelativePathSchema } from '../collectionLayout.ts'
-import { COLLECTION_KINDS, CollectionIdSchema } from '../library.ts'
+import { COLLECTION_KINDS, CollectionIdSchema, CollectionPathSchema } from '../library.ts'
 import {
   CollectionCreateSchema,
   CollectionDuplicateSchema,
@@ -176,6 +176,24 @@ export const CollectionDetailSchema = z.object({
   unavailable: z.partialRecord(z.enum(['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard']), nonEmpty),
 })
 export type CollectionDetail = z.infer<typeof CollectionDetailSchema>
+
+/**
+ * The folder a display name gives a collection (D-139), checked before a creation, a duplication
+ * or a rename: the rename dialog shows it and offers the suggestion when the folder is taken.
+ */
+export const CollectionNameCheckSchema = z.object({
+  /** The name as it will be stored (trimmed). */
+  name: nonEmpty,
+  /** `collections/<folder>` the collection would have. */
+  path: CollectionPathSchema,
+  /** The collection renamed keeps its current folder (already named after this name). */
+  unchanged: z.boolean(),
+  /** No other collection, nor any other folder of collections/, has this folder (case ignored). */
+  free: z.boolean(),
+  /** When not free: a display name close to the one asked whose folder is free (`Name (2)`); null otherwise. */
+  suggestion: nonEmpty.nullable(),
+})
+export type CollectionNameCheck = z.infer<typeof CollectionNameCheckSchema>
 
 export const CacheDetailSchema = z.object({
   status: CacheStatusSchema,
@@ -375,6 +393,11 @@ export const IPC_COMMANDS = {
       profile: CollectionProfileSchema,
     }),
     CollectionCreateSchema,
+  ),
+  /** The folder a name gives: `id` is the collection renamed, absent for a new collection or a copy. */
+  'collections.checkName': engine(
+    z.object({ id: CollectionIdSchema.optional(), name: z.string().trim().min(1).max(200) }),
+    CollectionNameCheckSchema,
   ),
   'collections.rename': engine(
     z.object({ id: CollectionIdSchema, name: z.string().trim().min(1).max(200) }),

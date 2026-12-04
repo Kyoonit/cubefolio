@@ -249,7 +249,7 @@ export const collectionOperations = {
           now: () => ctx.now(),
           onWarning: (warning) => ctx.log(warning),
         })
-        return libraryVerifyOutput(await openLibrary(root), verification)
+        return libraryVerifyOutput(await openLibrary(root, { recover: false }), verification)
       },
       onFinished: () => ctx.emit('library.changed', { collectionIds: [id] }),
     })

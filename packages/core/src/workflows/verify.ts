@@ -217,7 +217,7 @@ export async function verifyLibraryCollection(
   collectionId: string,
   options: VerifyWorkflowOptions,
 ): Promise<CollectionVerification> {
-  const lib = await openLibrary(typeof library === 'string' ? library : library.root)
+  const lib = await openLibrary(typeof library === 'string' ? library : library.root, { recover: false })
   const dir = collectionFolder(lib, collectionId)
   const now = options.now ?? (() => new Date())
   const lock = await acquireCollectionLock(dir, options.onWarning === undefined ? {} : { onWarning: options.onWarning })
@@ -277,7 +277,7 @@ export async function verifyLibrary(
   const listing = await listCollections(root)
   let ids = listing.collections.map((collection) => collection.id)
   if (options.collectionId !== undefined) {
-    collectionFolder(await openLibrary(root), options.collectionId) // not-found, with the known ids
+    collectionFolder(await openLibrary(root, { recover: false }), options.collectionId) // not-found, with the known ids
     ids = [options.collectionId]
   }
   const collections: CollectionVerification[] = []

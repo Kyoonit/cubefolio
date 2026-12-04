@@ -81,14 +81,18 @@ async function verify(ctx: CommandContext, args: readonly string[]): Promise<num
   if (values.collection?.trim() === '') throw new UsageError('--collection names no collection', LIBRARY_USAGE)
   const root = await libraryFolder(ctx, values.library, LIBRARY_USAGE)
   // No recovery here: a transaction left open is one of the anomalies the verification reports.
-  await readListing(root)
+  const listing = await readListing(root)
+  // A library-journal.json left by a cut folder rename is said on stderr (it blocks renames).
+  if (listing.journalProblem !== null)
+    ctx.io.stderr(`warning: ${listing.journalProblem.problem}
+`)
   const verification = await verifyLibrary(root, {
     generator: STUDIO_GENERATOR,
     collectionId: values.collection,
     now: clock(ctx),
     onWarning: warningsTo(ctx),
   })
-  const library = await openLibrary(root)
+  const library = await openLibrary(root, { recover: false })
   const output = libraryVerifyOutput(library, verification)
   const { collections, ok } = output
 

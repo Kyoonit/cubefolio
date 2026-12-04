@@ -289,6 +289,21 @@ export function indexOfKey(state: ExplorerStoreState, key: string | null): numbe
   return null
 }
 
+/**
+ * The selected element as the grid knows it (name, thumbnail), so that a new selection shows at once
+ * while its card is read (D-140): from the pages read, else from the card's variants; null when
+ * neither has it yet.
+ */
+export function selectedItemOf(state: ExplorerStoreState): ExplorerItem | null {
+  const key = state.selectedKey
+  if (key === null) return null
+  for (const page of Object.values(state.pages)) {
+    const found = page.data?.find((item) => item.key === key)
+    if (found !== undefined) return found
+  }
+  return state.asset.data?.variants.find((item) => item.key === key) ?? null
+}
+
 /** Every item of the result set in order, or null while a page of it is missing (the gallery). */
 export function allItems(state: ExplorerStoreState, total: number): ExplorerItem[] | null {
   const { pageSize } = state.query

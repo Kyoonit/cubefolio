@@ -43,6 +43,22 @@ export * from './session/expectations.ts'
 
 export * from './library/library.ts'
 export * from './library/collection.ts'
+export {
+  checkCollectionName,
+  chooseCollectionFolder,
+  type CollectionFolderChoice,
+  type CollectionRenamed,
+  FOLDER_MOVE_RETRY_DELAYS_MS,
+  type FolderRenameOptions,
+  hasOpenLibraryJournal,
+  type LibraryFaultInjector,
+  type LibraryFaultPoint,
+  type LibraryJournalProblem,
+  libraryJournalProblem,
+  type LibraryRecoveryOptions,
+  type LibraryRecoveryResult,
+  recoverLibrary,
+} from './library/folderRename.ts'
 export * from './library/transaction.ts'
 export * from './library/staging.ts'
 export * from './library/archive.ts'

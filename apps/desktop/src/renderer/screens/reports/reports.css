@@ -37,12 +37,10 @@
 
 .mas-reports-unreadable__name {
   font-weight: var(--mas-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .mas-reports-unreadable__message {
   color: var(--mas-text-muted);
-  overflow-wrap: anywhere;
 }
 
 /* ---- library verification */
@@ -83,7 +81,6 @@
 
 .mas-reports-verify__name {
   font-weight: var(--mas-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .mas-reports-verify__label {
@@ -121,7 +118,6 @@
 
 .mas-reports-verify__suggestions > li {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
 }
 
 /* ---- lists of keys of a report */
@@ -155,7 +151,6 @@
 
 .mas-reports-keys__item {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
 }
 
 .mas-reports-keys__rows > .mas-reports-keys__item {
@@ -173,10 +168,6 @@
   gap: 0.1rem;
   min-inline-size: 0;
   font-size: var(--mas-text-sm);
-}
-
-.mas-reports-entry > * {
-  overflow-wrap: anywhere;
 }
 
 .mas-reports-entry__code {

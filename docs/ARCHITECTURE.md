@@ -480,8 +480,10 @@ The rule `mas/no-literal-ui-text` forbids any hard-coded text in the window (out
 `src/renderer/dev/` and tests).
 
 **Language.** The interface is English only (D-134). The texts stay in i18next translation files
-(`src/renderer/i18n/locales/en/<namespace>.json`), one file per namespace; `languages.ts` declares the
-single language `en`, and there is no language setting.
+(`src/renderer/i18n/locales/en/<namespace>.json`), one file per namespace; `resources.ts` declares the
+single locale `en` (`APP_LANGUAGE`) and reads only `locales/en/`, and there is no language setting
+(U1 removed the last multi-language residues; an old `language` key in `settings.json` is still read
+and ignored).
 
 **Folders**: configuration `%APPDATA%/Cubefolio` (this is also Electron's `userData`), data
 `%LOCALAPPDATA%/Cubefolio`, library

@@ -5,6 +5,7 @@ import { type AcrossVersions, type ExplorerAsset } from '@mas/contracts/ipc'
 import { GitCompareArrows, History, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { Pagination } from '../../components/Pagination.tsx'
@@ -109,26 +110,27 @@ function AcrossList({ asset, across }: { readonly asset: ExplorerAsset; readonly
                 <span className="mas-page__muted">
                   {row.version === null ? t('across.noVersion') : t('across.version', { version: row.version })}
                 </span>
-                <span className="mas-explorer-across__state">
-                  {state === 'current' ? <StatusBadge status="info">{t('across.states.current')}</StatusBadge> : null}
-                  {state === 'removed' ? (
-                    <StatusBadge status="removed">
-                      {t('across.removedIn', { version: row.element?.removedIn ?? row.version ?? '' })}
-                    </StatusBadge>
-                  ) : null}
-                  {state === 'found' || state === 'current' ? (
-                    <span className="mas-page__muted">{row.element?.name ?? ''}</span>
-                  ) : null}
-                  {state === 'mapped' && row.mapping !== null ? (
-                    <span className="mas-page__muted">{t('across.states.mapped', { id: row.mapping.other })}</span>
-                  ) : null}
-                  {state === 'absent' || state === 'not-generated' || state === 'unreadable' ? (
-                    <span className="mas-page__muted">{t(`across.states.${state}`)}</span>
-                  ) : null}
-                  {state === 'unreadable' ? (
-                    <span className="mas-page__mono mas-page__muted">{row.message}</span>
-                  ) : null}
-                </span>
+              </span>
+              {/* A sibling of the text, in the row's 'state' area (inside the text it made a column). */}
+              <span className="mas-explorer-across__state">
+                {state === 'current' ? <StatusBadge status="info">{t('across.states.current')}</StatusBadge> : null}
+                {state === 'removed' ? (
+                  <StatusBadge status="removed">
+                    {t('across.removedIn', { version: row.element?.removedIn ?? row.version ?? '' })}
+                  </StatusBadge>
+                ) : null}
+                {state === 'found' || state === 'current' ? (
+                  <span className="mas-page__muted">{row.element?.name ?? ''}</span>
+                ) : null}
+                {state === 'mapped' && row.mapping !== null ? (
+                  <span className="mas-page__muted">{t('across.states.mapped', { id: row.mapping.other })}</span>
+                ) : null}
+                {state === 'absent' || state === 'not-generated' || state === 'unreadable' ? (
+                  <span className="mas-page__muted">{t(`across.states.${state}`)}</span>
+                ) : null}
+                {state === 'unreadable' ? (
+                  <span className="mas-page__mono mas-page__muted">{breakable(row.message)}</span>
+                ) : null}
               </span>
               <span className="mas-explorer-across__actions">
                 {otherKey !== null && !(current && otherKey === record.key) ? (

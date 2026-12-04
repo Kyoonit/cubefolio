@@ -10,6 +10,11 @@ export const LIBRARY_MANIFEST_FILE = 'library.json'
 export const COLLECTIONS_DIR = 'collections'
 /** Held while library.json is modified (collection created, renamed, duplicated). */
 export const LIBRARY_LOCK_FILE = 'library.lock'
+/**
+ * The library-level operation in progress (a collection folder being renamed, D-139); absent when
+ * none is open. Once closed, it is moved to the collection's METADATA/journals/<id>.json.
+ */
+export const LIBRARY_JOURNAL_FILE = 'library-journal.json'
 
 // One collection folder: collections/<id>/.
 export const COLLECTION_MANIFEST_FILE = 'collection.json'
@@ -117,10 +122,101 @@ function checked(value: string, schema: z.ZodType, what: string): string {
 const version = (value: string) => checked(value, MinecraftVersionSchema, 'Minecraft version')
 const assetPath = (value: string) => checked(value, AssetPathSchema, 'asset path')
 
-/** `collections/<id>`, relative to the library root (the folder name is the collection id). */
+/**
+ * `collections/<id>`, relative to the library root: the folder of a collection in a library of
+ * format 1.0, where the folder name was the collection id. Since 1.1 (D-139) a new or renamed
+ * collection gets `collectionFolderPath(collectionFolderName(name))` instead.
+ */
 export function collectionDirPath(collectionId: string): string {
   if (!isSafeSegment(collectionId)) throw new RangeError(`not a valid collection id: ${JSON.stringify(collectionId)}`)
   return `${COLLECTIONS_DIR}/${collectionId}`
+}
+
+// Collection folders named after the display name (D-139, library.json 1.1).
+
+/** Longest folder name of a collection, in UTF-16 code units: library paths stay short on Windows. */
+export const MAX_COLLECTION_FOLDER_LENGTH = 64
+/** The folder name when nothing usable is left of the display name. */
+export const DEFAULT_COLLECTION_FOLDER = 'Collection'
+
+/** Removes the spaces at both ends and the dots and spaces at the end (Windows drops them). */
+function trimFolder(text: string): string {
+  return text.replace(/^ +/, '').replace(/[. ]+$/, '')
+}
+
+/** At most `max` UTF-16 code units, never cutting a surrogate pair, then trimmed again. */
+function capFolder(text: string, max: number): string {
+  if (text.length <= max) return trimFolder(text)
+  let end = max
+  const last = text.charCodeAt(end - 1)
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1
+  return trimFolder(text.slice(0, end))
+}
+
+/** `con` → `con_`, `con.txt` → `con_.txt`, `aux 2` → `aux_ 2`: the device word gets a final `_`. */
+function unreserved(folder: string): string {
+  if (!isWindowsReservedName(folder)) return folder
+  const end = folder.search(/[ .]/)
+  return end < 0 ? `${folder}_` : `${folder.slice(0, end)}_${folder.slice(end)}`
+}
+
+/**
+ * The folder name of a collection from its display name (D-139): NFC; each run of white space made
+ * one space; each character Windows refuses in a name (`< > : " / \ | ? *` and the control
+ * characters) replaced by `_`; spaces at both ends and dots at the end trimmed; a Windows device
+ * name given a `_` (`CON` → `CON_`, `con.txt` → `con_.txt`); at most 64 code units; `Collection`
+ * when nothing is left. Case and accents are kept. The result always passes `isCollectionFolderName`.
+ */
+export function collectionFolderName(name: string): string {
+  const refused = (character: string) =>
+    character === '/' ||
+    character.charCodeAt(0) < 0x20 ||
+    character === '\u007f' ||
+    FORBIDDEN_CHARACTERS.test(character)
+  const replaced = Array.from(name.normalize('NFC').replace(/\s+/g, ' '), (character) =>
+    refused(character) ? '_' : character,
+  ).join('')
+  let folder = capFolder(trimFolder(replaced), MAX_COLLECTION_FOLDER_LENGTH)
+  if (folder === '') folder = DEFAULT_COLLECTION_FOLDER
+  folder = capFolder(unreserved(folder), MAX_COLLECTION_FOLDER_LENGTH)
+  return folder === '' ? DEFAULT_COLLECTION_FOLDER : folder
+}
+
+/** `<folder> (<n>)` for n ≥ 2, the folder shortened so that the whole stays within 64 code units. */
+export function numberedCollectionFolderName(folder: string, n: number): string {
+  if (!Number.isInteger(n) || n < 2) throw new RangeError(`not a folder number: ${n}`)
+  const tail = ` (${n})`
+  const base = capFolder(folder, MAX_COLLECTION_FOLDER_LENGTH - tail.length)
+  return `${base === '' ? DEFAULT_COLLECTION_FOLDER : base}${tail}`
+}
+
+/** A folder name a collection may have: one safe segment of 1 to 64 code units, no space at its start. */
+export function isCollectionFolderName(segment: string): boolean {
+  return (
+    segment.length > 0 &&
+    segment.length <= MAX_COLLECTION_FOLDER_LENGTH &&
+    !segment.startsWith(' ') &&
+    isSafeSegment(segment)
+  )
+}
+
+/** The key two folder names are compared by: Windows ignores case (NFC, lower case). */
+export function collectionFolderKey(folder: string): string {
+  return folder.normalize('NFC').toLowerCase()
+}
+
+/** `collections/<folder>`, relative to the library root. */
+export function collectionFolderPath(folder: string): string {
+  if (!isCollectionFolderName(folder)) throw new RangeError(`not a collection folder name: ${JSON.stringify(folder)}`)
+  return `${COLLECTIONS_DIR}/${folder}`
+}
+
+/** The folder name of a `collections/<folder>` path. */
+export function collectionFolderOf(collectionPath: string): string {
+  const prefix = `${COLLECTIONS_DIR}/`
+  if (!collectionPath.startsWith(prefix))
+    throw new RangeError(`not a collection path: ${JSON.stringify(collectionPath)}`)
+  return collectionPath.slice(prefix.length)
 }
 
 // Paths relative to the collection folder.

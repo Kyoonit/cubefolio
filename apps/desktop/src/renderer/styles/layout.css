@@ -112,6 +112,28 @@
     position: sticky;
     inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
   }
+
+  /*
+   * A pinned block (D-140): it stays under the context bar for the whole height of the content, so
+   * every box between the column and the block grows to that height (a sticky box never leaves its
+   * parent); the details after it follow in the page flow and pass under it.
+   */
+  .mas-frame__inspector[data-sticky='pin'],
+  .mas-frame__inspector[data-sticky='pin'] :has([data-mas-pin]) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mas-frame__inspector[data-sticky='pin'] :has([data-mas-pin]) {
+    flex: 1 0 auto;
+    min-inline-size: 0;
+  }
+
+  .mas-frame__inspector[data-sticky='pin'] [data-mas-pin] {
+    position: sticky;
+    z-index: 1;
+    inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
+  }
 }
 
 @container mas-frame (width < 40em) {
@@ -214,7 +236,9 @@
 
 .mas-rail__label {
   max-inline-size: 100%;
-  hyphens: auto;
+  /* Never a word cut across two lines (owner rule): the labels break between words only. */
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 /*
@@ -223,7 +247,9 @@
  * sits outside the mas-frame container.
  */
 @media (width < 40em) {
-  :root {
+  /* On body, not :root: tokens.css sets the variable on :root outside any layer, which beats this
+     layer; a declaration on body wins over the value body would inherit. */
+  body {
     --mas-rail-width: 3.5rem;
   }
 
@@ -489,6 +515,29 @@
 
 .mas-inspector__head .mas-button--icon {
   margin-block-start: -0.125rem;
+}
+
+/*
+ * The pinned block (layout/Inspector.tsx): the head and the preview. It takes the inspector's top
+ * padding, so that stuck under the context bar it keeps its breathing room, and its own background
+ * and edge, so that the details passing under it never show through.
+ */
+.mas-inspector--pinned {
+  padding-block: 0;
+}
+
+/* Its bottom padding is the details', not the inspector's: the pinned block may go down to the end. */
+.mas-inspector--pinned > .mas-inspector__body {
+  padding-block-end: var(--mas-space-6);
+}
+
+.mas-inspector__pin {
+  display: grid;
+  gap: var(--mas-space-4);
+  min-inline-size: 0;
+  padding-block: var(--mas-space-6) var(--mas-space-4);
+  border-block-end: 1px solid var(--mas-line);
+  background: var(--mas-surface);
 }
 
 .mas-inspector__body {

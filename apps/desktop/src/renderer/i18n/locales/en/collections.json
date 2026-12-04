@@ -359,13 +359,21 @@
       "confirm": "Discard the images"
     }
   },
+  "folder": {
+    "checking": "Checking the folder…",
+    "unavailable": "The folder could not be checked; the engine checks it again when you confirm.",
+    "free": "The folder will be",
+    "unchanged": "The folder stays",
+    "taken": "A folder for “{{name}}” already exists, case aside:",
+    "use": "Use “{{name}}”"
+  },
   "forms": {
     "refused": "The change was refused",
     "untouched": "Nothing was changed.",
     "rename": {
       "title": "Rename the collection",
       "name": "Name",
-      "hint": "Only the displayed name changes: the id and the folder stay.",
+      "hint": "The folder of the collection takes the new name. Its id does not change.",
       "submit": "Rename"
     },
     "duplicate": {
@@ -450,9 +458,9 @@
     },
     "version": {
       "name": "Name",
-      "nameHint": "Shown in the application; you can change it later.",
+      "nameHint": "Shown in the application and names the folder of the collection. You can change it later.",
       "id": "Id",
-      "idHint": "Lower case, digits, dots, dashes and underscores. It names the folder and never changes.",
+      "idHint": "Lower case, digits, dots, dashes and underscores. It identifies the collection and never changes.",
       "kind": "Kind",
       "kindHint": "The version you choose suggests a kind; you can pick another one.",
       "title": "Minecraft version",

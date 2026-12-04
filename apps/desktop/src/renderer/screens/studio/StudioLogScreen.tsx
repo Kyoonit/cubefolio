@@ -7,6 +7,7 @@ import { type IpcError } from '@mas/contracts/ipc'
 import { ArrowLeft, Copy, FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
@@ -52,7 +53,9 @@ export function StudioLogScreen({ sessionId }: StudioLogScreenProps) {
   const header = (
     <ScreenHeader
       title={t('logPage.title')}
-      description={shownSession === null ? t('logPage.latest') : <span className="mas-page__mono">{shownSession}</span>}
+      description={
+        shownSession === null ? t('logPage.latest') : <span className="mas-page__mono">{breakable(shownSession)}</span>
+      }
     />
   )
 
@@ -180,7 +183,7 @@ function SessionFolder({ sessionId }: { readonly sessionId: string }) {
         <p className="mas-page__muted">{t('logPage.folderGone')}</p>
       ) : (
         <>
-          <p className="mas-page__mono mas-studio-path">{path}</p>
+          <p className="mas-page__mono mas-studio-path">{breakable(path)}</p>
           <p className="mas-page__muted">{t('logPage.folderHint')}</p>
           <div className="mas-page__actions">
             <Button size="sm" icon={Copy} onClick={() => void copyPath(path)}>

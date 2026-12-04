@@ -6,6 +6,7 @@ import { REPORT_KINDS, type ReportKind } from '@mas/contracts'
 import { REPORT_RESULTS, type ReportEntry, type ReportResult } from '@mas/contracts/ipc'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { DataList } from '../../components/DataList.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
@@ -306,8 +307,8 @@ export function ReportsScreen({ preset }: ReportsScreenProps) {
                     ? t('unreadable.collection', { name: nameOf(item.collectionId) })
                     : t('unreadable.report', { name: nameOf(item.collectionId) })}
                 </span>
-                {item.reportId === null ? null : <span className="mas-page__mono">{item.reportId}</span>}
-                <span className="mas-reports-unreadable__message">{item.message}</span>
+                {item.reportId === null ? null : <span className="mas-page__mono">{breakable(item.reportId)}</span>}
+                <span className="mas-reports-unreadable__message">{breakable(item.message)}</span>
               </li>
             ))}
           </ul>

@@ -22,8 +22,7 @@
             "pattern": "^[a-z0-9][a-z0-9._-]*$"
           },
           "path": {
-            "type": "string",
-            "pattern": "^collections\\/[a-z0-9][a-z0-9._-]{0,63}$"
+            "type": "string"
           },
           "kind": {
             "type": "string",
@@ -49,5 +48,5 @@
     "collections"
   ],
   "title": "MAS library manifest",
-  "description": "library.json at the root of a library (mas.library 1.x)."
+  "description": "library.json at the root of a library (mas.library 1.x; 1.1: folders named after the collections)."
 }

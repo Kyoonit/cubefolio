@@ -28,7 +28,6 @@
   margin: 0;
   font-size: var(--mas-text-lg);
   font-weight: var(--mas-weight-strong);
-  overflow-wrap: anywhere;
 }
 
 .mas-versions-latest__none {
@@ -66,13 +65,11 @@
 
 .mas-versions-gaps__name {
   font-weight: var(--mas-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .mas-versions-gaps__version {
   color: var(--mas-text-muted);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
 }
 
 /* ---- filters */
@@ -123,7 +120,6 @@
   font-size: var(--mas-text-md);
   font-weight: var(--mas-weight-strong);
   line-height: var(--mas-leading-tight);
-  overflow-wrap: anywhere;
 }
 
 .mas-versions-card__badges {

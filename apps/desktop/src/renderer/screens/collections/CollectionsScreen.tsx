@@ -3,6 +3,7 @@
 import { FolderPlus, Plus } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { DataList, type DataColumn } from '../../components/DataList.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
@@ -134,7 +135,7 @@ export function CollectionsScreen() {
       cell: (row) => (
         <span className="mas-cell-stack">
           <span>{row.collection.name ?? row.id}</span>
-          <span className="mas-page__muted mas-page__mono">{row.id}</span>
+          <span className="mas-page__muted mas-page__mono">{breakable(row.id)}</span>
         </span>
       ),
     },
@@ -151,7 +152,7 @@ export function CollectionsScreen() {
             <span className="mas-page__muted">{fact(row)}</span>
             {row.collection.problem === null ? null : (
               <span className="mas-page__muted mas-page__mono">
-                {t('list.fact.engineDetail', { detail: row.collection.problem })}
+                {breakable(t('list.fact.engineDetail', { detail: row.collection.problem }))}
               </span>
             )}
           </span>

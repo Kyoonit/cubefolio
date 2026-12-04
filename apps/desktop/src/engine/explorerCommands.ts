@@ -193,7 +193,7 @@ async function openedLibrary(ctx: EngineContext): Promise<OpenedLibrary> {
   const root = paths.libraryDir.path
   let library: LibraryHandle
   try {
-    library = await openLibrary(root)
+    library = await openLibrary(root, { recover: false })
   } catch (error) {
     const status = await libraryStatusOf(root)
     if (status.state === 'missing') {

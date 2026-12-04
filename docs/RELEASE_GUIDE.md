@@ -9,7 +9,7 @@ the steps `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes` 
 (`apps/desktop/src/main/updater/releaseKeys.json`, key `57779a9999140090`), and the first release is
 the pre-release `v1.0.0-beta.1` (D-131), built, signed and published from the maintainer's PC
 (section 6): GitHub Actions is not used (D-132). The maintainer works in a clone of the public
-repository itself; there is no other copy and no automated test suite (D-137).
+repository itself; there is no other copy; the tests are a light local suite (`npm test`, D-138).
 
 ## 1. Overview (decisions D-133 and D-132)
 
@@ -237,7 +237,7 @@ git switch -c release/v1.0.0
 npm run check
 ```
 
-**Try it before the version commit.** There is no automated test suite (D-137): build the agents and
+**Try it before the version commit.** Run `npm run check` and `npm test` (D-138), then build the agents and
 the unpacked application, then try it with the real game.
 
 ```powershell

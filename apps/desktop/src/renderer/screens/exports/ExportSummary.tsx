@@ -3,6 +3,7 @@
 // keeps it from running, in words, with the elements concerned. Nothing is written by a plan.
 import { type ExportPlan } from '@mas/contracts'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { StatusBadge, type StatusKind } from '../../components/StatusBadge.tsx'
 import { formatBytes } from '../../shell/format.ts'
 import { formatNumber } from '../collections/format.ts'
@@ -48,7 +49,7 @@ export function ExportSummary({ plan }: { readonly plan: ExportPlan }) {
       </dl>
       <div className="mas-export-summary__destination">
         <p className="mas-export-summary__label">{t('summary.destination')}</p>
-        <p className="mas-page__mono mas-export-summary__path">{plan.destination.path}</p>
+        <p className="mas-page__mono mas-export-summary__path">{breakable(plan.destination.path)}</p>
         <p className="mas-export-summary__state">
           <StatusBadge status={STATE_BADGE[state]}>{t(`summary.state.${state}`)}</StatusBadge>
           <span className="mas-page__muted">{t(`summary.stateHint.${state}`)}</span>
@@ -64,7 +65,7 @@ export function ExportSummary({ plan }: { readonly plan: ExportPlan }) {
                 <li key={problem.code} className="mas-export-summary__problem">
                   <span>{say(words.reason)}</span>
                   {words.keys === null ? null : (
-                    <span className="mas-page__mono mas-page__muted">{say(words.keys)}</span>
+                    <span className="mas-page__mono mas-page__muted">{breakable(say(words.keys))}</span>
                   )}
                 </li>
               )

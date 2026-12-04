@@ -55,6 +55,11 @@ export default defineConfig([
     rules: { 'mas/no-literal-ui-text': 'error' },
   },
   {
+    // The layout checks run functions inside the page: browser globals (D-138).
+    files: ['apps/desktop/test/layout/**/*.ts'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ['**/*.{js,mjs,cjs}'],
     languageOptions: { globals: globals.node },
   },

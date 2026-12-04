@@ -6,6 +6,7 @@ import { type IpcError, type OperationSnapshot } from '@mas/contracts/ipc'
 import { FolderOpen, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
@@ -36,7 +37,7 @@ function PreviousExportNote({ result }: { readonly result: ExportRunOutput }) {
     return (
       <p className="mas-page__muted">
         {t(where.place === 'recycle-bin' ? 'result.previousRecycled' : 'result.previousUnconfirmed')}{' '}
-        <span className="mas-page__mono">{baseName(where.path)}</span>
+        <span className="mas-page__mono">{breakable(baseName(where.path))}</span>
       </p>
     )
   }
@@ -44,7 +45,7 @@ function PreviousExportNote({ result }: { readonly result: ExportRunOutput }) {
     <div>
       <p className="mas-page__muted">
         {t(where === null ? 'result.previous' : 'result.previousAside')}{' '}
-        <span className="mas-page__mono">{result.previous}</span>
+        <span className="mas-page__mono">{breakable(result.previous)}</span>
       </p>
       {where === null || where.reason === null ? null : (
         <p className="mas-page__muted">{t(`result.previousWhy.${where.reason}`)}</p>
@@ -120,7 +121,7 @@ export function ExportResult({ operation, onAgain }: ExportResultProps) {
         </div>
       </dl>
       <p className="mas-export-summary__label">{result.zip ? t('result.zipFile') : t('result.folder')}</p>
-      <p className="mas-page__mono mas-export-summary__path">{result.destination}</p>
+      <p className="mas-page__mono mas-export-summary__path">{breakable(result.destination)}</p>
       <PreviousExportNote result={result} />
       {result.warnings.length === 0 ? null : (
         <div>
@@ -133,7 +134,7 @@ export function ExportResult({ operation, onAgain }: ExportResultProps) {
                 ) : (
                   // An engine sentence the window has no words for: in English, as its detail (UI-02).
                   <span className="mas-page__muted mas-page__mono">
-                    {t('collections:list.fact.engineDetail', { detail: line.message })}
+                    {breakable(t('collections:list.fact.engineDetail', { detail: line.message }))}
                   </span>
                 )}
               </li>

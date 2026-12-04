@@ -2,15 +2,13 @@
 // the first frame is already translated. React reads it through react-i18next (useTranslation).
 import i18next, { type i18n as I18n } from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { APP_LANGUAGES, FALLBACK_LANGUAGE, type AppLanguage } from './languages.ts'
-import { APP_RESOURCES, DEFAULT_NAMESPACE, type TranslationResources } from './resources.ts'
+import { APP_LANGUAGE, APP_RESOURCES, DEFAULT_NAMESPACE, type TranslationResources } from './resources.ts'
 
 export interface I18nOptions {
-  readonly language: AppLanguage
   /** Defaults to the translations of the application. */
   readonly translations?: TranslationResources
-  /** Called for a key missing in the shown language (development: a missing key is a defect). */
-  readonly onMissingKey?: (language: string, namespace: string, key: string) => void
+  /** Called for a key missing from locales/en/ (development: a missing key is a defect). */
+  readonly onMissingKey?: (namespace: string, key: string) => void
 }
 
 /** Creates and initialises an i18next instance, and makes it the one react-i18next uses. */
@@ -22,9 +20,9 @@ export function createI18n(options: I18nOptions): I18n {
     resources: translations.resources,
     ns: [...translations.namespaces],
     defaultNS: DEFAULT_NAMESPACE,
-    lng: options.language,
-    fallbackLng: FALLBACK_LANGUAGE,
-    supportedLngs: [...APP_LANGUAGES],
+    lng: APP_LANGUAGE,
+    fallbackLng: false,
+    supportedLngs: [APP_LANGUAGE],
     load: 'languageOnly',
     initAsync: false,
     returnEmptyString: false,
@@ -34,18 +32,12 @@ export function createI18n(options: I18nOptions): I18n {
       ? {}
       : {
           saveMissing: true,
-          // Report the language shown, not the fallback the key was then looked up in.
           saveMissingTo: 'current' as const,
-          missingKeyHandler: (languages: readonly string[], namespace: string, key: string) => {
-            onMissingKey(languages.join(','), namespace, key)
+          missingKeyHandler: (_languages: readonly string[], namespace: string, key: string) => {
+            onMissingKey(namespace, key)
           },
         }),
   })
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = instance.language
-    instance.on('languageChanged', (language: string) => {
-      document.documentElement.lang = language
-    })
-  }
+  if (typeof document !== 'undefined') document.documentElement.lang = APP_LANGUAGE
   return instance
 }

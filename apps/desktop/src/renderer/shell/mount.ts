@@ -17,14 +17,13 @@ import { BridgeMissingScreen } from './BridgeMissingScreen.tsx'
 
 export interface MountOptions {
   readonly translations?: TranslationResources
-  readonly onMissingKey?: (language: string, namespace: string, key: string) => void
+  readonly onMissingKey?: (namespace: string, key: string) => void
   /** Where the images come from; mas-asset:// by default (the development page gives synthetic ones). */
   readonly images?: ImageUrls
 }
 
 function windowI18n(options: MountOptions): I18n {
   return createI18n({
-    language: 'en',
     ...(options.translations === undefined ? {} : { translations: options.translations }),
     ...(options.onMissingKey === undefined ? {} : { onMissingKey: options.onMissingKey }),
   })

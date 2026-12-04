@@ -6,6 +6,7 @@
 import { ArrowDown, Download, PawPrint, Plus, RotateCcw, Search, X } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
@@ -28,7 +29,7 @@ import { formatNumber } from '../collections/format.ts'
 import { Banner } from '../collections/PageParts.tsx'
 import { ExportPanel, type ExportScopeChoice } from '../exports/ExportPanel.tsx'
 import { ExplorerInspector } from './AssetSheet.tsx'
-import { FilterBar, FiltersPanel, SearchBox, ViewControls } from './ExplorerControls.tsx'
+import { ExplorerBar, FilterBar, FiltersPanel, ViewControls } from './ExplorerControls.tsx'
 import { EntityGallery, ExplorerGrid, GridSkeleton, type OpenItem } from './ExplorerGrid.tsx'
 import {
   filtersLeavingGallery,
@@ -39,6 +40,7 @@ import {
   sheetShownAfter,
   thumbSizeOf,
 } from './explorerLogic.ts'
+import { SelectionBar } from './SelectionBar.tsx'
 import '../collections/screens.css'
 import './explorer.css'
 
@@ -199,9 +201,10 @@ function ExplorerBody({
   }
 
   // Under the content (narrow workspace, large text), the inspector would come after the whole
-  // grid, tens of thousands of pixels down: the sheet is then shown in the page, just above the
-  // grid, once an element is opened (double click, Enter, "Go to the sheet"); a click only selects.
-  // Closing it, or "Back to the element", brings the element of the grid back into view.
+  // grid, tens of thousands of pixels down: a compact bar pinned under the context bar says the
+  // selection (SelectionBar, D-140), and the sheet is shown in the page, just above the grid, once
+  // an element is opened (double click, Enter, "Go to the sheet"); a click only selects. Closing
+  // it, or "Back to the element", brings the element of the grid back into view.
   const beside = useInspectorBeside()
   const [sheetShown, changeSheetShown] = useReducer(sheetShownAfter, openOnStart)
   const [scrollRequest, setScrollRequest] = useState<{ readonly to: 'sheet' | 'cell'; readonly id: number } | null>(
@@ -357,25 +360,29 @@ function ExplorerBody({
     <>
       <div className="mas-page mas-explorer">
         {header}
-        <div className="mas-explorer-bar">
-          <div className="mas-explorer-bar__collection">
-            <Select
-              label={t('toolbar.collection')}
-              value={collectionId}
-              options={collectionOptions}
-              onChange={(id) =>
-                navigation.navigate({
-                  screen: 'explorer',
-                  collectionId: id,
-                  ...(gallery ? { preset: { entities: true } } : {}),
-                })
-              }
-            />
-            {row?.facts?.status === 'frozen' ? <StatusBadge status="frozen">{t('toolbar.frozen')}</StatusBadge> : null}
-          </div>
-          <SearchBox initialText={initialText} />
-          <div className="mas-explorer-bar__mode">
-            {gallery ? (
+        <ExplorerBar
+          initialText={initialText}
+          collection={
+            <>
+              <Select
+                label={t('toolbar.collection')}
+                value={collectionId}
+                options={collectionOptions}
+                onChange={(id) =>
+                  navigation.navigate({
+                    screen: 'explorer',
+                    collectionId: id,
+                    ...(gallery ? { preset: { entities: true } } : {}),
+                  })
+                }
+              />
+              {row?.facts?.status === 'frozen' ? (
+                <StatusBadge status="frozen">{t('toolbar.frozen')}</StatusBadge>
+              ) : null}
+            </>
+          }
+          mode={
+            gallery ? (
               <Button
                 variant="secondary"
                 onClick={() =>
@@ -396,9 +403,9 @@ function ExplorerBody({
               >
                 {t('gallery.open')}
               </Button>
-            )}
-          </div>
-        </div>
+            )
+          }
+        />
 
         {work === null || running === null ? null : (
           <Banner tone="info" heading={t(`running.${work}.heading`)}>
@@ -437,7 +444,7 @@ function ExplorerBody({
                   </Button>
                 }
               >
-                <p className="mas-page__mono">{query.groupOf}</p>
+                <p className="mas-page__mono">{breakable(query.groupOf)}</p>
               </Banner>
             )}
             {results.status === 'error' && results.error !== null ? (
@@ -462,11 +469,6 @@ function ExplorerBody({
                 <Button variant="secondary" size="sm" icon={Download} onClick={toggleExport}>
                   {t('exports:action')}
                 </Button>
-                {selectedKey === null ? null : (
-                  <Button variant="quiet" size="sm" className="mas-explorer-tosheet" onClick={showSheet}>
-                    {t('results.toSheet')}
-                  </Button>
-                )}
               </div>
             </div>
             {exporting ? (
@@ -479,6 +481,10 @@ function ExplorerBody({
               />
             ) : null}
           </>
+        ) : null}
+
+        {showControls && !beside && selectedKey !== null ? (
+          <SelectionBar collectionId={collectionId} onShowSheet={showSheet} />
         ) : null}
 
         {showControls && !beside && selectedKey !== null && sheetShown ? (

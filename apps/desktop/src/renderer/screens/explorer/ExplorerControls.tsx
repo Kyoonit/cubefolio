@@ -1,5 +1,5 @@
-// The controls above the grid: the instant search (marked `data-mas-search`: Ctrl+K and / place
-// the cursor in it), its "did you mean", the filters with the count of each value, the chips of the
+// The controls above the grid: the control row with the instant search (marked `data-mas-search`:
+// Ctrl+K and / place the cursor in it) and its "did you mean", the filters with the count of each value, the chips of the
 // filters in force, the sort, the size of the thumbnails and the folding of the variants.
 import {
   EXPLORER_SORTS,
@@ -9,7 +9,7 @@ import {
   type ExplorerSort,
 } from '@mas/contracts/ipc'
 import { SlidersHorizontal } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button.tsx'
 import { describedBy, Field, fieldIds } from '../../components/Field.tsx'
@@ -41,7 +41,24 @@ import {
 /** Time after the last key before the text is searched: each key does not start a search. */
 const SEARCH_DELAY_MS = 120
 
-export function SearchBox({ initialText }: { readonly initialText: string }) {
+/**
+ * The control row above the grid (D-140): the collection, the search and the way to the gallery on
+ * one line, their labels above and their controls aligned top and bottom; the hint of the search and
+ * its "did you mean" under the whole row. On a narrow page the row wraps, each line still aligned
+ * (explorer.css). In the document, the order is the order read: collection, search, gallery, then
+ * the suggestion.
+ */
+export function ExplorerBar({
+  initialText,
+  collection,
+  mode,
+}: {
+  readonly initialText: string
+  /** The collection's select, and its "frozen" badge. */
+  readonly collection: ReactNode
+  /** The way to the entity gallery, or back from it. */
+  readonly mode: ReactNode
+}) {
   const { t } = useTranslation('explorer')
   const app = useAppState()
   const [text, setText] = useState(initialText)
@@ -56,8 +73,9 @@ export function SearchBox({ initialText }: { readonly initialText: string }) {
 
   const suggestion = correctedText(searched, corrected)
   return (
-    <div className="mas-explorer-search">
-      <div data-mas-search="">
+    <div className="mas-explorer-bar">
+      <div className="mas-explorer-bar__collection">{collection}</div>
+      <div className="mas-explorer-bar__search" data-mas-search="">
         <TextField
           type="search"
           label={t('search.label')}
@@ -68,8 +86,9 @@ export function SearchBox({ initialText }: { readonly initialText: string }) {
           onEnter={() => void app.explorer.setQuery({ text })}
         />
       </div>
+      <div className="mas-explorer-bar__mode">{mode}</div>
       {corrected.length > 0 && suggestion !== searched ? (
-        <p className="mas-explorer-search__corrected" role="status">
+        <p className="mas-explorer-bar__corrected" role="status">
           <span>{t('search.corrected')}</span>{' '}
           <Button variant="quiet" size="sm" onClick={() => setText(suggestion)}>
             {t('search.didYouMean', { text: suggestion })}

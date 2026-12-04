@@ -8,10 +8,12 @@ import { type IpcError, type OperationSnapshot, type OperationState } from '@mas
 import { ArrowRight, FolderOpen, FolderPlus, Play, Plus, RotateCcw, Settings } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BreakableText, breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { DataList, type DataColumn } from '../../components/DataList.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
+import { Notification } from '../../components/Notification.tsx'
 import { ProgressBar } from '../../components/ProgressBar.tsx'
 import { PropertyList } from '../../components/PropertyList.tsx'
 import { ScreenHeader } from '../../components/ScreenHeader.tsx'
@@ -170,6 +172,10 @@ export function DashboardScreen() {
     <div className="mas-page">
       <ScreenHeader title={t('title')} description={t('description')} />
 
+      {libraryReady && library.data !== null && library.data.problem !== null ? (
+        <Notification tone="warning" title={t('libraryProblem')} message={breakable(library.data.problem)} />
+      ) : null}
+
       <MainActionCard
         action={action}
         nameOf={nameOf}
@@ -241,7 +247,7 @@ export function DashboardScreen() {
       ) : null}
 
       {libraryReady ? (
-        <Section heading={t('library.title')} sub={library.data?.path ?? ''}>
+        <Section heading={t('library.title')} sub={<BreakableText text={library.data?.path ?? ''} />}>
           <Tiles>
             <StatTile
               label={t('library.collections')}
@@ -516,7 +522,7 @@ function MinecraftVersions({ query }: { readonly query: EngineQuery<VersionsList
     )
   const value = (id: string, supported: boolean): ReactNode => (
     <span className="mas-page__actions">
-      <span className="mas-page__mono">{id}</span>
+      <span className="mas-page__mono">{breakable(id)}</span>
       {badge(supported)}
     </span>
   )
@@ -621,7 +627,9 @@ function MainActionCard(props: MainActionCardProps) {
           }
         >
           <p>{t('main.missing.body')}</p>
-          <p className="mas-page__mono">{action.path}</p>
+          <p className="mas-page__mono">
+            <BreakableText text={action.path} />
+          </p>
         </Banner>
       )
     case 'library-not-initialized':
@@ -629,7 +637,9 @@ function MainActionCard(props: MainActionCardProps) {
         <Card tone="accent">
           <h2 className="mas-card__title">{t('main.notInitialized.title')}</h2>
           <p className="mas-page__text">{t('main.notInitialized.body')}</p>
-          <p className="mas-page__mono">{action.path}</p>
+          <p className="mas-page__mono">
+            <BreakableText text={action.path} />
+          </p>
           <div className="mas-page__actions">
             <Button
               variant="primary"
@@ -666,7 +676,9 @@ function MainActionCard(props: MainActionCardProps) {
               {t('collections:list.fact.engineDetail', { detail: action.problem })}
             </p>
           )}
-          <p className="mas-page__mono">{action.path}</p>
+          <p className="mas-page__mono">
+            <BreakableText text={action.path} />
+          </p>
           {folders.error === null ? null : (
             <ErrorState
               size="inline"

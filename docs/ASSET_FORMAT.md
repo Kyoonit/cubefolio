@@ -21,8 +21,9 @@ Format version described: **1.0**. Built in waves 06 (library) and 09 (exports, 
 Cubefolio Library\                 Folder chosen by the user
 ├── library.json                         Manifest: format version, list of collections
 ├── library.lock                         Lock held while library.json is being modified
+├── library-journal.json                 Folder rename in progress (absent otherwise, A.4)
 └── collections\
-    ├── vanilla-current\
+    ├── Vanilla — Current\               One folder per collection, named after its display name
     │   ├── collection.json              Profile and state of the collection
     │   ├── LIBRARY\                     ← The only part consumers read
     │   │   ├── index.json               Public index (part B)
@@ -51,15 +52,17 @@ Cubefolio Library\                 Folder chosen by the user
     │   │   ├── id-mappings.json         Identifier mappings
     │   │   ├── history.json             Operation history
     │   │   ├── journal.json             Transaction in progress (absent otherwise)
-    │   │   ├── journals\                Closed journals: <id>.json
+    │   │   ├── journals\                Closed journals: <id>.json (folder renames included)
     │   │   └── collection.lock          Lock: one process per collection
     │   └── TEMP\                        Work in progress (see the rules)
-    └── vanilla-1.8\ …
+    └── vanilla-1.8\ …                   A folder of a 1.0 library, still named after the id
 ```
 
 Rules:
 
 - Consumers read only `LIBRARY\`. Everything else is internal and may change without notice.
+- A collection folder is named after the collection's display name (A.4, D-139), not its id: it
+  is found through `library.json` (`path`), never rebuilt from the id or the name.
 - `NEW\` and `UPDATED\` keep the same per-category layout as `LIBRARY\`. A pending version has
   **one** plan, `UPDATED\<version>\update-plan.json`, which covers new, modified, unchanged,
   removed and failed elements; it is written even when no image changed.
@@ -167,20 +170,50 @@ the format (B.3).
 ```json
 {
   "format": "mas.library",
-  "formatVersion": "1.0",
+  "formatVersion": "1.1",
   "collections": [
-    { "id": "vanilla-current", "path": "collections/vanilla-current", "kind": "current" },
+    { "id": "vanilla-current", "path": "collections/Vanilla — Current", "kind": "current" },
     { "id": "vanilla-1.8", "path": "collections/vanilla-1.8", "kind": "historical" }
   ]
 }
 ```
 
-- `id` is also the folder name: lowercase letters, digits, `.`, `-`, `_`, 1 to 64 characters,
-  starts with a letter or a digit, does not end with a dot, is not a name reserved by Windows
-  (A.2).
-- `path` is `collections/<id>` at creation. Renaming a collection changes its `name`
-  (`collection.json`), never its identifier or its folder.
+- `id`: lowercase letters, digits, `.`, `-`, `_`, 1 to 64 characters, starts with a letter or a
+  digit, does not end with a dot, is not a name reserved by Windows (A.2). It never changes.
+- `path` is `collections/<folder>`. Since format 1.1 (D-139) the folder is named after the display
+  name (`name` of `collection.json`): the name in Unicode NFC, each run of white space made one
+  space, each character Windows refuses in a name (`< > : " / \ | ? *` and the control characters)
+  replaced by `_`, spaces at both ends and dots at the end removed, a Windows device name given a
+  final `_` on its first word (`CON` → `CON_`, `con.txt` → `con_.txt`, `aux 2` → `aux_ 2`), at
+  most 64 UTF-16 code units (a surrogate pair is never cut), `Collection` when nothing is left.
+  Case and accents are kept. A valid `path` is one safe Windows name of 1 to 64 code units under
+  `collections/`, not starting with a space; a reader must not assume any other shape.
+- A collection is created, or duplicated, in the folder its name gives. That folder is refused
+  (`name-taken`) when another collection of `library.json` or any other entry of `collections\`
+  (an undeclared folder or file included) already has it, ignoring case; the refusal suggests the
+  first free name `<name> (2)`, `<name> (3)`… (shortened if needed so that its folder ends with the
+  number).
+- Renaming a collection changes its `name` and moves its folder to the one the new name gives;
+  its identifier never changes. The folder stays where it is when it already has that name, or is
+  the numbered `<folder> (n)` of it. A case-only change (`vanilla` → `Vanilla`) moves it. The move
+  is one rename on the same volume under the library lock and the collection lock, journaled in
+  `library-journal.json` (A.6): journal written, folder renamed, `library.json` rewritten
+  atomically, `name` written (with the index header) by a collection transaction, journal closed
+  and moved to `<new folder>\METADATA\journals\<id>.json`. While Windows keeps a file of the
+  folder open (an Explorer window, an antivirus, a terminal), the move is retried 8 times over
+  about 5.5 s, then refused (`folder-in-use`) with nothing changed. A frozen collection cannot be
+  renamed.
+- When a library is opened with `library-journal.json` present, the rename is finished or undone
+  from what the disk shows: the folder still at its old name → undone; at its new name → finished
+  (`library.json`, then the name). Both or neither folder → nothing is written, the journal stays,
+  the library still opens and the collection shows a problem until a person looks at it.
 - Two collections never share an `id` or a folder, ignoring case: they share no file.
+- Compatibility: a 1.0 library (folders `collections/<id>`) stays valid as is; its folders keep
+  their names until their next rename, and `library.json` is written as 1.1 at its first change. An
+  application that knows only `library.json` 1.0 (`1.0.0-beta.1` and earlier) cannot read a 1.1
+  library whose folders are named after a display name (no downgrade, D-108).
+- A writer never rewrites a `library.json` of a newer minor version (1.2 and later): it refuses
+  the change (`newer-format`) and keeps the file as it is.
 - `kind`: see A.5.
 
 ### A.5 `collection.json`
@@ -262,6 +295,7 @@ file, in `packages/contracts/src/`, also published as a JSON schema
 |---|---|---|---|
 | `UPDATED\<version>\update-plan.json` | `mas.update-plan` | `updatePlan.ts` (`update-plan`) | Classification of each element (`new`, `unchanged`, `candidate`, `updated`, `removed`, `failed`), reasons, fingerprints, pixel comparison, pending image, decision, planned index record |
 | `METADATA\journal.json`, `METADATA\journals\<id>.json` | `mas.journal` | `journal.ts` (`journal`) | Transaction: ordered steps `mkdir`, `copy`, `move`, `write` (no deletion), paths relative to the collection |
+| `library-journal.json` (library root), then `METADATA\journals\<id>.json` | `mas.library-journal` | `libraryJournal.ts` (`library-journal`) | Folder rename of a collection (A.4, D-139): `collection`, `previousName`, `name`, `fromPath`, `toPath`, `stage` (`prepared`, `moved`, `listed`, `named`), `state` (`open`, `committed`, `rolled-back`); id `<yyyymmdd>-<hhmmss>-folder-rename`. Once closed, filed in the collection's journals |
 | `REPORTS\<id>.json` | `mas.report` | `libraryReport.ts` (`report`) | Report of an operation: counters per class, lists, failures and causes, control sample, alerts, verification findings |
 | `METADATA\fingerprints.json` | `mas.fingerprints` | `libraryMetadata.ts` (`fingerprints`) | Source fingerprint of each key, `codeDriven` and its reason |
 | `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch, fingerprint of each jar file used, dependencies of each key |

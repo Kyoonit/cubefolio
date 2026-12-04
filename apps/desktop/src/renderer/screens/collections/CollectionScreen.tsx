@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { DataList, type DataColumn } from '../../components/DataList.tsx'
@@ -145,7 +146,7 @@ export function CollectionScreen({ id }: { readonly id: string }) {
     return (
       <div className="mas-page">
         <div>{back}</div>
-        <ScreenHeader title={title} description={<span className="mas-page__mono">{id}</span>} />
+        <ScreenHeader title={title} description={<span className="mas-page__mono">{breakable(id)}</span>} />
         {detail.status === 'error' && detail.error !== null ? (
           <ErrorState
             title={problem === null ? t('detail.error.title') : t('detail.error.unreadable')}
@@ -235,7 +236,7 @@ export function CollectionScreen({ id }: { readonly id: string }) {
         return (
           <span className="mas-cell-stack">
             <span className="mas-page__muted">{t('detail.history.engineDetail')}</span>
-            <span className="mas-page__mono">{text.message}</span>
+            <span className="mas-page__mono">{breakable(text.message)}</span>
           </span>
         )
       },

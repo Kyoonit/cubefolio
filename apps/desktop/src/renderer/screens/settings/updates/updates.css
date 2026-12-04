@@ -12,7 +12,6 @@
   gap: var(--mas-space-2);
   margin: 0;
   min-inline-size: 0;
-  overflow-wrap: anywhere;
 }
 
 .mas-updates__headline {
@@ -34,7 +33,6 @@
   background: var(--mas-surface-raised);
   font: inherit;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .mas-updates__operations {
@@ -42,5 +40,4 @@
   gap: var(--mas-space-1);
   margin: 0;
   padding-inline-start: var(--mas-space-5);
-  overflow-wrap: anywhere;
 }

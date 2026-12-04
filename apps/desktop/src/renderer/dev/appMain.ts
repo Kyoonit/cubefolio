@@ -29,9 +29,9 @@ const engine = createSimulatedEngine({
 const missing: string[] = []
 const appState = mountApp(container, engine, {
   images: engine.imageUrls,
-  onMissingKey: (language, namespace, key) => {
-    missing.push(`${language}:${namespace}:${key}`)
-    console.error(`Missing translation ${namespace}:${key} (${language})`)
+  onMissingKey: (namespace, key) => {
+    missing.push(`${namespace}:${key}`)
+    console.error(`Missing translation ${namespace}:${key}`)
   },
 })
 

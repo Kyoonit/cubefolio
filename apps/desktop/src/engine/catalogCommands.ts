@@ -20,11 +20,15 @@ export function installStateOf(status: InstallStatus): InstallState {
   return some ? 'partial' : 'absent'
 }
 
-/** The releases of the catalog and every version an agent is built for, newest first. */
+/**
+ * The releases and snapshots of the catalog and every version an agent is built for, newest first.
+ * Snapshots are always sent: the window shows them with the "show snapshots" preference, marked
+ * not supported until an agent is built for them (U1, A-1; the support model comes with U4).
+ */
 export async function versionsList(services: EngineServices, refresh: boolean): Promise<VersionsList> {
   const snapshot = await services.catalog.load({ refresh })
   const supported = new Set(services.agents.supportedVersions())
-  const chosen = new Set(selectVersions(snapshot).map((version) => version.id))
+  const chosen = new Set(selectVersions(snapshot, { snapshots: true }).map((version) => version.id))
   const versions = []
   for (const version of snapshot.versions) {
     if (!chosen.has(version.id) && !supported.has(version.id)) continue

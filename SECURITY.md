@@ -19,7 +19,7 @@ and never paste a secret, a token or a log containing a token anywhere.
 | Minecraft process | Launched without a shell, with a single-use session token, local connection on `127.0.0.1` only, no port open on the network. The process tree is killed at the end or on failure; no orphaned Java (D-33). |
 | Electron interface | `contextIsolation` on, `nodeIntegration` off, `sandbox` on, typed IPC channel validated by schema, no remote URL loaded in the window (details and proofs: section "Application window"). Electron fuses set at packaging (section "Updates, releases and packaging"). |
 | Updates | Downloaded only from the GitHub Releases of this repository (`Kyoonit/cubefolio`). Ed25519 signature verified before the version is offered, SHA-512 verified before installing, never installed during an engine operation (section "Updates, releases and packaging" and `docs/RELEASE_GUIDE.md`). |
-| File paths | Every write goes through a function that refuses to leave the allowed folder (library, application data). Names coming from the game or from a resource pack are sanitized. |
+| File paths | Every write goes through a function that refuses to leave the allowed folder (library, application data). Names coming from the game or from a resource pack are sanitized. A collection's display name becomes its folder name only through `collectionFolderName` (forbidden and control characters replaced, Windows device names, leading spaces and trailing dots or spaces, 64 characters at most), and the folder is then joined by `safeJoin` (D-139). |
 | Archives | Every `.jar` or `.zip` read refuses entries whose path leaves the target folder (zip slip) and caps the uncompressed size (section "Archives"). |
 
 ## Downloads
@@ -114,7 +114,8 @@ tests that checked each rule until they were retired (D-137): "unit test" is a V
 build with the fake agent. These tests no longer exist in this repository; they are kept in the
 archived private repository `Kyoonit/minecraft-asset-studio` (commit 01b9ab9). Today the rules are
 enforced by the code listed in "Where" and by `npm run check` (lint and types); none is re-proved
-automatically.
+automatically: the light local suite of D-138 (`npm test`) checks pure logic and the window's
+layout on the simulated engine, not these settings.
 
 | Setting | Where | Proof (until D-137) |
 |---|---|---|
@@ -259,4 +260,7 @@ SHA-256 of every file, which lets you check the downloaded file.
   SHA-256); verification of the checksum of each `gradle-wrapper.jar` (`validate-wrappers`).
 - Downloads, archives, locks and the session were tested without a real network or game until the
   tests were retired (D-137); today the safe functions of `platform/` enforce them.
+- The light local suite (`npm test`, D-138) covers the pure logic of the contracts, the core and
+  the window (including safe folder names and the rename journal) and the window's layout on the
+  simulated engine; it does not re-prove the window's security settings.
 - A full security audit was carried out in wave 11, before version 1.0.

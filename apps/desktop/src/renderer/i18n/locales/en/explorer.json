@@ -73,6 +73,9 @@
     "sizes": { "sm": "Small", "md": "Medium", "lg": "Large" },
     "group": "Group the variants under their element"
   },
+  "selection": {
+    "label": "Selected element"
+  },
   "results": {
     "count_one": "{{count, number}} element",
     "count_other": "{{count, number}} elements",

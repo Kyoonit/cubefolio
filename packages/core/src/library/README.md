@@ -4,7 +4,7 @@ This folder manages a library on disk (`docs/ASSET_FORMAT.md`, part A): `library
 collections, their staging area (`NEW/`, `UPDATED/`), their archive and their metadata. It only
 imports `platform/` and `@mas/contracts`.
 
-**Firm rule: only `transaction.ts` and `staging.ts` write into a library.** All the other modules of
+**Firm rule: only `transaction.ts`, `staging.ts` and `folderRename.ts` write into a library** (the last one only the library journal and the move of a collection folder, D-139). All the other modules of
 `library/`, `diff/`, `workflows/`, `resources/`, `watch/` and `export/` go through them. Until D-137, a test read these folders with the TypeScript analyzer and refused
 any disk-writing API elsewhere (`writeFile`, `rename`, `copyFile`, `cp`, `mkdir`, `rm`, `unlink`,
 `open` for writing, `createWriteStream`, `atomicWriteFile`...).
@@ -14,7 +14,8 @@ any disk-writing API elsewhere (`writeFile`, `rename`, `copyFile`, `cp`, `mkdir`
 | `transaction.ts` | The journal, the steps, recovery, locks, disk checks, the `LibraryError` errors |
 | `staging.ts` | Atomic deposit of an image in `NEW|UPDATED/<version>/`, update plan, difference images, pending versions, confirmed discard |
 | `archive.ts` | Paths `ARCHIVE/<version>/<path>` and the steps of an integration (copy to the archive, then move) |
-| `library.ts` | `initLibrary`, `openLibrary`, `listCollections` |
+| `folderRename.ts` | The folder a name gives (`checkCollectionName`), the journaled move of a collection folder on rename, `recoverLibrary` (D-139) |
+| `library.ts` | `initLibrary`, `openLibrary` (runs `recoverLibrary` first), `listCollections` |
 | `collection.ts` | `createCollection`, `openCollection`, `renameCollection`, `duplicateCollection`, `freezeCollection` |
 | `profiles.ts`, `naming.ts`, `categories.ts`, `indexBuilder.ts`, `history.ts`, `verifier.ts` | Profiles, names, categories, index, history, verification (package LA): they prepare, `transaction.ts` writes |
 
@@ -100,6 +101,33 @@ Finally, it empties `TEMP/` under the open journal at each of the 47 points: rec
 points) or after (3), or refuses (`recovery-failed`, 15) without changing anything, at the first
 attempt as at the next.
 
+## Folder named after the collection (D-139)
+
+A collection folder is `collections/<folder>`, where `<folder>` is the display name made safe for
+Windows (`collectionFolderName` of `@mas/contracts`, rules in `docs/ASSET_FORMAT.md`, A.4). The id never
+changes and never names the folder any more; a 1.0 library keeps its `collections/<id>` folders until
+their next rename.
+
+- **Choice.** `chooseCollectionFolder` (and `checkCollectionName`, read from the disk) compares the
+  folder, without case, with every other entry of `library.json` and every entry of `collections/`
+  (orphans and files included). For a rename, the collection's own folder never counts, and a folder
+  that already is the target, or its `Name (n)`, stays (`unchanged`). Taken → `name-taken` with the
+  first free `<name> (n)`.
+- **Rename.** Under `library.lock`, the collection opened for writing (its lock held, its own
+  recovery first): `library-journal.json` at the root (stage `prepared`), one `rename` of the folder
+  (retried 8 times over about 5.5 s on `EPERM`/`EACCES`/`EBUSY`, then `folder-in-use` and the journal rolled back),
+  `collection.lock` follows the folder (`moveCollectionLock`, the exit cleanup of `platform/lock.ts`
+  too), stage `moved`, `library.json` rewritten atomically (format 1.1), stage `listed`, the `rename`
+  transaction of the collection in the new folder, stage `named`, then `committed` and the journal
+  moved to `<new folder>/METADATA/journals/<id>.json`. A failure of the name step moves the folder
+  back. Fault points for tests (`faults`): `after-journal`, `after-move`, `after-list`, `after-name`,
+  `after-commit`.
+- **Recovery.** `recoverLibrary` (run by `openLibrary`, and under the lock before create, duplicate and
+  rename) decides from the disk, not only from the stage: old folder present and new absent → rolled
+  back; new present and old absent → finished forward (`library.json`, then the name); both or
+  neither → `failed`, nothing written, the journal kept, and `listCollections` shows a problem on that
+  collection. Library or collection held by another live process → `skipped-locked`.
+
 ## Frozen collections
 
 A frozen collection (historical after its first integration, or frozen by choice) refuses any
@@ -122,6 +150,8 @@ Duplication: the copy of a frozen collection stays frozen, unless it becomes a `
   the copy.
 - The space check is done before writing; another program filling the disk during the transaction
   gives a write error, then the rollback.
+- A rename that `recoverLibrary` reports `failed` (both or neither folder present) needs a person:
+  put the folder back at one of the two names, then open the library again.
 - A duplication interrupted after the folder was created leaves an orphan folder, reported by
   `listCollections` (`orphans`), never deleted automatically.
 - The architecture test only sees the known APIs (`node:fs`, the write helpers of `platform/`); a

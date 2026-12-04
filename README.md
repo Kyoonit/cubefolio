@@ -147,7 +147,7 @@ The installer is written to `apps/desktop/dist/Cubefolio-Setup-<version>.exe`. F
 `npm run dev` starts the application and `npm run check` runs the checks (lint, types, repository
 hygiene, documentation links). The full guide is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-This repository holds the code and everything that builds it; it has no automated test suite. Each
+This repository holds the code and everything that builds it; its test suite is light and local (`npm test`: Vitest and Playwright layout checks on the simulated engine). Each
 release is checked by building it and trying the installed application with the real game on the
 supported versions
 ([decision D-137](docs/TECHNICAL_DECISIONS.md#d-137--one-tree-the-project-folder-is-the-public-repository-the-tests-are-retired)).

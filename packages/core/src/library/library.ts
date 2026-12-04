@@ -1,5 +1,6 @@
 // A library on the disk (docs/ASSET_FORMAT.md, A.1 and A.4): the folder the user chose, its
-// library.json and its collections/. Reads here; every write goes through transaction.ts.
+// library.json and its collections/. Reads here; every write goes through transaction.ts (and
+// folderRename.ts for the move of a collection folder, D-139).
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -14,6 +15,13 @@ import {
 } from '@mas/contracts'
 import { errorCode } from '../platform/atomicWrite.ts'
 import { safeJoin } from '../platform/safePath.ts'
+import {
+  type LibraryJournalProblem,
+  libraryJournalProblem,
+  type LibraryRecoveryOptions,
+  type LibraryRecoveryResult,
+  recoverLibrary,
+} from './folderRename.ts'
 import { listStagedVersions } from './staging.ts'
 import {
   acquireLibraryLock,
@@ -31,6 +39,8 @@ export interface LibraryHandle {
   readonly root: string
   /** library.json as read when the library was opened. */
   readonly manifest: LibraryManifest
+  /** What openLibrary did with a folder rename left by a cut (absent when it did not recover). */
+  readonly recovery?: LibraryRecoveryResult
 }
 
 export interface LibraryOptions {
@@ -112,10 +122,25 @@ export async function initLibrary(libraryRoot: string, options: LibraryOptions =
   })
 }
 
-/** Opens an existing library: its library.json, validated. */
-export async function openLibrary(libraryRoot: string): Promise<LibraryHandle> {
+export interface OpenLibraryOptions extends LibraryRecoveryOptions {
+  /**
+   * False for a read-only opening (a verification, a report, the explorer, an export): nothing is
+   * written, a folder rename left by a cut stays as it is (the listing shows it). Default true.
+   */
+  readonly recover?: boolean
+}
+
+/**
+ * Opens an existing library: a folder rename left by a cut is finished or undone first
+ * (recoverLibrary, D-139), unless `recover` is false, then its library.json is read and validated.
+ * A rename that cannot be recovered does not prevent the opening: the listing shows the problem.
+ */
+export async function openLibrary(libraryRoot: string, options: OpenLibraryOptions = {}): Promise<LibraryHandle> {
   const root = path.resolve(libraryRoot)
-  return { root, manifest: await readLibraryManifest(root) }
+  const { recover, ...recoveryOptions } = options
+  if (recover === false) return { root, manifest: await readLibraryManifest(root) }
+  const recovery = await recoverLibrary(root, recoveryOptions)
+  return { root, manifest: await readLibraryManifest(root), recovery }
 }
 
 /** Runs `change` under library.lock: a second process changing library.json is refused. */
@@ -163,6 +188,12 @@ export interface CollectionListing {
   readonly collections: readonly CollectionSummary[]
   /** Folders of collections/ that library.json does not list (an interrupted creation, a copy by hand). */
   readonly orphans: readonly string[]
+  /**
+   * Why library-journal.json is still there (a folder rename cut and not recovered, or a damaged
+   * journal): renames are refused while it is. Also set as the problem of the collection it
+   * concerns, when it names one listed; null when there is no such journal.
+   */
+  readonly journalProblem: LibraryJournalProblem | null
 }
 
 /**
@@ -184,8 +215,26 @@ async function waitingVersions(collectionDir: string): Promise<string[]> {
 export async function listCollections(library: LibraryHandle | string): Promise<CollectionListing> {
   const root = path.resolve(typeof library === 'string' ? library : library.root)
   const manifest = await readLibraryManifest(root)
+  const journalProblem = await libraryJournalProblem(root)
   const collections: CollectionSummary[] = []
   for (const entry of manifest.collections) {
+    if (journalProblem !== null && journalProblem.collectionId === entry.id) {
+      // A folder rename was cut and not recovered, or its journal is damaged: the folder may be at
+      // either name, and a person may have to decide (the problem says how).
+      collections.push({
+        id: entry.id,
+        path: entry.path,
+        kind: entry.kind,
+        name: null,
+        frozen: null,
+        minecraftVersion: null,
+        revision: null,
+        transactionOpen: journalProblem.open,
+        staged: [],
+        problem: journalProblem.problem,
+      })
+      continue
+    }
     const dir = safeJoin(root, ...entry.path.split('/'))
     const base = { id: entry.id, path: entry.path, kind: entry.kind }
     try {
@@ -244,5 +293,5 @@ export async function listCollections(library: LibraryHandle | string): Promise<
     if (listed.has(relative.toLowerCase())) continue
     if ((await stat(path.join(root, COLLECTIONS_DIR, name))).isDirectory()) orphans.push(relative)
   }
-  return { collections, orphans }
+  return { collections, orphans, journalProblem }
 }

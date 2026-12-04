@@ -32,9 +32,15 @@ export class LockHeldError extends Error {
 }
 
 export interface FileLock {
+  /** Where the lock file is now (it changes when its folder is moved, see moveTo). */
   readonly path: string
   /** Idempotent: a second call does nothing. Removes the file only if it is still ours. */
   release(): Promise<void>
+  /**
+   * The lock file was moved with its folder while held (a collection folder renamed, D-139): from
+   * now on the release and the cleanup at process exit use `path`. Moves nothing on the disk.
+   */
+  moveTo(path: string): void
 }
 
 export interface AcquireLockOptions {
@@ -124,18 +130,27 @@ export async function acquireLock(path: string, options: AcquireLockOptions = {}
       installExitHook()
       held.set(path, mine)
       let released = false
+      let where = path
       return {
-        path,
+        get path() {
+          return where
+        },
         release: async () => {
           if (released) return
           released = true
-          held.delete(path)
+          held.delete(where)
           try {
-            const current = parse(await readFile(path, 'utf8'))
-            if (current?.token === mine.token) await rm(path, { force: true })
+            const current = parse(await readFile(where, 'utf8'))
+            if (current?.token === mine.token) await rm(where, { force: true })
           } catch (error) {
             if (errorCode(error) !== 'ENOENT') throw error
           }
+        },
+        moveTo: (next: string) => {
+          if (released || next === where) return
+          held.delete(where)
+          held.set(next, mine)
+          where = next
         },
       }
     }

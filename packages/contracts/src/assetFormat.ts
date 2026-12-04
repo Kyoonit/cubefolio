@@ -7,8 +7,10 @@ export const ASSET_FORMAT_VERSION = '1.0'
 
 /** `format` and the `formatVersion` this version of the studio writes, for every file of a library. */
 export const FILE_FORMATS = {
-  /** library.json (A.4). */
-  library: { format: 'mas.library', version: '1.0' },
+  /** library.json (A.4). 1.1: a collection folder is named after the display name (D-139). */
+  library: { format: 'mas.library', version: '1.1' },
+  /** library-journal.json, the library-level operation in progress (A.6, D-139). */
+  libraryJournal: { format: 'mas.library-journal', version: '1.0' },
   /** collections/<id>/collection.json (A.5). */
   collection: { format: 'mas.collection', version: '1.0' },
   /** LIBRARY/index.json, the public index (part B). */

@@ -18,6 +18,15 @@
     },
     {
       "path": "apps/desktop/tsconfig.web.json"
+    },
+    {
+      "path": "apps/desktop/tsconfig.layout.json"
+    },
+    {
+      "path": "apps/desktop/tsconfig.unit.json"
+    },
+    {
+      "path": "tsconfig.tools.json"
     }
   ]
 }

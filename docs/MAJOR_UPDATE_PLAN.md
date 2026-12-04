@@ -10,7 +10,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | Wave | Scope | Size | Status |
 |---|---|---|---|
 | U0 | Audit, plan, open decisions | — | Validated by the owner on 2 December 2026 |
-| U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | In progress |
+| U1 | Interface fixes, collection folder follows its name, snapshots visible | Medium | Delivered on 2 December 2026 (branch `feature/u1-interface-rename`), awaiting the owner's validation; see section 9 |
 | U2 | Updater hardening (the updater already exists) | Small | Planned |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Planned |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Planned |
@@ -272,3 +272,86 @@ to say "loader not supported yet" instead of failing.
   what is partial, and what needs the owner.
 - `docs/MAINTENANCE.md` gains, wave by wave: adding a snapshot (U4), an era before 1.8 (U5B), a
   loader (U6), an asset source (U6), a rendering feature (U3).
+
+## 9. U1 report (2 December 2026)
+
+Branch `feature/u1-interface-rename`, from `docs/major-update-plan`. Not pushed, not merged.
+
+**Delivered.**
+
+| Item | Result | Decision |
+|---|---|---|
+| 1.1 Pinned preview | The sheet's preview (name, image, badges, four actions) stays under the context bar beside the grid; the details follow in the page flow. Under 64 em a compact bar names the selected element | D-140 |
+| 1.2 Search field | Collection, Search and Entity gallery form one grid row, aligned top and bottom; the hint and "did you mean" go under the whole row | D-140 |
+| 1.3 Shortcuts dialog | One counted scroll lock for every modal dialog (`components/scrollLock.ts`), shortcuts in columns, the full-window layer scrolls only when the window is too short, backdrop click closes, focus returns, no focus indicator; `ConfirmDialog` reuses `useModalDialog` | D-141 |
+| 1.4 Language residues | `renderer/i18n/languages.ts` removed; one locale `en` (`APP_LANGUAGE`); an old `language` key in `settings.json` is still read without error | D-134 (amended) |
+| 1.5 Folder follows the name | `library.json` 1.1; folder name derived from the display name (Windows-safe, 64 characters, reserved names, collisions numbered); library-level journal `library-journal.json` with recovery on open; retries then `folder-in-use`; refused while the collection is busy; new and duplicated collections named the same way; the window previews the folder | D-139 |
+| 1.6 Snapshots in the window | `catalogCommands.ts` keeps snapshots; the Versions screen lists them as not supported until U4 | D-142 |
+| 1.7 Light test suite | Vitest (contracts, core, window logic) and Playwright layout checks on the simulated engine with the installed Edge; `npm test`, local only | D-138 (amends D-137) |
+
+On the way, the first run of the layout checks found 118 words broken across lines; they are fixed
+(D-138, "First run").
+
+**Independent review.** A read-only review of the whole diff (agent that did not write it) found no
+data loss and ten points, all fixed before this report (D-139 "After the independent review", D-141):
+folder names compared without case during recovery; every refusal checked before the folder moves;
+a newer-minor `library.json` never rewritten; read-only openings never recover; the collection held
+busy for the whole rename (exports refused meanwhile); display names kept unique; a stuck rename
+journal shown (dashboard, collection, command line) and named in the refusal; the name check typed in
+the window made read-only; a dialog closed by the browser on a second Escape reopened while busy; the
+folder preview no longer waits forever when the check fails. Docs aligned (`SECURITY.md`,
+`docs/ASSET_FORMAT.md` A.4, `docs/USER_GUIDE.md`).
+
+**Checks run.**
+
+Last run on 4 December 2026, after the review fixes:
+
+- `npm run check`: lint, `tsc --build`, "Repository hygiene: 931 files inspected, no game file, no
+  image outside the allow-list, no secret.", "Docs check: 28 Markdown files, 93 relative links, all
+  resolve." Exit 0.
+- `npm test`: Vitest "Test Files 4 passed (4) / Tests 59 passed (59)"; Playwright "69 passed
+  (57.8s)". Exit 0.
+- `npm run build`: three bundles "✓ built", exit 0. `npm run schemas:build`: `library`,
+  `collectionList`, `collectionRename` regenerated, `library-journal` added.
+
+**Trials.** On a copy of the owner's library under `.mas-data/u1-trial/` (the real library was not
+opened):
+
+- Command line: plain rename (folder moved, `library.json` 1.1, journal filed `committed`); folder
+  open in Explorer, refused after about 6.7 s with `folder-in-use` and nothing changed; the same
+  after closing Explorer, done; process killed in the middle of a rename (a file held open), the
+  journal stayed at `prepared` and the next open rolled it back.
+- Command line again after the review fixes (4 December): plain rename, then a case-only rename
+  (`Trial Folder` → `trial folder`, folder and `library.json` follow); the folder renamed by hand
+  to `TRIAL FOLDER` while `library.json` says `trial folder`, a file held open: refused after
+  6.6 s, journal `rolled-back`, nothing stuck, and the same rename done once the file was released;
+  a rename killed during its retries left `library-journal.json` open at `prepared`;
+  `library verify` (read-only) left it open, `collection list` then rolled it back.
+- Window (`npm run dev`, real engine, `MAS_CONFIG_DIR`, `MAS_DATA_DIR`, `MAS_LIBRARY_DIR` on the
+  copy): `settings.json` with the old `language` key opens normally; renaming to
+  `Vanilla 26.3: window/trial?` previews `collections\Vanilla 26.3_ window_trial_`; with the folder
+  open in Explorer, "The change was refused … Nothing was changed" after the retries (journal
+  `rolled-back`); after closing Explorer, done (journal `named`, `committed`); the Versions screen
+  shows 887 versions with 26.4-pre-3 as "Latest snapshot · Not supported"; the shortcuts dialog in
+  columns, closed with Escape; the explorer preview stays pinned while the grid scrolls. Again after
+  the review fixes: the folder preview while typing, a rename to `Vanilla 26.3 (U1 trial)`, then
+  the explorer shows the collection's images from the moved folder.
+- Development pages: the confirmation dialog at 1280 × 800 (page locked without a jump, backdrop
+  click closes, focus returns, no outline) and at 800 × 300 (only the dialog's full-window layer
+  scrolls, last button reachable). The width sweep (components 280 to 900 px, screens 375 to
+  1440 px, 100 and 150 % text) is the Playwright suite above.
+
+**Limits and points for the owner.**
+
+- A library whose folder followed a name (`library.json` 1.1) cannot be opened by `1.0.0-beta.1`
+  (no downgrade, D-108). The owner's library becomes 1.1 at its first rename, not before.
+- The layout checker flags words split across lines and scrolling boxes, not a long word that
+  sticks out of a box narrower than the page while staying visible.
+- An export started by the command line in another process is not blocked by a rename running in
+  the window (the window's own exports are).
+- `SECURITY.md`: the window's security settings are still not re-proved automatically (the light
+  suite does not cover them).
+- Not tried again in the real window: the installation dialog (`shell/InstallConfirm.tsx`). It is a
+  `ConfirmDialog`, the component tried on the development pages above.
+
+**Next.** U2 (updater hardening), in a new session, after the owner validates U1.

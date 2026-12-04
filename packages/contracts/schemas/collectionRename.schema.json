@@ -14,6 +14,12 @@
       "type": "string",
       "minLength": 1
     },
+    "previousPath": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
     "collection": {
       "type": "object",
       "properties": {
@@ -311,6 +317,8 @@
     "schema",
     "library",
     "previousName",
+    "previousPath",
+    "path",
     "collection"
   ],
   "title": "mas collection rename",

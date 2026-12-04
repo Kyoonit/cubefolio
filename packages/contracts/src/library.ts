@@ -1,7 +1,12 @@
 // library.json, the manifest at the root of a library (docs/ASSET_FORMAT.md, A.4).
 import { z } from 'zod'
 import { FILE_FORMATS, formatVersionSchema } from './assetFormat.ts'
-import { COLLECTIONS_DIR, isWindowsReservedName } from './collectionLayout.ts'
+import {
+  collectionFolderKey,
+  COLLECTIONS_DIR,
+  isCollectionFolderName,
+  isWindowsReservedName,
+} from './collectionLayout.ts'
 
 /** Kinds of collection and their rules: docs/ASSET_FORMAT.md, A.5. */
 export const COLLECTION_KINDS = ['current', 'historical', 'snapshot', 'custom'] as const
@@ -24,14 +29,26 @@ export const CollectionIdSchema = z
   .refine((id) => !id.endsWith('.'), { message: 'a collection id cannot end with a dot' })
   .refine((id) => !isWindowsReservedName(id), { message: 'a collection id cannot be a Windows device name' })
 
-/** Folder of a collection relative to the library root: `collections/<one segment>`. */
-export const CollectionPathSchema = z.string().regex(new RegExp(`^${COLLECTIONS_DIR}/[a-z0-9][a-z0-9._-]{0,63}$`), {
-  message: `a collection path is ${COLLECTIONS_DIR}/<folder>`,
-})
+/**
+ * Folder of a collection relative to the library root: `collections/<folder>`, one safe Windows
+ * name of 1 to 64 code units (isCollectionFolderName). Format 1.0 wrote `collections/<id>`; since
+ * 1.1 the folder is named after the display name (D-139). Both stay valid.
+ */
+export const CollectionPathSchema = z
+  .string()
+  .refine(
+    (value) =>
+      value.startsWith(`${COLLECTIONS_DIR}/`) && isCollectionFolderName(value.slice(COLLECTIONS_DIR.length + 1)),
+    { message: `a collection path is ${COLLECTIONS_DIR}/<folder>, a safe Windows name of 1 to 64 characters` },
+  )
 
 export const LibraryCollectionSchema = z.object({
   id: CollectionIdSchema,
-  /** Created as `collections/<id>`; renaming a collection changes its name, never its folder. */
+  /**
+   * `collections/<folder>`. The id never changes; the folder follows the display name: chosen from
+   * it at creation, moved when the collection is renamed (D-139). A 1.0 library keeps its
+   * `collections/<id>` folders until their next rename.
+   */
   path: CollectionPathSchema,
   kind: z.enum(COLLECTION_KINDS),
 })
@@ -55,7 +72,7 @@ export const LibraryManifestSchema = z
           path: ['collections', index, 'id'],
         })
       }
-      const folder = collection.path.toLowerCase()
+      const folder = collectionFolderKey(collection.path)
       if (paths.has(folder)) {
         ctx.addIssue({
           code: 'custom',
@@ -67,5 +84,8 @@ export const LibraryManifestSchema = z
       paths.add(folder)
     })
   })
-  .meta({ title: 'MAS library manifest', description: 'library.json at the root of a library (mas.library 1.x).' })
+  .meta({
+    title: 'MAS library manifest',
+    description: 'library.json at the root of a library (mas.library 1.x; 1.1: folders named after the collections).',
+  })
 export type LibraryManifest = z.infer<typeof LibraryManifestSchema>

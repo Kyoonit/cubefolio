@@ -43,7 +43,7 @@ its interface textures (brand usage rules, D-14).
 | Navigation rail | The eight sections, icon and label | Full height, fixed. The only zone allowed to scroll on its own. |
 | Context bar | Active collection (selector), Minecraft version, synchronisation state | Stuck to the top. Always visible. |
 | Workspace | The current screen | **The page** scrolls. |
-| Inspector | Detail of the selection | Stuck to the right on a large screen; moves below the content under 1024 px. |
+| Inspector | Detail of the selection | Stuck to the right on a large screen (the explorer pins its preview there, details in the page flow, D-140); below 1024 px, a compact bar under the context bar and the sheet in the page. |
 | Activity bar | Render session, integration, export, update | Stuck to the bottom. Collapsed when nothing is running. A click leads to the screen concerned. |
 | Notifications | End of an operation, engine incident, resumption of a journal | Bottom right, above the activity bar; three at most. The page keeps their height free below its content (`--mas-notes-height`, measured by `Frame`): a notification never hides a control that cannot be cleared by scrolling. Successes and information disappear by themselves after 8 s; warnings and errors stay until closed. |
 
@@ -76,7 +76,7 @@ One term per notion, the same on every page (a test used to check it, retired wi
 | `opening` step of an operation | Opening the collection |
 
 As built: the rail (`src/renderer/layout/Rail.tsx`, sections in `sections.ts`) only shows the sections
-whose screen is delivered (rule 4 of section 5); the others do not appear, they are not greyed out.
+whose screen is delivered (rule 5 of section 5); the others do not appear, they are not greyed out.
 
 ## 4. Style tokens
 
@@ -155,28 +155,33 @@ These rules come from the owner's permanent instructions. They are not up for di
    - a long table is paginated or stacked;
    - under a window height of 40 rem, the activity bar folds to its first operation and says how many
      others are running (UI-16).
-3. **Automatic "no internal scrolling" check** from wave 07: a browser test places each component in
-   containers 280 to 900 px wide and checks that no element has a scrolling overflow, then sweeps
-   every screen at 375, 768, 1024, 1280 and 1440 px wide and at 150% text. 960 and 1920 px are not
-   swept: 960 px is bracketed by 768 and 1024 px, and 1920 px only widens. The wave 11 audit sweep at
-   these two widths found nothing (UI-14).
-4. **No decorative button.** A visible control does something. A function not yet delivered does not
+3. **No word broken across lines**, on screen as in print: a word never splits over two lines,
+   especially in tables. No `overflow-wrap: anywhere`, `word-break: break-all` or `hyphens: auto`
+   on text made of words (only on raw URLs and code); in table cells
+   `overflow-wrap: break-word; hyphens: manual`. Paths and identifiers break only at their
+   separators. A table that does not fit is widened, then turned into cards.
+4. **Automatic checks** (`npm run test:layout`, D-138, on the simulated engine): each component in
+   containers 280 to 900 px wide, every screen at 375, 768, 1024, 1280 and 1440 px, at 100 and 150 %
+   text; they fail on a scrolling box other than the page and the rail, a word broken across lines, a
+   missing translation key, or a focus outline. 960 and 1920 px are not swept: 960 px is bracketed by
+   768 and 1024 px, and 1920 px only widens (UI-14).
+5. **No decorative button.** A visible control does something. A function not yet delivered does not
    appear.
-5. **Confirmation for every important operation**: generate or regenerate a collection (Generate,
+6. **Confirmation for every important operation**: generate or regenerate a collection (Generate,
    Generate again), integrate an update, install an application update and restart, empty a cache,
    change the library folder. The confirmation says what is going to happen and what will not be
    touched.
-6. **Useful errors**: what happened, what was not changed, what can be done, and access to the
+7. **Useful errors**: what happened, what was not changed, what can be done, and access to the
    technical detail. Never "An error occurred".
-7. **Complete states**: every screen has its empty, loading, error and work-in-progress states,
+8. **Complete states**: every screen has its empty, loading, error and work-in-progress states,
    designed and tested.
-8. **No hard-coded string**: everything goes through the translation files (a single language, `en`,
+9. **No hard-coded string**: everything goes through the translation files (a single language, `en`,
    D-134); a check verifies it.
 
 ## 6. Key screens: particular requirements
 
 These screens are delivered (waves 07 and 08). Every screen of a long operation shows its empty,
-loading, error and work-in-progress states (rule 7 of section 5). Routes carry a preset (D-86): a
+loading, error and work-in-progress states (rule 8 of section 5). Routes carry a preset (D-86): a
 Dashboard counter opens the screen already filtered.
 
 ### Explorer
@@ -203,10 +208,19 @@ As delivered (`renderer/screens/explorer/`):
   key, open the file, open the folder, regenerate (confirmed, refused with the reason on a frozen
   collection), compare with a variant, "see in the other versions" (F-306: the screen says when the
   element does not exist in a version).
+- The sheet has two parts (D-140). Its **preview** (name, image, badges, copy the identifier or the
+  key, open the file or its folder) stays pinned under the context bar beside the grid, whatever the
+  scroll; its image takes what the window leaves, so the preview always fits. Its **details** follow
+  in the page flow under the preview. A new selection shows at once (name and thumbnail from the
+  grid).
+- The control row above the grid: Collection, Search and Entity gallery on one line, labels above,
+  controls aligned top and bottom, the search hint and the "did you mean" under the whole row. On a
+  narrow page the row wraps (collection and gallery, then the search), then stacks.
 - When the inspector moves below the content (workspace under 64 em: narrow window or enlarged text),
-  the sheet does not go after the whole grid: it is shown in the page, just above the grid, as soon
-  as an element is opened (double click, `Enter`, "Go to the sheet"); a simple click selects without
-  moving the page. "Back to the element in the grid" and closing the sheet bring the opened element
+  a compact bar pinned under the context bar shows the selected element (thumbnail, name, "Go to the
+  sheet"). The sheet does not go after the whole grid: it is shown in the page, just above the grid,
+  as soon as an element is opened (double click, `Enter`, "Go to the sheet"); a simple click selects
+  without moving the page. "Back to the element in the grid" and closing the sheet bring the opened element
   back on screen, with the keyboard on it. The jump to the sheet is immediate under
   `prefers-reduced-motion`.
 - By keyboard: arrows, `Page Up`/`Page Down`, `Home`/`End` and `Enter` in the grid (section 8).
@@ -320,6 +334,14 @@ screen, and a test checks that the shell never takes a screen key.
 | Review | `U`, `Ctrl+Z` | Undo the last action |
 | Comparator | `1` to `4` | Side by side, overlay, blink, difference (on an AZERTY keyboard, `&`, `é`, `"`, `'` also work, without Shift) |
 | Comparator | `+`, `-`, `0` | Zoom in, zoom out, refit (`à` also works as `0` on an AZERTY keyboard) |
+
+The help lays the shortcuts out in columns, so the whole list fits a 1024 × 640 window at 100 % text.
+
+**Dialogs** (D-141). Every modal dialog goes through `useModalDialog`: the page behind is locked
+(`components/scrollLock.ts`, nested dialogs counted, no jump of the scrollbar), `Esc` and a click
+on the backdrop close it (a drag that starts inside the box does not), and the focus goes back to
+what opened it. The box is `.mas-dialog__panel` in a full-window layer that scrolls only when the
+box is taller than the window: the dialog then replaces the page, it is not a frame inside it.
 
 A key typed in an input field stays with the field (`useShortcuts`), and global keys do nothing while
 a screen's dialog box is open. On a slider, a radio button or a tab, the review's arrows stay with the

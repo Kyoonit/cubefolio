@@ -58,7 +58,7 @@ export const libraryCommands = {
     // The path comes from the window: nothing proves it came from the folder picker.
     await assertLibraryFolder(ctx.pathContext, paths, payload.path)
     const running = ctx.operations.running()
-    if (running.length > 0) {
+    if (running.length > 0 || ctx.operations.holdsAny()) {
       throw new EngineError('busy', 'operations run on the current library: choose another folder once they end')
     }
     await updateSettings(paths.settingsFile, (current) => ({ ...current, libraryDir: payload.path }))
@@ -106,7 +106,11 @@ export const libraryCommands = {
           op.progress({ done: collections.length, total: ids.length, unit: 'collections' })
         }
         const findings = collections.reduce((total, item) => total + (item.result?.findings.length ?? 0), 0)
-        return libraryVerifyOutput(await openLibrary(root), { collections, orphans: listing.orphans, findings })
+        return libraryVerifyOutput(await openLibrary(root, { recover: false }), {
+          collections,
+          orphans: listing.orphans,
+          findings,
+        })
       },
       onFinished: () => ctx.emit('library.changed', { collectionIds: ids }),
     })

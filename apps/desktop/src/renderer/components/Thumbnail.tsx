@@ -96,7 +96,7 @@ export function Thumbnail({
               <span
                 key={badge}
                 className={classNames('mas-badge', `mas-badge--${badge}`, size === 'sm' && 'mas-thumb__badge--icon')}
-                title={size === 'sm' ? t(`thumbnail.${badge}`) : undefined}
+                title={t(`thumbnail.${badge}`)}
               >
                 <Icon icon={BADGE_ICON[badge]} size="sm" />
                 {size === 'sm' ? (

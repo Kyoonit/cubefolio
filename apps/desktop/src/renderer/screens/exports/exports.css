@@ -1,5 +1,5 @@
 /* The export panel, its summary and result, and the export profiles of Settings (wave 09). Nothing
-   scrolls inside: long paths wrap anywhere, rows of choices wrap, actions go under their text. */
+   scrolls inside: long paths break at their separators, rows of choices wrap, actions go under their text. */
 .mas-export-panel {
   display: grid;
   gap: var(--mas-space-3);
@@ -83,7 +83,6 @@
   display: grid;
   gap: 0.1rem;
   min-inline-size: 0;
-  overflow-wrap: anywhere;
 }
 
 /* ---- profile form */
@@ -148,7 +147,6 @@
 
 .mas-export-profile__text > p {
   margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .mas-export-profile__name {

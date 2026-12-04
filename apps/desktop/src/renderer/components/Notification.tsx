@@ -1,6 +1,7 @@
 // Notifications: a short message about something that just happened, with at most one action.
 // An error is announced at once (role="alert"), the others politely (role="status"). The stack sits
-// above the activity band, shows the newest few and never scrolls.
+// above the activity band, shows the newest few and never scrolls. In a narrow box (a phone, 150 %
+// text) the text goes under the icon, so that no word has to split over two lines.
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,22 +29,24 @@ export interface NotificationProps {
 export function Notification({ tone = 'info', title, message, action, onDismiss }: NotificationProps) {
   const { t } = useTranslation('components')
   return (
-    <div className={classNames('mas-note', `mas-note--${tone}`)} role={tone === 'error' ? 'alert' : 'status'}>
-      <Icon icon={TONE_ICON[tone]} className="mas-note__icon" />
-      <div className="mas-note__text">
-        <p className="mas-note__title">{title}</p>
-        {message === undefined ? null : <p className="mas-note__message">{message}</p>}
-        {action === undefined ? null : (
-          <div className="mas-note__action">
-            <Button variant="secondary" size="sm" onClick={action.onClick}>
-              {action.label}
-            </Button>
-          </div>
+    <div className="mas-note-frame">
+      <div className={classNames('mas-note', `mas-note--${tone}`)} role={tone === 'error' ? 'alert' : 'status'}>
+        <Icon icon={TONE_ICON[tone]} className="mas-note__icon" />
+        <div className="mas-note__text">
+          <p className="mas-note__title">{title}</p>
+          {message === undefined ? null : <p className="mas-note__message">{message}</p>}
+          {action === undefined ? null : (
+            <div className="mas-note__action">
+              <Button variant="secondary" size="sm" onClick={action.onClick}>
+                {action.label}
+              </Button>
+            </div>
+          )}
+        </div>
+        {onDismiss === undefined ? null : (
+          <IconButton icon={X} size="sm" label={t('notification.dismiss')} onClick={onDismiss} />
         )}
       </div>
-      {onDismiss === undefined ? null : (
-        <IconButton icon={X} size="sm" label={t('notification.dismiss')} onClick={onDismiss} />
-      )}
     </div>
   )
 }

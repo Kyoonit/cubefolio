@@ -12,6 +12,7 @@ import { useNavigation } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
 import { useStore } from '../../state/useStore.ts'
 import { ContentStep } from './ContentStep.tsx'
+import { useFolderCheck } from './FolderPreview.tsx'
 import { RecapStep } from './RecapStep.tsx'
 import { RenderStep } from './RenderStep.tsx'
 import './screens.css'
@@ -49,6 +50,7 @@ export function NewCollectionScreen() {
   }, [app])
 
   const taken = takenIdsOf(rows)
+  const folder = useFolderCheck(undefined, draft.name)
   const context = { versions: versions.data, taken }
   const stepId: WizardStepId = WIZARD_STEPS[step] ?? 'recap'
   const errors = checked.has(stepId) ? stepErrors(stepId, draft, context) : NO_ERRORS
@@ -67,6 +69,8 @@ export function NewCollectionScreen() {
 
   const next = () => {
     setChecked(new Set([...checked, stepId]))
+    // A taken folder is said under the name field: the step does not end until another name is chosen.
+    if (stepId === 'version' && folder.taken) return
     if (!hasErrors(stepErrors(stepId, draft, context))) setStep(step + 1)
   }
 
@@ -108,6 +112,7 @@ export function NewCollectionScreen() {
             errors={errors}
             versions={versions}
             taken={taken}
+            folder={folder}
             filters={filters}
             onFilters={setFilters}
           />
@@ -135,7 +140,7 @@ export function NewCollectionScreen() {
                 variant="primary"
                 icon={Check}
                 loading={creating}
-                disabled={payload === null}
+                disabled={payload === null || folder.taken}
                 onClick={() => void create()}
               >
                 {t('wizard.create')}

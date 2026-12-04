@@ -8,6 +8,7 @@ import { type CollectionDetail, type OperationSnapshot } from '@mas/contracts/ip
 import { ArrowLeft, Clapperboard, FolderOpen, Play, RefreshCw, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
@@ -95,7 +96,7 @@ export function CollectionUpdate({ id }: { readonly id: string }) {
   const header = (
     <ScreenHeader
       title={name}
-      description={<span className="mas-page__mono">{id}</span>}
+      description={<span className="mas-page__mono">{breakable(id)}</span>}
       {...(view === null ? {} : { meta: <StatusBadge status={view.badge}>{t(view.key)}</StatusBadge> })}
       actions={
         <Button variant="quiet" icon={FolderOpen} onClick={() => navigation.navigate({ screen: 'collection', id })}>

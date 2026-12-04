@@ -165,7 +165,7 @@ async function statSources(items: readonly PlannedItem[]): Promise<Map<string, n
 
 /** What the plan and the run share: the index read, the elements chosen, their paths, the problems. */
 async function prepare(options: ExportOptions): Promise<Prepared> {
-  const library = await openLibrary(options.libraryDir)
+  const library = await openLibrary(options.libraryDir, { recover: false })
   const collectionDir = collectionFolder(library, options.collectionId)
   const indexFile = safeJoin(collectionDir, ...ASSET_INDEX_PATH.split('/'))
   const problems: ExportProblem[] = []

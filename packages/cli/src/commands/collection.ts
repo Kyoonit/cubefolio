@@ -75,15 +75,21 @@ export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|
       Creates an empty collection (revision 0) with its profile, validated first: a version the
       studio can render, ${MIN_CANVAS_SIZE} to ${MAX_CANVAS_SIZE} px, renders that each keep a category, languages,
       comparison thresholds (at most ${COMPARE_LIMITS.maxChannelDelta} per channel, ${COMPARE_LIMITS.maxDifferentPixelsPercent} % of the pixels). Options left out keep
-      the default profile. Its first generation is "mas update preview --collection <id>".
+      the default profile. Its folder is collections/<name>, named after the display name (the
+      id when --name is left out); refused when another collection or folder has it (case
+      ignored), with a free name suggested. Its first generation is "mas update preview --collection <id>".
   mas collection list [--library <folder>] [--json]
       The collections of the library, with their kind, version, revision and staging area.
   mas collection show <id> [--library <folder>] [--json]
       collection.json, the profile, the elements of the index, the staging area and the history.
   mas collection rename <id> <name> [--library <folder>] [--json]
-      Changes the display name; never the id nor the folder. Refused on a frozen collection.
+      Changes the display name and moves the folder to collections/<new name>; the id never
+      changes. Refused on a frozen collection, when another collection or folder has that name
+      (case ignored, a free name is suggested), or while a window or program keeps a file of the
+      folder open (nothing is changed then). A cut rename is finished or undone at the next opening.
   mas collection duplicate <source> <new-id> [--name <name>] [--type <kind>] [--library <folder>] [--json]
-      Copies a collection, file by file, into a new one (staging area and journals stay behind).
+      Copies a collection, file by file, into a new one (staging area and journals stay behind),
+      in a folder named after its display name.
       The copy of a frozen collection stays frozen unless it becomes current or snapshot.
   mas collection regenerate --collection <id> (--keys <key,...> | --category <category,...>)
                             [--accept-license-ownership] [--library <folder>] [--json]
@@ -288,7 +294,7 @@ async function create(ctx: CommandContext, args: readonly string[]): Promise<num
     return EXIT_OK
   }
   ctx.io.stdout(
-    `Collection ${id} created (revision 0, nothing rendered yet).\n${describeManifest(manifest, dir)}` +
+    `Collection ${id} created in the folder ${dir} (revision 0, nothing rendered yet).\n${describeManifest(manifest, dir)}` +
       `Profile\n${describeProfile(manifest.profile)}` +
       `Next: mas update preview --collection ${id}\n`,
   )
@@ -390,17 +396,23 @@ async function rename(ctx: CommandContext, args: readonly string[]): Promise<num
   const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
   await openLibraryFolder(ctx, root)
   const before = await readCollectionManifest(collectionFolder(await openLibrary(root), id))
-  const manifest = await renameCollection(root, id, name, { now: clock(ctx), onWarning: warningsTo(ctx) })
+  const renamed = await renameCollection(root, id, name, { now: clock(ctx), onWarning: warningsTo(ctx) })
   if (ctx.json || values.json) {
     printJson(ctx.io, CollectionRenameSchema, {
       schema: CLI_OUTPUT_SCHEMA_VERSION,
       library: root,
       previousName: before.name,
-      collection: manifest,
+      previousPath: renamed.previousPath,
+      path: renamed.path,
+      collection: renamed.manifest,
     })
     return EXIT_OK
   }
-  ctx.io.stdout(`Collection ${id} renamed: "${before.name}" → "${manifest.name}" (id and folder unchanged).\n`)
+  const folder =
+    renamed.path === renamed.previousPath
+      ? `folder unchanged: ${renamed.path}`
+      : `folder moved: ${renamed.previousPath} → ${renamed.path}`
+  ctx.io.stdout(`Collection ${id} renamed: "${before.name}" → "${renamed.manifest.name}" (id unchanged, ${folder}).\n`)
   return EXIT_OK
 }
 
@@ -439,7 +451,7 @@ async function duplicate(ctx: CommandContext, args: readonly string[]): Promise<
     return EXIT_OK
   }
   ctx.io.stdout(
-    `Collection ${source} copied to ${id} (${manifest.kind}, revision ${manifest.revision}${manifest.frozen ? ', frozen' : ''}).\n` +
+    `Collection ${source} copied to ${id} in the folder ${dir} (${manifest.kind}, revision ${manifest.revision}${manifest.frozen ? ', frozen' : ''}).\n` +
       describeManifest(manifest, dir),
   )
   return EXIT_OK

@@ -4,6 +4,7 @@
 import { CLI_OUTPUT_SCHEMA_VERSION, type CollectionManifest } from '@mas/contracts'
 import type { CollectionDetail, OperationSnapshot } from '@mas/contracts/ipc'
 import {
+  checkCollectionName,
   collectionFolder,
   collectionListOutput,
   collectionShowOutput,
@@ -24,7 +25,14 @@ import { deriveCollectionId, takenIds } from './collectionIds.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
 import { warmSearchIndex } from './explorerCommands.ts'
-import { collectionDir, collectionFacts, openReadyLibrary, summaryOf, type CollectionFacts } from './libraryAccess.ts'
+import {
+  collectionDir,
+  collectionFacts,
+  openReadyLibrary,
+  readyLibraryRoot,
+  summaryOf,
+  type CollectionFacts,
+} from './libraryAccess.ts'
 
 type Action = keyof CollectionDetail['unavailable']
 export type Unavailable = Partial<Record<Action, string>>
@@ -41,6 +49,12 @@ export interface AvailabilityInput {
   readonly licensed: boolean
   /** The operation running on this collection (or on the whole library). */
   readonly running: OperationSnapshot | undefined
+  /** An export of this collection that runs: it keeps the folder, so it only blocks a rename. */
+  readonly exporting?: OperationSnapshot | undefined
+  /** What holds the collection outside the operations (its rename, D-139). */
+  readonly heldBy?: string | undefined
+  /** Why library-journal.json blocks every rename of the library (D-139); null when it does not. */
+  readonly journalProblem?: string | null | undefined
 }
 
 /** The preview that waits, as `mas update show` reads it; null when none does or it cannot be read. */
@@ -116,6 +130,11 @@ export function unavailableActions(input: AvailabilityInput): Unavailable {
         : `an operation (${input.running.kind}) runs on this collection`
     for (const action of ALL_ACTIONS) unavailable[action] ??= reason
   }
+  if (input.heldBy !== undefined) {
+    for (const action of ALL_ACTIONS) unavailable[action] ??= `the collection is busy (${input.heldBy})`
+  }
+  if (input.exporting !== undefined) unavailable.rename ??= 'an export of this collection runs: rename it once it ends'
+  if (input.journalProblem !== undefined && input.journalProblem !== null) unavailable.rename ??= input.journalProblem
   return unavailable
 }
 
@@ -134,6 +153,9 @@ export function runningOn(ctx: EngineContext, id: string): OperationSnapshot | u
 }
 
 function assertIdle(ctx: EngineContext, id: string): void {
+  const holder = ctx.operations.heldBy(id)
+  if (holder !== undefined)
+    throw new EngineError('busy', `the collection "${id}" is busy (${holder}): wait for it to end`)
   const running = runningOn(ctx, id)
   if (running !== undefined) {
     throw new EngineError(
@@ -141,6 +163,29 @@ function assertIdle(ctx: EngineContext, id: string): void {
       `an operation (${running.kind}) runs on the collection "${id}": wait for it or cancel it`,
     )
   }
+}
+
+/**
+ * A rename moves the folder of the collection: nothing may hold it, an export that reads it
+ * included (`runningOn` leaves exports out for the other actions), nor a generation, its game
+ * session, an integration, or a verification of the library (D-139).
+ */
+function assertNotHeld(ctx: EngineContext, id: string): void {
+  const holding = ctx.operations
+    .running()
+    .find(
+      (operation) => operation.collectionId === id || (operation.kind === 'verify' && operation.collectionId === null),
+    )
+  const holder = ctx.operations.heldBy(id)
+  if (holder !== undefined)
+    throw new EngineError('busy', `the collection "${id}" is busy (${holder}): wait for it to end`)
+  if (holding === undefined) return
+  throw new EngineError(
+    'busy',
+    holding.collectionId === null
+      ? 'the library is being verified: rename the collection once the verification ends'
+      : `an operation (${holding.kind}) holds the folder of the collection "${id}": rename it once the operation ends`,
+  )
 }
 
 type IndexCounts = NonNullable<CollectionDetail['counts']>
@@ -207,6 +252,11 @@ export const collectionCommands = {
         supportedVersions: services.agents.supportedVersions(),
         licensed: settings.licenseOwnership !== undefined,
         running: runningOn(ctx, id),
+        exporting: ctx.operations
+          .running()
+          .find((operation) => operation.kind === 'export' && operation.collectionId === id),
+        heldBy: ctx.operations.heldBy(id),
+        journalProblem: listing.journalProblem?.problem ?? null,
       }),
     }
     return detail
@@ -247,19 +297,42 @@ export const collectionCommands = {
     return {
       schema: CLI_OUTPUT_SCHEMA_VERSION,
       library: root,
-      dir: collectionFolder(await openLibrary(root), id),
+      dir: collectionFolder(await openLibrary(root, { recover: false }), id),
       collection: manifest,
       warnings,
     }
   },
 
+  // Asked at each pause in typing: read only (no recovery, no listing of every collection). An
+  // unknown id is core's LibraryError `not-found`.
+  'collections.checkName': async (ctx, { id, name }) => checkCollectionName(await readyLibraryRoot(ctx), name, id),
+
   'collections.rename': async (ctx, { id, name }) => {
     const { root, listing } = await openReadyLibrary(ctx)
     const before = await readCollectionManifest(collectionDir(root, summaryOf(listing, id)))
-    assertIdle(ctx, id)
-    const manifest = await renameCollection(root, id, name, { now: () => ctx.now(), onWarning: onWarning(ctx) })
-    ctx.emit('library.changed', { collectionIds: [id] })
-    return { schema: CLI_OUTPUT_SCHEMA_VERSION, library: root, previousName: before.name, collection: manifest }
+    assertNotHeld(ctx, id)
+    // Held from here to the end (no await in between): while the folder moves, the ~5.5 s of
+    // retries included, no operation starts on the collection, an export neither (D-139).
+    const release = ctx.operations.hold(id, 'being renamed')
+    let renamed
+    try {
+      // Core refuses a frozen collection, a name whose folder is taken (`name-taken`), a folder
+      // Windows keeps open (`folder-in-use`, after its retries) and a library-journal.json left
+      // by an earlier rename (`journal-open`, saying what to do); nothing is changed then.
+      renamed = await renameCollection(root, id, name, { now: () => ctx.now(), onWarning: onWarning(ctx) })
+    } finally {
+      release()
+      // Also after a refusal: an undo or a journal left open changed what the window shows.
+      ctx.emit('library.changed', { collectionIds: [id] })
+    }
+    return {
+      schema: CLI_OUTPUT_SCHEMA_VERSION,
+      library: root,
+      previousName: before.name,
+      previousPath: renamed.previousPath,
+      path: renamed.path,
+      collection: renamed.manifest,
+    }
   },
 
   'collections.duplicate': async (ctx, { id, newId, name }) => {
@@ -278,11 +351,16 @@ export const collectionCommands = {
       schema: CLI_OUTPUT_SCHEMA_VERSION,
       library: root,
       source: id,
-      dir: collectionFolder(await openLibrary(root), target),
+      dir: collectionFolder(await openLibrary(root, { recover: false }), target),
       collection: manifest,
     }
   },
 } satisfies Pick<
   CommandHandlers,
-  'collections.list' | 'collections.get' | 'collections.create' | 'collections.rename' | 'collections.duplicate'
+  | 'collections.list'
+  | 'collections.get'
+  | 'collections.create'
+  | 'collections.checkName'
+  | 'collections.rename'
+  | 'collections.duplicate'
 >

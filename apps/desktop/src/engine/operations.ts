@@ -109,6 +109,8 @@ export class OperationManager {
   readonly #now: () => Date
   readonly #interval: number
   readonly #records = new Map<string, OperationRecord>()
+  /** Collections held by a short command that is not an operation (a rename), with what holds them. */
+  readonly #holds = new Map<string, string>()
   #gameHolder: string | null = null
   readonly #gameQueue: GameWaiter[] = []
   #closed = false
@@ -129,9 +131,41 @@ export class OperationManager {
     return this.list().filter((snapshot) => snapshot.state === 'running')
   }
 
-  /** True when an operation runs on that collection. */
+  /** True when an operation runs on that collection, or a command holds it (hold). */
   isBusy(collectionId: string): boolean {
-    return this.#active().some((record) => record.snapshot.collectionId === collectionId)
+    return (
+      this.#holds.has(collectionId) || this.#active().some((record) => record.snapshot.collectionId === collectionId)
+    )
+  }
+
+  /**
+   * Holds a collection for a short command that is not an operation (a rename moves its folder,
+   * D-139): until the release, every operation on it is refused (`busy`), an export included, and so
+   * is a verification of the whole library. Throws `busy` when it is held already. The release is
+   * idempotent.
+   */
+  hold(collectionId: string, what: string): () => void {
+    const holder = this.#holds.get(collectionId)
+    if (holder !== undefined) {
+      throw new EngineError('busy', `the collection "${collectionId}" is busy (${holder}): wait for it to end`)
+    }
+    this.#holds.set(collectionId, what)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.#holds.delete(collectionId)
+    }
+  }
+
+  /** What holds the collection (hold), or undefined. */
+  heldBy(collectionId: string): string | undefined {
+    return this.#holds.get(collectionId)
+  }
+
+  /** True when a command holds any collection (hold). */
+  holdsAny(): boolean {
+    return this.#holds.size > 0
   }
 
   /** Starts an operation; throws `busy` when it conflicts with one that runs. */
@@ -217,6 +251,14 @@ export class OperationManager {
     const active = this.#active().map((record) => record.snapshot)
     const busy = (message: string): never => {
       throw new EngineError('busy', message)
+    }
+    // A held collection (a rename moving its folder) refuses everything, an export included.
+    const holder = spec.collectionId === null ? undefined : this.#holds.get(spec.collectionId)
+    if (holder !== undefined) {
+      busy(`the collection "${String(spec.collectionId)}" is busy (${holder}): start once it ends`)
+    }
+    if (spec.kind === 'verify' && spec.collectionId === null && this.#holds.size > 0) {
+      busy('a collection is being renamed: the library is verified once the rename ends')
     }
     // An export reads the latest integrated revision only (wave 09): it runs beside the other
     // operations, a generation or a verification included, and refuses only a second export of the

@@ -5,6 +5,7 @@ import { type IpcError, type StudioSnapshot } from '@mas/contracts/ipc'
 import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
@@ -64,13 +65,13 @@ export function FailurePanel({ snapshot, row, context }: FailurePanelProps) {
             <div className="mas-studio-failures__head">
               <StatusBadge status="error">{t('failures.count', { count: group.count })}</StatusBadge>
               <span className="mas-studio-failures__cause">{causeOf(group.code)}</span>
-              <span className="mas-studio-failures__code mas-mono">{group.code}</span>
+              <span className="mas-studio-failures__code mas-mono">{breakable(group.code)}</span>
             </div>
             <ul className="mas-studio-failures__items">
               {group.items.map((item) => (
                 <li key={item.key} className="mas-studio-failures__item">
-                  <span className="mas-studio-failures__key mas-mono">{elementLabel(item.key)}</span>
-                  <span className="mas-studio-failures__message">{item.message}</span>
+                  <span className="mas-studio-failures__key mas-mono">{breakable(elementLabel(item.key))}</span>
+                  <span className="mas-studio-failures__message">{breakable(item.message)}</span>
                 </li>
               ))}
             </ul>

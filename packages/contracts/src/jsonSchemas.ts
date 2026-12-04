@@ -30,6 +30,7 @@ import {
 import { ExportManifestSchema, PUBLIC_SCHEMA_NAMES } from './exportManifest.ts'
 import { JournalSchema } from './journal.ts'
 import { LibraryManifestSchema } from './library.ts'
+import { LibraryJournalSchema } from './libraryJournal.ts'
 import {
   CollectionCreateSchema,
   CollectionDuplicateSchema,
@@ -103,6 +104,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   journal: JournalSchema,
   library: LibraryManifestSchema,
   libraryInit: LibraryInitSchema,
+  'library-journal': LibraryJournalSchema,
   libraryVerify: LibraryVerifySchema,
   mappingsChange: MappingsChangeSchema,
   mappingsList: MappingsListSchema,

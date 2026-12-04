@@ -10,8 +10,7 @@ For the structure of the code, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 behind it, [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md).
 
 **What this repository holds (D-137).** The code and everything that builds it: the application,
-the packages, the capture agents, the build and release scripts, the documentation. It has no
-automated test suite: a change is checked with `npm run check`, a build and a trial in the
+the packages, the capture agents, the build and release scripts, the documentation. Its test suite is light and local (D-138, amending D-137): Vitest for pure logic, Playwright for the layout of the development pages; no GitHub Actions, no game data. A change is checked with `npm run check`, `npm test`, a build and a trial in the
 application. The fake agent and the simulated engine inside the code (`src/engine/testing`,
 `src/renderer/testing`, `session/testing`) are not tests: they drive the development pages and
 the build on the fake agent, so that the window can be tried without the game.
@@ -140,6 +139,7 @@ example a first collection (`library init`, `versions install`, `collection crea
 | Command | Effect |
 |---|---|
 | `npm run check` | Lint (ESLint, no warning allowed, then Prettier), types, repository hygiene, relative links of the Markdown files. **Before every commit.** |
+| `npm test` | Vitest (`test:unit`) then the Playwright layout checks on the simulated engine (`test:layout`, installed Microsoft Edge, nothing to download). Reports in `test-results/`, ignored by Git |
 | `npm run typecheck` | Type check (`tsc --build`) |
 | `npm run lint` / `npm run format` | ESLint and Prettier check / Prettier rewrite |
 | `npm run hygiene:check` | Refuses jars, images outside the allow-list, large files and secret patterns in the tracked files |
@@ -156,7 +156,7 @@ example a first collection (`library init`, `versions install`, `collection crea
 ### 3.1 Checks
 
 1. Work on a branch from `main`, never on `main` itself.
-2. Run `npm run check`: it must pass. `npm run format` fixes the formatting that Prettier refuses.
+2. Run `npm run check` and `npm test`: both must pass. `npm run format` fixes the formatting that Prettier refuses.
 3. Agents or anything Java: `npm run agents:build` (it needs the JDK 25), then render the versions
    concerned in the application.
 4. Interface changes: try them on the development pages (`npm run dev` with
@@ -215,7 +215,7 @@ These rules never change; a change that breaks one is refused.
 | I-5 | **Library integrity**: transactional writes, no automatic deletion, historical collections frozen. |
 | I-6 | **Explicit validation** before any change to a collection. |
 | I-7 | **No secrets**: no password asked, no reading of another launcher's sessions. |
-| I-8 | **No hidden failure.** Nothing is "done" without a check that really ran: `npm run check`, a build, a trial in the application (D-137). |
+| I-8 | **No hidden failure.** Nothing is "done" without a check that really ran: `npm run check`, `npm test`, a build, a trial in the application (D-137, D-138). |
 | I-9 | **The repository is the project's memory.** Nothing essential lives only in a conversation. |
 | I-10 | **Stable, versioned export contract** ([docs/ASSET_FORMAT.md](docs/ASSET_FORMAT.md)). |
 

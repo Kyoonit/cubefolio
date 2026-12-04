@@ -19,6 +19,9 @@
     "lint": "eslint --max-warnings 0 . && prettier --check --log-level warn .",
     "format": "prettier --write --log-level warn .",
     "typecheck": "tsc --build",
+    "test": "npm run test:unit && npm run test:layout",
+    "test:unit": "vitest run --reporter=dot",
+    "test:layout": "playwright test",
     "schemas:build": "node packages/contracts/scripts/buildSchemas.ts",
     "agents:build": "node scripts/build-agents.mjs build",
     "mas": "node packages/cli/src/main.ts",
@@ -39,6 +42,7 @@
   "devDependencies": {
     "@electron/fuses": "1.8.0",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.4",
     "builder-util-runtime": "9.7.0",
     "eslint": "10.16.0",
@@ -46,7 +50,8 @@
     "globals": "17.14.0",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0"
+    "typescript-eslint": "8.74.0",
+    "vitest": "4.1.12"
   },
   "overrides": {
     "@xmcl/unzip": "2.1.2"

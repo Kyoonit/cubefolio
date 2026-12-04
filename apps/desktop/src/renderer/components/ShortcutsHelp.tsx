@@ -1,6 +1,6 @@
 // The keyboard shortcuts of a screen, in a dialog (opened with "?" or from a menu): groups of keys
 // and what they do, the same combinations as useShortcuts (shortcuts.ts) receives. Keys are drawn as
-// keycaps in the language shown ("Ctrl", "Maj"); a shortcut with alternatives lists them all. The
+// keycaps in the language shown ("Ctrl", "Shift"); a shortcut with alternatives lists them all. The
 // list alone (ShortcutsList) can also sit in a page.
 import { Fragment, useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -113,28 +113,22 @@ export function ShortcutsList({ groups }: { readonly groups: readonly ShortcutGr
 
 export function ShortcutsHelp({ open, onClose, groups, title }: ShortcutsHelpProps) {
   const { t } = useTranslation('components')
-  const dialog = useModalDialog(open)
+  const dialog = useModalDialog(open, onClose)
   const id = useId()
   return (
-    <dialog
-      ref={dialog}
-      className="mas-dialog mas-dialog--shortcuts"
-      aria-labelledby={`${id}-title`}
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-    >
+    <dialog ref={dialog} className="mas-dialog mas-dialog--shortcuts" aria-labelledby={`${id}-title`}>
       {open ? (
-        <div className="mas-dialog__body">
-          <h2 className="mas-dialog__title" id={`${id}-title`}>
-            {title ?? t('shortcuts.title')}
-          </h2>
-          <ShortcutsList groups={groups} />
-          <div className="mas-dialog__actions">
-            <Button variant="primary" onClick={onClose}>
-              {t('shortcuts.close')}
-            </Button>
+        <div className="mas-dialog__panel">
+          <div className="mas-dialog__body">
+            <h2 className="mas-dialog__title" id={`${id}-title`}>
+              {title ?? t('shortcuts.title')}
+            </h2>
+            <ShortcutsList groups={groups} />
+            <div className="mas-dialog__actions">
+              <Button variant="primary" onClick={onClose}>
+                {t('shortcuts.close')}
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}

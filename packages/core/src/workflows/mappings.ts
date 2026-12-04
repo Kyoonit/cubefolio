@@ -105,7 +105,7 @@ const samePair = (a: MappingPair, b: MappingPair) => a.from === b.from && a.to =
 
 /** The lines of a collection's table, in file order (read only: no lock, no recovery). */
 export async function listMappings(library: LibraryHandle | string, collectionId: string): Promise<MappingList> {
-  const lib = typeof library === 'string' ? await openLibrary(library) : await openLibrary(library.root)
+  const lib = await openLibrary(typeof library === 'string' ? library : library.root, { recover: false })
   const table = await readIdMappingsFile(collectionFolder(lib, collectionId))
   return { collectionId, mappings: table?.mappings ?? [] }
 }

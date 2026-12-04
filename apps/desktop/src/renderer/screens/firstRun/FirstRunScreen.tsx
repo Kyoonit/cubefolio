@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, ExternalLink as ExternalLinkIcon, FolderOpen, In
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PRODUCT } from '../../../shared/product.ts'
+import { BreakableText } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { Checkbox } from '../../components/Checkbox.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
@@ -223,7 +224,9 @@ function LibraryStep() {
         {t('library.title')}
       </h2>
       <p className="mas-panel__text">{t('library.description')}</p>
-      <p className="mas-panel__path">{path}</p>
+      <p className="mas-panel__path">
+        <BreakableText text={path} />
+      </p>
       <p className="mas-panel__text">
         {isDefault ? `${t('library.isDefault')} ` : ''}
         {status?.state === 'ready' ? t(stateKey, { count: status.collections ?? 0 }) : t(stateKey)}

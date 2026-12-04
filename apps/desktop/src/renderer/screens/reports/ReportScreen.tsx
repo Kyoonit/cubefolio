@@ -4,6 +4,7 @@
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { PropertyList } from '../../components/PropertyList.tsx'
@@ -65,7 +66,7 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
         {back}
         <ScreenHeader
           title={t('report.loadingTitle')}
-          description={<span className="mas-page__mono">{reportId}</span>}
+          description={<span className="mas-page__mono">{breakable(reportId)}</span>}
         />
         {report.status === 'error' && report.error !== null ? (
           <ErrorState
@@ -239,7 +240,7 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
             layout="rows"
             render={(failure) => (
               <div className="mas-reports-entry">
-                <span className="mas-page__mono">{failure.key}</span>
+                <span className="mas-page__mono">{breakable(failure.key)}</span>
                 <span className="mas-reports-entry__code">{codeLabel(failure.code)}</span>
                 <span className="mas-reports-entry__message">{failure.message}</span>
               </div>
@@ -259,7 +260,7 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
               items={data.lists[name]}
               itemKey={(key) => key}
               label={t(`lists.${name}`)}
-              render={(key) => <span className="mas-page__mono">{key}</span>}
+              render={(key) => <span className="mas-page__mono">{breakable(key)}</span>}
             />
           </Section>
         ),
@@ -297,7 +298,7 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
               items={data.controlSample.mismatches}
               itemKey={(key) => key}
               label={t('report.sample.mismatches')}
-              render={(key) => <span className="mas-page__mono">{key}</span>}
+              render={(key) => <span className="mas-page__mono">{breakable(key)}</span>}
             />
           )}
         </Section>
@@ -333,13 +334,13 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
                 render={(finding) => (
                   <div className="mas-reports-entry">
                     <span className="mas-reports-entry__code">{t(`verification.code.${finding.code}`)}</span>
-                    {finding.key === null ? null : <span className="mas-page__mono">{finding.key}</span>}
-                    {finding.path === null ? null : <span className="mas-page__mono">{finding.path}</span>}
+                    {finding.key === null ? null : <span className="mas-page__mono">{breakable(finding.key)}</span>}
+                    {finding.path === null ? null : <span className="mas-page__mono">{breakable(finding.path)}</span>}
                     <span className="mas-reports-entry__message">{finding.message}</span>
                     {finding.suggestion === null ? null : (
                       <span className="mas-reports-entry__suggestion">
                         {t('report.verification.suggestion')}{' '}
-                        <span className="mas-page__mono">{finding.suggestion}</span>
+                        <span className="mas-page__mono">{breakable(finding.suggestion)}</span>
                       </span>
                     )}
                   </div>
@@ -362,7 +363,7 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
             layout="rows"
             render={(override) => (
               <div className="mas-reports-entry">
-                <span className="mas-page__mono">{override.key}</span>
+                <span className="mas-page__mono">{breakable(override.key)}</span>
                 <span className="mas-reports-entry__code">
                   {t('report.overrides.change', {
                     from: t(`collections:category.${override.from}`),

@@ -13,57 +13,129 @@
   max-inline-size: none;
 }
 
-/* ---- the bar: collection, search, gallery */
-
+/*
+ * ---- the control row: collection, search, gallery (D-140)
+ * One grid for the three: the labels on a first line, the controls on the next, their tops and
+ * bottoms aligned (each control is var(--mas-control-height) high); the hint of the search and its
+ * "did you mean" under the whole row. The fields are laid out by this grid (display: contents) so
+ * that the hint can leave the search's column; the collection is a subgrid (its select and its
+ * "frozen" badge share the control line). The width of the page chooses the lines: three columns,
+ * then the collection and the gallery over the search, then one column. Empty rows of
+ * var(--mas-space-2) part two lines of controls: no margin on any control.
+ */
 .mas-explorer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mas-space-3) var(--mas-space-4);
-  align-items: end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  grid-template-areas:
+    'collection-label search-label .'
+    'collection search mode'
+    'hint hint hint';
+  gap: var(--mas-space-1) var(--mas-space-4);
+  align-items: start;
   min-inline-size: 0;
+}
+
+@container mas-page (width < 42em) {
+  .mas-explorer-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto var(--mas-space-2) auto auto auto;
+    grid-template-areas:
+      'collection-label .'
+      'collection mode'
+      '. .'
+      'search-label search-label'
+      'search search'
+      'hint hint';
+  }
+}
+
+@container mas-page (width < 24em) {
+  .mas-explorer-bar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto var(--mas-space-2) auto auto auto var(--mas-space-2) auto;
+    grid-template-areas:
+      'collection-label'
+      'collection'
+      '.'
+      'search-label'
+      'search'
+      'hint'
+      '.'
+      'mode';
+  }
 }
 
 .mas-explorer-bar__collection {
-  display: flex;
-  flex: 1 1 14rem;
-  flex-wrap: wrap;
-  gap: var(--mas-space-2);
-  align-items: end;
-  min-inline-size: 0;
-}
-
-.mas-explorer-bar__collection > * {
-  min-inline-size: 0;
-}
-
-.mas-explorer-bar__collection > :first-child {
-  flex: 1 1 12rem;
-}
-
-.mas-explorer-search {
   display: grid;
-  flex: 3 1 18rem;
-  gap: var(--mas-space-2);
+  grid-row: collection-label-start / collection-end;
+  grid-column: collection;
+  grid-template-rows: subgrid;
+  /* The badge, when there is one, opens a second column: without it the select takes the width. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
+  column-gap: var(--mas-space-2);
+  align-items: center;
   min-inline-size: 0;
+}
+
+.mas-explorer-bar__collection > .mas-field,
+.mas-explorer-bar__search,
+.mas-explorer-bar__search > .mas-field {
+  display: contents;
+}
+
+.mas-explorer-bar__collection .mas-field__label {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: start;
+}
+
+.mas-explorer-bar__collection .mas-select {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: start;
+}
+
+.mas-explorer-bar__collection > :not(.mas-field) {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+.mas-explorer-bar__search .mas-field__label {
+  grid-area: search-label;
+}
+
+.mas-explorer-bar__search .mas-input {
+  grid-area: search;
+}
+
+.mas-explorer-bar__search .mas-field__hint {
+  grid-area: hint;
+}
+
+.mas-explorer-bar__search .mas-field__error {
+  grid-column: 1 / -1;
 }
 
 .mas-explorer-bar__mode {
   display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
+  grid-area: mode;
   gap: var(--mas-space-2);
   min-inline-size: 0;
 }
 
-.mas-explorer-search__corrected {
+.mas-explorer-bar__corrected {
   display: flex;
   flex-wrap: wrap;
+  grid-column: 1 / -1;
   gap: var(--mas-space-1) var(--mas-space-2);
   align-items: center;
   margin: 0;
   color: var(--mas-text-muted);
   font-size: var(--mas-text-sm);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 /* ---- filters: a panel that folds, its fields in as many columns as fit */
@@ -86,7 +158,8 @@
   font-weight: var(--mas-weight-medium);
   list-style: none;
   cursor: pointer;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
   transition: background-color var(--mas-duration-fast) var(--mas-ease-out);
 }
 
@@ -160,11 +233,67 @@
   margin: 0;
 }
 
-/* The sheet is beside the grid on a wide frame: no need for a way to it. */
-@container mas-frame (width >= 64em) {
-  .mas-explorer-tosheet {
-    display: none;
+/*
+ * Under 64 em, the selection pinned under the context bar (SelectionBar.tsx, D-140): thumbnail, name
+ * and the way to the sheet on one line; on a narrow bar the button keeps only its icon (below).
+ */
+.mas-explorer-pinbar {
+  container: mas-pinbar / inline-size;
+  position: sticky;
+  z-index: 15;
+  inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  align-items: center;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-explorer-pinbar__image {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  overflow: clip;
+  border-radius: var(--mas-radius-control);
+}
+
+.mas-explorer-pinbar__name {
+  flex: 1 1 0;
+  /* Never narrower than its longest word: the line breaks between words, the name wraps whole. */
+  min-inline-size: min-content;
+  max-inline-size: 100%;
+  margin: 0;
+  font-weight: var(--mas-weight-medium);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+/* Too narrow for its words (a phone, 150 % text): the button keeps its icon, its words stay its name. */
+@container mas-pinbar (width < 22em) {
+  .mas-explorer-pinbar .mas-button__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
+}
+
+/* The keyboard brings a cell into the window clear of the pinned bar too. */
+.mas-explorer .mas-vgrid__cell {
+  scroll-margin-block-start: calc(
+    var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px) + var(--mas-explorer-pinbar-height, 0px) +
+      var(--mas-space-2)
+  );
 }
 
 /* The sheet in the page, above the grid, when the inspector would come after the whole grid. */
@@ -176,8 +305,11 @@
   border: 1px solid var(--mas-line);
   border-radius: var(--mas-radius-surface);
   background: var(--mas-surface);
-  /* Its top stays clear of the title bar and the context bar when the page jumps to it. */
-  scroll-margin-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px) + var(--mas-space-4));
+  /* Its top stays clear of the title bar, the context bar and the pinned bar when the page jumps to it. */
+  scroll-margin-block-start: calc(
+    var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px) + var(--mas-explorer-pinbar-height, 0px) +
+      var(--mas-space-4)
+  );
 }
 
 .mas-explorer-inline > .mas-page__actions {
@@ -187,6 +319,52 @@
 /* The card already draws the edge: a thinner padding leaves the sheet the width it has under the content. */
 .mas-explorer-inline > .mas-inspector {
   padding: 0 var(--mas-space-4) var(--mas-space-4);
+}
+
+/* In the page the preview is not pinned: the "back" line above it gives its top room, the card its bottom. */
+.mas-explorer-inline .mas-inspector__pin {
+  padding-block-start: 0;
+}
+
+.mas-explorer-inline .mas-inspector--pinned {
+  padding-block-end: var(--mas-space-4);
+}
+
+.mas-explorer-inline .mas-inspector--pinned > .mas-inspector__body {
+  padding-block-end: 0;
+}
+
+/*
+ * ---- the pinned preview of the sheet (AssetSheet.tsx, D-140)
+ * Beside the grid its image takes what the window leaves. The room is the height between the context
+ * bar and the activity band (and the notices); the whole block takes at most 70 % of it, so that the
+ * details passing under it keep a strip of the window to be read in, and the image at most 45 % of
+ * it; what the preview holds besides the image is measured (--mas-explorer-pin-rest). The image keeps
+ * at least 4 rem: the block then fits any window of the application (960 × 600, 150 % text: 376 of
+ * 486 px); a block that would not fit scrolls with the page (Frame).
+ */
+.mas-explorer-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-explorer-preview__status {
+  margin: 0;
+}
+
+.mas-frame__inspector .mas-explorer-preview .mas-zoom-stage {
+  --mas-explorer-room: calc(
+    100dvh - var(--mas-titlebar-height) - var(--mas-contextbar-height, 0px) - var(--mas-activity-height, 0px) -
+      var(--mas-notes-height, 0px)
+  );
+
+  min-block-size: 4rem;
+  max-block-size: max(
+    4rem,
+    min(var(--mas-explorer-room) * 0.45, var(--mas-explorer-room) * 0.7 - var(--mas-explorer-pin-rest, 16rem))
+  );
 }
 
 /* ---- the grid and its cells */
@@ -263,7 +441,8 @@
   align-items: center;
   justify-content: space-between;
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-explorer-variants {
@@ -383,8 +562,11 @@
 .mas-explorer-across__text {
   display: grid;
   grid-area: text;
+  /* Its width, never its longest word's: at 280 px and 150 % text a word longer than the column breaks rather than widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-explorer-across__state {
@@ -394,7 +576,8 @@
   gap: var(--mas-space-1) var(--mas-space-2);
   align-items: center;
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-explorer-across__actions {
@@ -428,7 +611,8 @@
   align-items: baseline;
   min-inline-size: 0;
   padding-block: var(--mas-space-2);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .mas-explorer-history__row + .mas-explorer-history__row {

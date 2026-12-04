@@ -7,6 +7,7 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "vite.layout.config.ts",
     "src/main",
     "src/main/updater/releaseKeys.json",
     "src/preload",
@@ -14,6 +15,6 @@
     "src/shared",
     "test"
   ],
-  "exclude": ["test/renderer"],
+  "exclude": ["test/renderer", "test/layout", "test/unit"],
   "references": [{ "path": "../../packages/contracts" }, { "path": "../../packages/core" }]
 }

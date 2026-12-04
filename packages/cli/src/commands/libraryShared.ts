@@ -7,8 +7,10 @@ import { GENERATOR_NAME, type Generator } from '@mas/contracts'
 import {
   LibraryError,
   listCollections,
+  type LibraryRecoveryResult,
   loadPaths,
   recoverCollection,
+  recoverLibrary,
   safeJoin,
   type CollectionListing,
   type RecoveryResult,
@@ -73,6 +75,27 @@ function recoveryLine(id: string, result: RecoveryResult): string | null {
   return null
 }
 
+/** What the recovery of an interrupted folder rename (library-journal.json, D-139) did, for stderr. */
+function folderRecoveryLine(result: LibraryRecoveryResult): string | null {
+  const journal = result.journalId === null ? '' : ` ${result.journalId}`
+  const what =
+    result.collectionId === null
+      ? `the folder rename${journal} of library-journal.json, left open by an interruption,`
+      : `collection "${result.collectionId}": the folder rename${journal}, left open by an interruption,`
+  switch (result.action) {
+    case 'finished':
+      return `mas: ${what} was finished\n`
+    case 'rolled-back':
+      return `mas: ${what} was undone (the folder keeps its name)\n`
+    case 'skipped-locked':
+      return `warning: ${what} is left alone: another window or command uses the library\n`
+    case 'failed':
+      return `error: ${what} can be neither finished nor undone: ${result.reason ?? 'unknown reason'}. Nothing was changed.\n`
+    default:
+      return null
+  }
+}
+
 /**
  * Opens the library of this run and, first of all (wave 06, section 6.7), replays or undoes every
  * transaction an interruption left open, saying so on stderr. A collection held by another process
@@ -81,6 +104,9 @@ function recoveryLine(id: string, result: RecoveryResult): string | null {
  * and the engine refuses any change of that collection. Throws when the folder holds no library.
  */
 export async function openLibraryFolder(ctx: CommandContext, root: string): Promise<CollectionListing> {
+  await readListing(root)
+  const folder = folderRecoveryLine(await recoverLibrary(root, { now: clock(ctx) }))
+  if (folder !== null) ctx.io.stderr(folder)
   const listing = await readListing(root)
   if (!listing.collections.some((collection) => collection.transactionOpen)) return listing
   for (const collection of listing.collections) {

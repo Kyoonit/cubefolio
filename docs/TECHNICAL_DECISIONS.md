@@ -2925,6 +2925,12 @@ images, like the app which must be English only"). Replaces the languages rule o
   notes are in English.
 - The application only has English: French and the language choice are removed. Strings stay in
   the translation files (no hard-coded strings), with the single language `en`.
+- **Wave U1** removed the last multi-language residues: `renderer/i18n/languages.ts` is gone,
+  `resources.ts` declares the one locale `APP_LANGUAGE = 'en'` and reads only
+  `locales/en/<namespace>.json`, i18next runs with no fallback language, and a missing key is
+  reported as `namespace:key` (and failed by the layout checks, D-138). i18next and the translation
+  files stay (`CLAUDE.md` section 8; the lint rule `mas/no-literal-ui-text` refuses a hard-coded
+  string). An old `settings.json` with a `language` key still loads; the key is ignored.
 
 ### D-135 — The public repository holds the code and its build, not the tests
 
@@ -3021,6 +3027,201 @@ Replaces the two trees of D-135.
   one.
 - **Rejected**: keeping the development copy next to the public clone (two trees to keep in step,
   tens of gigabytes of test data on the owner's PC), and a second private repository for the tests.
+- **Amended by D-138** (wave U1): a light, local test suite comes back; the rest of this decision
+  stands.
+
+### D-138 — A light, local test suite (amends D-137)
+
+**Status: Accepted by the owner on 2 December 2026** (decision T-1 of `docs/MAJOR_UPDATE_PLAN.md`:
+"a light suite, local only"). Implemented in wave U1.
+
+- **What comes back, and nothing more.** Unit tests of the pure logic and layout checks of the
+  window on the simulated engine. No GitHub Actions (D-132), no game data, no Electron end-to-end
+  or packaged tests, no real-game tests: rendering with the real game stays a manual trial recorded
+  in the wave reports.
+- **Vitest 4.1.12** (exact pin, chosen over 5.x to share Vite 7 with the application) runs
+  `packages/contracts/test/`, `packages/core/test/` and `apps/desktop/test/unit/` under plain Node
+  (`vitest.config.ts`). Temporary data only under the OS temporary folder.
+- **Playwright 1.65.1** (exact pin; 1.65.2 was one day old, refused by D-77) drives the **installed
+  Microsoft Edge** (`channel: 'msedge'`): no browser download. `playwright.config.ts` starts
+  `apps/desktop/vite.layout.config.ts`, which serves only `dev/components.html` and `dev/app.html`
+  with the renderer's plugins and constants. The specs of `apps/desktop/test/layout/` check the
+  owner's interface rules: no internal scrolling (the page, the navigation rail and a modal
+  dialog's full-window layer excepted), no word broken across lines (`code`, `kbd`, `samp`, `pre`
+  excepted), no missing translation key, no focus outline after a click or Tab. Components at
+  widths 280 to 900 px; every screen of the rail at 375, 768, 1024, 1280 and 1440 px; 100 and
+  150 % text; scenarios `populated`, `large-library`, `long-text`. `checker.spec.ts` tests the
+  checker itself.
+- **Commands.** `npm test` runs `npm run test:unit` then `npm run test:layout`, locally, one run at
+  a time (`MAS_LAYOUT_PORT` changes the dev-page port, 5237 by default; reports in the ignored
+  `test-results/`). Tests are type-checked (`apps/desktop/tsconfig.unit.json`,
+  `apps/desktop/tsconfig.layout.json`, `tsconfig.tools.json`) and linted, never built nor shipped.
+- **I-8.** Before a commit: `npm run check`; when logic or layout changed: `npm test`; a build and
+  a trial in the application as before. A failing layout case is a defect of a screen, never a
+  flaky test to skip.
+- **First run (U1).** The checks found no internal scroll but 118 words broken across lines in the
+  existing screens (54 of 66 cases failed). Cause: `overflow-wrap: anywhere` on `body` and on about
+  50 rules; unlike `break-word` it lets a box shrink below its longest word, so table columns, grid
+  tracks and flex items narrowed until words split. Wave U1 fixed them before its report (67 cases
+  pass):
+  - `body` has `overflow-wrap: break-word; hyphens: manual`; `anywhere` stays on `pre` only.
+  - `components/BreakableText.tsx` (`BreakableText`, `breakable()`): paths, ids, keys and file
+    names break only after a separator (`\ / - . _ :`, a `<wbr>` after each), in the context bar,
+    property lists, mono columns of data lists, the Settings and first-run paths and every
+    `.mas-page__mono` value.
+  - `DataList` switches from table to cards by measuring: cards when the table at its narrowest
+    (longest word per column) is wider than its container, or under the list's breakpoint (30, 44
+    or 58 em); measured before the first paint and on resize.
+  - A thumbnail name too long for its cell ends with an ellipsis (full name in the tooltip); a
+    notification puts its text under the icon in a narrow box.
+  - Bug found on the way: the narrow-window rail width (`--mas-rail-width: 3.5rem` under 640 px)
+    never applied, because `tokens.css` sets the variable on `:root` outside any cascade layer; the
+    override is now on `body` (60 px more workspace at 375 px).
+  - Known gap: the checker flags words split across lines and scrolling boxes, not a long word that
+    sticks out of a box narrower than the page while staying visible.
+
+### D-139 — A collection's folder follows its display name (`library.json` 1.1)
+
+**Status: Accepted by the owner on 2 December 2026** (request 1.5, section 4 of the major update
+plan). Implemented in wave U1 (audit item A-5).
+
+- **The id never changes; the folder is named after the display name.** `collectionFolderName`
+  (`packages/contracts/src/collectionLayout.ts`): NFC; each run of white space becomes one space;
+  `< > : " / \ | ? *` and control characters become `_`; spaces at both ends and dots at the end
+  are removed; a Windows device name gets `_` after its first word (`CON_`, `con_.txt`, `aux_ 2`);
+  at most 64 UTF-16 code units, never cutting a surrogate pair; `Collection` when nothing is left.
+  Case and accents are kept. A new collection, a copy and a renamed collection are named this way.
+- **`library.json` 1.1.** `path` is `collections/<folder>`, any safe Windows name of 1 to 64 code
+  units. Additive: a 1.0 library stays valid and keeps its `collections/<id>` folders until their
+  next rename; `library.json` is written as 1.1 at its first change. An application older than
+  this one cannot read a library whose folders are named after display names (no downgrade,
+  D-108).
+- **Collisions.** Folders are compared without case (NFC, lower case) with every other collection
+  of `library.json` and every entry of `collections/` on the disk, undeclared folders included.
+  Taken: `LibraryError('name-taken')`, naming the first free `<name> (n)`. For a rename, the
+  collection's own folder never counts, and a folder that already is the target, or its
+  `<target> (n)`, stays where it is. A case-only rename moves the folder. The window asks
+  `collections.checkName` (core `checkCollectionName`, nothing written) to show the folder a name
+  gives, say when it stays, and offer the free name in one click.
+- **Journal and recovery** (`packages/core/src/library/folderRename.ts`). Under the library lock
+  held throughout, the collection opened for writing (its lock held and moved with the folder):
+  `library-journal.json` at the library root (`prepared`), one `rename` on the same volume
+  (`moved`), `library.json` rewritten atomically (`listed`), the existing collection `rename`
+  transaction for `collection.json` and the index header (`named`), then `committed` and filed at
+  `<folder>/METADATA/journals/<id>.json`. `recoverLibrary` runs first at every opening of the
+  library (core `openLibrary`, the engine's `openReadyLibrary`, the command line) and before every
+  create, duplicate and rename. It decides from the disk: old folder present and new absent, rolled
+  back; new present and old absent, finished forward; both or neither, `failed` with nothing
+  written, the journal kept and a problem shown on that collection, the library still opening. A
+  library or collection held by another live process is left alone.
+- **Files kept open by Windows.** Windows refuses to rename a folder while a file in it is open (an
+  Explorer window on the folder is enough): the move is retried 8 times over about 5.5 s on
+  `EPERM`, `EACCES` and `EBUSY`, then refused with `LibraryError('folder-in-use')` ("close the
+  Explorer window, antivirus scan or terminal and try again; nothing was changed").
+- **Busy collection.** The engine refuses a rename (`busy`) while any operation holds the
+  collection, an export included (exports otherwise keep nothing busy), or while the library is
+  verified. A frozen collection still refuses a rename (A.5).
+- **After the independent review of U1.**
+  - Folders are compared without case during recovery too: a folder renamed by hand to another
+    case (`Foo` listed, `foo` on disk) is still found; in a case-only rename only the exact new
+    spelling counts as moved.
+  - Every refusal is checked before the journal is written and the folder moves: a newer-minor
+    `library.json`, a newer-format index, the disk. A `library.json` of a newer minor is never
+    rewritten (`assertLibraryWritable`, `newer-format`).
+  - A read-only opening (`openLibrary(root, { recover: false })`: verify, explorer, exports,
+    reports, the name check typed in the window) never recovers; only the engine's ready and
+    write paths and the command line do, with a log line and `library.changed`.
+  - The engine holds the collection for the whole rename (`OperationManager.hold`, "being
+    renamed"): an export, a generation, a duplicate, a library verify or a folder change is
+    refused meanwhile. Limit: an export started by the command line in another process is not
+    blocked.
+  - Display names stay unique, case ignored: a numbered folder (`Foo (2)`) is kept only while the
+    plain name is free of any other collection's name or folder.
+  - While a `library-journal.json` that can be neither finished nor undone (or cannot be read)
+    stays, renames of the library are refused with `journal-open`, naming the file and what the
+    owner can do; the library status, the collection it names, the dashboard and the command line
+    show it. Cubefolio never deletes the file (I-5).
+- **Checked by** `packages/contracts/test/collectionFolders.test.ts`,
+  `packages/core/test/library/rename.test.ts` and `renameRecovery.test.ts` (a cut at each of the
+  five stages then recovery, never half done; a real open file gives `folder-in-use`), and by the
+  U1 trial on a copy of the owner's library (Explorer window open, process killed mid-rename).
+- **Rejected**: keeping the id as folder name and showing the name only (the request is that the
+  folder follows the name); renaming the folder outside any journal (a cut would leave
+  `library.json` pointing to a folder that no longer exists); suffixing a taken name silently (the
+  person would not know which folder is which).
+
+### D-140 — Pinned preview beside the grid, details in the page flow, one aligned explorer bar
+
+**Status: Accepted (wave U1, items 1.1 and 1.2, audit items A-2, A-3, conflict C-2).**
+
+- **Finding.** The element sheet was sticky only while the whole sheet fitted the window, which its
+  details never do; under 64 em it moved above the grid and showed only once an element was
+  opened. In the control row, the search block ended with its hint and the row aligned the bottoms,
+  so the search field sat higher than the collection select and the gallery button.
+- **The sheet in two parts.** `layout/Inspector.tsx` takes an optional `pinned` part, put with the
+  head in a block marked `data-mas-pin`; the explorer's sheet puts its preview there (image, state
+  badges, the four main actions). `Frame` sets `data-sticky="pin"` when the block fits between the
+  context bar and the activity band, and the block then stays under the context bar down to the
+  end of the grid. The details follow in the page flow and pass under it. No frame scrolls inside
+  the page (C-2).
+- **The preview always fits.** Its image takes what the window leaves (`100dvh` minus the title
+  bar, context bar, activity band and notices): the block at most 70 % of that room, the image at
+  most 45 % and at least 4 rem; what the block holds besides its image is measured
+  (`--mas-explorer-pin-rest`), so this holds at 150 % text and with wrapped buttons.
+- **Under 64 em**, `SelectionBar.tsx`: a compact bar pinned under the context bar (thumbnail, name,
+  "Go to the sheet"); the sheet shows in the page above the grid once opened. A new selection shows
+  at once: `selectedItemOf` reads the element from the grid's pages before `explorer.asset`
+  answers (the sheet's state stays in the store, D-127).
+- **One control row.** `ExplorerBar` replaces `SearchBox`: one CSS grid, labels on the first line,
+  the three controls on the second with the same top and bottom, the search hint and the "did you
+  mean" under the whole row; no margin on any control. Three columns from 42 em, collection and
+  gallery over the search from 24 em, one column below. Document order is reading order.
+- **Proof.** Measured on `dev/app.html?scenario=large-library` with `getBoundingClientRect`, at the
+  top, a third of the way and the end of the grid: the three controls share top and bottom at 1280
+  and 1440 px and at 1920 px with 150 % text; the preview stays at the context bar's bottom and
+  fits at 1280 × 560, 1280 × 720, 1440 × 900 and 1920 × 640 at 150 %; the compact bar stays pinned
+  at 280 to 1440 px; no scrolling box, no horizontal overflow.
+
+### D-141 — One modal behaviour: scroll lock, overlay scroll, backdrop close, focus return
+
+**Status: Accepted (wave U1, item 1.3, audit item A-4, conflict C-2).**
+
+- `components/scrollLock.ts`: one counted lock. The first dialog sets `overflow: hidden` on
+  `<html>` (and `scrollbar-gutter: stable` only when the page shows a scrollbar, so nothing jumps);
+  the last one to close restores the previous values and the scroll position. Nested dialogs are
+  counted; a release is idempotent.
+- `useModalDialog(open, onDismiss)` is the only caller of `showModal()`: it takes the lock, puts the
+  layer back at its top, routes Escape and a backdrop click to `onDismiss`, and gives the focus back
+  to the element that had it at opening. `ConfirmDialog` no longer duplicates it; `ShortcutsHelp`
+  uses it too. A backdrop click is a press and a release both on the layer: a drag that starts in
+  the box does not close it.
+- The browser may close a modal dialog by itself (Chromium's close watcher: a second Escape
+  without user activation in between, with no cancellable `cancel`). `useModalDialog` listens to
+  the native `close` event: `onDismiss` may return `false` to refuse (a busy `ConfirmDialog` does),
+  and the dialog is then reopened with `showModal()`; otherwise it closes through the usual path, so
+  the open state, the scroll lock and the focus return stay consistent. Checked by a layout case
+  (Escape twice during the busy confirmation).
+- The `<dialog>` is a full-window transparent layer and the box is `.mas-dialog__panel`. The layer
+  scrolls only when the box is taller than the window (short window, 150 % text): the dialog then
+  replaces the page, it is not a frame inside it, and the page behind is locked. The old placement
+  at `scrollY + 16` (`data-tall`) is removed.
+- The shortcuts flow in CSS columns (a group is never cut), so the whole list fits a 1024 × 640
+  window at 100 % text. Keycap names are English. No focus indicator anywhere (owner's rule).
+- **Consequence**: any new modal uses `useModalDialog` and puts its box in `.mas-dialog__panel`.
+
+### D-142 — Snapshots reach the window, marked not supported until U4
+
+**Status: Accepted (wave U1, item 1.6, audit item A-1).**
+
+- The engine's `versions.list` (`apps/desktop/src/engine/catalogCommands.ts`) selects the releases
+  **and** the snapshots of Mojang's manifest, plus every version an agent is built for. Before, it
+  selected the releases only, so the "show snapshots" preference filtered a list that never held
+  one.
+- The window keeps its filters: snapshots appear in Versions and in the wizard only with "show
+  snapshots", and a snapshot without an agent shows the existing "not supported" badge, which is
+  true until U4 (version support model, snapshot agents).
+- **Rejected**: hiding snapshots until U4 (the setting would keep showing nothing), and a status
+  model now (U4 replaces the boolean `supported`).
 
 ---
 
@@ -3040,11 +3241,11 @@ versions: `package.json` and `package-lock.json` (pinned versions, no `^`).
 | electron-builder / electron-updater | 26 / 6.8 | 26.18.0 / 6.8.11 — wave 10 | Launcher |
 | React | 19 | 19.3.1 (`react`, `react-dom`), `@types/react` 19.3.0, `eslint-plugin-react-hooks` 7.1.1 — wave 07 | Launcher |
 | Tailwind CSS | 4 | 4.3.5 (`tailwindcss`, `@tailwindcss/vite`) — wave 07 | Launcher |
-| vitest / `@vitest/coverage-v8` | 5 | 5.1.2 / 5.1.2; removed with the tests (D-137) | Launcher |
+| vitest / `@vitest/coverage-v8` | 5 | 5.1.2 / 5.1.2; removed with the tests (D-137); back as **4.1.12** without coverage in wave U1 (D-138), chosen to share Vite 7 with the application | Launcher |
 | zod | 4 | 4.6.7 | Launcher |
 | ESLint / typescript-eslint / `@eslint/js` | | 10.16.0 / 8.74.0 / 10.0.1 | Wave 00 |
 | Prettier | | 3.10.1 | Wave 00 |
-| Playwright (`@playwright/test`) | | 1.65.1, with Chrome or Edge installed for `test:ui` (D-78) — wave 07; removed with the tests (D-137) | Wave 07 |
+| Playwright (`@playwright/test`) | | 1.65.1, with Chrome or Edge installed for `test:ui` (D-78) — wave 07; removed with the tests (D-137); back as **1.65.1** in wave U1 for the layout checks, driving the installed Edge (D-138; 1.65.2 set aside by D-77) | Wave 07 |
 | i18next / react-i18next | 26 / 17 | 26.7.2 / 17.1.13 — wave 07 | Launcher |
 | `@xmcl/core` / `@xmcl/installer` | 2.15 / 6.1 | 2.16.3 / 6.3.7, `@xmcl/unzip` forced to 2.1.2 (2.2.0 published broken) — wave 01 prototype; wave 02: only `@xmcl/core` 2.16.3 remains, `@xmcl/installer` removed from the engine (D-05) | Launcher |
 | `yauzl` / `@types/yauzl` | | 3.4.0 / 3.4.0: safe archive reading (`platform/archive.ts`) — wave 02 | Wave 02 |

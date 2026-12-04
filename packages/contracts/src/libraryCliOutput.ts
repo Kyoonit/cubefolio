@@ -146,6 +146,9 @@ export const CollectionRenameSchema = z
     schema: schemaVersion,
     library: libraryPath,
     previousName: nonEmpty,
+    /** The folder before and after the rename (D-139); the same when the folder kept its name. */
+    previousPath: CollectionPathSchema,
+    path: CollectionPathSchema,
     collection: CollectionManifestSchema,
   })
   .meta({ title: 'mas collection rename', description: 'Output of `mas collection rename --json`.' })

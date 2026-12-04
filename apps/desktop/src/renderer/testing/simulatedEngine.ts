@@ -22,7 +22,13 @@ import {
   type MasBridge,
   type OperationSnapshot,
 } from '@mas/contracts/ipc'
-import { CLI_OUTPUT_SCHEMA_VERSION, type HistorySummaryCode, type HistorySummaryParams } from '@mas/contracts'
+import {
+  CLI_OUTPUT_SCHEMA_VERSION,
+  collectionFolderKey,
+  collectionFolderName,
+  type HistorySummaryCode,
+  type HistorySummaryParams,
+} from '@mas/contracts'
 import { describeValidationError } from '../ipc/ipcClient.ts'
 import { PRODUCT } from '../../shared/product.ts'
 import { type ImageUrls } from '../ipc/imageUrls.ts'
@@ -41,6 +47,7 @@ import {
   cacheDetailOf,
   collectionDir,
   detailOf,
+  folderOf,
   idFromName,
   isoSecond,
   join,
@@ -214,6 +221,43 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     [...running.values()].some(
       (operation) => operation.snapshot.collectionId === id && operation.snapshot.kind !== 'export',
     )
+
+  /** The folders in use under collections/ (case ignored), the one of `except` left out. */
+  function usedFolders(except: string | null): Set<string> {
+    const lib = library()
+    const used = new Set<string>()
+    for (const item of lib.collections) if (item.id !== except) used.add(collectionFolderKey(folderOf(item)))
+    for (const orphan of lib.orphans) used.add(collectionFolderKey(orphan.split('/').pop() ?? orphan))
+    return used
+  }
+
+  /** What `collections.checkName` answers (core library/folders.ts): the folder, whether it is free, a free name to use. */
+  function checkName(name: string, id: string | null) {
+    const trimmed = name.trim()
+    const folder = collectionFolderName(trimmed)
+    const current = id === null ? null : folderOf(find(id))
+    const unchanged = current !== null && collectionFolderKey(current) === collectionFolderKey(folder)
+    const used = usedFolders(id)
+    const free = unchanged || !used.has(collectionFolderKey(folder))
+    let suggestion: string | null = null
+    if (!free) {
+      for (let n = 2; suggestion === null; n += 1) {
+        const candidate = `${trimmed} (${n})`
+        if (!used.has(collectionFolderKey(collectionFolderName(candidate)))) suggestion = candidate
+      }
+    }
+    const shown = unchanged && current !== null ? current : folder
+    return { name: trimmed, path: `collections/${shown}`, unchanged, free, suggestion }
+  }
+
+  function refuseTakenName(name: string, id: string | null): void {
+    const check = checkName(name, id)
+    if (check.free) return
+    throw new SimError(
+      'name-taken',
+      `The folder "${check.path}" is used already by another collection or folder: use "${check.suggestion ?? ''}".`,
+    )
+  }
 
   function refuseBusy(id: string | null): void {
     if (id !== null && busyOn(id)) throw new SimError('busy', `An operation already runs on "${id}".`)
@@ -578,7 +622,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         case 'library':
           return { path: libraryDir() }
         case 'collection':
-          return { path: collectionDir(libraryDir(), find(collectionId ?? '').id) }
+          return { path: collectionDir(libraryDir(), folderOf(find(collectionId ?? ''))) }
         case 'logs':
           return { path: join(DATA_DIR, 'logs') }
         case 'data':
@@ -620,6 +664,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       const taken = lib.collections.map((item) => item.id)
       if (id !== undefined && taken.includes(id))
         throw new SimError('already-exists', `A collection "${id}" exists already.`)
+      refuseTakenName(name, null)
       if (!CATALOG.some((entry) => entry.id === minecraftVersion)) {
         throw new SimError('invalid-input', `${minecraftVersion} is not a version of the catalog.`)
       }
@@ -627,6 +672,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       const collection: SimCollection = {
         id: id ?? idFromName(name, taken),
         name,
+        folder: collectionFolderName(name),
         kind,
         frozen: false,
         minecraftVersion,
@@ -654,23 +700,37 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       return {
         schema: CLI_OUTPUT_SCHEMA_VERSION,
         library: libraryDir(),
-        dir: collectionDir(libraryDir(), collection.id),
+        dir: collectionDir(libraryDir(), folderOf(collection)),
         collection: manifestOf(collection),
         warnings,
       }
     },
+    'collections.checkName': ({ id, name }) => checkName(name, id ?? null),
     'collections.rename': ({ id, name }) => {
       const collection = open(id)
       if (collection.frozen) throw new SimError('frozen', `The collection "${id}" is frozen: read and verify only.`)
       refuseBusy(id)
+      const previousPath = `collections/${folderOf(collection)}`
+      const check = checkName(name, id)
+      if (!check.free) refuseTakenName(name, id)
+      if (collection.renameRefusal !== undefined && !check.unchanged) {
+        throw new SimError(
+          collection.renameRefusal,
+          `Windows keeps a file of "${previousPath}" open: nothing was changed.`,
+          'EBUSY: resource busy or locked, rename',
+        )
+      }
       const previousName = collection.name
       collection.name = name
+      collection.folder = check.path.slice('collections/'.length)
       history(collection, 'rename', `Renamed from "${previousName}".`, null)
       changed([id])
       return {
         schema: CLI_OUTPUT_SCHEMA_VERSION,
         library: libraryDir(),
         previousName,
+        previousPath,
+        path: check.path,
         collection: manifestOf(collection),
       }
     },
@@ -680,10 +740,12 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       const taken = lib.collections.map((item) => item.id)
       const copyId = newId ?? idFromName(name, taken)
       if (taken.includes(copyId)) throw new SimError('already-exists', `A collection "${copyId}" exists already.`)
+      refuseTakenName(name, null)
       const copy: SimCollection = {
         ...source,
         id: copyId,
         name,
+        folder: collectionFolderName(name),
         frozen: source.revision > 0 && (source.kind === 'historical' || (source.kind === 'custom' && source.frozen)),
         createdAt: isoSecond(now()),
         transactionOpen: false,
@@ -694,6 +756,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         reports: [...source.reports],
         history: [],
       }
+      delete copy.renameRefusal
       history(copy, 'duplicate', `Copied from "${id}".`, null)
       lib.collections.push(copy)
       changed([copyId])
@@ -701,7 +764,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         schema: CLI_OUTPUT_SCHEMA_VERSION,
         library: libraryDir(),
         source: id,
-        dir: collectionDir(libraryDir(), copyId),
+        dir: collectionDir(libraryDir(), folderOf(copy)),
         collection: manifestOf(copy),
       }
     },

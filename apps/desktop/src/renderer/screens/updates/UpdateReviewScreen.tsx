@@ -4,6 +4,7 @@
 // keyboard (A, R, S, ←/→, U or Ctrl+Z) or by mouse; grouped actions are confirmed first. Decisions go
 // through the engine (decisionsStore): a refused one is said with its message. LIBRARY/ is never
 // touched here; the end of the review leads to the integration.
+import { breakable } from '../../components/BreakableText.tsx'
 import { type RouteOf } from '../../navigation/navigation.ts'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Keyboard, ListChecks, SkipForward, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -417,7 +418,7 @@ function EntryReview({
       </div>
       <Card>
         <div className="mas-updates-stack">
-          <p className="mas-card__title mas-page__mono mas-updates-wrap">{shown}</p>
+          <p className="mas-card__title mas-page__mono mas-updates-wrap">{breakable(shown)}</p>
           <div className="mas-chips">
             <StatusBadge status={classBadge(entry.class)}>{t(`plan.classBadge.${entry.class}`)}</StatusBadge>
             <StatusBadge status={decisionBadge(entry.decision)}>
@@ -432,12 +433,12 @@ function EntryReview({
             {name === null ? null : (
               <div className="mas-facts__pair">
                 <dt className="mas-facts__label">{t('review.facts.render')}</dt>
-                <dd className="mas-facts__value mas-page__mono">{name.render}</dd>
+                <dd className="mas-facts__value mas-page__mono">{breakable(name.render)}</dd>
               </div>
             )}
             <div className="mas-facts__pair">
               <dt className="mas-facts__label">{t('review.facts.path')}</dt>
-              <dd className="mas-facts__value mas-page__mono mas-updates-wrap">{entry.path}</dd>
+              <dd className="mas-facts__value mas-page__mono mas-updates-wrap">{breakable(entry.path)}</dd>
             </div>
             <div className="mas-facts__pair">
               <dt className="mas-facts__label">{t('review.facts.reasons')}</dt>

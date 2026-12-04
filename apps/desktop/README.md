@@ -133,8 +133,17 @@ The simulated engine's images are synthetic drawings, never a texture or a rende
 
 ## Tests
 
-The automated tests of the window (Vitest in `test/`, Playwright interface and end-to-end tests) were
-retired (D-137) and are archived in the private repository `Kyoonit/minecraft-asset-studio` (commit
-01b9ab9). The window is checked by hand on the development pages (`MAS_DEV_PAGE=components` and
-`MAS_DEV_PAGE=app`, on the simulated engine) and on the build on the fake agent
-(`electron-vite build --mode e2e`, written to `out-e2e/`). `npm run check` still runs lint and types.
+The large suites (Vitest, Playwright end-to-end tests on Electron) were retired (D-137) and are archived in
+the private repository `Kyoonit/minecraft-asset-studio` (commit 01b9ab9). A light local suite replaces them
+(D-138), run from the repository root with `npm test`:
+
+- `test/unit/` (Vitest, `npm run test:unit`): pure logic of the window, under plain Node.
+- `test/layout/` (Playwright, `npm run test:layout`): the development pages (`dev/components.html`,
+  `dev/app.html`, simulated engine) served by `vite.layout.config.ts` and driven in the installed Microsoft
+  Edge. They check the owner's rules at widths from 280 to 1440 px and at 150 % text: no internal scrolling, no
+  word broken across lines, no missing translation, no focus outline. A violation names the screen or component,
+  the width, the text size and the selector. Reports go to `test-results/` (ignored by Git); set
+  `MAS_LAYOUT_PORT` if port 5237 is taken.
+
+The window is still tried by hand on the build on the fake agent (`electron-vite build --mode e2e`, written to
+`out-e2e/`) and with the real game. `npm run check` runs lint and types.

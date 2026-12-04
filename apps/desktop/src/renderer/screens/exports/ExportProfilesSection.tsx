@@ -7,6 +7,7 @@ import { type IpcError } from '@mas/contracts/ipc'
 import { Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
@@ -55,7 +56,7 @@ export function ProfileRow({
           <span>{say(profileTitle(listed))}</span>
           {listed.builtIn ? <StatusBadge status="info">{t('settings.builtIn')}</StatusBadge> : null}
         </p>
-        <p className="mas-page__mono mas-page__muted">{listed.profile.name}</p>
+        <p className="mas-page__mono mas-page__muted">{breakable(listed.profile.name)}</p>
         {description === null ? null : <p className="mas-page__muted">{say(description)}</p>}
         <p className="mas-export-profile__facts">{profileFacts(listed.profile).map(say).join(' · ')}</p>
       </div>

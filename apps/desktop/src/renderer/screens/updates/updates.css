@@ -12,7 +12,6 @@
 
 /* A long key or path breaks instead of widening the page. */
 .mas-updates-wrap {
-  overflow-wrap: anywhere;
   min-inline-size: 0;
 }
 
@@ -32,7 +31,6 @@
   margin: 0;
   padding-inline-start: var(--mas-space-6);
   min-inline-size: 0;
-  overflow-wrap: anywhere;
 }
 
 /* What an integration changes, next to what it leaves alone; one under the other when narrow. */

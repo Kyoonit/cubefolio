@@ -7,6 +7,7 @@ import type { CollectionListView, CollectionStatus, LibraryStatus } from '@mas/c
 import {
   isPendingStaging,
   LibraryError,
+  libraryJournalProblem,
   listCollections,
   listStagedVersions,
   openLibrary,
@@ -14,6 +15,7 @@ import {
   readCollectionManifest,
   readLibraryManifest,
   recoverCollection,
+  recoverLibrary,
   safeJoin,
   type CollectionListing,
   type CollectionSummary,
@@ -32,7 +34,10 @@ function systemCode(error: unknown): string | null {
     : null
 }
 
-/** The state of the library folder, read only. */
+/**
+ * The state of the library folder, read only. A ready library carries a problem when a
+ * library-journal.json is left that blocks renames (D-139): what happened and what to do.
+ */
 export async function libraryStatusOf(root: string): Promise<LibraryStatus> {
   const status = (state: LibraryStatus['state'], problem: string | null, collections: number | null = null) => ({
     state,
@@ -50,7 +55,8 @@ export async function libraryStatusOf(root: string): Promise<LibraryStatus> {
   if (!info.isDirectory()) return status('unreadable', `${root} is a file, not a folder`)
   try {
     const manifest = await readLibraryManifest(root)
-    return status('ready', null, manifest.collections.length)
+    const journal = await libraryJournalProblem(root)
+    return status('ready', journal?.problem ?? null, manifest.collections.length)
   } catch (error) {
     if (error instanceof LibraryError && error.code === 'not-a-library') return status('not-initialized', null)
     if (error instanceof LibraryError && error.code === 'disk-unavailable') return status('missing', describe(error))
@@ -91,6 +97,30 @@ export async function recoverOpenJournals(ctx: EngineContext, root: string): Pro
   return listCollections(root)
 }
 
+/**
+ * Finishes or undoes the rename an interruption cut (D-139), before the library is read, and logs
+ * what it did. A `failed` recovery (neither finishable nor undoable) leaves the journal and the
+ * collection concerned shows a problem: it never keeps the window from opening the library.
+ */
+export async function recoverRename(ctx: EngineContext, root: string): Promise<void> {
+  try {
+    const result = await recoverLibrary(root, { now: () => ctx.now() })
+    if (result.action === 'none') return
+    const where = result.collectionId === null ? 'the library' : `the collection "${result.collectionId}"`
+    const why = result.reason === null ? '' : `: ${result.reason}`
+    if (result.action === 'failed') {
+      ctx.log(`an interrupted rename of ${where} can be neither finished nor undone, it is left as it is${why}`)
+    } else if (result.action === 'skipped-locked') {
+      ctx.log(`an interrupted rename of ${where} is left to the process that holds it`)
+    } else {
+      ctx.log(`an interrupted rename of ${where} was ${result.action === 'finished' ? 'finished' : 'undone'}${why}`)
+      ctx.emit('library.changed', { collectionIds: result.collectionId === null ? [] : [result.collectionId] })
+    }
+  } catch (error) {
+    ctx.log('the journal of an interrupted rename could not be handled: the library opens as it is', error)
+  }
+}
+
 export interface OpenedLibrary {
   readonly root: string
   readonly library: LibraryHandle
@@ -98,15 +128,10 @@ export interface OpenedLibrary {
 }
 
 /**
- * The library of the settings, ready to be read and written: `library-missing` when its folder does
- * not exist, `library-not-initialized` when it holds no library.json, the error of core when
- * library.json cannot be read. Open transactions are recovered first, unless `recover` is false
- * (a verification reports them instead).
+ * The folder of the library of the settings, once it holds a library: `library-missing` when the
+ * folder does not exist, `library-not-initialized` when it holds no library.json. Read only.
  */
-export async function openReadyLibrary(
-  ctx: EngineContext,
-  options: { recover?: boolean } = {},
-): Promise<OpenedLibrary> {
+export async function readyLibraryRoot(ctx: EngineContext): Promise<string> {
   const root = (await ctx.locations()).paths.libraryDir.path
   const status = await libraryStatusOf(root)
   if (status.state === 'missing') {
@@ -122,8 +147,25 @@ export async function openReadyLibrary(
       `${root} holds no library: create one there or choose another folder`,
     )
   }
-  // Unreadable: openLibrary throws the error of core (invalid-manifest, newer-format…).
-  const library = await openLibrary(root)
+  return root
+}
+
+/**
+ * The library of the settings, ready to be read and written (refusals of readyLibraryRoot, then the
+ * error of core when library.json cannot be read). Open transactions and a cut folder rename are
+ * recovered first, logged and announced by `library.changed`, unless `recover` is false: then
+ * nothing is written at all (a verification, a report or a setting reports them instead).
+ */
+export async function openReadyLibrary(
+  ctx: EngineContext,
+  options: { recover?: boolean } = {},
+): Promise<OpenedLibrary> {
+  const root = await readyLibraryRoot(ctx)
+  // A rename of this engine holds its collection: its journal is its own, not one to recover.
+  if (options.recover !== false && !ctx.operations.holdsAny()) await recoverRename(ctx, root)
+  // Unreadable: openLibrary throws the error of core (invalid-manifest, newer-format…). The
+  // recovery is the one above, never a silent one in core.
+  const library = await openLibrary(root, { recover: false })
   const listing = options.recover === false ? await listCollections(root) : await recoverOpenJournals(ctx, root)
   return { root, library, listing }
 }

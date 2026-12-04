@@ -1,8 +1,12 @@
-// A list of records: a table while its container is wide enough, a stack of cards below that (a
-// container query, so it also stacks at 150 % text). It never scrolls sideways: cells wrap. A row
-// opens through a real button in its primary cell, so the keyboard reaches it; the whole row is the
-// click target. A long list is paged by the screen (no internal scrolling).
-import { type ReactNode } from 'react'
+// A list of records: a table while it fits its container, a stack of cards otherwise. "Fits" is
+// measured, not guessed: the table needs at least its longest word per column (a word never splits
+// over two lines, docs/UI_DESIGN.md), so the list becomes cards when the table, laid out at its
+// narrowest, is still wider than its container, or when the container is under the breakpoint of
+// `stackBelow` (in em, so 150 % text stacks sooner). It never scrolls sideways. A row opens through
+// a real button in its primary cell, so the keyboard reaches it; the whole row is the click target.
+// A long list is paged by the screen (no internal scrolling).
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { breakable } from './BreakableText.tsx'
 import { classNames } from './classNames.ts'
 
 export interface DataColumn<R> {
@@ -26,8 +30,54 @@ export interface DataListProps<R> {
   readonly rowKey: (row: R) => string
   readonly onOpen?: (row: R) => void
   readonly selectedKey?: string | null
-  /** Container width under which rows become cards. More columns need a wider breakpoint. */
+  /** Container width (em) under which rows become cards even when the table would fit. */
   readonly stackBelow?: 'sm' | 'md' | 'lg'
+}
+
+const STACK_BELOW_EM = { sm: 30, md: 44, lg: 58 } as const
+
+export type DataListLayout = 'table' | 'cards'
+
+/** Cards when the container is under the breakpoint, or when the table is wider than the container. */
+export function dataListLayout(containerWidth: number, breakpoint: number, tableWidth: number): DataListLayout {
+  return containerWidth < breakpoint || tableWidth > containerWidth + 0.5 ? 'cards' : 'table'
+}
+
+/** Lays the list out as a table, measures it, then keeps the table or switches to cards (no paint between). */
+function fitLayout(list: HTMLElement, table: HTMLElement, stackBelow: keyof typeof STACK_BELOW_EM): void {
+  list.dataset['layout'] = 'table'
+  const width = list.clientWidth
+  const breakpoint = STACK_BELOW_EM[stackBelow] * Number.parseFloat(getComputedStyle(list).fontSize)
+  list.dataset['layout'] = dataListLayout(width, breakpoint, table.getBoundingClientRect().width)
+}
+
+function useFittedLayout(stackBelow: keyof typeof STACK_BELOW_EM) {
+  const listRef = useRef<HTMLDivElement>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
+  // Every render (rows and columns change the table's narrowest width), before the browser paints.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const table = tableRef.current
+    if (list !== null && table !== null) fitLayout(list, table, stackBelow)
+  })
+  // Later changes of width or text size: measured in the next frame (a change made inside the
+  // observer's callback would resize what it observes).
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const table = tableRef.current
+    if (list === null || table === null || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => fitLayout(list, table, stackBelow))
+    })
+    observer.observe(list)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [stackBelow])
+  return { listRef, tableRef }
 }
 
 export function DataList<R>({
@@ -39,9 +89,10 @@ export function DataList<R>({
   selectedKey = null,
   stackBelow = 'md',
 }: DataListProps<R>) {
+  const { listRef, tableRef } = useFittedLayout(stackBelow)
   return (
-    <div className={classNames('mas-datalist', `mas-datalist--stack-${stackBelow}`)}>
-      <table className="mas-datalist__table">
+    <div ref={listRef} className="mas-datalist">
+      <table ref={tableRef} className="mas-datalist__table">
         <caption className="mas-visually-hidden">{caption}</caption>
         <thead className="mas-datalist__head">
           <tr>
@@ -86,6 +137,8 @@ export function DataList<R>({
                         >
                           {column.cell(row)}
                         </button>
+                      ) : column.mono === true ? (
+                        breakable(column.cell(row))
                       ) : (
                         column.cell(row)
                       )}

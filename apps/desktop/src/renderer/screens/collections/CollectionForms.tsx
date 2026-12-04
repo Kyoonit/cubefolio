@@ -9,6 +9,7 @@ import { TextField } from '../../components/TextField.tsx'
 import { useNavigation } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
 import { useStore } from '../../state/useStore.ts'
+import { FolderPreview, useFolderCheck } from './FolderPreview.tsx'
 import { Card } from './PageParts.tsx'
 import { errorProps } from './errorProps.ts'
 import './screens.css'
@@ -41,7 +42,8 @@ export function RenameForm({
   const [value, setValue] = useState(name)
   const [error, setError] = useState<IpcError | null>(null)
   const trimmed = value.trim()
-  const invalid = trimmed === '' || trimmed.length > 200
+  const folder = useFolderCheck(id, value)
+  const invalid = trimmed === '' || trimmed.length > 200 || folder.taken
   const submit = async () => {
     if (invalid || trimmed === name) return
     const outcome = await app.collections.rename(id, trimmed)
@@ -62,7 +64,12 @@ export function RenameForm({
           label={t('forms.rename.name')}
           value={value}
           onChange={setValue}
-          hint={t('forms.rename.hint')}
+          hint={
+            <>
+              {t('forms.rename.hint')}
+              <FolderPreview folder={folder} onUse={setValue} />
+            </>
+          }
           {...(trimmed === '' ? { error: t('wizard.errors.nameMissing') } : {})}
           required
         />
@@ -102,7 +109,8 @@ export function DuplicateForm({
   const proposed = trimmed === '' ? '' : suggestId(trimmed, taken)
   const chosenId = newId.trim()
   const idTaken = chosenId !== '' && taken.has(chosenId.toLowerCase())
-  const invalid = trimmed === '' || trimmed.length > 200 || idTaken
+  const folder = useFolderCheck(undefined, value)
+  const invalid = trimmed === '' || trimmed.length > 200 || idTaken || folder.taken
   const submit = async () => {
     if (invalid) return
     const outcome = await app.collections.duplicate(id, trimmed, chosenId === '' ? proposed : chosenId)
@@ -125,6 +133,7 @@ export function DuplicateForm({
             label={t('forms.duplicate.name')}
             value={value}
             onChange={setValue}
+            hint={<FolderPreview folder={folder} onUse={setValue} />}
             {...(trimmed === '' ? { error: t('wizard.errors.nameMissing') } : {})}
             required
           />

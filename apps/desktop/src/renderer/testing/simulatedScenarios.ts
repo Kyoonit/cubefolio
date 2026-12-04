@@ -2,6 +2,7 @@
 // window. The test and demonstration entry points read the name in `?scenario=`. Indexes, plans and
 // reports are built on first use (simulatedIndex.ts), so that even the large libraries start at once.
 import {
+  collectionFolderName,
   DEFAULT_COLLECTION_PROFILE,
   SETTINGS_SCHEMA_VERSION,
   type CollectionKind,
@@ -514,7 +515,12 @@ function populatedLibrary(): SimLibrary {
     createdAt: '2026-10-20T10:00:00Z',
   })
   broken.problem = 'collection.json cannot be read: Unexpected end of JSON input (position 214).'
-  return { collections: [current, legacy, plants, empty, snapshot, broken], orphans: [] }
+  const collections = [current, legacy, plants, empty, snapshot, broken]
+  // The folder follows the name (D-139): typing the name of another collection shows a taken folder.
+  for (const item of collections) item.folder = collectionFolderName(item.name)
+  // Windows keeps a file of this one open (an Explorer window): its rename is always refused.
+  snapshot.renameRefusal = 'folder-in-use'
+  return { collections, orphans: [] }
 }
 
 /** The journal of the generation of icons-26.3 that failed this morning. */

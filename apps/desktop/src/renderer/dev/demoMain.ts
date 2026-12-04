@@ -19,14 +19,13 @@ if (options.text === '150') document.documentElement.style.fontSize = '150%'
 
 const missing: string[] = []
 const i18n = createI18n({
-  language: 'en',
   translations: mergeResources(
     APP_RESOURCES,
-    buildResources(import.meta.glob<unknown>('./locales/*/*.json', { eager: true, import: 'default' })),
+    buildResources(import.meta.glob<unknown>('./locales/en/*.json', { eager: true, import: 'default' })),
   ),
-  onMissingKey: (language, namespace, key) => {
-    missing.push(`${language}:${namespace}:${key}`)
-    console.error(`Missing translation ${namespace}:${key} (${language})`)
+  onMissingKey: (namespace, key) => {
+    missing.push(`${namespace}:${key}`)
+    console.error(`Missing translation ${namespace}:${key}`)
   },
 })
 // Read by the browser check of the page.

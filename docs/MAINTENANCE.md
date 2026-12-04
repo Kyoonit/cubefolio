@@ -12,7 +12,7 @@ The `npm run mas -- …` commands run the `mas` command line from the repository
 with the installer). Without the `--library` option, it uses the library from `MAS_LIBRARY_DIR`,
 otherwise the one from the application's settings. The commands that launch the real game
 (`session smoke`, `render run`, `bench render`) and the manual trial of the installed application
-run locally only, one run at a time. There are no automated tests any more: they are retired
+run locally only, one run at a time. The automated tests are a light local suite (`npm test`, D-138): the old suites are retired
 ([D-137](TECHNICAL_DECISIONS.md#d-137--one-tree-the-project-folder-is-the-public-repository-the-tests-are-retired)).
 What replaces them is `npm run check`, the agent build, the package checks and a look at the
 rendered images.
@@ -328,9 +328,11 @@ In the application, the same verification runs from **Reports → Verify the lib
 running (`mas library verify` reports no open transaction; `mas collection list` replays one left
 open), copy the whole library folder to another disk, then verify the copy
 (`npm run mas -- library verify --library <copy>`). A collection is self-contained: its folder
-(`collections/<id>/`) is enough, provided `library.json`, which declares it, is kept too. Never
-empty a collection's `TEMP/` while `METADATA/journal.json` exists: it holds the copies that make
-recovery possible. To restore: put the folder back, point the commands at it (`--library`,
+(`collections/<folder>/`, named after the collection since `library.json` 1.1, D-139) is enough,
+provided `library.json`, which declares it, is kept too. Never empty a collection's `TEMP/` while
+`METADATA/journal.json` exists, and never copy a library while `library-journal.json` sits at its
+root (a folder rename in progress or cut: open the library once so that it is finished or undone):
+they hold what makes recovery possible. To restore: put the folder back, point the commands at it (`--library`,
 `MAS_LIBRARY_DIR`, or Settings → Library in the application), run `mas collection list` (which
 resumes a transaction left open), then `mas library verify`.
 

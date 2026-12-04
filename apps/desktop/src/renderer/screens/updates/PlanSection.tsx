@@ -5,6 +5,7 @@ import { type UpdateShowOutput } from '@mas/contracts'
 import { ListChecks } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { DataList, type DataColumn } from '../../components/DataList.tsx'
 import { Pagination } from '../../components/Pagination.tsx'
@@ -69,7 +70,7 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
     const name = entryName(entry.key)
     return (
       <span className="mas-cell-stack">
-        <span className="mas-page__mono">{name === null ? entry.key : name.id}</span>
+        <span className="mas-page__mono">{breakable(name === null ? entry.key : name.id)}</span>
         {name?.variant === null || name === null ? null : (
           <span className="mas-page__muted">{t('plan.variant', { variant: name.variant })}</span>
         )}
@@ -179,7 +180,7 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
         <Banner tone="warning" heading={t('controlSample.title')}>
           <p className="mas-page__text">{t(sample.key, sample.values)}</p>
           <p className="mas-page__mono mas-updates-wrap">
-            {formatList(language, plan.controlSample.mismatches.slice(0, SAMPLE_NAMES))}
+            {breakable(formatList(language, plan.controlSample.mismatches.slice(0, SAMPLE_NAMES)))}
             {plan.controlSample.mismatches.length > SAMPLE_NAMES
               ? ` ${t('controlSample.more', { count: plan.controlSample.mismatches.length - SAMPLE_NAMES })}`
               : null}

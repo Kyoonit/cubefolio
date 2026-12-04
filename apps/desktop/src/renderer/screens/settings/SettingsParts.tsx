@@ -4,6 +4,7 @@
 import { type FolderTarget, type IpcError } from '@mas/contracts/ipc'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { breakable } from '../../components/BreakableText.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { useAppState } from '../../state/appStateContext.ts'
 import { errorDetail, errorMessage } from '../../shell/errors.ts'
@@ -57,7 +58,9 @@ export function SettingRow({
             {label}
           </label>
         )}
-        {hint === undefined ? null : <p className={mono ? 'mas-row__hint mas-mono' : 'mas-row__hint'}>{hint}</p>}
+        {hint === undefined ? null : (
+          <p className={mono ? 'mas-row__hint mas-mono' : 'mas-row__hint'}>{mono ? breakable(hint) : hint}</p>
+        )}
       </div>
       {children === undefined ? null : <div className="mas-row__control">{children}</div>}
     </div>

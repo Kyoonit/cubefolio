@@ -1,6 +1,7 @@
 {
   "title": "Dashboard",
   "description": "Where your library stands, and what to do next.",
+  "libraryProblem": "The library needs your attention",
   "main": {
     "loading": "Reading the library",
     "untouched": "Nothing was changed.",

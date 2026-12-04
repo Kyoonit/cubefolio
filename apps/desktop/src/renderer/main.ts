@@ -12,8 +12,7 @@ if (container === null) throw new Error('index.html must hold <div id="root"></d
 
 const options: MountOptions = import.meta.env.DEV
   ? {
-      onMissingKey: (language, namespace, key) =>
-        console.error(`Missing translation ${namespace}:${key} (${language})`),
+      onMissingKey: (namespace, key) => console.error(`Missing translation ${namespace}:${key}`),
     }
   : {}
 

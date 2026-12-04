@@ -143,14 +143,9 @@ export function setId(draft: WizardDraft, id: string, taken: ReadonlySet<string>
   return { ...draft, id: id.trim(), idEdited: true }
 }
 
-/** Ids and folder names used in the library, lower case, as the engine compares them. */
-export function takenIdsOf(rows: readonly { readonly id: string; readonly collection: { readonly path: string } }[]) {
-  const taken = new Set<string>()
-  for (const row of rows) {
-    taken.add(row.id.toLowerCase())
-    taken.add((row.collection.path.split('/').pop() ?? row.collection.path).toLowerCase())
-  }
-  return taken
+/** Ids used in the library, lower case, as the engine compares them (the folder follows the name, D-139). */
+export function takenIdsOf(rows: readonly { readonly id: string }[]) {
+  return new Set(rows.map((row) => row.id.toLowerCase()))
 }
 
 // ---- versions of the catalog

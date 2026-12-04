@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PRODUCT } from '../../../shared/product.ts'
+import { BreakableText } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { Checkbox } from '../../components/Checkbox.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
@@ -145,7 +146,9 @@ function LibrarySection({ view }: { readonly view: SettingsView }) {
 
   return (
     <SettingsSection id="library" title={t('library.title')} description={t('library.description')}>
-      <p className="mas-panel__path">{path}</p>
+      <p className="mas-panel__path">
+        <BreakableText text={path} />
+      </p>
       <div className="mas-panel__actions">
         <StatusBadge status={badge.status}>
           {badge.count === undefined ? t(`shell:${badge.key}`) : t(`shell:${badge.key}`, { count: badge.count })}
