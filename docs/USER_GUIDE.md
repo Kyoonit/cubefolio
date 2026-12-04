@@ -381,7 +381,7 @@ Everything is set in **Settings → Updates**.
 
 | Setting | Default | Effect |
 |---|---|---|
-| **Channel**: **Stable** or **Beta** | Stable | Stable: tested versions only. Beta: pre-releases that come earlier and may be rough. |
+| **Channel**: **Stable** or **Beta** | The channel of your version: Beta for a pre-release (such as 1.0.0-beta.1), Stable otherwise | Stable: tested versions only. Beta: pre-releases that come earlier and may be rough. |
 | **Check for updates automatically** | On | About 10 seconds after start, then every 6 hours. Nothing is downloaded or installed by this. |
 | **Download updates automatically** | Off | The download starts as soon as a version is found. Installing always waits for your approval. |
 

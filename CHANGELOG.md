@@ -32,6 +32,9 @@ project's archived private repository.
   before it runs, as **Install and restart** already did.
 - An update that did not finish is reported at the next start, with what the installer wrote and
   a link to the release page. Your library, collections and settings are never touched.
+- Until you choose a channel, a pre-release (such as 1.0.0-beta.1) follows the **Beta** channel, so
+  that the next pre-releases are offered. A channel with no release yet now says so calmly instead
+  of "The list of releases could not be read".
 
 ### Removed
 

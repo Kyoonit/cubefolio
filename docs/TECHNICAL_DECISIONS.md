@@ -2143,6 +2143,19 @@ same commit. A fingerprint is never updated alone.
 - **Channels.** `stable` never offers a pre-release. Changing channel forgets what the old channel
   had offered or downloaded. There is no going back: a user who leaves `beta` for `stable` waits
   for a stable version higher than the one they have.
+- **Amended on 4 December 2026** (after wave U2, the owner's first update from a published
+  release): the default channel was `stable` for every version. An installed `1.0.0-beta.1` with no
+  channel chosen therefore asked GitHub for the latest stable release; there was none
+  (`ERR_UPDATER_NO_PUBLISHED_VERSIONS`), and the window showed "The list of releases could not be
+  read". Now:
+  - with no channel chosen, the channel is the installed version's (`defaultUpdateChannel` in
+    `packages/contracts/src/settings.ts`): `beta` for a pre-release, `stable` otherwise; the main
+    process and the window use the same function, and a channel the user chose always wins;
+  - a channel with no release at all is "nothing newer" (`isNothingPublished`, `updateErrors.ts`):
+    up to date, no error, no retry, no mirror; on `stable` with a pre-release installed the window
+    says "No stable version higher than … is published yet."
+  - **Rejected**: writing `beta` into `settings.json` at the first start (it would stay after the
+    move to a stable version, as if the user had chosen it); publishing stable versions only.
 
 ### D-103 — Test builds for updates
 

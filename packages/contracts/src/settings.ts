@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { ProfileRenderSchema } from './collection.ts'
 import { ExportProfileSchema, isBuiltInExportProfileName, MAX_PERSONAL_EXPORT_PROFILES } from './exportProfile.ts'
-import { UPDATE_CHANNELS } from './release.ts'
+import { channelOfVersion, UPDATE_CHANNELS, type UpdateChannel } from './release.ts'
 
 export const SETTINGS_FILE_NAME = 'settings.json'
 export const SETTINGS_SCHEMA_VERSION = 1
@@ -70,7 +70,8 @@ export type ExportSettings = z.infer<typeof ExportSettingsSchema>
 
 /**
  * Updates of the application (wave 10): automatic check (on by default), automatic download (off by
- * default) and channel (`stable` by default). Read by the main process through settings.get.
+ * default) and channel (by default the one of the installed version: see defaultUpdateChannel). Read
+ * by the main process through settings.get.
  */
 export const UpdateSettingsSchema = z.looseObject({
   autoCheck: z.boolean().optional(),
@@ -79,8 +80,16 @@ export const UpdateSettingsSchema = z.looseObject({
 })
 export type UpdateSettings = z.infer<typeof UpdateSettingsSchema>
 
-/** What an absent field of UpdateSettings means. */
-export const DEFAULT_UPDATE_SETTINGS = { autoCheck: true, autoDownload: false, channel: 'stable' } as const
+/** What an absent autoCheck or autoDownload means; an absent channel is defaultUpdateChannel(). */
+export const DEFAULT_UPDATE_SETTINGS = { autoCheck: true, autoDownload: false } as const
+
+/**
+ * The channel followed while the user has chosen none: `beta` for a pre-release (its next versions
+ * are pre-releases too, and the stable channel may offer none yet), `stable` otherwise.
+ */
+export function defaultUpdateChannel(installedVersion: string): UpdateChannel {
+  return channelOfVersion(installedVersion) === 'beta' ? 'beta' : 'stable'
+}
 
 /**
  * Light settings. Unknown fields are kept, so that an older tool never erases what a newer one
