@@ -284,13 +284,34 @@ above. Choosing two points opens their comparison.
 
 ### Versions
 
-- Stable versions (snapshots on request), each with its agent family or the reason why it is not
-  supported, its presence in the data folder, the space it takes and the collections that use it. The
-  latest stable is set apart, with the gap of each current collection.
-- Install, verify, remove from the cache. The catalogue holds several hundred versions: they are
-  shown twenty per page (`Pagination`), never in a scrolling frame.
-- Cache cleaning and operations that read the version store never run at the same time; the second is
-  refused with the reason (D-87).
+- Versions grouped by series (`SeriesSection`: name, versions listed, newest date, how many are
+  compared, "continued" or "continues" across pages) and dated, filtered by kind (all, stable,
+  snapshots) and by availability (all, supported, in the cache). The saved switch "Show the snapshots
+  by default" chooses the first kind (all, else stable); a kind chosen on the screen is not saved.
+- Each version (`VersionCard`) carries its support status and reason (`SupportStatus`, D-158: partial
+  names the renders proven, an agent error shows the engine's message whole), its presence in the data
+  folder, the space it takes and the collections that use it. Install is offered only to a supported
+  or partial version that is not complete in the cache. The latest stable is set apart, with the gap
+  of each current collection.
+- The last comparison of its assets (`VersionChanges`, D-159): the verdict badge, what it was compared
+  with and when, the files that can change an image and their groups, the other files, and the
+  signals of adaptation, said to be signals only. A version never compared offers **Check changes**;
+  a version the last check could not compare says why.
+- A check (one version, or **Check the series**: its releases and snapshots, 100 at most) is confirmed
+  first. The confirmation names what is compared with what (the version, or the series and its oldest
+  version with what it is compared with), what is downloaded from Mojang (the versions involved not in
+  the data folder yet, about 40 MB each, with the total) and what is not touched (collections and
+  images, nothing installed, started or rendered, the user's own Minecraft).
+- The check panel (`ScanPanel`): what was asked, then a progress bar with **Cancel the check** (the
+  results already made are kept), then what was compared and downloaded, the results by verdict, the
+  versions that could not be compared with the engine's reason, and **Put away**.
+- A check or an install that cannot start says why before the click: no attestation of ownership (a
+  banner leads to Settings), a cache cleaning running, a check already running, or an operation using
+  the version or the one it is compared with.
+- Verify, remove from the cache. The catalogue holds several hundred versions: they are shown twenty
+  per page (`Pagination`), never in a scrolling frame.
+- Cache cleaning and operations that read the version store (a check included) never run at the same
+  time; the second is refused with the reason (D-87).
 
 ### Reports and report
 

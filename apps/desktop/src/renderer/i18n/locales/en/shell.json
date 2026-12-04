@@ -63,11 +63,13 @@
       "preview": "Update preview",
       "regenerate": "Regeneration",
       "install": "Version installation",
-      "export": "Export"
+      "export": "Export",
+      "scan": "Asset change check"
     },
     "subject": {
       "library": "Library",
-      "dataFolder": "Data folder"
+      "dataFolder": "Data folder",
+      "versions": "Minecraft versions"
     },
     "stage": {
       "queued": "Waiting to start",
@@ -85,6 +87,10 @@
       "cleaning": "Cleaning",
       "stopping": "Stopping",
       "exporting": "Exporting"
+    },
+    "scanStage": {
+      "preparing": "Getting the game files",
+      "comparing": "Comparing each version with the one before it"
     }
   },
   "progress": {
@@ -95,7 +101,9 @@
       "files_one": "{{count, number}} file",
       "files_other": "{{count, number}} files",
       "collections_one": "{{count, number}} collection",
-      "collections_other": "{{count, number}} collections"
+      "collections_other": "{{count, number}} collections",
+      "versions_one": "{{count, number}} version",
+      "versions_other": "{{count, number}} versions"
     }
   },
   "recovery": {
@@ -139,6 +147,10 @@
       "preview": "The update is ready to be reviewed.",
       "regenerate": "The new renders are ready to be reviewed.",
       "install": "The version is installed and checked.",
+      "scan_one": "{{count, number}} version compared.",
+      "scan_other": "{{count, number}} versions compared.",
+      "scanFailed_one": "{{count, number}} version could not be compared ({{compared}} compared). Open Versions to see why.",
+      "scanFailed_other": "{{count, number}} versions could not be compared ({{compared}} compared). Open Versions to see why.",
       "export_one": "{{count, number}} element exported to {{destination}}.",
       "export_other": "{{count, number}} elements exported to {{destination}}."
     },

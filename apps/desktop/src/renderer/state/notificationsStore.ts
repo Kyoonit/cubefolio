@@ -41,11 +41,11 @@ export interface NotificationsStore extends ReadableStore<NotificationsStoreStat
   clear(): void
 }
 
-/** The tone of an operation that ended. */
+/** The tone of an operation that ended; a check that could not compare every version is a warning. */
 export function toneOfOperation(operation: OperationSnapshot): NotificationTone {
   switch (operation.state) {
     case 'succeeded':
-      return 'success'
+      return operation.kind === 'scan' && (operation.result?.failed.length ?? 0) > 0 ? 'warning' : 'success'
     case 'cancelled':
       return 'info'
     case 'interrupted':

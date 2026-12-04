@@ -87,7 +87,7 @@ The tree above is the target. What really exists (state of wave 05 for the rende
 |---|---|
 | `packages/contracts` | `agentProtocol` (envelope and fourteen messages: `hello`, `welcome`, `ready`, `heartbeat`, `log`, `error`, `shutdown`, `bye`, then `enumerate`, `inventory`, `render`, `rendered`, `failed`, `cancel`), `agentsManifest` (manifest of the built agents), `cliOutput` (`--json` outputs of the command line), `renderSettings`, `sessionManifest`, `visualExpectations`, `assetNaming`, `assetFormat` (format version number; contract 1.0 frozen in wave 09, D-97), `exportProfile`, `spriteSheets`, `exportManifest` and `exportCliOutput` (wave 09: export profiles, `sprites.json`, `export.json`, outputs of `mas export`), `doctor`, `settings` (including the licence attestation), `jsonSchemas`; JSON schemas generated in `schemas/` |
 | `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP); `minecraft` and `session` each have their own `README.md` |
-| `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status`, `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
+| `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status` (and `diff\|scan`, wave U4), `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
 | `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0, read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
 | `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`) |
 | `agents/adapters` | Six families (wave 05), each proved only on the versions of `agents/dist/agents.json`: `fabric-26` (26.2 and 26.3, one jar per version), `fabric-1.21.5-1.21.11` (1.21.11), `fabric-1.19.3-1.20.4` (1.20.1) and `fabric-1.15-1.16` (1.16.5) on Fabric; `legacy-1.9-1.12` (1.12.2) and `legacy-1.8` (1.8) on Ornithe. Icons, block views and entity portraits (`docs/VERSION_COMPATIBILITY.md`) |
@@ -149,15 +149,15 @@ engine process of the application.
 
 | Folder | Role | Main interfaces |
 |---|---|---|
-| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices` |
+| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process; version series, support status of a version and the files a comparison of assets needs (wave U4) | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices`; `versionSeries`, `supportOf`, `canRender`, `fetchVersionAssets` (wave U4) |
 | `session/` | Protocol server, handshake, session life cycle, launching the game with the agent, session logs (wave 02); render plan, job queue with back-pressure, quality checks, session manifest, resume and quarantine, visual expectations (wave 03) | `RenderSession`, `SessionLauncher`, `AgentLink`, `startAgentServer`, `createGameLauncher`; `planRender`, `runRender`, `checkRenderedFile`, `createManifestWriter`, `readSessionManifest`, `evaluateExpectations` (wave 03) |
-| `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06) | `openResourceReader`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint` |
+| `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06); comparison of the assets of two versions (`assetDiff.ts`, wave U4) | `openResourceReader`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint`; `visualPlaceOf`, `readAssetInventory`, `compareAssetInventories` (wave U4) |
 | `imaging/` | PNG reading and writing, pixel hash, image measurements, comparison of two images (pure functions); comparison of two PNG files and difference image (wave 06); reduction of an image to a maximum size, by area average in premultiplied alpha, without native dependency (`resize.ts`, wave 08, D-82); writing of a PNG in bands of rows for large sprite sheets (`pngStream.ts`, wave 09, D-91, Node only) | `decodePng`, `encodePng`, `pixelHash`, `imageStats`, `compareImages`, `silhouetteIoU`; `compareImageBuffers`, `differenceImage`; `resizeToFit`, `fittedSize`; `createPngStreamEncoder` |
 | `library/` | Library, collections, profiles, index, staging area, journal, verification (wave 06); search index of the explorer, in memory, one simple typo tolerated (`search.ts`, wave 08, D-83) | `initLibrary`, `openLibrary`, `createCollection`, `openCollection`, `runTransaction`, `recoverCollection`, `buildAssetIndex`, `verifyCollection`; `buildSearchIndex` |
 | `diff/` | Comparison of an enumeration with a collection, update plan, integration plan, reports (wave 06) | `planUpdate`, `applyRenderResults`, `applyDecisions`, `planIntegration`, `buildReport`, `renderReportHtml` |
 | `export/` | Exports of a collection to a self-contained folder or a ZIP file (wave 09, ASSET_FORMAT part C): provided and personal profiles, plan and writing, sizes without enlargement, the export's `index.json`, CSV, sprite sheets, HTML catalogue, streamed ZIP; described after the table | `listExportProfiles`, `findExportProfile`, `saveExportProfile`, `deleteExportProfile`, `planExport`, `runExport`, `exportDestination`, `ExportError`, `createZipWriter`, `buildSpriteSheets`, `csvText`, `catalogueHtml` |
 | `watch/` | Detection of a new Minecraft version (wave 06) | `checkLatestRelease` |
-| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath` |
+| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82); asset comparisons over files the caller fetches, and the file that keeps their results (`versionScan.ts`, wave U4) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath`; `diffVersions`, `scanVersions`, `readAssetChanges`, `saveAssetChange`, `currentAssetChange` (wave U4) |
 | `platform/` | Paths, settings, atomic writes, safe join of paths coming from outside, logging (wave 00); safe reading of archives, file locks, process tree (wave 02) | `resolvePaths`, `loadPaths`, `readSettings`, `atomicWriteFile`, `safeJoin`, `safeJoinReal`, `createLogger`, `extractArchive`, `readArchiveEntry`, `acquireLock`, `killProcessTree` |
 
 Allowed dependencies between folders (an arrow = "may import"):
@@ -440,20 +440,20 @@ wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `expor
 `testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
-**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 63 commands, each with a
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 66 commands, each with a
 request schema, a result schema and an owner (`main` for 17, including the six
-`appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2; `engine` for the other 46); 7 events (`engine.status`,
+`appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2; `engine` for the other 49); 7 events (`engine.status`,
 `operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
-`appUpdate.state`); 10 long operations
+`appUpdate.state`); 11 long operations
 (`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,
 `collections.verify`, `collections.regenerate`, `updates.preview`, `versions.install`,
-`cache.clean`, and `exports.run` since wave 09), which answer with an `op-…` identifier then each time send a complete
+`cache.clean`, `exports.run` since wave 09 and `versions.scan` since wave U4), which answer with an `op-…` identifier then each time send a complete
 snapshot; error codes (`{ code, message, detail? }`, those of core pass through unchanged). A
 new command is added to the contract first. Wave 08 added the commands of the explorer
 (`explorer.search`, `explorer.asset`, `explorer.across`, `thumbnails.ensure`), of updates
 (`updates.preview`, `updates.decide`, `updates.integrationSummary`, `collections.regenerate`), of the
 studio (`studio.status`, `studio.log`), of reports (`reports.list`, `reports.get`), of versions
-(`versions.install`, `versions.verify`), the paths (`paths.image`, `paths.report`,
+(`versions.install`, `versions.verify`; wave U4: `versions.scan`), the paths (`paths.image`, `paths.report`,
 `paths.session`) and, on the `main` side, `shell.openImage` and `shell.openReport` (schemas in
 `ipc/workflows.ts`).
 
@@ -541,6 +541,8 @@ Three distinct locations, never mixed.
                <sha256>.png                  of their source (wave 08, D-82); never in the library,
                                              never deleted automatically
   catalog\     version_manifest_v2.json      Copy of Mojang's version manifest (wave 02)
+               asset-changes.json            Results of the asset comparisons (wave U4)
+               asset-indexes\<sha1>.json     Asset indexes of the compared versions, by fingerprint
   logs\        main.log, main.1.log          Log of the main process and of the engine (D-109): 1 MiB, one previous file kept
 
 <Chosen library folder>\                     Default: Documents\Cubefolio Library

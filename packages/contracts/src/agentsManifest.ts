@@ -2,6 +2,7 @@
 // The engine chooses an agent only from this file, by exact game version (docs/TECHNICAL_DECISIONS.md,
 // D-28): never "the closest agent" (I-1).
 import { z } from 'zod'
+import { RENDER_TYPES } from './agentProtocol.ts'
 
 export const AGENTS_MANIFEST_FILE_NAME = 'agents.json'
 export const AGENTS_MANIFEST_SCHEMA_VERSION = 1
@@ -26,6 +27,15 @@ export const AgentEntrySchema = z.object({
   protocol: z.array(z.int().min(1)).min(1),
   /** Exact Minecraft versions this jar is built for: the "range" of the agent, spelled out. */
   gameVersions: z.array(z.string().min(1)).min(1),
+  /**
+   * Wave U4 (D-158): the render types proven by a real trial, when only some were. Absent: all three
+   * were proven (the rule of docs/VERSION_COMPATIBILITY.md, section 1).
+   */
+  coverage: z
+    .array(z.enum(RENDER_TYPES))
+    .min(1)
+    .refine((types) => new Set(types).size === types.length, 'coverage lists a render type twice')
+    .optional(),
   /** The loader and its pinned version. */
   loader: z.object({ kind: z.enum(AGENT_LOADERS), version: z.string().min(1) }),
   /** The jar, next to agents.json. */

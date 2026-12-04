@@ -26,7 +26,7 @@ import {
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
 import { isIntegrable, waitingPreview } from './collectionCommands.ts'
-import { assertVersionFree, startWithVersion } from './gameVersions.ts'
+import { assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
 import { pregenerateInBackground } from './explorerCommands.ts'
 import { collectionDir, openReadyLibrary, summaryOf } from './libraryAccess.ts'
 import { refreshKeptOutputs } from './exportCommands.ts'
@@ -97,7 +97,7 @@ export const collectionOperations = {
         'Minecraft: Java Edition is downloaded and launched only for people who own it: attest it first',
       )
     }
-    assertVersionFree(ctx, version, `generate "${id}"`, (kind) => kind === 'install')
+    assertVersionFree(ctx, version, `generate "${id}"`, downloadsVersion)
     const hasKeptOutputs = await collectionHasKeptOutputs(settings, root, id)
     const started = startWithVersion(ctx, version, {
       kind: 'generate',

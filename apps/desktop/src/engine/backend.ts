@@ -4,13 +4,16 @@
 // as the command line does (packages/cli/src/commands/game.ts, gameAccess.ts, versions.ts); the
 // test entry point (testing/) gives a fake game and an offline catalog instead. Wave 08: each game
 // session can be watched (the rendering studio), and a version can be installed or checked on its
-// own (the Versions screen), as `mas versions install` and `mas versions status --json` do.
+// own (the Versions screen), as `mas versions install` and `mas versions status --json` do. Wave U4:
+// the assets of versions are compared and the results kept, as `mas versions scan` does.
 import { readFile, stat } from 'node:fs/promises'
 import {
+  ASSET_CHANGES_FILE_NAME,
   CLI_OUTPUT_SCHEMA_VERSION,
   type AgentEntry,
   type InventoryEntry,
   type VersionInstall,
+  type VersionsScan,
   type VersionStatus,
 } from '@mas/contracts'
 import {
@@ -20,11 +23,14 @@ import {
   createMinecraftServices,
   createRenderSession,
   expectedFamily,
+  fetchVersionAssets,
   findVersion,
+  installStateOf,
   javaRequirementOf,
   prepareVersion,
   readCacheReport,
   safeJoin,
+  scanVersions,
   storePaths,
   UnknownVersionError,
   type AgentCatalog,
@@ -43,13 +49,15 @@ import {
   type RenderOutcome,
   type SessionEvents,
   type SessionReady,
+  type AssetComparisonPair,
   type VersionCatalog,
+  type VersionScanProgress,
 } from '@mas/core'
 
 /** The read-only side of the Minecraft services of one data folder. Nothing here downloads a game file. */
 export interface EngineServices {
   readonly catalog: Pick<VersionCatalog, 'load'>
-  readonly agents: Pick<AgentCatalog, 'agents' | 'notice' | 'supportedVersions'>
+  readonly agents: Pick<AgentCatalog, 'agents' | 'notice' | 'supportedVersions' | 'problemOf'>
   /** What the store holds for a version: its vanilla files only when no agent is built for it. */
   installStatus(version: string): Promise<InstallStatus>
 }
@@ -87,6 +95,16 @@ export interface InstallVersionRequest {
   readonly onProgress: (progress: DownloadProgress) => void
 }
 
+export interface ScanVersionsRequest {
+  readonly dataDir: string
+  /** The series asked for, or null when versions were named one by one. */
+  readonly series: string | null
+  /** The comparisons, oldest version first (versionSeries().scanPairs). */
+  readonly pairs: readonly AssetComparisonPair[]
+  readonly signal: AbortSignal
+  readonly onProgress: (progress: VersionScanProgress) => void
+}
+
 /** What `mas versions install --json` prints, without its schema number. */
 export type VersionInstalled = Omit<VersionInstall, 'schema'>
 
@@ -103,6 +121,12 @@ export interface EngineBackend {
    * `mas versions install` does (official hosts, verified files). Called only after the attestation.
    */
   installVersion(request: InstallVersionRequest): Promise<VersionInstalled>
+  /**
+   * Wave U4 (D-159): downloads what is missing of the version files, client jars and asset indexes
+   * (official hosts, verified), compares each pair and keeps each result in
+   * <data>/catalog/asset-changes.json. Called only after the attestation.
+   */
+  scanVersions(request: ScanVersionsRequest): Promise<VersionsScan>
   /** Wave 08: what of a version the data folder holds, as `mas versions status --json`. Downloads no game file. */
   versionStatus(dataDir: string, version: string, log: (message: string) => void): Promise<VersionStatus>
   readCacheReport(dataDir: string): Promise<CacheReport>
@@ -228,18 +252,6 @@ export function agentSummary(entry: AgentEntry): VersionInstalled['agent'] {
     renderRevision: entry.renderRevision,
     loader: { kind: entry.loader.kind, version: entry.loader.version },
   }
-}
-
-/** The install state of a version (the rule of `mas versions list` and `mas versions status`). */
-export function installStateOf(status: InstallStatus): VersionStatus['install']['state'] {
-  if (status.complete) return 'complete'
-  const some =
-    status.versionFile ||
-    status.clientJar ||
-    status.loaderProfile ||
-    (status.libraries?.present ?? 0) > 0 ||
-    (status.assets?.present ?? 0) > 0
-  return some ? 'partial' : 'absent'
 }
 
 /** `mas versions status --json` over the services of a data folder (packages/cli/src/commands/versions.ts). */
@@ -392,6 +404,28 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         downloadedBytes: prepared.install.downloadedBytes,
         keptFiles: prepared.install.keptFiles,
       }
+    },
+
+    async scanVersions(request) {
+      const services = await servicesOf(request.dataDir)
+      const deps = {
+        storeDir: services.folders.store,
+        catalogDir: services.folders.catalog,
+        downloader: services.downloader,
+        resolveVersion: (version: string) => services.resolveVersion(version),
+      }
+      return scanVersions(
+        {
+          fetch: (version, signal) => fetchVersionAssets(deps, version, signal === undefined ? {} : { signal }),
+          now: () => new Date(),
+          cacheFile: safeJoin(services.folders.catalog, ASSET_CHANGES_FILE_NAME),
+          signal: request.signal,
+          onProgress: request.onProgress,
+          onWarning: (message) => logger?.warn(message),
+        },
+        request.pairs,
+        request.series,
+      )
     },
 
     versionStatus: async (dataDir, version, log) => versionStatusOf(await servicesOf(dataDir), version, log),

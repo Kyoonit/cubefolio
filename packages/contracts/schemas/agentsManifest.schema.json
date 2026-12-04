@@ -46,6 +46,18 @@
               "minLength": 1
             }
           },
+          "coverage": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "inventory",
+                "blockstate",
+                "entity"
+              ]
+            }
+          },
           "loader": {
             "type": "object",
             "properties": {

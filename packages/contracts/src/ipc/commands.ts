@@ -539,6 +539,14 @@ export const IPC_COMMANDS = {
   'versions.install': operation(z.object({ version: MinecraftVersionSchema })),
   /** Wave 08: what of a version is in the data folder (same as `mas versions status --json`). */
   'versions.verify': engine(z.object({ version: MinecraftVersionSchema }), VersionStatusSchema),
+  /**
+   * Wave U4 (D-159): compares the assets of each named version with the version before it (client jar
+   * and asset index, from Mojang, only what is missing; after the attestation). The result is kept
+   * and shown by `versions.list`.
+   */
+  'versions.scan': operation(
+    z.object({ versions: z.array(MinecraftVersionSchema).min(1).max(100), series: z.string().min(1).nullable() }),
+  ),
   'watch.check': engine(empty, WatchCheckSchema),
   'cache.status': engine(empty, CacheDetailSchema),
   'cache.clean': operation(z.object({ selection: CacheSelectionSchema, confirm })),

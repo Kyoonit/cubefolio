@@ -2,13 +2,13 @@
   "kind": {
     "current": "Current",
     "historical": "Historical",
-    "snapshot": "Snapshot",
+    "snapshot": "Fixed version",
     "custom": "Custom"
   },
   "kindDescription": {
     "current": "Follows the latest stable version of Minecraft; updated by difference.",
     "historical": "Fixed on one version; frozen after its first integration.",
-    "snapshot": "A snapshot of Minecraft, to try what is coming.",
+    "snapshot": "Stays on the version you choose, without being frozen: it can be generated again.",
     "custom": "Your own selection; can be frozen when you choose."
   },
   "status": {
@@ -289,7 +289,8 @@
     "preview": "Update preview",
     "regenerate": "Regeneration",
     "install": "Version installation",
-    "export": "Export"
+    "export": "Export",
+    "scan": "Asset change check"
   },
   "stage": {
     "queued": "Waiting to start",
@@ -512,9 +513,9 @@
       "installed": "Installed",
       "supported": "Capture agent: {{family}}",
       "reason": {
-        "family-none": "No capture agent: no family of versions covers it.",
-        "family-without-agent": "No capture agent: the {{family}} family has none yet.",
-        "version-not-declared": "No capture agent: the {{family}} agent is not built for this version."
+        "no-family": "No capture agent: the families start at 1.8.",
+        "no-agent": "No capture agent is built for this exact version yet (family {{family}}).",
+        "agent-unusable": "Its capture agent cannot be used. The engine says:"
       },
       "hidden_one": "{{count, number}} other version of the catalog is hidden.",
       "hidden_other": "{{count, number}} other versions of the catalog are hidden."

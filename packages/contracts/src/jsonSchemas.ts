@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { ProtocolMessageSchema } from './agentProtocol.ts'
 import { AgentsManifestSchema } from './agentsManifest.ts'
+import { AssetChangesFileSchema, VersionsDiffSchema, VersionsScanSchema } from './assetChanges.ts'
 import { AssetIndexSchema } from './assetIndex.ts'
 import {
   BenchRenderSchema,
@@ -127,6 +128,9 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   updatePreview: UpdatePreviewSchema,
   updateShow: UpdateShowSchema,
   versionInstall: VersionInstallSchema,
+  versionsDiff: VersionsDiffSchema,
+  versionsScan: VersionsScanSchema,
+  'asset-changes': AssetChangesFileSchema,
   versionStatus: VersionStatusSchema,
   versionsList: VersionsListSchema,
   visualExpectations: VisualExpectationsSchema,

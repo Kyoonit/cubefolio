@@ -12,7 +12,10 @@ the role of `session/` (`session/README.md`).
 | `download.ts` | `createDownloader`: the engine's only network access; files verified by SHA-1, resumption, bounded parallelism, disk space |
 | `versionCatalog.ts` | `createVersionCatalog`: Mojang's `version_manifest_v2.json` manifest, disk cache, offline fallback; `selectVersions`, `findVersion` |
 | `families.ts` | `expectedFamily`: **names** the family that would cover a version, for the refusal message. Never chooses an agent. |
-| `agentCatalog.ts` | `loadAgentCatalog`: reads `agents/dist/agents.json`, chooses the agent by exact version, verifies its jar (SHA-256 and size) |
+| `agentCatalog.ts` | `loadAgentCatalog`: reads `agents/dist/agents.json`, chooses the agent by exact version, verifies its jar (SHA-256 and size); `problemOf` says why a listed agent cannot be used (jar missing or modified), hashing the jar again only when its size or date changed |
+| `versionSeries.ts` | `versionSeries(versions)`: built once over Mojang's list, answers `seriesOf`, `isAprilFools`, `previousOf`, `versionsOf`, `scanPairs`: the series of a version and the version it is compared with (wave U4, D-158, D-159; pure) |
+| `versionSupport.ts` | `supportOf`: `supported`, `partial`, `not-yet` or `error`, with its reason; `canRender` (wave U4, D-158; pure) |
+| `versionAssets.ts` | `fetchVersionAssets`: the version file and client jar into the store, the asset index into `catalog/asset-indexes/`, only what is missing, through the `Downloader` (wave U4, D-159) |
 | `installer.ts` | `installGame`, `readInstallStatus`: version file, loader profile, client jar, libraries, resource index and objects, all through the `Downloader`. Does not import `@xmcl`. |
 | `loaderInstaller.ts` | Fabric and Ornithe profiles: downloaded from the loader's `meta` server, validated, inheritance fixed, written to the store |
 | `minecraftRuntime.ts` | **The only file in the repository that imports `@xmcl`** (D-05, ESLint rule `mas/boundaries`): reads the version files (inheritance, libraries, natives), extracts the natives, builds the command line |
@@ -41,6 +44,8 @@ command line with the `-Dmas.*` properties, watched process, lock released when 
     instance.lock                  instance lock
   sessions/<id>/                   session.log, game.log, agent outputs
   catalog/version_manifest_v2.json copy of the version manifest
+  catalog/asset-changes.json       results of the asset comparisons (workflows/versionScan.ts)
+  catalog/asset-indexes/<sha1>.json  asset indexes of the compared versions, by their SHA-1
 ```
 
 All paths go through `safeJoin` (`platform/safePath.ts`): a name coming from a manifest or an archive

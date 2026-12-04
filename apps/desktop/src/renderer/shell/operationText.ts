@@ -8,12 +8,17 @@ import { formatBytes, formatNumber, formatPercent } from './format.ts'
 /** The display name of a collection, when the list of collections knows it. */
 export type NameOf = (collectionId: string) => string | null
 
-/** What the operation works on: a collection by its name, the library, or the data folder. */
+/** What the operation works on: a collection by its name, the library, the data folder or versions. */
 export function operationSubject(i18n: I18n, operation: OperationSnapshot, nameOf: NameOf): string {
   if (operation.collectionId !== null) return nameOf(operation.collectionId) ?? operation.collectionId
-  return i18n.t(
-    operation.kind === 'cache-clean' ? 'shell:operation.subject.dataFolder' : 'shell:operation.subject.library',
-  )
+  switch (operation.kind) {
+    case 'cache-clean':
+      return i18n.t('shell:operation.subject.dataFolder')
+    case 'scan':
+      return i18n.t('shell:operation.subject.versions')
+    default:
+      return i18n.t('shell:operation.subject.library')
+  }
 }
 
 /** "Generation — Vanilla (current)". */
@@ -25,6 +30,11 @@ export function operationTitle(i18n: I18n, operation: OperationSnapshot, nameOf:
 }
 
 export function stageLabel(i18n: I18n, operation: OperationSnapshot): string {
+  // A check of asset changes is on 'preparing' while it gets a version's files and on 'comparing'
+  // while it compares them: no game is prepared and no collection compared, so they have own words.
+  if (operation.kind === 'scan' && (operation.stage === 'preparing' || operation.stage === 'comparing')) {
+    return i18n.t(`shell:operation.scanStage.${operation.stage}`)
+  }
   return i18n.t(`shell:operation.stage.${operation.stage}`)
 }
 
@@ -43,9 +53,10 @@ export function progressText(i18n: I18n, progress: OperationProgress): string {
   return i18n.t('shell:progress.withTotal', { done, total, percent })
 }
 
-/** The screen an operation belongs to: its collection, Settings for the cache, else the dashboard. */
+/** The screen an operation belongs to: its collection, Settings for the cache, Versions for a check, else the dashboard. */
 export function operationTarget(operation: OperationSnapshot): Route {
   if (operation.collectionId !== null) return { screen: 'collection', id: operation.collectionId }
   if (operation.kind === 'cache-clean') return { screen: 'settings' }
+  if (operation.kind === 'scan') return { screen: 'versions' }
   return { screen: 'dashboard' }
 }

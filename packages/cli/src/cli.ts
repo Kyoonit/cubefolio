@@ -54,11 +54,18 @@ Commands:
   doctor [--json]
       Check the environment: Node.js, npm, Java, Git, folders, disk space, graphics card
   versions list [--snapshots] [--json]
-      Official Minecraft versions with their family, agent, Java runtime and installation state
+      Official Minecraft versions with their series, family, support status, last comparison of
+      their assets, Java runtime and installation state
   versions install <version> [--accept-license-ownership] [--json]
       Install a version, its loader, its capture agent and its Java runtime, every file verified
   versions status <version> [--json]
       What the store holds for a version, without downloading
+  versions diff <a> <b> [--files] [--accept-license-ownership] [--json]
+      What changed in the assets from version a to version b (downloads what is missing of their
+      client jars and asset indexes, each file checked)
+  versions scan (--series <series> | <version>...) [--accept-license-ownership] [--json]
+      Compare each version of a series, or each version named, with the one before it and keep the
+      results for versions list
   java list [--json]
       Java runtimes installed in the data folder
   session smoke --version <version> [--accept-license-ownership] [--json]

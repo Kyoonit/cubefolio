@@ -366,3 +366,15 @@ export async function readInstallStatus(
     complete,
   }
 }
+
+/**
+ * The install state of `mas versions list`, `mas versions status` and the window's list: partial
+ * once an install has begun (loader profile, libraries or asset objects). The version file and the
+ * client jar alone are what a check of asset changes fetches into the store (D-159): an install finds
+ * them again, but they do not make the version partly installed.
+ */
+export function installStateOf(status: InstallStatus): 'complete' | 'partial' | 'absent' {
+  if (status.complete) return 'complete'
+  const begun = status.loaderProfile || (status.libraries?.present ?? 0) > 0 || (status.assets?.present ?? 0) > 0
+  return begun ? 'partial' : 'absent'
+}

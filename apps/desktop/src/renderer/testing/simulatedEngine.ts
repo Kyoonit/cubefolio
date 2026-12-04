@@ -119,6 +119,10 @@ interface RunningOperation {
   readonly changes: readonly string[]
   /** The Minecraft version it prepares, plays or installs. */
   readonly version: string | null
+  /** Other versions it claims (a check of asset changes). */
+  readonly versions: readonly string[]
+  /** Called as each step starts. */
+  readonly onStep: ((index: number) => void) | null
   /** The game session it drives; null for an operation that plays no game. */
   readonly game: GameRun | null
   /** A game operation waiting for the single game slot (stage `queued`). */
@@ -373,6 +377,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       finish: spec.finish,
       changes: spec.changes,
       version: spec.version,
+      versions: spec.versions ?? [],
+      onStep: spec.onStep ?? null,
       game: spec.game,
       waiting: spec.game !== null,
       stopping: false,
@@ -400,6 +406,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     operation.index += 1
     const step = operation.steps[operation.index]
     if (step !== undefined) {
+      operation.onStep?.(operation.index)
       operation.snapshot = { ...operation.snapshot, stage: step.stage, progress: step.progress, updatedAt: iso() }
       store(operation.snapshot)
       if (operation.game !== null) studio.step(step.stage, step.progress, iso())
@@ -472,6 +479,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       kind: operation.snapshot.kind,
       collectionId: operation.snapshot.collectionId,
       version: operation.version,
+      versions: operation.versions,
     }))
   const workflows = createWorkflows({
     world,
@@ -492,6 +500,10 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   const imageUrls = createSimulatedImages(workflows.images)
 
   function startCacheClean(selection: IpcPayload<'cache.clean'>['selection']): { operationId: string } {
+    // A check of asset changes writes into the store of versions: never both at once (D-87).
+    if (runningInfo().some((operation) => operation.kind === 'scan')) {
+      throw new SimError('busy', 'a check of asset changes runs: clean the cache once it ends')
+    }
     const detail = cacheDetailOf(world, workflows.lockedVersions())
     const locked = detail.instances.filter((instance) => instance.locked)
     const versions = selection.versions ?? []

@@ -36,6 +36,13 @@ export interface AgentCatalog {
    * Throws UnsupportedVersionError when there is none, AgentCatalogError when the jar is absent or modified.
    */
   choose(gameVersion: string): Promise<AgentChoice>
+  /**
+   * Wave U4 (D-158): why the agent listed for this version cannot be used (jar missing, unreadable or
+   * modified), or null when it can be or when no agent is listed. For the version lists: the jar's
+   * SHA-256 is computed again only when its size or modification time changed since the last check
+   * of this catalog. `choose` always checks the jar in full before a launch.
+   */
+  problemOf(gameVersion: string): Promise<string | null>
 }
 
 const REBUILD = 'run "npm run agents:build"'
@@ -160,6 +167,30 @@ export async function loadAgentCatalog(agentsDir: string, options: AgentCatalogO
   const supported = [...byVersion.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   const notice = agents === null ? missingManifestNotice(file) : null
 
+  // The last verdict on each jar, with the size and modification time it was given for.
+  const verdicts = new Map<AgentEntry, { readonly stamp: string; readonly problem: string | null }>()
+  const stampOf = async (entry: AgentEntry): Promise<string | null> => {
+    try {
+      const info = await stat(safeJoin(agentsDir, entry.jar.file))
+      return info.isFile() ? `${info.size}:${info.mtimeMs}` : null
+    } catch {
+      return null // the full check says what is wrong
+    }
+  }
+  const verify = async (entry: AgentEntry): Promise<string> => {
+    const stamp = await stampOf(entry)
+    try {
+      const jarPath = await verifyJar(agentsDir, entry)
+      if (stamp !== null) verdicts.set(entry, { stamp, problem: null })
+      return jarPath
+    } catch (error) {
+      if (stamp !== null && error instanceof AgentCatalogError) {
+        verdicts.set(entry, { stamp, problem: error.message })
+      }
+      throw error
+    }
+  }
+
   return {
     agentsDir,
     notice,
@@ -172,7 +203,20 @@ export async function loadAgentCatalog(agentsDir: string, options: AgentCatalogO
         const familyVersions = supported.filter((version) => byVersion.get(version)?.family === family)
         throw refusal(gameVersion, family, familyVersions, supported, notice)
       }
-      return { entry, jarPath: await verifyJar(agentsDir, entry) }
+      return { entry, jarPath: await verify(entry) }
+    },
+    async problemOf(gameVersion) {
+      const entry = byVersion.get(gameVersion)
+      if (entry === undefined) return null
+      const known = verdicts.get(entry)
+      if (known !== undefined && known.stamp === (await stampOf(entry))) return known.problem
+      try {
+        await verify(entry)
+        return null
+      } catch (error) {
+        if (error instanceof AgentCatalogError) return error.message
+        throw error
+      }
     },
   }
 }

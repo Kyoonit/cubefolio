@@ -379,6 +379,9 @@ What the code does (agents 0.4.0) or what the controls observed.
 - **Values drawn at random by the game**: fixed so that two renders are identical (lightning
   shape, End crystal rotation, guardian tail, glint of an enchanted object held by an entity in
   26.x).
+- **Values that follow the world or the player**: fixed so that two versions with the same files
+  give the same image. In 26.x the guardian's eye looks straight ahead instead of at the studio
+  world's player, whose place changes with each version's world (D-163).
 - **Thrown Ender pearl (1.8)**: the game creates it only with a thrower; the studio's player plays
   that role.
 - **Identical variants**: flagged by the engine, never by the agent (D-51), see above.

@@ -10,8 +10,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionfc;
 
 /**
- * The calls outside the GPU abstraction that differ inside the 26.x family, as the Minecraft 26.4
- * pre-releases have them: the same as 26.3 (wave 03 build of 26.4-pre-2).
+ * The calls outside the GPU abstraction that differ inside the 26.x family, as Minecraft 26.4 has them
+ * from its snapshot 6: the same as 26.3 (wave 03 build of 26.4-pre-2, wave U4 for the series).
  */
 public final class GameCalls {
     /**

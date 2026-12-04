@@ -13,16 +13,17 @@ agents/common              Java 8, no Minecraft class (standalone Gradle build)
     session/  imaging/  framing/  catalog/  bridge/                    (waves 03 and 04)
 agents/adapters/<family>   one standalone Gradle build per family of versions (from wave 01)
   legacy-1.8               Ornithe, Java 8: Minecraft 1.8                        (wave 01)
-  fabric-26                Fabric, unobfuscated game, Java 25: 26.2 and 26.3     (waves 01 and 05)
+  fabric-26                Fabric, unobfuscated game, Java 25: 26.2, 26.3 and    (waves 01, 05, U4)
+                           eleven 26.4 snapshots
   fabric-1.21.5-1.21.11    Fabric, obfuscated game, Java 21: 1.21.11             (wave 05)
   fabric-1.19.3-1.20.4     Fabric, obfuscated game, Java 17: 1.20.1              (wave 05)
   fabric-1.15-1.16         Fabric, obfuscated game, Java 8: 1.16.5               (wave 05)
   legacy-1.9-1.12          Ornithe, Java 8: Minecraft 1.12.2                     (wave 05)
 ```
 
-Six builds, seven jars (`fabric-26` produces two). Each family only declares the versions proved by a
-real run, never its whole range: the state of each family is in `docs/VERSION_COMPATIBILITY.md`,
-sections 3 and 7. `legacy-1.8` stays at agent 0.4.0 (D-62), the other five are at 0.5.0.
+Six builds, eighteen jars (`fabric-26` produces thirteen, one per version). Each family only
+declares the versions proved by a real run, never its whole range: the state of each family is in
+`docs/VERSION_COMPATIBILITY.md`, sections 3 and 7. `legacy-1.8` stays at agent 0.4.0 (D-62), the other five are at 0.5.0.
 
 ## Building
 
@@ -167,10 +168,14 @@ another, it produces **one jar per version**.
   keeping the order of `minecraft_versions`. Two jars never carry the same game version or the same
   file name (`mas-agent-<family>-<agent>+<version>.jar`).
 - `build.gradle.kts` then chooses the version's source folder (`fabric-26`: `src/mc262`,
-  `src/mc263`, `src/mc264`, each with `GpuCalls` and `GameCalls`, the rest of `src/main` being
-  shared). An unknown version fails the build, and `-Pminecraft_version=<v>` forces the choice.
-  `fabric.mod.json` requires `minecraft` equal to the jar's version: the loader refuses a jar of
-  another version, and the engine picks the jar by exact match.
+  `src/mc263`, `src/mc264s2`, `src/mc264`, each with `GpuCalls` and `GameCalls`, the rest of
+  `src/main` being shared). A version no rule covers fails the build; `-Pminecraft_version=<v>`
+  chooses the version and `-Pmas_variant=<folder>` forces a folder.
+  `fabric.mod.json` requires `minecraft` equal to the jar's version, written in Fabric Loader's form
+  for snapshots (D-161): the loader refuses a jar of another version, and the engine picks the jar
+  by exact match on Mojang's id.
+- Before declaring a version, `node scripts/build-agents.mjs --try <v>` says whether the sources
+  compile against it (D-162; `docs/MAINTENANCE.md`, section 2.5).
 ## Adapter convention (from wave 01)
 
 - One folder per family of versions in `agents/adapters/<family>` (examples: `fabric-26`,
@@ -198,6 +203,8 @@ During `gradlew build`, each adapter writes a **descriptor** `build/mas/agent.js
 
 - `family` is the name of the adapter's folder; `gameVersions` is the **exact** list of Minecraft
   versions of the jar (never a range; with `minecraft_versions`, a single version per jar);
+  `coverage`, optional, lists the render types a real trial proved when it proved only some
+  (`fabric-26`: a `coverage_<version>=…` line in `gradle.properties`; D-158); absent, the three;
   `loader.kind` is `fabric` or `ornithe`; `jar` is a path relative to the adapter's `build/` folder,
   without `..`, ending with a simple file name in `.jar`.
 - `npm run agents:build` (`scripts/build-agents.mjs build`) reads and validates each adapter's

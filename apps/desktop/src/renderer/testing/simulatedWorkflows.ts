@@ -13,6 +13,7 @@ import {
   type ReportKind,
   type VersionInstall,
   type VersionStatus,
+  type VersionsScan,
 } from '@mas/contracts'
 import {
   type IpcCommandName,
@@ -22,6 +23,14 @@ import {
   type OperationProgress,
   type OperationStage,
 } from '@mas/contracts/ipc'
+import {
+  compareAssets,
+  SCAN_BYTES_PER_VERSION,
+  SCAN_FILES_PER_VERSION,
+  scanPairsOf,
+  UNCOMPARABLE_MESSAGE,
+  UNCOMPARABLE_VERSION,
+} from './simulatedAssetChanges.ts'
 import { fakeSha256 } from './simulatedCatalog.ts'
 import { SimError } from './simulatedErrors.ts'
 import { type SimImageResolver, type SimImageSeed } from './simulatedImages.ts'
@@ -107,6 +116,10 @@ export interface OperationSpec {
   readonly changes: readonly string[]
   /** The Minecraft version the operation prepares or plays: its instance is locked meanwhile. */
   readonly version: string | null
+  /** Other versions whose files it reads or downloads (a check of asset changes): claimed, not locked. */
+  readonly versions?: readonly string[]
+  /** Called as each step starts (its index), for an operation that does its work step by step. */
+  readonly onStep?: (index: number) => void
   /** A game session: it waits for the single game slot (stage `queued`) and drives the studio. */
   readonly game: GameRun | null
 }
@@ -115,6 +128,8 @@ export interface RunningInfo {
   readonly kind: OperationKind
   readonly collectionId: string | null
   readonly version: string | null
+  /** The versions it claims besides `version` (a check of asset changes). */
+  readonly versions: readonly string[]
 }
 
 export interface WorkflowContext {
@@ -173,6 +188,7 @@ export type WorkflowCommand =
   | 'reports.get'
   | 'versions.install'
   | 'versions.verify'
+  | 'versions.scan'
 
 export type WorkflowHandlers = { readonly [C in WorkflowCommand]: Handler<C> }
 
@@ -192,6 +208,9 @@ const VERSION_BYTES = 412_331_904
 const LIBRARIES = 84
 
 const GAME_KINDS: ReadonlySet<OperationKind> = new Set(['generate', 'preview', 'regenerate'])
+
+/** The operations that write the files of a version: no game is prepared for it meanwhile (as the engine). */
+const downloadsVersion = (kind: OperationKind): boolean => kind === 'install' || kind === 'scan'
 
 /** The images of a staging area by their path (relative to the collection) and by their SHA-256. */
 interface StagedImages {
@@ -313,7 +332,9 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
     attempted: string,
     blocks: (kind: OperationKind) => boolean = () => true,
   ): void {
-    const user = ctx.running().find((item) => item.version === version && blocks(item.kind))
+    const user = ctx
+      .running()
+      .find((item) => (item.version === version || item.versions.includes(version)) && blocks(item.kind))
     if (user !== undefined) {
       throw new SimError('busy', `an operation (${user.kind}) uses Minecraft ${version}: ${attempted} once it ends`)
     }
@@ -330,7 +351,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
       )
     }
     assertNotCleaning(attempted)
-    assertVersionFree(version, attempted, (kind) => kind === 'install')
+    assertVersionFree(version, attempted, downloadsVersion)
   }
 
   function neverGenerated(id: string): SimError {
@@ -528,7 +549,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
     }
     refuseBusyOn(id)
     assertNotCleaning(`generate "${id}"`)
-    assertVersionFree(version, `generate "${id}"`, (kind) => kind === 'install')
+    assertVersionFree(version, `generate "${id}"`, downloadsVersion)
     return runGame('generate', collection, version, planUpdate(null, null, setupOf(collection), version))
   }
 
@@ -889,6 +910,94 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
     })
   }
 
+  /**
+   * Wave U4 (D-159): compares each version asked with the one before it (the engine's rule, oldest
+   * first), one comparison a step, each result kept at once: a cancelled check keeps what it compared.
+   * The game files of a version absent from the store are "downloaded" (added to the store, the
+   * version then partly installed). The version whose download never matches its fingerprint fails,
+   * and so does the version compared with it.
+   */
+  function scan({ versions, series }: IpcPayload<'versions.scan'>): { operationId: string } {
+    if (!licensed()) {
+      throw new SimError(
+        'license-required',
+        'Minecraft: Java Edition is downloaded only for people who own it: attest it first',
+      )
+    }
+    const unknown = versions.find((version) => catalogEntryOf(version) === undefined)
+    if (unknown !== undefined) {
+      throw new SimError('unknown-version', `Minecraft ${unknown} is not in Mojang's version manifest`)
+    }
+    const pairs = scanPairsOf(versions)
+    const used = [
+      ...new Set(pairs.flatMap(({ version, against }) => (against === null ? [version] : [version, against]))),
+    ]
+    const attempted = series === null ? 'compare these versions' : `compare the series ${series}`
+    assertNotCleaning(attempted)
+    if (ctx.running().some((item) => item.kind === 'scan')) {
+      throw new SimError('busy', 'versions are already being compared: wait for that comparison to end or cancel it')
+    }
+    for (const version of used) assertVersionFree(version, attempted)
+
+    const results: VersionsScan['results'] = []
+    const failed: VersionsScan['failed'] = []
+    const downloaded = { files: 0, bytes: 0 }
+    /** The game files of a version in the store: downloaded when missing, unless the download fails. */
+    const fetch = (version: string): void => {
+      if (version === UNCOMPARABLE_VERSION) throw new Error(UNCOMPARABLE_MESSAGE)
+      const { cache } = world
+      if (cache.versions.some((item) => item.id === version)) return
+      cache.versions.push({ id: version, bytes: SCAN_BYTES_PER_VERSION })
+      if (installOf(world, version) === 'absent') world.installs.set(version, 'partial')
+      downloaded.files += SCAN_FILES_PER_VERSION
+      downloaded.bytes += SCAN_BYTES_PER_VERSION
+    }
+    const compare = ({ version, against }: (typeof pairs)[number]): void => {
+      try {
+        if (against === null) throw new Error(`there is no earlier version to compare Minecraft ${version} with`)
+        fetch(against)
+        fetch(version)
+        const kept = world.assetChanges.get(version)
+        const comparedAt = isoSecond(ctx.now())
+        // The same pair gives the same verdict: a comparison made again keeps it, with its new date.
+        const summary =
+          kept !== undefined && kept.against === against
+            ? { ...kept, comparedAt }
+            : compareAssets(version, against, comparedAt)
+        world.assetChanges.set(version, summary)
+        results.push(summary)
+      } catch (error) {
+        failed.push({ version, message: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    const total = pairs.length
+    return ctx.start({
+      kind: 'scan',
+      collectionId: null,
+      // As the engine: one stage for the whole check, counted in versions, one comparison a step.
+      steps: Array.from({ length: total + 1 }, (_, done): Step => ({
+        stage: 'preparing',
+        progress: { done, total, unit: 'versions' },
+      })),
+      onStep: (index) => {
+        const pair = pairs[index - 1]
+        if (pair !== undefined) compare(pair)
+      },
+      changes: [],
+      version: null,
+      versions: used,
+      game: null,
+      finish: (): VersionsScan => ({
+        schema: CLI_OUTPUT_SCHEMA_VERSION,
+        series,
+        results: [...results],
+        failed: [...failed],
+        downloadedFiles: downloaded.files,
+        downloadedBytes: downloaded.bytes,
+      }),
+    })
+  }
+
   function versionStatus(version: string): VersionStatus {
     const entry = catalogEntryOf(version)
     const family = entry?.family ?? null
@@ -1063,6 +1172,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
 
     'versions.install': install,
     'versions.verify': ({ version }) => versionStatus(version),
+    'versions.scan': scan,
   }
 
   return { handlers, lockedVersions, images }

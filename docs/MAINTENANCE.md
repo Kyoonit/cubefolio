@@ -117,7 +117,7 @@ the **Dashboard** and the **Updates** section announce it too.
 | Case | What to do |
 |---|---|
 | Fabric Loader does not exist yet for the version | Stop: nothing can be done until the loader exists. Note the date of the check and try again later. |
-| Pre-release or snapshot | Work on a separate branch; the family declares the version as experimental only; no stable release |
+| Pre-release or snapshot | Section 2.5. Work on a separate branch; declared only after its real trial (D-158); a snapshot alone does not justify a stable release |
 | An entity or item no longer renders | A defect to fix; no silent exclusion |
 | Images of unchanged elements differ slightly | Find the cause (lighting, rounding, backend); if the game changed, it is a real change; if the agent changed, increment `renderRevision` |
 
@@ -126,6 +126,43 @@ the **Dashboard** and the **Updates** section announce it too.
 The agents ship inside the application: a Minecraft version is supported on a user's machine only
 after a new application version (`docs/RELEASE_GUIDE.md`). Once it is installed, users
 update their current collection from the application.
+
+### 2.5 Adding a snapshot (wave U4)
+
+A weekly snapshot, a pre-release or a release candidate is added to `fabric-26` like any version
+(section 2.2), with these steps first, which decide whether it is worth an agent at all.
+
+1. **What changed.** `npm run mas -- versions scan --series <series>` compares each version of the
+   series with the one before it (client jar and asset index, downloaded from Mojang once, after
+   the ownership attestation). `unchanged` means no file that can change an image moved: its images
+   would be those of the version before, and an agent is rarely worth it. `adaptation` is a signal
+   to look at, not a proof: only the compile tells. The scan cannot see code changes.
+2. **Does the agent compile?** `node scripts/build-agents.mjs --try <version>` compiles
+   `fabric-26` with each source variant (`src/mc*`), newest first. `compiles` names the variant;
+   `needs adaptation` prints the first compiler errors (write a new variant, D-57); `could not try`
+   means Gradle failed before compiling (network, unknown version) and says nothing about the code.
+3. **Declare**, once the trial of step 5 has passed. Add the version to `minecraft_versions` in
+   `agents/adapters/fabric-26/gradle.properties`; if it needs a variant other than the one
+   `build.gradle.kts` picks for its series, extend that choice (a new variant is a new
+   `src/mc<series>s<snapshot>` folder, D-57). If the trial proved only some render types, add
+   `coverage_<version>=inventory,blockstate` (the types proven): the version then shows as partly
+   supported (D-158). Regenerate the dependency verification for that version (`agents/README.md`,
+   D-130).
+4. **The loader's form of the id.** Fabric Loader renames snapshot ids (D-161). The build converts
+   them; a launch that refuses the mod with "requires version … of minecraft" means a new id shape:
+   read the version the loader prints in `game.log` and extend the conversion in
+   `build.gradle.kts`.
+5. **Trial with the real game** (section 2.2, step 7), including the graphics backend: since 26.4
+   the game may choose Vulkan by default (D-16, D-124). The version is declared only after it.
+6. **Size.** `npm run dist` then `npm run release:inspect`: every jar ships in the installer (about
+   275 KB each for 26.4), so note how much the added versions cost. Snapshot jars stay once the
+   release of their series is supported, until the owner decides otherwise: removing one leaves the
+   fixed-version collections of that snapshot without a renderer (D-163).
+
+Which snapshots get a jar (D-163): those whose scan is not `unchanged`, and the newest of the series.
+Compare each new generation with the one of the version before it: an image that changes while its
+files did not (the guardian's eye before D-163) means a state that depends on the world, the player
+or the time, to fix in the agent before declaring (D-115).
 
 ## 3. Dependencies, Electron and Node.js
 

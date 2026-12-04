@@ -112,6 +112,41 @@ in progress; a click leads to the screen concerned. Notifications appear at the 
 Handy shortcuts: `?` shows the list of shortcuts, `Ctrl+K` or `/` puts the cursor in the search,
 `Alt+1` to `Alt+8` open the sections in the order of the rail.
 
+### The Versions section
+
+Versions are grouped by series (such as 26.4) and dated, twenty a page. **Kind** shows all of them,
+the stable releases or the snapshots; **Availability** shows all, the supported ones or those in the
+cache. **Show the snapshots by default** is saved: the list then opens on All instead of Stable.
+Each version says where it stands:
+
+| Status | Meaning |
+|---|---|
+| **Supported** | A capture agent renders its inventory icons, block views and entity portraits. |
+| **Partly supported** | Only the renders named were proven for it; the others fail, with the reason, when a collection asks for them. |
+| **Not supported yet** | No capture agent is built for this exact version. |
+| **Agent error** | Its capture agent is there but cannot be used; the engine says why. |
+
+Only a supported or partly supported version can be installed.
+
+**Check changes** on a version, or **Check the series** (its releases and snapshots, 100 at most),
+tells what the game's assets changed compared with the version before: **No asset change**, **New
+assets**, **Modified assets**, or **Needs renderer adaptation**. The last one is only a signal: only
+compiling the capture agent can tell. Each version shows its verdict, what it was compared with and
+when, and the files counted by group.
+
+The check asks first. The confirmation says what is compared with what, and what is downloaded: the
+game files of each version involved (the version and the one before it) that are not in the data
+folder yet, about 40 MB each, from Mojang only. It never changes a collection or an image, installs,
+starts or renders nothing, and never touches your own Minecraft. The files it downloads stay in the
+cache, where an install finds them again: the version still reads **Not installed** and is listed under
+**In the cache**. A panel follows the check; **Cancel
+the check** keeps the versions already compared. At the end it says how many versions were compared,
+what was downloaded, the results by verdict, and the versions that could not be compared, with why.
+
+A check waits while the cache is cleaned, while another check runs, or while an operation uses the
+version; without your confirmation that you own Minecraft (Settings), nothing is checked or
+installed.
+
 ## 5. Create a collection
 
 ### The four kinds of collection
@@ -120,7 +155,7 @@ Handy shortcuts: `?` shows the list of shortcuts, `Ctrl+K` or `/` puts the curso
 |---|---|
 | **Current** | Follows the latest stable version of Minecraft and is updated by difference. This is the kind to choose to always have recent images. |
 | **Historical** | Fixed on one version. It is **frozen** after its first integration: it can be read and verified, but never changes again. |
-| **Snapshot** | A Minecraft snapshot, to try what is coming. It keeps its version. |
+| **Fixed version** | Stays on the version you choose, a release or a snapshot, without being frozen: it can be generated again. |
 | **Custom** | Your own selection. It keeps its version. The window does not offer a button to freeze it at this time. |
 
 ### The wizard
@@ -229,7 +264,7 @@ When Minecraft releases a new stable version, the **Dashboard** announces it ("M
 with **See the update**. The **Updates** section shows it too: it reads Mojang's catalog and changes
 nothing. **Check again** reads that catalog again.
 
-Only a **Current** collection moves to a newer version. A Snapshot or Custom collection keeps its
+Only a **Current** collection moves to a newer version. A Fixed version or Custom collection keeps its
 version: a preview renders it again with the same version. A frozen Historical collection is never
 updated.
 

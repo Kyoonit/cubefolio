@@ -41,6 +41,7 @@ import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -316,6 +317,16 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         if (state instanceof GuardianRenderState guardian) {
             // A guardian's tail starts its sway at a random phase (Guardian's constructor): phase 0.
             guardian.tailAnimation = 0.0F;
+            // Its eye follows the camera entity, the studio world's player, whose place depends on
+            // the version's world: the eye would move from one version to the next (D-163). It looks
+            // at a viewer straight ahead at its own height, as GuardianModel draws it for a player
+            // in front of the guardian: eye centred, low position.
+            if (guardian.eyePosition != null && guardian.lookDirection != null) {
+                guardian.lookAtPosition = new Vec3(guardian.eyePosition.x + guardian.lookDirection.x,
+                        guardian.eyePosition.y, guardian.eyePosition.z + guardian.lookDirection.z);
+            } else {
+                guardian.lookAtPosition = null;
+            }
         }
         if (state instanceof LivingEntityRenderState living) {
             living.bodyRot = 180.0F;

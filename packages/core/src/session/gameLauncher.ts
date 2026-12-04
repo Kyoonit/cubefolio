@@ -53,6 +53,8 @@ export function createGameLauncher(options: GameLauncherOptions): SessionLaunche
   const spawn = options.startGame ?? ((start: GameStart) => defaultStartGame(start))
 
   return {
+    // A version declared partial renders only what its trial proved (D-158).
+    ...(agent.entry.coverage === undefined ? {} : { coverage: [...agent.entry.coverage] }),
     async start(properties: AgentLaunchProperties): Promise<GameProcess> {
       const instance = await instances.prepare({
         gameVersion: game.gameVersion,

@@ -1,7 +1,7 @@
 // Shared types of the session/ folder, fixed before the wave 02 lots started
 // (wave 02) and extended by wave 03 (enumeration and jobs). The command line and, later, the
 // workflows use RenderSession only through these types.
-import type { InventoryEntry, MessageOf } from '@mas/contracts'
+import type { InventoryEntry, MessageOf, RenderType } from '@mas/contracts'
 import type { CrashEvidence, GameExit, GameProcess } from '../minecraft/types.ts'
 
 export type HelloBody = MessageOf<'hello'>['body']
@@ -49,6 +49,11 @@ export interface AgentLaunchProperties {
 /** How a session starts its game: prepares install, instance and command, then spawns. */
 export interface SessionLauncher {
   start(properties: AgentLaunchProperties): Promise<GameProcess>
+  /**
+   * The render types a real trial proved for this version (agents.json `coverage`, D-158), when its
+   * agent entry declares them; absent, the three. A job of another type is refused (renderRun.ts).
+   */
+  readonly coverage?: readonly RenderType[]
 }
 
 export const SESSION_ERROR_CODES = [
@@ -109,6 +114,8 @@ export interface SessionReady {
   readonly protocol: number
   readonly hello: HelloBody
   readonly ready: ReadyBody
+  /** The launcher's coverage (SessionLauncher.coverage), when it declares one. */
+  readonly coverage?: readonly RenderType[]
   readonly durations: {
     /** Game process started → hello received. */
     readonly launchToHelloMs: number

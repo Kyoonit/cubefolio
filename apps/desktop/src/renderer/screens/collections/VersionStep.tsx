@@ -1,14 +1,17 @@
 // First step of the wizard: the name and id of the collection, its kind, and its version of
-// Minecraft from versions.list. A version without a capture agent stays listed, disabled, with why.
+// Minecraft from versions.list. A version that cannot be rendered stays listed, disabled, with why
+// (its support status, wave U4); a partly supported one says which renders are proven.
 import { COLLECTION_KINDS, type VersionsList } from '@mas/contracts'
 import { useTranslation } from 'react-i18next'
-import { breakable } from '../../components/BreakableText.tsx'
+import { BreakableText } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { Switch } from '../../components/Switch.tsx'
 import { TextField } from '../../components/TextField.tsx'
+import { EngineText } from '../versions/EngineText.tsx'
+import { SupportBadge, useRenderList } from '../versions/SupportStatus.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { FolderPreview, type FolderCheck } from './FolderPreview.tsx'
 import { formatDate } from './format.ts'
@@ -56,6 +59,7 @@ export function VersionStep({
   onFilters,
 }: VersionStepProps) {
   const { t, i18n } = useTranslation('collections')
+  const renderList = useRenderList()
   const list = versions.data
   const latestRelease = list?.catalog.latest.release ?? null
   const choices = list === null ? null : versionChoices(list, { ...filters, keep: draft.version })
@@ -74,9 +78,30 @@ export function VersionStep({
         <StatusBadge status="new">{t('wizard.version.latestSnapshot')}</StatusBadge>
       ) : null}
       {choice.type === 'release' ? null : <StatusBadge status="info">{t(`versionType.${choice.type}`)}</StatusBadge>}
+      {choice.support.status === 'supported' ? null : <SupportBadge status={choice.support.status} />}
       {choice.installed ? <StatusBadge status="ok">{t('wizard.version.installed')}</StatusBadge> : null}
     </>
   )
+
+  /** Under a version that can be chosen: its family, and what is proven when only a part is. */
+  const description = (choice: VersionChoice): string => {
+    const family = t('wizard.version.supported', { family: choice.family ?? '' })
+    return choice.support.status === 'partial'
+      ? `${family} ${t('versions:support.partial', { kinds: renderList(choice.support.coverage) })}`
+      : family
+  }
+
+  /** Why a version cannot be chosen. */
+  const reason = (choice: VersionChoice) => {
+    const why = t(`wizard.version.reason.${choice.support.reason ?? 'no-agent'}`, { family: choice.family ?? '' })
+    return choice.support.detail === null ? (
+      why
+    ) : (
+      <>
+        {why} <EngineText text={choice.support.detail} />
+      </>
+    )
+  }
 
   return (
     <div className="mas-wizard">
@@ -161,16 +186,14 @@ export function VersionStep({
             value={draft.version}
             options={choices.choices.map((choice) => ({
               value: choice.id,
-              label: <span className="mas-page__mono">{breakable(choice.id)}</span>,
+              label: (
+                <span className="mas-page__mono">
+                  <BreakableText text={choice.id} fit />
+                </span>
+              ),
               meta: meta(choice),
               disabled: !choice.supported,
-              ...(choice.supported
-                ? { description: t('wizard.version.supported', { family: choice.family ?? '' }) }
-                : {
-                    reason: t(`wizard.version.reason.${choice.reason ?? 'version-not-declared'}`, {
-                      family: choice.family ?? '',
-                    }),
-                  }),
+              ...(choice.supported ? { description: description(choice) } : { reason: reason(choice) }),
             }))}
             onChange={pick}
             {...(choices.hidden > 0 ? { hint: t('wizard.version.hidden', { count: choices.hidden }) } : {})}

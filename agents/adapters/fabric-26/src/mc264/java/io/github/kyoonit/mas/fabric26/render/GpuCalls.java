@@ -17,10 +17,11 @@ import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import org.joml.Vector4fc;
 
 /**
- * Every use of the GPU abstraction's types, as the Minecraft 26.4 pre-releases have them: package
- * {@code com.mojang.renderpearl.api}, render passes that declare a layout, and a texture copy that no
- * longer takes a callback; the game waits for it with a fenced task, as its own screenshot code does.
- * Proven by the wave 01 prototype (src/mc264).
+ * Every use of the GPU abstraction's types, as Minecraft 26.4 has them from its snapshot 6 (pre-releases
+ * and release candidate included): package {@code com.mojang.renderpearl.api}, render passes that
+ * declare a layout, and a texture copy that no longer takes a callback; the game waits for it with a
+ * fenced task, as its own screenshot code does. Proven by the wave 01 prototype on 26.4-pre-2, and by
+ * compiling every version of the series in wave U4.
  */
 final class GpuCalls {
     private GpuCalls() {

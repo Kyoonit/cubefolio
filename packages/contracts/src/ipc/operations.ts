@@ -4,6 +4,7 @@
 // command line read the same thing.
 import { z } from 'zod'
 import { IsoDateSchema } from '../assetFormat.ts'
+import { VersionsScanSchema } from '../assetChanges.ts'
 import { CacheCleanSchema, VersionInstallSchema } from '../cliOutput.ts'
 import { ExportRunSchema } from '../exportCliOutput.ts'
 import { CollectionIdSchema } from '../library.ts'
@@ -30,6 +31,8 @@ export const OPERATION_KINDS = [
   'install',
   /** Wave 09: exports a collection, or part of it, to a standalone folder or ZIP (C.2). */
   'export',
+  /** Wave U4: downloads the game files of versions and compares their assets (mas versions scan). */
+  'scan',
 ] as const
 export type OperationKind = (typeof OPERATION_KINDS)[number]
 
@@ -65,7 +68,7 @@ export const OPERATION_STAGES = [
 ] as const
 export type OperationStage = (typeof OPERATION_STAGES)[number]
 
-export const OPERATION_PROGRESS_UNITS = ['elements', 'bytes', 'files', 'collections'] as const
+export const OPERATION_PROGRESS_UNITS = ['elements', 'bytes', 'files', 'collections', 'versions'] as const
 
 export const OperationProgressSchema = z.object({
   done: z.int().min(0),
@@ -103,6 +106,7 @@ export const OperationSnapshotSchema = z
     z.object({ kind: z.literal('regenerate'), ...common, result: UpdatePreviewSchema.nullable() }),
     z.object({ kind: z.literal('install'), ...common, result: VersionInstallSchema.nullable() }),
     z.object({ kind: z.literal('export'), ...common, result: ExportRunSchema.nullable() }),
+    z.object({ kind: z.literal('scan'), ...common, result: VersionsScanSchema.nullable() }),
   ])
   .superRefine((operation, ctx) => {
     if ((operation.state === 'succeeded') !== (operation.result !== null)) {

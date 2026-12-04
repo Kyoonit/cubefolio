@@ -1,7 +1,9 @@
 /*
- * Versions (wave 08, lot G). Twenty cards a page in a grid that wraps; badges, facts and actions
- * wrap onto more lines; only the page scrolls, from 280 px up and at 150 % text. Tokens only (both
- * themes); no focus outline (base.css) and nothing that would stand in for one.
+ * Versions (wave 08, lot G; wave U4). Series of cards, twenty a page, in grids that wrap; badges,
+ * facts, counts, messages of the engine and actions wrap onto more lines; only the page scrolls,
+ * from 280 px up and at 150 % text. Ids and paths break at their separators only (BreakableText),
+ * never inside a word. Tokens only (both themes); no focus outline (base.css) and nothing that
+ * would stand in for one.
  */
 
 /* ---- the latest stable release */
@@ -72,19 +74,160 @@
   font-size: var(--mas-text-sm);
 }
 
-/* ---- filters */
+/* ---- filters: two labelled bands and the saved preference, wrapping onto more lines */
 
 .mas-versions-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: var(--mas-space-3) var(--mas-space-6);
-  align-items: center;
+  align-items: end;
   min-inline-size: 0;
 }
 
 .mas-versions-toolbar > * {
   min-inline-size: 0;
   max-inline-size: 100%;
+}
+
+.mas-versions-filter {
+  display: grid;
+  gap: var(--mas-space-1);
+  justify-items: start;
+}
+
+.mas-versions-filter > * {
+  max-inline-size: 100%;
+}
+
+.mas-versions-filter__label {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-versions-toolbar__switch {
+  flex: 1 1 16rem;
+}
+
+/* ---- the check of asset changes running or ended */
+
+.mas-versions-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  padding: var(--mas-space-4);
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-versions-scan__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.mas-versions-scan__title {
+  margin: 0;
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+}
+
+.mas-versions-scan__what {
+  min-inline-size: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-versions-scan__classes,
+.mas-versions-scan__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-versions-scan__class,
+.mas-versions-scan__list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: baseline;
+  min-inline-size: 0;
+}
+
+.mas-versions-scan__versions,
+.mas-versions-scan__message {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+.mas-versions-scan__failed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-versions-scan__version {
+  font-weight: var(--mas-weight-strong);
+}
+
+/* ---- one series */
+
+.mas-versions-series {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-versions-series + .mas-versions-series {
+  margin-block-start: var(--mas-space-4);
+}
+
+.mas-versions-series__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2) var(--mas-space-4);
+  align-items: center;
+  justify-content: space-between;
+  min-inline-size: 0;
+  padding-block-end: var(--mas-space-2);
+  border-block-end: 1px solid var(--mas-line);
+}
+
+.mas-versions-series__text {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-versions-series__title {
+  margin: 0;
+  font-size: var(--mas-text-md);
+  font-weight: var(--mas-weight-strong);
+  line-height: var(--mas-leading-tight);
+}
+
+.mas-versions-series__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mas-space-3);
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
 }
 
 /* ---- one card a version */
@@ -99,7 +242,10 @@
 }
 
 .mas-versions-card {
+  /* The query container of the version id (BreakableText `fit`). */
+  container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mas-space-3);
   align-content: start;
   min-inline-size: 0;
@@ -140,6 +286,7 @@
 .mas-versions-card__progress,
 .mas-versions-card__verify {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mas-space-2);
   min-inline-size: 0;
 }
@@ -161,4 +308,116 @@
 .mas-versions-card__verify {
   padding-block-start: var(--mas-space-3);
   border-block-start: 1px solid var(--mas-line);
+}
+
+/* ---- why a version is not fully supported */
+
+.mas-versions-error {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+}
+
+.mas-versions-error__detail {
+  margin: 0;
+  padding-inline-start: var(--mas-space-2);
+  border-inline-start: 2px solid var(--mas-removed);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+/* A fingerprint is code, not a word: it may break anywhere. */
+.mas-versions-fingerprint {
+  overflow-wrap: anywhere;
+}
+
+/* ---- asset changes of one version */
+
+.mas-versions-changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  padding-block-start: var(--mas-space-3);
+  border-block-start: 1px solid var(--mas-line);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-versions-changes__verdict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.mas-versions-changes__against {
+  min-inline-size: 0;
+  color: var(--mas-text-muted);
+}
+
+.mas-versions-changes__line,
+.mas-versions-changes__failure {
+  margin: 0;
+}
+
+.mas-versions-changes__line--muted {
+  color: var(--mas-text-muted);
+}
+
+.mas-versions-changes__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-versions-changes__group {
+  min-inline-size: 0;
+}
+
+.mas-versions-changes__group-name {
+  color: var(--mas-text-muted);
+}
+
+.mas-versions-changes__check {
+  display: grid;
+  gap: var(--mas-space-1);
+  justify-items: start;
+}
+
+.mas-versions-changes__check > * {
+  max-inline-size: 100%;
+}
+
+.mas-versions-signals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-1);
+  min-inline-size: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border-inline-start: 2px solid var(--mas-warning);
+  background: color-mix(in srgb, var(--mas-warning) 7%, transparent);
+}
+
+.mas-versions-signals__title {
+  margin: 0;
+  font-weight: var(--mas-weight-medium);
+}
+
+.mas-versions-signals__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding-inline-start: var(--mas-space-4);
+}
+
+.mas-versions-signals__note {
+  margin: 0;
+  color: var(--mas-text-muted);
 }

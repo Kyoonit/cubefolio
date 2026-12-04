@@ -19,6 +19,7 @@ import {
   type QualityCheck,
   type RenderRequest,
   type RenderSettings,
+  type RenderType,
   type SessionManifest,
 } from '@mas/contracts'
 import { SESSION_LOCK } from '../minecraft/cache.ts'
@@ -62,6 +63,22 @@ const VERIFY_CONCURRENCY = 8
 const RATE_WINDOW_MS = 10_000
 
 export type RenderFileChecker = (path: string, input: QualityInput) => Promise<QualityResult>
+
+/**
+ * Why a job of this render type cannot be asked for, or null: the agent does not announce it, or the
+ * version's coverage (D-158) leaves it out.
+ */
+export function renderRefusal(
+  render: RenderType,
+  capabilities: SessionReady['hello']['capabilities'],
+  coverage: readonly RenderType[] | undefined,
+): string | null {
+  if (!capabilities[render]) return `the capture agent does not announce the ${render} capability`
+  if (coverage !== undefined && !coverage.includes(render)) {
+    return `the ${render} render is not proven for this version yet: its capture agent covers ${coverage.join(', ')} (D-158)`
+  }
+  return null
+}
 
 export interface RenderRunDeps {
   /** A new game session writing into the session folder, not started; called again after a crash. */
@@ -627,16 +644,14 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
     measureJobs = plan.measureJobs.map(
       (job) => sessionJobs.get(job.key) ?? { record: newRecord(job), key: job.key, entry: job.entry },
     )
-    // A render the agent does not announce cannot be asked for.
-    for (const job of jobs) {
-      if (job.record.status !== 'pending' || hello.capabilities[job.record.render]) continue
+    // A render the agent does not announce cannot be asked for, nor one its version's trial did not
+    // prove (a coverage declared in agents.json, D-158): the measures of the shared scale included.
+    for (const job of new Set([...jobs, ...measureJobs])) {
+      if (job.record.status !== 'pending') continue
+      const refusal = renderRefusal(job.record.render, hello.capabilities, ready.coverage)
+      if (refusal === null) continue
       job.record.status = 'failed'
-      job.record.failure = {
-        source: 'session',
-        code: 'unsupported',
-        message: `the capture agent does not announce the ${job.record.render} capability`,
-        detail: null,
-      }
+      job.record.failure = { source: 'session', code: 'unsupported', message: refusal, detail: null }
       job.record.finishedAt = iso()
     }
     writer.touch()

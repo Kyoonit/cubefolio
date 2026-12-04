@@ -1,32 +1,40 @@
 // Versions, watch, cache and operations (wave 07, section 6.3). The version list has the schema of
 // `mas versions list --json` (releases), plus every version an agent is built for; reading Mojang's
 // manifest downloads no game file. The cache is lot E's report and cleaning (minecraft/cache.ts).
-import { CLI_OUTPUT_SCHEMA_VERSION, type VersionsList } from '@mas/contracts'
-import { expectedFamily, selectVersions, watchCheckOutput, watchLibrary, type InstallStatus } from '@mas/core'
+import { ASSET_CHANGES_FILE_NAME, CLI_OUTPUT_SCHEMA_VERSION, type VersionsList } from '@mas/contracts'
+import {
+  canRender,
+  currentAssetChange,
+  dataFolders,
+  expectedFamily,
+  installStateOf,
+  readAssetChanges,
+  safeJoin,
+  selectVersions,
+  supportOf,
+  versionSeries,
+  watchCheckOutput,
+  watchLibrary,
+} from '@mas/core'
 import { agentFor, type EngineServices } from './backend.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { openReadyLibrary } from './libraryAccess.ts'
 
-type InstallState = VersionsList['versions'][number]['install']
-
-export function installStateOf(status: InstallStatus): InstallState {
-  if (status.complete) return 'complete'
-  const some =
-    status.versionFile ||
-    status.clientJar ||
-    status.loaderProfile ||
-    (status.libraries?.present ?? 0) > 0 ||
-    (status.assets?.present ?? 0) > 0
-  return some ? 'partial' : 'absent'
-}
-
 /**
  * The releases and snapshots of the catalog and every version an agent is built for, newest first.
- * Snapshots are always sent: the window shows them with the "show snapshots" preference, marked
- * not supported until an agent is built for them (U1, A-1; the support model comes with U4).
+ * Snapshots are always sent: the window shows them with the "show snapshots" preference. Each row
+ * carries its series, its support status (D-158: a listed agent's jar is checked) and the kept
+ * comparison of its assets that still holds (D-159), read from <data>/catalog/asset-changes.json.
  */
-export async function versionsList(services: EngineServices, refresh: boolean): Promise<VersionsList> {
+export async function versionsList(
+  services: EngineServices,
+  dataDir: string,
+  refresh: boolean,
+  warn: (message: string) => void,
+): Promise<VersionsList> {
   const snapshot = await services.catalog.load({ refresh })
+  const series = versionSeries(snapshot.versions)
+  const kept = await readAssetChanges(safeJoin(dataFolders(dataDir).catalog, ASSET_CHANGES_FILE_NAME), warn)
   const supported = new Set(services.agents.supportedVersions())
   const chosen = new Set(selectVersions(snapshot, { snapshots: true }).map((version) => version.id))
   const versions = []
@@ -34,12 +42,20 @@ export async function versionsList(services: EngineServices, refresh: boolean): 
     if (!chosen.has(version.id) && !supported.has(version.id)) continue
     const agent = agentFor(services.agents, version.id)
     const status = await services.installStatus(version.id)
+    const family = agent?.family ?? expectedFamily(version.id, snapshot)
+    const problem = agent === null ? null : await services.agents.problemOf(version.id)
+    const support = supportOf({ entry: agent, problem, family })
+    const previous = series.previousOf(version.id)
     versions.push({
       id: version.id,
       type: version.type,
       releaseTime: version.releaseTime,
-      family: agent?.family ?? expectedFamily(version.id, snapshot),
-      supported: agent !== null,
+      family,
+      supported: canRender(support),
+      series: series.seriesOf(version.id) ?? version.id,
+      support,
+      previous: previous?.id ?? null,
+      changes: currentAssetChange(kept, version, previous),
       javaComponent: status.javaComponent,
       install: installStateOf(status),
     })
@@ -63,8 +79,8 @@ async function dataServices(ctx: EngineContext): Promise<{ dataDir: string; serv
 
 export const catalogCommands = {
   'versions.list': async (ctx, { refresh }) => {
-    const { services } = await dataServices(ctx)
-    const list = await versionsList(services, refresh === true)
+    const { dataDir, services } = await dataServices(ctx)
+    const list = await versionsList(services, dataDir, refresh === true, (message) => ctx.log(message))
     ctx.latestRelease = list.catalog.latest.release
     return list
   },

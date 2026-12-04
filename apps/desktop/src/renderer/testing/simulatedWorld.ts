@@ -8,7 +8,9 @@ import {
   collectionFormatVersion,
   FILE_FORMATS,
   GAME_MEMORY_MB,
+  RENDER_TYPES,
   TRACKS_LATEST_RELEASE,
+  type AssetChangeSummary,
   type CacheStatus,
   type CollectionKind,
   type CollectionListOutput,
@@ -26,6 +28,7 @@ import {
   type UpdatePreviewOutput,
   type UpdateShowOutput,
   type VersionsList,
+  type VersionSupport,
   type WatchCheckOutput,
 } from '@mas/contracts'
 import {
@@ -39,7 +42,8 @@ import {
   type SettingsView,
 } from '@mas/contracts/ipc'
 import { PRODUCT } from '../../shared/product.ts'
-import { type SpecChoice } from './simulatedCatalog.ts'
+import { fakeSha256, type SpecChoice } from './simulatedCatalog.ts'
+import { previousVersionsOf } from './simulatedSeries.ts'
 import { countsOf, planCountsOf, type SimIndex, type SimIntegration, type SimPlan } from './simulatedIndex.ts'
 
 // ---------------------------------------------------------------------------------------------
@@ -163,6 +167,8 @@ export interface SimWorld {
   installs: Map<string, InstallState>
   /** Session folders of `<data>/sessions`. */
   sessions: Set<string>
+  /** The asset comparisons the data folder keeps, by version (wave U4). */
+  assetChanges: Map<string, AssetChangeSummary>
 }
 
 export const indexOf = (collection: SimCollection): SimIndex | null =>
@@ -185,41 +191,122 @@ export function addedDatesOf(collection: SimCollection): Map<string, string> {
 // The version catalog (synthetic: dates and families as docs/VERSION_COMPATIBILITY.md names them)
 
 export const LATEST_RELEASE = '26.3'
-export const LATEST_SNAPSHOT = '26.4-snapshot-1'
+export const LATEST_SNAPSHOT = '26.4-pre-3'
 
-export const CATALOG: VersionsList['versions'] = [
-  catalogEntry(LATEST_SNAPSHOT, 'snapshot', '2026-11-25T14:00:00Z', 'fabric-26', false, null, 'absent'),
-  catalogEntry('26.3', 'release', '2026-11-17T10:00:00Z', 'fabric-26', true, 'java-runtime-epsilon', 'complete'),
-  catalogEntry('26.2', 'release', '2026-09-30T10:00:00Z', 'fabric-26', true, 'java-runtime-epsilon', 'complete'),
+/** A catalog entry without what the data folder keeps about it (its asset comparison). */
+/** A row of the simulated catalog; `previous` and `changes` are added when the list is read. */
+type CatalogEntry = Omit<VersionsList['versions'][number], 'changes' | 'previous'>
+
+const SUPPORTED: VersionSupport = { status: 'supported', reason: null, coverage: [...RENDER_TYPES], detail: null }
+const NO_AGENT: VersionSupport = { status: 'not-yet', reason: 'no-agent', coverage: [], detail: null }
+const NO_FAMILY: VersionSupport = { status: 'not-yet', reason: 'no-family', coverage: [], detail: null }
+const partly = (...coverage: VersionSupport['coverage']): VersionSupport => ({
+  status: 'partial',
+  reason: 'partial-coverage',
+  coverage,
+  detail: null,
+})
+
+/** A very long explanation of the engine, with a path and two fingerprints (layout checks). */
+export const AGENT_ERROR_DETAIL =
+  'agent fabric-26: jar C:\\Users\\Demo\\AppData\\Local\\Programs\\Cubefolio\\resources\\agents\\' +
+  `mas-agent-fabric-26-1.0.0+26.4-snapshot-5.jar was modified (SHA-256 ${fakeSha256('found')}, manifest says ` +
+  `${fakeSha256('listed')}); the agent listed for this version cannot be used until it is built again: run "npm run ` +
+  'agents:build", or install the application again from its release page. Nothing was written to the data folder, ' +
+  'and no game file was downloaded for this version.'
+const BROKEN_AGENT: VersionSupport = {
+  status: 'error',
+  reason: 'agent-unusable',
+  coverage: [],
+  detail: AGENT_ERROR_DETAIL,
+}
+
+const FABRIC = 'fabric-26'
+const EPSILON = 'java-runtime-epsilon'
+
+export const CATALOG: CatalogEntry[] = [
+  catalogEntry(LATEST_SNAPSHOT, 'snapshot', '2026-11-28T08:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-pre-2', 'snapshot', '2026-11-27T15:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-pre-1', 'snapshot', '2026-11-27T09:00:00Z', FABRIC, SUPPORTED, EPSILON),
+  catalogEntry('26.4-snapshot-8', 'snapshot', '2026-11-26T14:00:00Z', FABRIC, partly('inventory'), EPSILON),
+  catalogEntry('26.4-snapshot-7', 'snapshot', '2026-11-25T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-6', 'snapshot', '2026-11-24T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-5', 'snapshot', '2026-11-23T14:00:00Z', FABRIC, BROKEN_AGENT),
+  catalogEntry('26.4-snapshot-4', 'snapshot', '2026-11-22T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-3', 'snapshot', '2026-11-21T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-2', 'snapshot', '2026-11-20T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-1', 'snapshot', '2026-11-19T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.3', 'release', '2026-11-17T10:00:00Z', FABRIC, SUPPORTED, EPSILON, 'complete'),
+  catalogEntry('26.3-rc-1', 'snapshot', '2026-11-13T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.3-pre-1', 'snapshot', '2026-11-09T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.2', 'release', '2026-09-30T10:00:00Z', FABRIC, SUPPORTED, EPSILON, 'complete'),
+  catalogEntry('26.2-rc-1', 'snapshot', '2026-09-28T10:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.1.1', 'release', '2026-07-10T10:00:00Z', FABRIC, SUPPORTED),
+  catalogEntry('26.1', 'release', '2026-06-24T10:00:00Z', FABRIC, SUPPORTED),
+  catalogEntry('26.1-rc-1', 'snapshot', '2026-06-20T10:00:00Z', FABRIC, NO_AGENT),
   catalogEntry(
     '1.21.11',
     'release',
     '2025-12-09T10:00:00Z',
     'fabric-1.21.5-1.21.11',
-    true,
+    SUPPORTED,
     'java-runtime-delta',
     'partial',
   ),
-  catalogEntry('1.20.4', 'release', '2023-12-07T10:00:00Z', 'fabric-1.19.3-1.20.4', false, null, 'absent'),
-  catalogEntry('1.16.5', 'release', '2021-01-15T10:00:00Z', 'fabric-1.15-1.16', true, null, 'absent'),
-  catalogEntry('1.12.2', 'release', '2017-09-18T10:00:00Z', 'legacy-1.9-1.12', true, null, 'absent'),
-  catalogEntry('1.8.9', 'release', '2015-12-09T10:00:00Z', 'legacy-1.8', true, 'jre-legacy', 'complete'),
-  catalogEntry('1.7.10', 'release', '2014-06-26T10:00:00Z', null, false, null, 'absent'),
+  // The agent of the family is built for 1.21.11 only (docs/VERSION_COMPATIBILITY.md).
+  catalogEntry('1.21.10', 'release', '2025-10-07T10:00:00Z', 'fabric-1.21.5-1.21.11', NO_AGENT),
+  catalogEntry('1.21.9', 'release', '2025-09-30T10:00:00Z', 'fabric-1.21.5-1.21.11', NO_AGENT),
+  catalogEntry('1.20.4', 'release', '2023-12-07T10:00:00Z', 'fabric-1.19.3-1.20.4', NO_AGENT),
+  catalogEntry('1.19.2', 'release', '2022-08-05T10:00:00Z', 'fabric-1.17-1.19.2', NO_AGENT),
+  catalogEntry('1.19', 'release', '2022-06-07T10:00:00Z', 'fabric-1.17-1.19.2', NO_AGENT),
+  // A weekly id with no number of its own and no separator (an April Fools snapshot): the engine puts
+  // it in the series of the next release; the longest word of the list (layout checks).
+  {
+    ...catalogEntry('22w13oneblockatatime', 'snapshot', '2022-04-01T10:00:00Z', 'fabric-1.17-1.19.2', NO_AGENT),
+    series: '1.19',
+  },
+  catalogEntry('1.16.5', 'release', '2021-01-15T10:00:00Z', 'fabric-1.15-1.16', SUPPORTED),
+  catalogEntry('1.12.2', 'release', '2017-09-18T10:00:00Z', 'legacy-1.9-1.12', partly('inventory', 'blockstate')),
+  catalogEntry('1.8.9', 'release', '2015-12-09T10:00:00Z', 'legacy-1.8', SUPPORTED, 'jre-legacy', 'complete'),
+  catalogEntry('1.7.10', 'release', '2014-06-26T10:00:00Z', null, NO_FAMILY),
 ]
+
+/** The series of a version: "26.4" for 26.4-pre-1, "1.21" for 1.21.11. */
+function seriesOf(id: string): string {
+  return (id.split('-')[0] ?? id).split('.').slice(0, 2).join('.')
+}
 
 function catalogEntry(
   id: string,
   type: 'release' | 'snapshot',
   releaseTime: string,
   family: string | null,
-  supported: boolean,
-  javaComponent: string | null,
-  install: InstallState,
-): VersionsList['versions'][number] {
-  return { id, type, releaseTime, family, supported, javaComponent, install }
+  support: VersionSupport,
+  javaComponent: string | null = null,
+  install: InstallState = 'absent',
+): CatalogEntry {
+  const supported = support.status === 'supported' || support.status === 'partial'
+  return {
+    id,
+    type,
+    releaseTime,
+    series: seriesOf(id),
+    family,
+    supported,
+    support,
+    javaComponent,
+    install,
+  }
 }
 
-export const catalogEntryOf = (version: string): VersionsList['versions'][number] | undefined =>
+const PREVIOUS = previousVersionsOf(CATALOG)
+
+/** What the simulated engine compares a version with (the engine's rule, simulatedSeries.ts). */
+export function previousInCatalog(version: string): string | null {
+  return PREVIOUS.get(version) ?? null
+}
+
+export const catalogEntryOf = (version: string): CatalogEntry | undefined =>
   CATALOG.find((entry) => entry.id === version)
 
 export function isSupported(version: string): boolean {
@@ -609,7 +696,13 @@ export function versionsListOf(world: SimWorld, fetchedAt: string): VersionsList
       const install = installOf(world, entry.id)
       const javaComponent =
         entry.javaComponent ?? (install !== 'absent' && entry.family !== null ? javaOf(entry.family).component : null)
-      return { ...entry, install, javaComponent }
+      return {
+        ...entry,
+        install,
+        javaComponent,
+        previous: previousInCatalog(entry.id),
+        changes: world.assetChanges.get(entry.id) ?? null,
+      }
     }),
   }
 }

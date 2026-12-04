@@ -1,11 +1,12 @@
 // The Versions screen (wave 08, section 6.5), composed from what the engine knows: the catalog of
-// versions with their family, agent and install state (`versions.list`), the space each takes in
-// the data folder (`cache.status`), the collections that use each (the collections store), the
-// latest release and how far the current collections are behind it (`watch.check`). Snapshots
-// are listed only with the `showSnapshots` preference. `install` starts an operation whose progress
-// the operations store follows; when it (or a cache cleaning) ends, the catalog and the cache are
-// read again.
-import { type VersionsList, type VersionStatus, type WatchCheckOutput } from '@mas/contracts'
+// versions with their series, support, asset changes and install state (`versions.list`), the space
+// each takes in the data folder (`cache.status`), the collections that use each (the collections
+// store), the latest release and how far the current collections are behind it (`watch.check`).
+// Every version of the catalog is a row: the screen filters them, and the `showSnapshots` preference
+// only gives the first value of its filter (wave U4). `install` and `scan` start operations whose
+// progress the operations store follows; when one of them (or a cache cleaning) ends, the catalog
+// and the cache are read again.
+import { type VersionsList, type VersionStatus, type VersionSupport, type WatchCheckOutput } from '@mas/contracts'
 import { type CacheDetail, type IpcError, type OperationStarted } from '@mas/contracts/ipc'
 import { type IpcOutcome } from '../ipc/ipcClient.ts'
 import { type CollectionsStoreState } from './collectionsStore.ts'
@@ -27,9 +28,6 @@ import {
 type CatalogVersion = VersionsList['versions'][number]
 type WatchCollection = WatchCheckOutput['collections'][number]
 
-/** Why a version cannot be captured: before the families (1.8) or no agent built for it. */
-export type UnsupportedReason = 'no-family' | 'no-agent'
-
 export interface VersionUse {
   readonly id: string
   readonly name: string | null
@@ -40,9 +38,16 @@ export interface VersionRow {
   readonly id: string
   readonly type: CatalogVersion['type']
   readonly releaseTime: string
+  /** The series it belongs to, "26.4" for 26.4-pre-1 and 26.4 itself. */
+  readonly series: string
   readonly family: string | null
+  /** True for the statuses `supported` and `partial`. */
   readonly supported: boolean
-  readonly unsupportedReason: UnsupportedReason | null
+  readonly support: VersionSupport
+  /** What a check of asset changes compares it with, by the engine's rule; null when nothing is earlier. */
+  readonly previous: string | null
+  /** The last asset comparison of this version; null when never made. */
+  readonly changes: CatalogVersion['changes']
   readonly install: CatalogVersion['install']
   readonly javaComponent: string | null
   /** Bytes of this version in the shared store (`cache.status`); null when it holds nothing of it. */
@@ -67,6 +72,8 @@ export interface LatestRelease {
   readonly version: string
   /** The latest release has a capture agent. */
   readonly supported: boolean
+  /** Its status in the list of versions; null when the list does not say. */
+  readonly support: VersionSupport | null
   readonly checkedAt: string
   readonly source: WatchCheckOutput['source']
   readonly warning: string | null
@@ -78,9 +85,9 @@ export interface VersionsStoreState {
   readonly catalog: Loadable<VersionsList>
   readonly cache: Loadable<CacheDetail>
   readonly watch: Loadable<WatchCheckOutput>
-  /** The preference of the settings (off by default). */
+  /** The preference of the settings (off by default): the first value of the screen's filter. */
   readonly showSnapshots: boolean
-  /** The versions listed, in the order of the catalog (newest first). */
+  /** Every version of the catalog, in its order. */
   readonly rows: readonly VersionRow[]
   /** null until `watch.check` answered. */
   readonly latest: LatestRelease | null
@@ -89,12 +96,26 @@ export interface VersionsStoreState {
   /** Install operations started here, by version: follow them in the operations store. */
   readonly installs: Readonly<Record<string, string>>
   readonly installError: { readonly version: string; readonly error: IpcError } | null
+  /** Checks of asset changes started here, by operation id: what was asked (the snapshot does not say). */
+  readonly scans: Readonly<Record<string, ScanAsked>>
+  /** The ended check the user put away: the screen no longer shows it. */
+  readonly dismissedScan: string | null
+}
+
+/** A check of asset changes as it was asked and confirmed. */
+export interface ScanAsked {
+  /** The series asked as a whole, or null for versions named one by one. */
+  readonly series: string | null
+  /** The versions compared, newest first. */
+  readonly versions: readonly string[]
+  /** Every version whose game files it reads: those compared and those they are compared with. */
+  readonly involved: readonly string[]
 }
 
 export interface VersionsSources {
   readonly collections: ReadableStore<CollectionsStoreState> & { loadList(): Promise<void> }
   readonly settings: ReadableStore<SettingsStoreState>
-  /** When given, the end of an install or of a cache cleaning reads the catalog and the cache again. */
+  /** When given, the end of an install, a check or a cache cleaning reads the catalog and the cache again. */
   readonly operations?: ReadableStore<OperationsStoreState>
 }
 
@@ -104,6 +125,10 @@ export interface VersionsStore extends ReadableStore<VersionsStoreState> {
   verify(version: string): Promise<IpcOutcome<VersionStatus>>
   /** Starts the install; the operation id is also kept in `installs`. */
   install(version: string): Promise<IpcOutcome<OperationStarted>>
+  /** After the confirmation: compares the assets of the versions asked; kept in `scans` once started. */
+  scan(asked: ScanAsked): Promise<IpcOutcome<OperationStarted>>
+  /** Puts an ended check away from the screen (nothing is deleted: the comparisons stay on their versions). */
+  dismissScan(operationId: string): void
   /** Reads again what a screen read (the engine came back). */
   refresh(): Promise<void>
   dispose(): void
@@ -113,16 +138,10 @@ export function selectShowSnapshots(settings: SettingsStoreState): boolean {
   return settings.view.data?.settings.desktop?.showSnapshots === true
 }
 
-function unsupportedReason(version: CatalogVersion): UnsupportedReason | null {
-  if (version.supported) return null
-  return version.family === null ? 'no-family' : 'no-agent'
-}
-
 export function buildVersionRows(
   catalog: VersionsList | null,
   cache: CacheDetail | null,
   collections: CollectionsStoreState['rows'],
-  showSnapshots: boolean,
 ): VersionRow[] {
   if (catalog === null) return []
   const bytes = new Map((cache?.versions ?? []).map((item) => [item.id, item.bytes]))
@@ -134,22 +153,23 @@ export function buildVersionRows(
     list.push({ id: row.id, name: row.collection.name, kind: row.collection.kind })
     uses.set(version, list)
   }
-  return catalog.versions
-    .filter((version) => version.type === 'release' || showSnapshots)
-    .map((version) => ({
-      id: version.id,
-      type: version.type,
-      releaseTime: version.releaseTime,
-      family: version.family,
-      supported: version.supported,
-      unsupportedReason: unsupportedReason(version),
-      install: version.install,
-      javaComponent: version.javaComponent,
-      bytes: bytes.get(version.id) ?? null,
-      collections: uses.get(version.id) ?? [],
-      latestRelease: version.id === catalog.catalog.latest.release,
-      latestSnapshot: version.id === catalog.catalog.latest.snapshot,
-    }))
+  return catalog.versions.map((version) => ({
+    id: version.id,
+    type: version.type,
+    releaseTime: version.releaseTime,
+    series: version.series,
+    family: version.family,
+    supported: version.supported,
+    support: version.support,
+    previous: version.previous,
+    changes: version.changes,
+    install: version.install,
+    javaComponent: version.javaComponent,
+    bytes: bytes.get(version.id) ?? null,
+    collections: uses.get(version.id) ?? [],
+    latestRelease: version.id === catalog.catalog.latest.release,
+    latestSnapshot: version.id === catalog.catalog.latest.snapshot,
+  }))
 }
 
 export function buildLatestRelease(watch: WatchCheckOutput | null, catalog: VersionsList | null): LatestRelease | null {
@@ -168,6 +188,7 @@ export function buildLatestRelease(watch: WatchCheckOutput | null, catalog: Vers
   return {
     version: watch.latestRelease,
     supported: watch.latestSupported,
+    support: releases.find((version) => version.id === watch.latestRelease)?.support ?? null,
     checkedAt: watch.checkedAt,
     source: watch.source,
     warning: watch.warning,
@@ -183,7 +204,7 @@ export function buildLatestRelease(watch: WatchCheckOutput | null, catalog: Vers
   }
 }
 
-const FOLLOWED_KINDS: ReadonlySet<string> = new Set(['install', 'cache-clean'])
+const FOLLOWED_KINDS: ReadonlySet<string> = new Set(['install', 'cache-clean', 'scan'])
 
 export function createVersionsStore(context: StoreContext, sources: VersionsSources): VersionsStore {
   let inputs: readonly unknown[] = []
@@ -198,7 +219,7 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
     return {
       ...state,
       showSnapshots,
-      rows: buildVersionRows(state.catalog.data, state.cache.data, collectionRows, showSnapshots),
+      rows: buildVersionRows(state.catalog.data, state.cache.data, collectionRows),
       latest: buildLatestRelease(state.watch.data, state.catalog.data),
     }
   }
@@ -214,6 +235,8 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
       verified: {},
       installs: {},
       installError: null,
+      scans: {},
+      dismissedScan: null,
     }),
   )
   const update = (change: (state: VersionsStoreState) => VersionsStoreState): void =>
@@ -283,7 +306,7 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
     await Promise.all(reads)
   }
 
-  /** After an install or a cache cleaning: what is on the disk changed. */
+  /** After an install, a check of asset changes or a cache cleaning: the list or the disk changed. */
   async function afterOperation(): Promise<void> {
     const state = store.getState()
     if (state.catalog.status === 'idle') return
@@ -299,24 +322,23 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
     sources.settings.subscribe(() => update((state) => state)),
   ]
 
-  // Operations that change the data folder, followed from their start to their end.
+  // Operations that change the data folder or the list, followed from their start to their end.
   const followed = new Set<string>()
   const operations = sources.operations
-  if (operations !== undefined) {
-    const check = (): void => {
-      const { active, byId } = operations.getState()
-      for (const operation of active) if (FOLLOWED_KINDS.has(operation.kind)) followed.add(operation.id)
-      let ended = false
-      for (const id of [...followed]) {
-        const operation = byId[id]
-        if (operation === undefined || operation.state === 'running') continue
-        followed.delete(id)
-        ended = true
-      }
-      if (ended) void afterOperation()
+  const checkFollowed = (): void => {
+    if (operations === undefined) return
+    const { active, byId } = operations.getState()
+    for (const operation of active) if (FOLLOWED_KINDS.has(operation.kind)) followed.add(operation.id)
+    let ended = false
+    for (const id of [...followed]) {
+      const operation = byId[id]
+      if (operation === undefined || operation.state === 'running') continue
+      followed.delete(id)
+      ended = true
     }
-    cleanups.push(operations.subscribe(check))
+    if (ended) void afterOperation()
   }
+  if (operations !== undefined) cleanups.push(operations.subscribe(checkFollowed))
 
   return {
     getState: store.getState,
@@ -333,6 +355,20 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
         update((state) => ({ ...state, installError: { version, error: outcome.error } }))
       }
       return outcome
+    },
+    async scan(asked) {
+      const outcome = await request(context, 'versions.scan', { versions: [...asked.versions], series: asked.series })
+      if (outcome.ok) {
+        const { operationId } = outcome.value
+        followed.add(operationId)
+        update((state) => ({ ...state, scans: { ...state.scans, [operationId]: asked } }))
+        // A short check may be over before this answer arrives.
+        checkFollowed()
+      }
+      return outcome
+    },
+    dismissScan(operationId) {
+      update((state) => ({ ...state, dismissedScan: operationId }))
     },
     async refresh() {
       const state = store.getState()

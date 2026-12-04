@@ -49,14 +49,16 @@ differences, and updates your collection once you approve them.
 
 ## Minecraft versions
 
-The Versions screen lists every Minecraft: Java Edition version from Mojang's official manifest:
-releases and, when you tick **Show the snapshots**, snapshots, pre-releases and release candidates.
+The Versions screen lists every Minecraft: Java Edition version from Mojang's official manifest,
+grouped by series: releases, snapshots, pre-releases and release candidates, filtered by kind and
+availability.
 
 A version can be rendered only when a capture agent has been built and tested for it. Today that
-is **seven exact versions**:
+is **eighteen exact versions**:
 
 | Minecraft | Capture agent family | Loader |
 |---|---|---|
+| 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1 | `fabric-26` | Fabric |
 | 26.3 | `fabric-26` | Fabric |
 | 26.2 | `fabric-26` | Fabric |
 | 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
@@ -68,10 +70,10 @@ is **seven exact versions**:
 A family is named after the range of versions its code targets; only the exact versions above are
 declared and tested.
 
-**Snapshots and pre-releases are listed but not rendered yet.** Any version without an agent,
-including every snapshot and pre-release, is marked **Not supported** and refused before anything is
-downloaded. Support for more versions, snapshots included, is planned. Details and the procedure to
-add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
+**Every other version is listed with its status and the reason.** A version without an agent is
+marked **Not supported yet** and refused before anything is downloaded. **Check changes** compares a
+version's game files with the version before it, to see whether a snapshot changes any image.
+Older versions are planned. Details and the procedure to add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md).
 
 ## Screenshots
@@ -185,7 +187,8 @@ supported versions
 ## Limitations
 
 - Windows only, and tried on Windows 10 so far; Windows 11 is targeted but not yet tried.
-- Seven Minecraft versions render today; snapshots and pre-releases are listed but refused.
+- Eighteen Minecraft versions render today, eleven of them 26.4 snapshots; the other versions are
+  listed but refused.
 - The installer is not code-signed, hence the SmartScreen warning.
 - More known limitations are listed in the [changelog](CHANGELOG.md).
 

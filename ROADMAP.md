@@ -29,7 +29,7 @@ to them: [`docs/MAJOR_UPDATE_PLAN.md`](docs/MAJOR_UPDATE_PLAN.md).
 
 | Priority | Change |
 |---|---|
-| P1 | **More Minecraft versions, snapshots included.** Today every version without a capture agent is refused, and snapshots and pre-releases do not reach the version list (fixed in wave U1). |
+| P1 | **More Minecraft versions.** Eleven 26.4 snapshots render since wave U4, chosen by their asset changes; historical versions come in wave U5. Every version without a capture agent is refused. |
 | P1 | Windows 11 trial of the installer and of real rendering |
 | P2 | Resource packs: a library rendered with a pack, vanilla compared with a pack |
 | P2 | Equipped entities: armour, saddles, held items |

@@ -354,6 +354,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 }
 
+/* A grid cell: the query container of a long id in its label (BreakableText `fit`), less the mark. */
+.mas-choices--list .mas-choice {
+  --mas-fit-room: calc(1rem + var(--mas-space-2));
+  container-type: inline-size;
+}
+
 .mas-choices__hint {
   margin: 0;
   color: var(--mas-text-muted);

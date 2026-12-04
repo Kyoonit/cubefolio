@@ -24,8 +24,26 @@ project's archived private repository.
   stages of the run (render, check, integrate, export), the elements planned, done and remaining,
   and progress by render type and by category.
 - **Reduce animations** in Settings → Appearance, as when Windows asks for fewer animations.
+- **A support status for every version.** Versions are grouped by series and dated, filtered by
+  stable, snapshots or all, and each one says supported, partly supported, not supported yet or
+  agent error, with the reason.
+- **What a snapshot changed.** **Check changes**, on a version or a series (`mas versions diff` and
+  `mas versions scan` from the command line), compares the game's assets with the version before:
+  no asset change, new assets, modified assets, or signals that the renderer needs work. The game
+  files are downloaded from Mojang only when asked, after the ownership confirmation.
+- **Eleven Minecraft 26.4 snapshots render**: 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3 and
+  26.4-rc-1, each tried with the real game. The snapshots whose files change no image
+  (26.4-snapshot-10, 26.4-pre-1, 26.4-pre-2) are not supported: the one before them gives the same
+  images.
 
 ### Changed
+
+- A collection of a fixed version is now called **Fixed version** in the window, so that it is no
+  longer confused with a Minecraft snapshot.
+- The guardian and the elder guardian are drawn with the eye looking straight ahead: it used to
+  follow the position of the game's player, and moved from one version to the next. The next update
+  of a 26.2 or 26.3 collection renders every element again and compares it; the guardians come out
+  modified once.
 
 - A collection's folder now follows its name: renaming a collection moves its folder, and a new
   collection or a copy gets a folder named after its name. The rename shows the folder it will
@@ -36,8 +54,7 @@ project's archived private repository.
   details follow in the page. The collection, search and gallery controls sit on one aligned row.
 - Dialogs lock the page behind them, close on a click outside, and give the focus back to what
   opened them. The keyboard shortcuts are shown in columns.
-- Snapshots are listed again in Versions and in the new-collection wizard with **Show the
-  snapshots**, marked not supported.
+- Snapshots are listed again in Versions and in the new-collection wizard.
 - No word is broken across two lines any more, at any window width or text size.
 - **Updates.** The release notes are shown formatted (headings, lists, `code`, links that open in
   your browser) for every version since the one you have, not only the latest. A small indicator

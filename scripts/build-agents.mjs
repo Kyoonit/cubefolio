@@ -11,21 +11,42 @@
 // each descriptor must claim exactly its version. Without that line, one plain run.
 // Works when the repository path contains spaces; exits with the first failing build's code.
 // --root <folder> builds the agents of another tree.
+//   node scripts/build-agents.mjs --try <version> [--adapter <name>] [--root <folder>]
+// Compiles one adapter (fabric-26 by default) against a version it does not declare, with each of its
+// source variants (src/mc*), newest first: "compiles" or "needs adaptation" (wave U4). Nothing is
+// built into agents/dist/ and no version is declared by this: only a real trial does that. The
+// dependencies of an undeclared version have no checksum yet, so Gradle's verification only warns
+// for this run (--dependency-verification=lenient, D-130 stays strict for every build).
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readTry, variantsOf } from './agentTry.mjs'
 
 const TASKS = { build: ['build'], test: ['check'] }
+const USAGE = `Usage: node scripts/build-agents.mjs build|test [--root <folder>]
+       node scripts/build-agents.mjs --try <version> [--adapter <name>] [--root <folder>]`
 
-const [mode, option, folder, ...rest] = process.argv.slice(2)
-const rootGiven = option === '--root' && folder !== undefined
-if (!Object.hasOwn(TASKS, mode) || rest.length > 0 || (option !== undefined && !rootGiven)) {
-  console.error('Usage: node scripts/build-agents.mjs build|test [--root <folder>]')
+function usage() {
+  console.error(USAGE)
   process.exit(2)
 }
-const root = rootGiven ? resolve(folder) : join(dirname(fileURLToPath(import.meta.url)), '..')
+
+const [mode, ...argv] = process.argv.slice(2)
+const options = {}
+let tried = null
+if (mode === '--try') {
+  tried = argv.shift() ?? usage()
+}
+while (argv.length > 0) {
+  const name = argv.shift()
+  const value = argv.shift()
+  if (value === undefined || (name !== '--root' && !(name === '--adapter' && tried !== null))) usage()
+  options[name.slice(2)] = value
+}
+if (tried === null && !Object.hasOwn(TASKS, mode)) usage()
+const root = options.root !== undefined ? resolve(options.root) : join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function builds() {
   const found = [join(root, 'agents', 'common')]
@@ -38,7 +59,7 @@ function builds() {
   return found
 }
 
-function gradle(dir, tasks, extra) {
+function gradle(dir, tasks, extra, capture = false) {
   const args = [...tasks, '--console=plain', '--warning-mode=fail', ...extra]
   if (process.env.CI) args.push('--no-daemon')
   // gradlew.bat is a batch file, which Windows starts only through cmd.exe. With /s, cmd removes the
@@ -48,11 +69,14 @@ function gradle(dir, tasks, extra) {
     const script = join(dir, 'gradlew.bat')
     return spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${script}" ${args.join(' ')}"`], {
       cwd: dir,
-      stdio: 'inherit',
+      ...(capture ? { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } : { stdio: 'inherit' }),
       windowsVerbatimArguments: true,
     })
   }
-  return spawnSync(join(dir, 'gradlew'), args, { cwd: dir, stdio: 'inherit' })
+  return spawnSync(join(dir, 'gradlew'), args, {
+    cwd: dir,
+    ...(capture ? { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } : { stdio: 'inherit' }),
+  })
 }
 
 const FAMILY = /^[a-z][a-z0-9.-]*$/
@@ -60,6 +84,8 @@ const FAMILY = /^[a-z][a-z0-9.-]*$/
 const GAME_VERSION = /^[0-9A-Za-z][0-9A-Za-z._-]*$/
 const JAR_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*\.jar$/
 const LOADERS = ['fabric', 'ornithe']
+// RENDER_TYPES of @mas/contracts, spelled out: this script has no npm dependency.
+const RENDER_TYPES = ['inventory', 'blockstate', 'entity']
 const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0
 const isCount = (value, min) => Number.isInteger(value) && value >= min
 const posix = (path) => path.replaceAll('\\', '/')
@@ -135,6 +161,15 @@ function readDescriptor(dir, name) {
   ) {
     throw bad(`"loader" must be {"kind": ${LOADERS.join(' | ')}, "version": non-empty}`)
   }
+  if (
+    d.coverage !== undefined &&
+    (!Array.isArray(d.coverage) ||
+      d.coverage.length === 0 ||
+      !d.coverage.every((value) => RENDER_TYPES.includes(value)) ||
+      new Set(d.coverage).size !== d.coverage.length)
+  ) {
+    throw bad(`"coverage" is not a list of ${RENDER_TYPES.join(', ')}`)
+  }
   if (!isNonEmptyString(d.jar) || d.jar.includes('\0') || /^[\\/]/.test(d.jar) || /^[A-Za-z]:/.test(d.jar)) {
     throw bad('"jar" is not a relative path')
   }
@@ -154,6 +189,7 @@ function readDescriptor(dir, name) {
       renderRevision: d.renderRevision,
       protocol: d.protocol,
       gameVersions: d.gameVersions,
+      ...(d.coverage === undefined ? {} : { coverage: d.coverage }),
       loader: { kind: loader.kind, version: loader.version },
       jar: { file: jarName },
     },
@@ -204,6 +240,49 @@ function orExit(fn) {
     process.exit(1)
   }
 }
+
+/** --try: one compile of an adapter against `version`, with each of its source variants. */
+function tryVersion(version, adapter) {
+  if (!GAME_VERSION.test(version)) {
+    console.error(`"${version}" is not a version id`)
+    process.exit(2)
+  }
+  const dir = join(root, 'agents', 'adapters', adapter)
+  if (!existsSync(join(dir, 'gradlew'))) {
+    console.error(`agents/adapters/${adapter}: no such adapter`)
+    process.exit(2)
+  }
+  const sources = join(dir, 'src')
+  const variants = variantsOf(existsSync(sources) ? readdirSync(sources) : [])
+  let refused = null
+  for (const variant of variants.length === 0 ? [null] : variants) {
+    const extra = [`-Pminecraft_version=${version}`, '--dependency-verification=lenient']
+    if (variant !== null) extra.push(`-Pmas_variant=${variant}`)
+    console.log(`\n== ${adapter}, Minecraft ${version}${variant === null ? '' : `, sources ${variant}`}`)
+    const result = gradle(dir, ['compileJava'], extra, true)
+    if (result.error) {
+      console.error(`could not try: cannot start Gradle (${result.error.message})`)
+      process.exit(2)
+    }
+    const read = readTry(result.status, `${result.stdout ?? ''}\n${result.stderr ?? ''}`)
+    for (const line of read.lines) console.log(`  ${line}`)
+    if (read.outcome === 'compiles') {
+      console.log(
+        `\n${version}: compiles${variant === null ? '' : ` with the ${variant} sources`}. Not declared: a real trial decides (docs/MAINTENANCE.md, section 2.5).`,
+      )
+      process.exit(0)
+    }
+    if (read.outcome === 'not-tried') {
+      console.error(`\n${version}: could not try (Gradle failed before compiling the sources).`)
+      process.exit(2)
+    }
+    refused = read
+  }
+  console.log(`\n${version}: needs adaptation (no source variant of ${adapter} compiles).`)
+  process.exit(refused === null ? 2 : 1)
+}
+
+if (tried !== null) tryVersion(tried, options.adapter ?? 'fabric-26')
 
 const found = []
 for (const dir of builds()) {

@@ -4,11 +4,13 @@ This document says which versions are supported, by which agent, and with what r
 updated at every wave that touches an agent. The "Status" column only changes on proof (a real-game
 test recorded during a wave).
 
-**What the application renders today: 7 exact Minecraft versions (1.8, 1.12.2, 1.16.5, 1.20.1,
-1.21.11, 26.2, 26.3).** Snapshots and pre-releases are listed by the version catalog but are not
-rendered: a version without an agent is refused before any download (invariant I-1).
+**What the application renders today: 18 exact Minecraft versions (1.8, 1.12.2, 1.16.5, 1.20.1,
+1.21.11, 26.2, 26.3, and eleven snapshots and pre-releases of 26.4: `26.4-snapshot-1` to
+`26.4-snapshot-9`, `26.4-pre-3`, `26.4-rc-1`).** Every other version of the catalog is
+listed with its support status and the reason (D-158) but is not rendered: a version without an
+agent is refused before any download (invariant I-1).
 
-Last updated: 28 November 2026 (wave 05, agents 0.5.0: 26.2 and 1.21.11).
+Last updated: 4 December 2026 (wave U4: eleven 26.4 snapshots, 5.6; `fabric-26` render revision 2).
 
 ## 1. General rule
 
@@ -50,7 +52,7 @@ builds a family confirms or moves them, and corrects this table.
 | `fabric-1.20.5-1.21.1` | 1.20.5 – 1.21.1 | Item components instead of NBT | 3 | On demand | Not started |
 | `fabric-1.21.2-1.21.4` | 1.21.2 – 1.21.4 | Entity render states, item model definitions (1.21.4) | 3 | On demand | Not started |
 | `fabric-1.21.5-1.21.11` | 1.21.5 – 1.21.11 | GPU abstraction, deferred UI (1.21.6) | 2 | 05 | Agent 0.5.0: complete generation on exact 1.21.11 (wave 05, 5.5). The rest of the range (1.21.5 – 1.21.10) is not supported: no attempt, the descriptor only declares 1.21.11 |
-| `fabric-26` | 26.1 and later | Unobfuscated game, Vulkan | **1** | 01, 02, 03, 04, 05 | Prototype proved on 26.3 and 26.4-pre-2 (wave 01); agent 0.2.0: real session up to `ready` on 26.3 (wave 02); agent 0.3.0: icons and block views, complete generation on 26.3 (wave 03); agent 0.4.0: entity portraits under four cameras, complete generation on 26.3 (wave 04, 5.4); agent 0.5.0: 26.2 and 26.3 proved, one jar per version (wave 05, 5.5); 26.1.2 not supported, 26.4-pre-2 compiles (variant `mc264`) without being declared |
+| `fabric-26` | 26.1 and later | Unobfuscated game, Vulkan | **1** | 01, 02, 03, 04, 05, U4 | Prototype proved on 26.3 and 26.4-pre-2 (wave 01); agent 0.2.0: real session up to `ready` on 26.3 (wave 02); agent 0.3.0: icons and block views, complete generation on 26.3 (wave 03); agent 0.4.0: entity portraits under four cameras, complete generation on 26.3 (wave 04, 5.4); agent 0.5.0: 26.2 and 26.3 proved, one jar per version (wave 05, 5.5); 26.1.2 not supported; wave U4: eleven 26.4 snapshots proved and declared, variants `mc263`, `mc264s2` and `mc264`, render revision 2 (5.6) |
 
 **Rank 1**: the two reference families, required to validate waves 01, 03 and 04.
 **Rank 2**: required to validate wave 05 (versions 1.12.2, 1.16.5, 1.20.1, 1.21.11). Wave 05 also
@@ -97,6 +99,7 @@ Launch details:
 | 26.2 | State known at design time: Vulkan experimental; "Default / Prefer Vulkan / Prefer OpenGL" setting; OpenGL by default. Checked in wave 05: agent 0.5.0, complete generation under OpenGL (NVIDIA GeForce RTX 3080 card), the `fabric-26` preset requesting OpenGL; no Vulkan trial is recorded for 26.2 |
 | 26.3 (stable) | Checked in wave 01: `preferredGraphicsBackend` setting respected; OpenGL 3.3 and Vulkan 1.4 give bit-identical images. Re-checked on 2026-11-29 under Vulkan 1.4.357 (driver 621.01, `MAS_GRAPHICS_BACKEND=vulkan`, fresh instance, issue #17): 143 witnesses bit-identical to the OpenGL gallery (D-124) |
 | 26.4-pre-2 | Checked in wave 01: launches under Vulkan and under OpenGL, images bit-identical between them and with 26.3; two GPU API calls changed (D-16) |
+| 26.4-rc-1 | Checked in wave U4 (D-163): with `MAS_GRAPHICS_BACKEND=default` the game chooses Vulkan (`VulkanBackend` in `game.log`); the engine still asks for OpenGL unless told otherwise (D-124). Whole generation under Vulkan against OpenGL: 2,949 of 2,951 images identical, `end_gateway` (20 pixels, at most 3/255) and `end_portal` (16 pixels, 4/255) within the tolerance of D-11 |
 
 Consequence: the `fabric-26` agent only uses the game's GPU abstraction, and the calls that change
 from one version to the next are isolated in one class per variant (D-16; since wave 05, `GpuCalls`
@@ -180,7 +183,8 @@ Other versions tried:
   `GpuFormat`, clearing by `int` and not `Vector4fc`, other signature of `renderAllFeatures`,
   `EntityTypes` unknown, different registries). It would take an `mc261` variant and changes to the
   shared code. Nothing is declared.
-- **26.4-pre-2**: the `mc264` variant still compiles; not declared, as before.
+- **26.4-pre-2**: the `mc264` variant still compiles; not declared, as before (rendered in wave
+  U4 and still not declared, 5.6).
 
 **`fabric-1.21.5-1.21.11`: 1.21.11, new family.** Obfuscated game: `fabric-loom` Loom plugin with
 official Mojang mappings and `remapJar`, Java 21 (`java-runtime-delta`). What differs from 26.3:
@@ -372,6 +376,61 @@ Jars of `agents/dist/agents.json` (seven entries): `fabric-26` 26.2, 268,964 byt
 throughput and memory of each version are not stated: the standalone benches were not done at this
 date.
 
+### 5.6 Snapshots of 26.4 (wave U4)
+
+**Eleven versions declared (D-163):** `26.4-snapshot-1` to `26.4-snapshot-9`, `26.4-pre-3` and
+`26.4-rc-1`, one `fabric-26` jar each (agent 0.5.0, render revision 2, Fabric Loader 0.20.1,
+Loom 1.19.7). The asset scan of the series (D-159, rules revision 2) chose them: every version whose
+files can change an image changed, plus the newest. `26.4-snapshot-10`, `26.4-pre-1` and `26.4-pre-2`
+have the assets of the version before them (pre-2 changed two spectator sprites of the interface
+only); they compile (`mc264`) and are not declared.
+
+| Versions | Source variant | What differs |
+|---|---|---|
+| 26.4-snapshot-1 | `mc263` | Nothing: the rendering API of 26.3 |
+| 26.4-snapshot-2 to 5 | `mc264s2` | The texture-to-buffer copy ends with a fenced task |
+| 26.4-snapshot-6 onwards | `mc264` | Render passes also declare a layout |
+
+Fabric Loader reads the weekly ids as `26.4-alpha.N` (D-161); Loom 1.19.6 cannot set up pre-3 and
+rc-1 (D-162).
+
+**Real trial** (4 December 2026, RTX 3080, OpenGL, icons, block views and entity portraits, 512 px,
+supersample 4, default entity settings, trial jars of render revision 1; pre-2 rendered too, before
+rules revision 2 set it aside). No witness file exists for
+these versions: `render check` ran without expectations and passed every image. Every version has
+the 14 elements without a visual and the 3 `unsupported` fluids of 26.3.
+
+| Version | Session | Rendered / jobs | Against the version before it |
+|---|---|---|---|
+| 26.3 | `render-20261204-170320-318f` | 2,913 / 2,930 | Reference |
+| 26.4-snapshot-1 | `render-20261204-170656-c8e8` | 2,913 / 2,930 | 3 changed: `desert_pyramid_map` (its texture changed), guardian, elder guardian |
+| 26.4-snapshot-2 | `render-20261204-171049-3ae2` | 2,913 / 2,930 | 8 changed: blaze, ghast, happy ghast, ender dragon, silverfish (16 shader files, transparency among them), guardians, `sheep#white` |
+| 26.4-snapshot-3 | `render-20261204-171452-005e` | 2,927 / 2,944 | 14 added (`icicle`, `ice_crystal`, `ice_ball`, `frostbite`, its spawn egg, freezing potions and arrows); 32 changed (block, entity and item shaders) |
+| 26.4-snapshot-4 | `render-20261204-171816-5bab` | 2,928 / 2,945 | 1 added (`brittle_ice`); 34 changed (the jukebox's model and textures; the others slightly) |
+| 26.4-snapshot-5 | `render-20261204-172135-1cb8` | 2,933 / 2,950 | 5 added (packed ice bricks); 18 changed slightly (no visual file of theirs changed) |
+| 26.4-snapshot-6 | `render-20261204-172450-5e20` | 2,937 / 2,954 | 4 added (snow bricks); guardians |
+| 26.4-snapshot-7 | `render-20261204-174213-2e7f` | 2,951 / 2,968 | 14 added (calcite and polished calcite, `music_disc_flurry`, `chiseled_soulshale`); 33 changed (`jukebox_side`…) |
+| 26.4-snapshot-8 | `render-20261204-174621-8c16` | 2,951 / 2,968 | Guardians, `sheep#white` |
+| 26.4-snapshot-9 | `render-20261204-175041-2214` | 2,951 / 2,968 | Guardians |
+| 26.4-pre-2 (not declared) | `render-20261204-175509-a69a` | 2,951 / 2,968 | Guardians, `sheep#white` (against snapshot 9) |
+| 26.4-pre-3 | `render-20261204-175929-9997` | 2,951 / 2,968 | Guardians |
+| 26.4-rc-1 | `render-20261204-180351-0811` | 2,951 / 2,968 | Guardians, `sheep#white` |
+
+Findings:
+
+- **Guardian's eye**, fixed in render revision 2 (D-163): it looked at the studio world's player,
+  whose place changes with each version's world. Rendered again with the revision 2 jars, the
+  guardian and the elder guardian give one image each on the 14 versions of 26.x tried (26.2 to
+  26.4-rc-1); a whole generation of 26.3 changes nothing else (2,911 of 2,913 identical).
+- **`sheep#white`**: one pixel, 4/255, moves between two launches of the same version (known since
+  wave 05, within the tolerance of D-11).
+- **Changes no file explains** (D-163): shaders or the texture atlas laid out again when textures
+  are added; small, the same on every launch (two Vulkan generations of 26.4-rc-1: 2,950 of 2,951
+  identical, `sheep#white` apart), and part of the game's drawing.
+- **Same version twice**: guardians, elder guardian and the 16 sheep of 26.4-rc-1 rendered again,
+  18 of 18 identical.
+- **Graphics backend**: see 5.2.
+
 ## 6. Identifiers and historical data
 
 | Era | Identity of an element | What the index keeps |
@@ -451,4 +510,5 @@ the row was established; the wave reports themselves are kept in the private arc
 | `fabric-1.19.3-1.20.4` (agent 0.5.0, wave 11, 2026-11-29) | 1.20.1 | Yes (`npm run agents:build` of 2026-11-29, jar unchanged) | Yes: `ready` in 20.1 s then 17.9 s (loaded machine), clean stop | Yes: witnesses 89 of 89, 166 images (no gallery in `test-mc`) | Yes: included in the witnesses | Yes: included in the witnesses | Not measured (witnesses only) | Not measured | Wave 11 compatibility audit |
 | `fabric-1.21.5-1.21.11` (agent 0.5.0, wave 11, 2026-11-29) | 1.21.11 | Yes (`npm run agents:build` of 2026-11-29, jar unchanged) | Yes: `ready` in 18.0 s then 15.2 s (loaded machine), clean stop | Yes: witnesses 90 of 90, 170 images (no gallery in `test-mc`) | Yes: included in the witnesses | Yes: included in the witnesses | Not measured (witnesses only) | Not measured | Wave 11 compatibility audit |
 | `fabric-26`, `fabric-1.21.5-1.21.11`, `fabric-1.19.3-1.20.4`, `legacy-1.8` (render revision 1, fix D-115, 2026-11-29) | 26.2, 26.3, 1.21.11, 1.20.1, 1.8 (and 1.16.5, 1.12.2 unchanged) | Yes (`npm run agents:build` of 2026-11-29, jars modified: needles at rest) | Yes: real-game test run on seven versions of the time, 52 tests out of 52, no forced stop | Yes: witnesses met; compared with the earlier witnesses, only `compass` changes; galleries 26.2, 26.3 and 1.8 identical after replacing the compass | Yes: included in the witnesses, unchanged | Yes: included in the witnesses, unchanged | Not measured (witnesses only) | Not measured | D-115 |
+| `fabric-26` (agent 0.5.0, wave U4, 2026-12-04) | 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1 (and 26.4-pre-2, not declared) | Yes (variants `mc263`, `mc264s2`, `mc264`; Loom 1.19.7; `npm run agents:build`, 18 agents) | Yes: every version launched, OpenGL; `default` chooses Vulkan on 26.4-rc-1 (2,949 of 2,951 images identical to OpenGL) | Yes: complete generation of the three types on each version, `render check` passed; 26.4-snapshot-7 also generated from the window (2,951 new, 17 failed: 14 without a visual, 3 `unsupported` fluids) | Yes: included in these generations | Yes: included; guardian eye fixed (render revision 2, identical over 14 versions) | Sheep colour: `sheep#white` moves by one pixel (4/255) between two launches | Not measured | Real-game run, wave U4 (D-163) |
 | All families (fixes after the audit, `fix/post-audit`, 2026-11-29: legacy exit guard D-128, closing errors D-129, Gradle fingerprints D-130, `version:` line and `--graphicsBackend` D-124) | 26.2, 26.3, 1.21.11, 1.20.1, 1.16.5, 1.12.2, 1.8 | Yes (`npm run agents:build` and the agents' Java tests of the time with fingerprint verification; 12 jars bit-identical before and after D-130) | Yes: real-game test run of the time, 52 tests out of 52 in 962 s; 21 clean stops out of 21 (`shutdown_requested`, code 0), 1.12.2 included; 26.3 launched with `--graphicsBackend vulkan`, `default` and `opengl` (game command line read during the session): `hello` announces vulkan, opengl and opengl | Yes: witnesses 90, 90, 90, 89, 86, 84 and 79 met; images bit-identical to the morning pass, from before the work (170, 170, 170, 166, 157, 181 and 153) | Included in the witnesses | Included in the witnesses | Included in the witnesses | Not announced | D-115 |

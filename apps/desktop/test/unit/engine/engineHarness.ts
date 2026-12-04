@@ -66,7 +66,9 @@ export interface TestEngine {
   exportResult(snapshot: OperationSnapshot): ExportRunOutput
 }
 
-export async function startTestEngine(options: { renderDelayMs?: number } = {}): Promise<TestEngine> {
+export async function startTestEngine(
+  options: { renderDelayMs?: number; prepareDelayMs?: number } = {},
+): Promise<TestEngine> {
   const root = await mkdtemp(path.join(tmpdir(), 'cubefolio-engine-test-'))
   const dirs = {
     config: path.join(root, 'config'),
@@ -97,7 +99,7 @@ export async function startTestEngine(options: { renderDelayMs?: number } = {}):
       }
     },
   }
-  const backend = createTestBackend(options.renderDelayMs === undefined ? {} : { renderDelayMs: options.renderDelayMs })
+  const backend = createTestBackend(options)
   createEngine({
     port,
     expectTestMode: true,

@@ -50,9 +50,11 @@ and warnings go to standard error.
 
 | Command | Effect | `--json` schema |
 |---|---|---|
-| `mas versions list [--snapshots]` | Versions of Mojang's catalog (released versions only, unless `--snapshots`), with the agent family and whether a built agent exists. Cached catalog: warning. | `VersionsListSchema` |
+| `mas versions list [--snapshots]` | Versions of Mojang's catalog (released versions only, unless `--snapshots`), with the series (`26.4` for `26.4-snapshot-1`), the agent family, the support status and its reason (`supported`, `partial: inventory, blockstate`, `not-yet (no-agent)`, `not-yet (no-family)`, `error (agent-unusable)`, D-158) the version a comparison takes it with (`previous` in JSON, null when nothing is earlier) and the last comparison of its assets (`modified vs 26.4-snapshot-5`, D-159). Cached catalog: warning; an agent jar missing or modified: one warning. | `VersionsListSchema` |
 | `mas versions install <v> [--accept-license-ownership]` | Prepares the version (jar, libraries, resources, Java, mod loader, agent) in the studio's store, with progress by phase | `VersionInstallSchema` |
 | `mas versions status <v>` | State of the version (`complete`, `partial`, `absent`), agent, Java, instance folder. Checks the presence and size of files, not their hash. | `VersionStatusSchema` |
+| `mas versions diff <a> <b> [--files] [--accept-license-ownership]` | What changed in the assets from `a` (the older) to `b`: class (`unchanged`, `new`, `modified`, `adaptation`), counts by group, the signals that the agent may need work and, with `--files`, every file that can change an image. Downloads what the data folder lacks of the two version files, client jars and asset indexes (Mojang's hosts, SHA-1 checked). Keeps no result | `VersionsDiffSchema` |
+| `mas versions scan (--series <s> | <v>...) [--accept-license-ownership]` | Compares each release and snapshot of a series (`26.4`), or each version named, with the one before it (the previous one of its series, else the release before), oldest first, and keeps each result in `<data>/catalog/asset-changes.json` as soon as it is made, for `versions list` and the application. A version that cannot be compared is listed under `failed` and the others go on | `VersionsScanSchema` |
 | `mas java list` | Java runtimes installed in the data folder | `JavaListSchema` |
 | `mas session smoke --version <v> [--accept-license-ownership]` | Prepares the version, launches the game with the agent, waits for `ready`, prints the capabilities, the registries, the studio world and the durations, then stops the game cleanly | `SessionSmokeSchema` (without the session token) |
 | `mas cache status` | Bytes and files of each part of the data folder: `store`, `runtimes`, `instances`, `sessions`, `catalog` | `CacheStatusSchema` |
@@ -62,15 +64,24 @@ Placed after a command, `--version` is that command's option (`mas session smoke
 only `mas --version` at the head prints the command line's version. The global options (`--json`,
 `-v`, `-h`) are only read at the head of the line.
 
-**Licence.** `versions install` and `session smoke` refuse (code 1, nothing is downloaded) as long as
-`settings.json` does not contain `licenseOwnership`. The `--accept-license-ownership` option attests
-that the user owns Minecraft: Java Edition and records it once and for all
-(`{"acceptedAt": "<ISO date>", "via": "cli"}`), without touching the other settings.
+**Asset comparisons** (D-159). Only assets are compared: a change in the game's code is invisible
+here, and only building the agent tells. A version whose jar has no asset that can change an image
+(before 1.6) cannot be compared. `versions scan` exits with `0` when every version was compared, `1`
+when at least one could not be (each named under `failed`, with its reason), `2` on wrong usage
+(`--series` and versions together, neither), `130`/`143` when interrupted. An unknown version is
+refused (code 1) before anything is downloaded; `versions diff` refuses a version compared with
+itself (code 2).
+
+**Licence.** `versions install`, `versions diff`, `versions scan` and `session smoke` refuse (code 1,
+nothing is downloaded) as long as `settings.json` does not contain `licenseOwnership`. The
+`--accept-license-ownership` option attests that the user owns Minecraft: Java Edition and records it
+once and for all (`{"acceptedAt": "<ISO date>", "via": "cli"}`), without touching the other settings.
 
 **Version without an agent.** A version that no agent covers is refused with the message of
 `UnsupportedVersionError`, code 1, before any download and any launch.
 
-**Interruption.** Ctrl+C during `versions install` or `session smoke` stops the preparation or the
+**Interruption.** Ctrl+C during `versions install`, `versions diff`, `versions scan` or
+`session smoke` stops the downloads, the comparison (results already kept stay) or the
 game (process tree included) and exits with code `130`; `SIGTERM` exits with `143`. A second signal
 exits immediately.
 

@@ -150,7 +150,9 @@ export function DashboardScreen() {
       cell: (operation) => (
         <span className="mas-cell-stack">
           <span>{t(`collections:operationKind.${operation.kind}`)}</span>
-          <span className="mas-page__muted">{nameOf(operation.collectionId)}</span>
+          <span className="mas-page__muted">
+            {operation.kind === 'scan' ? t('operations.versions') : nameOf(operation.collectionId)}
+          </span>
         </span>
       ),
     },

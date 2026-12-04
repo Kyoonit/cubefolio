@@ -10,6 +10,7 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "scripts/check-product.mjs",
+    "scripts/agentTry.mjs",
     "scripts/release/**/*.mjs",
     "scripts/test/**/*.ts"
   ],

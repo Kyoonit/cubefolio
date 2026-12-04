@@ -3634,6 +3634,191 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
   render). A resumed session counts per type and category only the jobs answered since the resume.
   A regeneration whose images are identical has nothing to integrate (`none`).
 
+### D-158 — A support status per version, and a coverage declared by the agent
+
+**Status: Accepted (wave U4, 4 December 2026).**
+
+- **Status.** Each row of the version list carries `supported`, `partial`, `not-yet` or `error`,
+  with its reason: `partial-coverage`, `no-family` (no adapter family covers the version:
+  before 1.8, the 1.8 snapshots included), `no-agent` (a family does, no jar is built) or
+  `agent-unusable` (the jar listed in `agents.json` is absent or modified; the engine's message is
+  the row's `detail`). `supported`, kept in the list, is true for the first two statuses.
+- **Cost of the check.** The list checks the size and SHA-256 of each listed jar once, then again
+  only when the jar's size or date changed (`AgentCatalog.problemOf`): a list read every few
+  seconds does not hash jars each time. A jar rewritten with the same size and date keeps its last
+  verdict in the list; a launch always checks it in full and refuses it.
+- **`partial` is declared, never guessed.** An agent entry may name its `coverage` (the render
+  types proven by a real trial: inventory, block states, entities). Without it, the three are
+  claimed, as every agent built so far.
+- **`partial` is enforced, not only shown** (after the independent review of U4). The game launcher
+  carries the entry's coverage into the session, and the render run fails every job of another type
+  with `unsupported`, "the entity render is not proven for this version yet: its capture agent covers
+  inventory, blockstate (D-158)", the measures of the shared scale included
+  (`session/renderRun.ts`, `renderRefusal`). A collection asking for those types on such a version
+  shows them failed, never rendered by an unproven path.
+- **Series.** A version belongs to the series of the first two numbers of its id (26.4 for
+  `26.4-snapshot-6`, `1.14` for `1.14 Pre-Release 1`); a weekly id without them (25w14a) to the
+  series of the next release published after it, else of the newest release. The list is grouped
+  by series and dated.
+- **April Fools versions** (`20w14infinite`, `3D Shareware v1.34`, `25w14craftmine`, and any
+  weekly id published on 1 April, UTC) belong to a series like the others but are never the version
+  another one is compared with.
+- **Limit.** A weekly snapshot published before the last hotfix of the previous line gets that
+  line's series: 13w16a–13w16b (1.5), 13w36a–13w37b (1.6), 14w02a–14w19a (1.7), 15w31a–15w49a
+  (1.8), 20w45a–20w51a (1.16). A hotfix of that line is then compared with a snapshot of the next
+  one (1.8.9 with 15w49a). The rule follows Mojang's dates only; no table of exceptions is kept.
+  A regular weekly snapshot that Mojang would publish on 1 April would be taken for a joke.
+
+### D-159 — Detecting what a snapshot changed in the assets
+
+**Status: Accepted (wave U4, 4 December 2026).**
+
+- **What is compared.** For two versions: the SHA-256 of every `assets/` file of the client jar and
+  the SHA-1 of every object of the asset index (paths `index/<name>`). Files that cannot change an
+  image are counted apart: namespaces `realms` and `icons`, folders `lang`, `sounds`, `texts`,
+  `font`, `icons`, `resourcepacks`, files directly under a namespace (`sounds.json`,
+  `gpu_warnlist.json`), and `textures/gui/`, the interface's own textures (screens, sprites, the
+  title panorama), which no icon, block view or entity portrait draws (rules revision 2, after the
+  real scan of 26.4: `26.4-pre-2` changed only two spectator sprites and read `modified`). A jar
+  with no file that can change an image (before 1.6) is an error, never "unchanged".
+- **Classes**, the first that applies: `adaptation` (an item-definition type, property, special
+  renderer or tint, a visual asset folder or a Java version the older one did not have; an item
+  definition that cannot be read is named too), `modified` (a visual file changed or removed),
+  `new` (only additions), `unchanged`. `adaptation` is a signal to look at, not a proof; code
+  changes of the game are invisible to this comparison.
+- **Against what.** A scan compares each version with the newest earlier release or snapshot of its
+  series (never an April Fools version), else with the newest earlier release; equal dates follow
+  Mojang's order. `mas versions diff <a> <b>` compares any two and keeps nothing. An id with spaces
+  cannot be stored (`1.14 Pre-Release 1`): it fails, and so does the version compared with it.
+- **Cache.** `<data>/catalog/asset-changes.json` (`mas.asset-changes` 1.0), one entry per version,
+  written as soon as each comparison ends (a cancelled scan keeps what it finished), atomically and
+  under a lock. An entry is shown only while it still holds: same rules' revision, same SHA-1 of the
+  version file, compared with the version that comes before it now, whose version file has the same
+  SHA-1 as then. A file that does not parse is copied aside (`asset-changes.json.invalid-<time>`)
+  before it is replaced; a file that cannot be read is never replaced. The asset index is kept by its
+  SHA-1 under `<data>/catalog/asset-indexes/`.
+- **Cost.** A scan holds at most the inventories of the two versions being compared (about 3 MB each
+  for 26.x) and reads each version once; reading one 26.x version takes about 3 s once its files are
+  there.
+- **Downloads** (version file, client jar, asset index) only on demand, through the `Downloader`
+  (Mojang's hosts, SHA-1 checked, only what is missing), and only after the ownership attestation
+  (D-06). The version file and the client jar go into the shared store, where an install finds them
+  again; they alone do not make a version partly installed: the install state is `partial` only
+  once an install has begun (loader profile, libraries or asset objects), one rule for the list, the
+  status and the command line (`minecraft/installer.ts`, `installStateOf`; found by the independent
+  review of U4: after a check every compared version read "Partly installed"). In the window a comparison is an operation counted in versions, cancellable, refused while
+  another comparison runs, while the cache is cleaned, or while an operation uses one of its versions
+  (the versions compared with included); while it runs, no game is prepared on those versions and
+  none is installed.
+
+### D-160 — The version list in the window, and the collection kind "Fixed version"
+
+**Status: Accepted (wave U4, 4 December 2026).**
+
+- **Two filters.** Kind (all, stable, snapshots) and availability (all, supported, in the cache).
+  The saved switch "Show the snapshots by default" chooses the first value of the kind filter (all,
+  else stable); a kind chosen on the screen is not saved.
+- **Series.** The list is grouped by series, newest first, still twenty versions a page; a series cut
+  by a page says so. **Check the series** compares every release and snapshot of the series (old
+  alphas and betas take no part), whatever the filters show, the newest 100 at most; the
+  confirmation says how many older ones are left out.
+- **Confirmed before downloading.** Every check of asset changes is confirmed first: what is compared
+  with what, what is downloaded (the versions involved, each version and the one it is compared with,
+  not in the data folder yet: about 40 MB each, with the total) and what is not touched. The window
+  reads what each version is compared with from the `previous` field of the list's rows, computed by
+  the engine with D-159's rule: it never applies the rule itself, so the two cannot drift apart.
+- **Refused before the click.** A check says why it cannot start: no attestation of ownership, a
+  cache cleaning running, a check already running, or an operation using a version it reads. A
+  version that is neither supported nor partly supported is not offered an install.
+- **"Fixed version"** is the label of the collection kind `snapshot` (A-9): it means a collection that
+  stays on its version, not a Minecraft snapshot. The stored value does not change.
+
+### D-161 — Fabric's form of snapshot ids
+
+**Status: Accepted (wave U4, 4 December 2026).**
+
+- **Found by a launch.** The first real launch of `26.4-snapshot-6` was refused: Fabric Loader sees
+  the game as `26.4-alpha.6`, so an agent requiring `26.4-snapshot-6` does not load. It already
+  renames `-pre-N` to `-pre.N` and `-rc-N` to `-rc.N` (D-02).
+- **Build.** `agents/adapters/fabric-26/build.gradle.kts` writes the exact dependency of
+  `fabric.mod.json` in the loader's form. Everything else, `agents.json` included, keeps Mojang's id:
+  the engine picks the jar by it (D-28).
+- **Limit.** A jar whose dependency has the wrong shape makes the loader open its own error window,
+  and the engine only reports `hello_timeout` after 120 s: the reason is in the session's
+  `game.log`.
+
+### D-162 — Trying a version before writing anything: `--try`
+
+**Status: Accepted (wave U4, 4 December 2026).**
+
+- **Command.** `node scripts/build-agents.mjs --try <version>` compiles `fabric-26` against the
+  version with each source variant (`src/mc*`), newest first. Exit code 0: it compiles, and the
+  variant is named; 1: needs adaptation (the compiler ran and refused every variant; its first
+  errors are printed); 2: could not try (Gradle failed before compiling, which says nothing about
+  the code). Dependency verification is lenient for this run only: an undeclared version has no
+  recorded checksum and nothing built by a try is shipped (D-130 stays strict for every build).
+- **Variants of 26.x.** `mc263` also compiles `26.4-snapshot-1`; the new `mc264s2` compiles snapshots
+  2 to 5 (a texture copy ends with a fenced task); `mc264` compiles from snapshot 6 (render passes
+  declare a layout). Found by compiling every version of the series (D-57).
+- **Loom 1.19.7.** 1.19.6 cannot set up `26.4-pre-3` and `26.4-rc-1`: it fails on the LWJGL version
+  `3.4.3-mojang` (`NumberFormatException`). The classes and resources of the 26.3 jar are the same,
+  byte for byte, before and after; only its manifest names the new Loom.
+
+### D-163 — Which snapshots get an agent; the guardian's eye; Vulkan by default in 26.4
+
+**Status: Accepted (wave U4, 4 December 2026).**
+
+- **Rule.** A snapshot, pre-release or release candidate gets its own `fabric-26` jar when its asset
+  comparison with the version before it (D-159) is not `unchanged`, or when it is the newest of its
+  series, and only after a complete generation with the real game (icons, block views, entity
+  portraits) whose `render check` passes (`docs/MAINTENANCE.md`, section 2.5). A version whose assets
+  are those of the version before it would give the same images: its row reads "Not supported yet"
+  (`no-agent`), and a collection takes the version before or after it.
+- **26.4.** The scan of 4 December 2026 (14 versions, rules revision 2, run from the window):
+  `modified` for snapshots 1 to 9 and pre-3; `unchanged` for snapshot 10, pre-1, pre-2 and rc-1;
+  no `adaptation`. Eleven jars are declared: snapshots 1 to 9, pre-3, and rc-1 as the newest.
+  Snapshot 10, pre-1 and pre-2 compile (`mc264`) and are not declared. Pre-2 was rendered in full
+  and read `modified` under rules revision 1 for two spectator sprites only: its images are those
+  of snapshot 9 (guardians and `sheep#white` apart, below), which led to rules revision 2 (D-159).
+- **Trial** (RTX 3080, OpenGL, 512 px, supersample 4, default entity settings): 26.3 and twelve
+  versions (the eleven and pre-2), each rendered completely and checked, from 2,913 images out of
+  2,930 jobs (26.3, snapshots 1 and 2) to 2,951 out of 2,968 (snapshot 7 onwards); each time the 14 elements without a
+  visual and the 3 `unsupported` fluids of 26.3. From one version to the next, the images that change
+  are those whose files changed: snapshot 1 the `desert_pyramid_map`, snapshot 2 sixteen shader files
+  (blaze, ghast, ender dragon…), snapshot 3 fourteen new elements (icicle, ice crystal…) and 32
+  redrawn (walls, trapdoors), and so on (`docs/VERSION_COMPATIBILITY.md`, 5.6). Two exceptions: the
+  guardian and the elder guardian at almost every version, and `sheep#white` (one pixel, 4/255,
+  within the tolerance of D-11, known since wave 05).
+- **The guardian's eye.** Its render state looks at the camera entity, the studio world's player,
+  whose place depends on the world each version generates: the same version rendered twice gives the
+  same eye (18 of 18), two versions with the same files do not. By D-115's rule (a fixed state,
+  independent of the world and of the player), `EntityScene` now makes it look at a point straight
+  ahead at its own height, as the game draws it for a player in front of it (eye centred, low).
+  `render_revision` of `fabric-26` goes to 2: at the next update of a 26.x collection every element
+  is rendered again and compared, and the guardians come out modified one last time. Proof: with
+  the revision 2 jars, the guardian and the elder guardian give the same image on the 14 versions
+  of 26.x tried (26.2, 26.3 and the twelve), snapshot 2 included, whose transparency shaders
+  changed. A whole generation of 26.3 with the revision 2 jar: 2,911 of 2,913 images identical to
+  revision 1, the two guardians apart.
+- **Vulkan by default (D-16).** With `MAS_GRAPHICS_BACKEND=default`, 26.4-rc-1 chooses Vulkan
+  (`VulkanBackend` in `game.log`). The engine still asks for OpenGL unless told otherwise (D-124):
+  renders do not change. Vulkan (`vulkan`) against OpenGL on the whole generation of 26.4-rc-1:
+  2,949 of 2,951 images identical; `end_gateway` (20 pixels, at most 3/255) and `end_portal` (16
+  pixels, 4/255) differ within the tolerance of D-11. The `default` run gives the same images as the
+  `vulkan` one except `sheep#white` (1 pixel, 4/255), which also moves between two launches. 26.3
+  and 26.4-pre-2 were bit-identical between the two backends (wave 01, 24 renders).
+- **Changes no file explains.** Some images change slightly where no file of theirs changed: the
+  game's shaders (snapshot 3 changes `block.fsh`, `entity.fsh`, `item.fsh`) or the layout of its
+  texture atlas once a snapshot adds textures (snapshot 5: `iron_trapdoor`, 141 edge pixels, up to
+  193/255, the same picture to the eye). They come from the game's own drawing, the same on every
+  launch, and are kept; the comparison of an update reports those above the tolerance.
+- **Cost.** Each jar weighs about 275 KB. Measured with `npm run dist` on 4 December 2026: the
+  installer goes from 123,078,950 bytes (seven agents, 1,939,761 bytes staged) to 125,847,395
+  (eighteen agents, 4,971,094 bytes staged), 2.8 MB or 2.2% more; `npm run release:inspect`
+  passes ("every agent jar matches agents.json").
+- **Later.** When the release of a series is declared, its snapshot jars stay until the owner decides
+  otherwise: removing one leaves the fixed-version collections of that snapshot without a renderer.
+
 ---
 
 ## Part 3 — Tool versions at design time
@@ -3664,7 +3849,7 @@ versions: `package.json` and `package-lock.json` (pinned versions, no `^`).
 | Gradle (`agents/common`) | | 9.9.3 (wrapper, distribution fingerprint verified) | Wave 00 |
 | JUnit | 5 | 5.14.5 (JUnit 6 requires Java 17 to compile the tests, here with `--release 8`) | Wave 00 |
 | Gson | | API 2.2.4 (`compileOnly`); tests also with 2.15.0 (D-23) | Minecraft 1.8 |
-| Fabric Loom / Gradle (26.x) | 1.15 / 9.4 | 1.19.6 (`net.fabricmc.fabric-loom`) / 9.9.3 — wave 01; 1.19.6 (`fabric-loom`, remapped) for 1.21.11, 1.20.1 and 1.16.5 — wave 05 | Fabric documentation |
+| Fabric Loom / Gradle (26.x) | 1.15 / 9.4 | 1.19.6 (`net.fabricmc.fabric-loom`) / 9.9.3 — wave 01, **1.19.7** in wave U4 (D-162); 1.19.6 (`fabric-loom`, remapped) for 1.21.11, 1.20.1 and 1.16.5 — wave 05 | Fabric documentation |
 | Fabric Loader | 0.19 | 0.20.1 for the six families (26.x and 1.8 from wave 01; 1.21.11, 1.20.1, 1.16.5 and 1.12.2 in wave 05) | Owner's mods |
 | Ornithe (1.8 and 1.12.2): Loom / Ploceus / Feather | | `1.18.4` / `1.18.5` (pinned in wave 05; `1.18-SNAPSHOT` before) / Feather build 2 for each version, Gradle 9.9.3 | Ornithe repository |
 | Reference Minecraft | 26.x and 1.8 | 26.3 (latest stable), 26.4-pre-2 (Vulkan trial), exact 1.8 — wave 01 | Official manifest |

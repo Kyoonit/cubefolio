@@ -59,7 +59,13 @@ export interface OperationManagerOptions {
 const KEPT_FINISHED = 50
 
 /** Operations that read or write the store of versions: never while the cache is cleaned. */
-const USES_CACHE: ReadonlySet<OperationKind> = new Set<OperationKind>(['generate', 'preview', 'regenerate', 'install'])
+const USES_CACHE: ReadonlySet<OperationKind> = new Set<OperationKind>([
+  'generate',
+  'preview',
+  'regenerate',
+  'install',
+  'scan',
+])
 
 interface Mutable {
   id: string
@@ -268,6 +274,9 @@ export class OperationManager {
         busy(`an export of the collection "${String(spec.collectionId)}" already runs: wait for it or cancel it`)
       }
       return
+    }
+    if (spec.kind === 'scan' && active.some((item) => item.kind === 'scan')) {
+      busy('versions are already being compared: wait for that comparison to end or cancel it')
     }
     const others = active.filter((item) => item.kind !== 'export')
     if (spec.collectionId !== null) {

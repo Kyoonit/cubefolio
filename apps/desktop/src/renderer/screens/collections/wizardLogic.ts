@@ -18,6 +18,7 @@ import {
   type AssetCategory,
   type CollectionKind,
   type CollectionProfile,
+  type VersionSupport,
   type VersionsList,
 } from '@mas/contracts'
 import { type IpcPayload } from '@mas/contracts/ipc'
@@ -156,17 +157,17 @@ export function takenIdsOf(rows: readonly { readonly id: string }[]) {
 
 // ---- versions of the catalog
 
-export type UnsupportedReason = 'family-none' | 'family-without-agent' | 'version-not-declared'
-
 export interface VersionChoice {
   readonly id: string
   readonly type: VersionType
   readonly family: string | null
+  /** It can be rendered: support `supported` or `partial`. */
   readonly supported: boolean
+  /** Status and reason (wave U4, D-158): why a row is disabled, or only partly proven. */
+  readonly support: VersionSupport
   /** The latest release or snapshot of Mojang's catalog. */
   readonly latest: 'release' | 'snapshot' | null
   readonly installed: boolean
-  readonly reason: UnsupportedReason | null
 }
 
 export interface VersionChoices {
@@ -182,26 +183,13 @@ export interface VersionFilter {
   readonly keep?: string | null
 }
 
-/** Why a version cannot be rendered: no family covers it, its family has no agent, or the agent does not declare it. */
-export function unsupportedReason(
-  version: VersionsList['versions'][number],
-  familiesWithAgent: ReadonlySet<string>,
-): UnsupportedReason | null {
-  if (version.supported) return null
-  if (version.family === null) return 'family-none'
-  return familiesWithAgent.has(version.family) ? 'version-not-declared' : 'family-without-agent'
-}
-
 /**
  * The versions the first step offers, newest first. By default: the releases (and the snapshots
- * when asked) that a family covers, keeping the supported ones, the latest ones and the unsupported
- * neighbours of a supported one, so that the user sees where support stops. `showAll` lists the
- * whole catalog of those types, old betas and alphas included.
+ * when asked) that a family covers, keeping the supported ones, those whose agent cannot be used,
+ * the latest ones and the unsupported neighbours of a supported one, so that the user sees where
+ * support stops. `showAll` lists the whole catalog of those types, old betas and alphas included.
  */
 export function versionChoices(list: VersionsList, filter: VersionFilter): VersionChoices {
-  const familiesWithAgent = new Set<string>()
-  for (const version of list.versions)
-    if (version.supported && version.family !== null) familiesWithAgent.add(version.family)
   const latest = list.catalog.latest
   const sorted = [...list.versions].sort((a, b) => Date.parse(b.releaseTime) - Date.parse(a.releaseTime))
   const typed = sorted.filter((version) => {
@@ -212,6 +200,8 @@ export function versionChoices(list: VersionsList, filter: VersionFilter): Versi
   const pool = filter.showAll ? typed : typed.filter((version) => version.family !== null || version.supported)
   const kept = pool.filter((version, index) => {
     if (filter.showAll || version.supported || version.id === filter.keep) return true
+    // An agent that cannot be used is a failure to see, never hidden.
+    if (version.support.status === 'error') return true
     if (version.id === latest.release || (filter.showSnapshots && version.id === latest.snapshot)) return true
     return pool[index - 1]?.supported === true || pool[index + 1]?.supported === true
   })
@@ -225,6 +215,7 @@ export function versionChoices(list: VersionsList, filter: VersionFilter): Versi
     type: version.type,
     family: version.family,
     supported: version.supported,
+    support: version.support,
     latest:
       version.id === latest.release
         ? ('release' as const)
@@ -232,7 +223,6 @@ export function versionChoices(list: VersionsList, filter: VersionFilter): Versi
           ? ('snapshot' as const)
           : null,
     installed: version.install === 'complete',
-    reason: unsupportedReason(version, familiesWithAgent),
   }))
   return { choices, hidden: list.versions.length - choices.length }
 }

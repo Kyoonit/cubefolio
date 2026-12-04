@@ -13,6 +13,7 @@ import {
   type Settings,
 } from '@mas/contracts'
 import { type OperationSnapshot, type StudioLogLine } from '@mas/contracts/ipc'
+import { keptAssetChanges } from './simulatedAssetChanges.ts'
 import { specsAt, type SpecChoice } from './simulatedCatalog.ts'
 import {
   buildChain,
@@ -651,6 +652,7 @@ function world(
     interrupted: new Set(),
     installs: new Map(),
     sessions: ids,
+    assetChanges: keptAssetChanges(),
   }
 }
 

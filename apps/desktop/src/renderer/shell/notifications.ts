@@ -41,6 +41,13 @@ function resultMessage(i18n: I18n, operation: OperationSnapshot): string {
         ? i18n.t('shell:notice.result.verifyClean')
         : i18n.t('shell:notice.result.verifyFindings', { count: findings })
     }
+    case 'scan': {
+      const compared = operation.result?.results.length ?? 0
+      const failed = operation.result?.failed.length ?? 0
+      return failed === 0
+        ? i18n.t('shell:notice.result.scan', { count: compared })
+        : i18n.t('shell:notice.result.scanFailed', { count: failed, compared })
+    }
     case 'export':
       return i18n.t('shell:notice.result.export', {
         count: operation.result?.manifest.counts.assets ?? 0,

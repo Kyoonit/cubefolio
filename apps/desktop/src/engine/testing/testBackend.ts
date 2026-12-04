@@ -9,12 +9,16 @@
 // 26.3 adds an element (TEST_CHANGES.added) and drops one of 26.2 (TEST_CHANGES.removed); a few
 // elements are drawn in another colour (TEST_CHANGES.redrawn), one of them through a new texture
 // in the 26.3 jar so that its source fingerprint changes too. The hello the studio shows carries a
-// GPU and a game version shaped like a real client's (still marked as the fake agent).
+// GPU and a game version shaped like a real client's (still marked as the fake agent). Wave U4: a
+// comparison of assets (versions.scan) reads the same synthetic jars with a one-file asset index,
+// written apart (<data>/e2e-synthetic/scan/) so that a compared version does not read as installed;
+// it runs the real comparison and keeps its results as the application does.
 import { createHash } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  ASSET_CHANGES_FILE_NAME,
   assetKey,
   CLI_OUTPUT_SCHEMA_VERSION,
   type AgentEntry,
@@ -25,9 +29,13 @@ import {
   cleanCache,
   createRenderSession,
   dataFolders,
+  installStateOf,
   readCacheReport,
+  safeJoin,
+  scanVersions,
   UnknownVersionError,
   type CatalogSnapshot,
+  type ComparedVersionFiles,
   type GameAccess,
   type GameProcess,
   type InstallStatus,
@@ -44,14 +52,7 @@ import {
   syntheticClientJarFiles,
   type FakeGame,
 } from '@mas/core/testing'
-import {
-  agentFor,
-  agentSummary,
-  installStateOf,
-  openWatchedSession,
-  type EngineBackend,
-  type EngineServices,
-} from '../backend.ts'
+import { agentFor, agentSummary, openWatchedSession, type EngineBackend, type EngineServices } from '../backend.ts'
 
 /** The versions of the offline catalog: two with the fake agent, one without any agent. */
 export const TEST_VERSIONS = { latest: '26.3', supported: ['26.3', '26.2'], unsupported: '1.8.9' } as const
@@ -231,6 +232,7 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
     agents: [TEST_AGENT],
     notice: null,
     supportedVersions: () => [...TEST_VERSIONS.supported].sort(),
+    problemOf: () => Promise.resolve(null),
   }
 
   /** "Installed" once the synthetic jar of the version was drawn. */
@@ -266,6 +268,36 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
     await writeFile(clientJar, jar)
     onProgress({ phase: 'client', doneFiles: 1, totalFiles: 1, doneBytes: jar.length, totalBytes: jar.length })
     return { clientJar, bytes: jar.length, kept }
+  }
+
+  /** The fake fetch of a comparison: the jar and the asset index of a version, written once. */
+  const fetchForScan = async (
+    dataDir: string,
+    version: string,
+    signal: AbortSignal | undefined,
+  ): Promise<ComparedVersionFiles> => {
+    signal?.throwIfAborted()
+    const listed = testCatalogSnapshot().versions.find((item) => item.id === version)
+    if (listed === undefined) {
+      throw new UnknownVersionError(version, `Minecraft ${version} is not in the test catalog`)
+    }
+    if ((options.prepareDelayMs ?? 0) > 0) {
+      await delay(options.prepareDelayMs, undefined, signal === undefined ? {} : { signal })
+    }
+    const folder = path.join(dataDir, 'e2e-synthetic', 'scan')
+    const jarPath = path.join(folder, `${version}.jar`)
+    const assetIndexPath = path.join(folder, `${version}.index.json`)
+    const files = { versionSha1: listed.sha1, jarPath, assetIndexPath, javaMajor: 21 }
+    if ((await exists(jarPath)) && (await exists(assetIndexPath))) {
+      return { ...files, downloadedFiles: 0, downloadedBytes: 0 }
+    }
+    const jar = testClientJar(version)
+    // Only the language differs from one version to another: it changes no image.
+    const index = JSON.stringify({ objects: { 'minecraft/lang/fr_fr.json': { hash: listed.sha1, size: 1 } } })
+    await mkdir(folder, { recursive: true })
+    await writeFile(assetIndexPath, index)
+    await writeFile(jarPath, jar)
+    return { ...files, downloadedFiles: 2, downloadedBytes: jar.length + Buffer.byteLength(index) }
   }
 
   return {
@@ -332,6 +364,19 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
         keptFiles: kept ? 1 : 0,
       }
     },
+
+    scanVersions: (request) =>
+      scanVersions(
+        {
+          fetch: (version, signal) => fetchForScan(request.dataDir, version, signal),
+          now: () => new Date(),
+          cacheFile: safeJoin(dataFolders(request.dataDir).catalog, ASSET_CHANGES_FILE_NAME),
+          signal: request.signal,
+          onProgress: request.onProgress,
+        },
+        request.pairs,
+        request.series,
+      ),
 
     async versionStatus(dataDir, version): Promise<VersionStatus> {
       const listed = testCatalogSnapshot().versions.find((item) => item.id === version) ?? null

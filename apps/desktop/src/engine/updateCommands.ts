@@ -31,7 +31,7 @@ import { changeable, downloadProgress, workflowEnv } from './collectionOperation
 import { runningOn } from './collectionCommands.ts'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
-import { assertNotCleaning, assertVersionFree, startWithVersion } from './gameVersions.ts'
+import { assertNotCleaning, assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
 import { collectionHasKeptOutputs } from './keptOutputs.ts'
 import { hasStaged, observeGameRun, type GameOperationKind } from './studioObserver.ts'
 
@@ -135,7 +135,7 @@ function assertCanPlay(
     )
   }
   assertNotCleaning(ctx, attempted)
-  assertVersionFree(ctx, version, attempted, (kind) => kind === 'install')
+  assertVersionFree(ctx, version, attempted, downloadsVersion)
 }
 
 interface GameRunPlan {

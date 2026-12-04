@@ -61,13 +61,13 @@ const GAME_KINDS: ReadonlySet<OperationSnapshot['kind']> = new Set(['generate', 
 
 /**
  * A line of the last operations: while the game renders, the studio; once done, its reports; a
- * version installed or the cache cleaned, Versions; otherwise (failed, cancelled, interrupted, or
+ * version installed or checked, or the cache cleaned, Versions; otherwise (failed, cancelled, interrupted, or
  * running without the game) the collection's page, which says why and what to do.
  */
 export function operationRoute(operation: OperationSnapshot): Route | null {
   const { kind, state, collectionId } = operation
   if (state === 'running' && GAME_KINDS.has(kind)) return { screen: 'studio' }
-  if (kind === 'install' || kind === 'cache-clean') return { screen: 'versions' }
+  if (kind === 'install' || kind === 'cache-clean' || kind === 'scan') return { screen: 'versions' }
   // An export writes no report: its collection's page.
   if (kind === 'export') return collectionId === null ? null : { screen: 'collection', id: collectionId }
   if (state === 'succeeded') {
