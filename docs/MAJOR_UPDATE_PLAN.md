@@ -603,8 +603,9 @@ rendering, asset change detection), in a new session.
 
 ## 12. U4 report (4 December 2026)
 
-Branch `feature/u4-snapshots-versions`, from `main` at `24f2508`. Commits `363c191` (the wave, with
-the review fixes) and the one of this report. Not pushed, not merged into `main`.
+Branch `feature/u4-snapshots-versions`, from `feature/u3-sizes-live-feed` at `24f2508`. Commits
+`363c191` (the wave, with the review fixes) and `0ae664b` (this report). Not pushed, not merged into
+`main`.
 
 **Delivered.**
 
