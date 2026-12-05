@@ -15,7 +15,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Delivered on 5 December 2026 (branch `feature/u5-historical-versions`), validated by the owner on 5 December 2026; see section 13 |
-| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), validated by the owner on 5 December 2026; see section 15. U6C (NeoForge; Forge not supported, D-229) delivered on 5 December 2026 (branch `feature/u6c-neoforge`), awaiting the owner's validation; see section 16 |
+| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), validated by the owner on 5 December 2026; see section 15. U6C (NeoForge; Forge not supported, D-229) delivered on 5 December 2026 (branch `feature/u6c-neoforge`), validated by the owner on 5 December 2026; see section 16 |
 | U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
 
 ## 2. Audit
@@ -1403,4 +1403,5 @@ classes, a cycle, `incompatible`, `discouraged`, a mixin on a missing method, a 
   U6A worktree `.claude/worktrees/u6a-head` are still there from earlier waves. `.mas-data\u5-trial`
   was only read.
 
-**Next.** The owner's validation, then U7 in a new session.
+**Validated** by the owner on 5 December 2026. **Next.** U7 (shared render cache, comparator, provenance, metadata,
+history, search), in a new session.
