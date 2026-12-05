@@ -21,7 +21,7 @@ checked with NeoForge's own rules (D-228 to D-234); Forge mods are refused (D-22
 owner. Wave U7 adds a render cache shared across collections, the comparator of any two versions,
 the provenance of an element in its sheet, the environment in `export.json` 1.2, the environment
 changes in a collection's history and the explorer's provenance filters (D-235 to D-241); it is
-delivered, tried with the real game, and awaits the owner's validation.
+delivered, tried with the real game, and validated by the owner. Every wave of the plan is done.
 
 ## Milestones
 

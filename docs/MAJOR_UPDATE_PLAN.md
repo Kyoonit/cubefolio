@@ -16,7 +16,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Delivered on 5 December 2026 (branch `feature/u5-historical-versions`), validated by the owner on 5 December 2026; see section 13 |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), validated by the owner on 5 December 2026; see section 15. U6C (NeoForge; Forge not supported, D-229) delivered on 5 December 2026 (branch `feature/u6c-neoforge`), validated by the owner on 5 December 2026; see section 16 |
-| U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Delivered on 6 December 2026 (branch `feature/u7-cache-comparator`), awaiting the owner's validation; see section 17 |
+| U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Delivered on 6 December 2026 (branch `feature/u7-cache-comparator`), validated by the owner on 6 December 2026; see section 17 |
 
 ## 2. Audit
 
@@ -1535,5 +1535,5 @@ and data were not opened; no third-party pack or mod downloaded):
   `u6c-trial` and the worktree `.claude/worktrees/u6a-head` are still there from earlier waves.
   `.mas-data\u5-trial` was only read.
 
-**Next.** Every wave of the plan is delivered. Proposed: a release preparation (version, notes, installer
+**Validated** by the owner on 6 December 2026. **Next.** Every wave of the plan is delivered and validated. Proposed: a release preparation (version, notes, installer
 build and checks, [`RELEASE_GUIDE.md`](RELEASE_GUIDE.md)), with nothing published until the owner asks.
