@@ -1,0 +1,510 @@
+{
+  "schema": "mas-entity-catalog/1",
+  "family": "legacy-1.9-1.12",
+  "groups": {
+    "minecraft:item": "other",
+    "minecraft:xporb": "other",
+    "minecraft:areaeffectcloud": "other",
+    "minecraft:thrownegg": "projectile",
+    "minecraft:leashknot": "decoration",
+    "minecraft:painting": "decoration",
+    "minecraft:arrow": "projectile",
+    "minecraft:snowball": "projectile",
+    "minecraft:fireball": "projectile",
+    "minecraft:smallfireball": "projectile",
+    "minecraft:thrownenderpearl": "projectile",
+    "minecraft:eyeofendersignal": "other",
+    "minecraft:thrownpotion": "projectile",
+    "minecraft:thrownexpbottle": "projectile",
+    "minecraft:itemframe": "decoration",
+    "minecraft:witherskull": "projectile",
+    "minecraft:primedtnt": "other",
+    "minecraft:fallingsand": "other",
+    "minecraft:fireworksrocketentity": "projectile",
+    "minecraft:spectralarrow": "projectile",
+    "minecraft:shulkerbullet": "projectile",
+    "minecraft:dragonfireball": "projectile",
+    "minecraft:armorstand": "decoration",
+    "minecraft:boat": "vehicle",
+    "minecraft:minecartrideable": "vehicle",
+    "minecraft:minecartchest": "vehicle",
+    "minecraft:minecartfurnace": "vehicle",
+    "minecraft:minecarttnt": "vehicle",
+    "minecraft:minecarthopper": "vehicle",
+    "minecraft:minecartspawner": "vehicle",
+    "minecraft:minecartcommandblock": "vehicle",
+    "minecraft:creeper": "monster",
+    "minecraft:skeleton": "monster",
+    "minecraft:spider": "monster",
+    "minecraft:giant": "monster",
+    "minecraft:zombie": "monster",
+    "minecraft:slime": "monster",
+    "minecraft:ghast": "monster",
+    "minecraft:pigzombie": "monster",
+    "minecraft:enderman": "monster",
+    "minecraft:cavespider": "monster",
+    "minecraft:silverfish": "monster",
+    "minecraft:blaze": "monster",
+    "minecraft:lavaslime": "monster",
+    "minecraft:enderdragon": "boss",
+    "minecraft:witherboss": "boss",
+    "minecraft:bat": "animal",
+    "minecraft:witch": "monster",
+    "minecraft:endermite": "monster",
+    "minecraft:guardian": "monster",
+    "minecraft:shulker": "monster",
+    "minecraft:pig": "animal",
+    "minecraft:sheep": "animal",
+    "minecraft:cow": "animal",
+    "minecraft:chicken": "animal",
+    "minecraft:squid": "aquatic",
+    "minecraft:wolf": "animal",
+    "minecraft:mushroomcow": "animal",
+    "minecraft:snowman": "golem",
+    "minecraft:ozelot": "animal",
+    "minecraft:villagergolem": "golem",
+    "minecraft:entityhorse": "animal",
+    "minecraft:rabbit": "animal",
+    "minecraft:polarbear": "animal",
+    "minecraft:villager": "villager",
+    "minecraft:endercrystal": "decoration",
+    "minecraft:lightningbolt": "other"
+  },
+  "entities": {
+    "minecraft:painting": {
+      "dimensions": [
+        {
+          "name": "motive",
+          "discover": "painting_motive",
+          "nbt": "{Motive:\"$value\"}"
+        }
+      ]
+    },
+    "minecraft:creeper": {
+      "dimensions": [
+        {
+          "name": "powered",
+          "values": [
+            {
+              "key": "normal",
+              "nbt": "{powered:0b}"
+            },
+            {
+              "key": "charged",
+              "nbt": "{powered:1b}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:skeleton": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "normal",
+              "nbt": "{SkeletonType:0b}"
+            },
+            {
+              "key": "wither",
+              "nbt": "{SkeletonType:1b}"
+            },
+            {
+              "key": "stray",
+              "nbt": "{SkeletonType:2b}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:zombie": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "normal",
+              "nbt": "{ZombieType:0}"
+            },
+            {
+              "key": "villager-farmer",
+              "nbt": "{ZombieType:1}"
+            },
+            {
+              "key": "villager-librarian",
+              "nbt": "{ZombieType:2}"
+            },
+            {
+              "key": "villager-priest",
+              "nbt": "{ZombieType:3}"
+            },
+            {
+              "key": "villager-smith",
+              "nbt": "{ZombieType:4}"
+            },
+            {
+              "key": "villager-butcher",
+              "nbt": "{ZombieType:5}"
+            },
+            {
+              "key": "husk",
+              "nbt": "{ZombieType:6}"
+            }
+          ]
+        }
+      ],
+      "baby": "{IsBaby:1b}"
+    },
+    "minecraft:pigzombie": {
+      "baby": "{IsBaby:1b}"
+    },
+    "minecraft:slime": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            {
+              "key": "1",
+              "nbt": "{Size:0}"
+            },
+            {
+              "key": "2",
+              "nbt": "{Size:1}"
+            },
+            {
+              "key": "4",
+              "nbt": "{Size:3}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:lavaslime": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            {
+              "key": "1",
+              "nbt": "{Size:0}"
+            },
+            {
+              "key": "2",
+              "nbt": "{Size:1}"
+            },
+            {
+              "key": "4",
+              "nbt": "{Size:3}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:guardian": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "normal",
+              "nbt": "{Elder:0b}"
+            },
+            {
+              "key": "elder",
+              "nbt": "{Elder:1b}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:pig": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:sheep": {
+      "dimensions": [
+        {
+          "name": "color",
+          "discover": "dye_color",
+          "nbt": "{Color:$valueb}"
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:cow": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:chicken": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:wolf": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:mushroomcow": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:ozelot": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "ocelot",
+              "nbt": "{CatType:0}"
+            },
+            {
+              "key": "black",
+              "nbt": "{CatType:1}"
+            },
+            {
+              "key": "red",
+              "nbt": "{CatType:2}"
+            },
+            {
+              "key": "siamese",
+              "nbt": "{CatType:3}"
+            }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:entityhorse": {
+      "dimensions": [
+        {
+          "name": "variant",
+          "values": [
+            {
+              "key": "white-none",
+              "nbt": "{Type:0,Variant:0}"
+            },
+            {
+              "key": "white-white",
+              "nbt": "{Type:0,Variant:256}"
+            },
+            {
+              "key": "white-whitefield",
+              "nbt": "{Type:0,Variant:512}"
+            },
+            {
+              "key": "white-whitedots",
+              "nbt": "{Type:0,Variant:768}"
+            },
+            {
+              "key": "white-blackdots",
+              "nbt": "{Type:0,Variant:1024}"
+            },
+            {
+              "key": "creamy-none",
+              "nbt": "{Type:0,Variant:1}"
+            },
+            {
+              "key": "creamy-white",
+              "nbt": "{Type:0,Variant:257}"
+            },
+            {
+              "key": "creamy-whitefield",
+              "nbt": "{Type:0,Variant:513}"
+            },
+            {
+              "key": "creamy-whitedots",
+              "nbt": "{Type:0,Variant:769}"
+            },
+            {
+              "key": "creamy-blackdots",
+              "nbt": "{Type:0,Variant:1025}"
+            },
+            {
+              "key": "chestnut-none",
+              "nbt": "{Type:0,Variant:2}"
+            },
+            {
+              "key": "chestnut-white",
+              "nbt": "{Type:0,Variant:258}"
+            },
+            {
+              "key": "chestnut-whitefield",
+              "nbt": "{Type:0,Variant:514}"
+            },
+            {
+              "key": "chestnut-whitedots",
+              "nbt": "{Type:0,Variant:770}"
+            },
+            {
+              "key": "chestnut-blackdots",
+              "nbt": "{Type:0,Variant:1026}"
+            },
+            {
+              "key": "brown-none",
+              "nbt": "{Type:0,Variant:3}"
+            },
+            {
+              "key": "brown-white",
+              "nbt": "{Type:0,Variant:259}"
+            },
+            {
+              "key": "brown-whitefield",
+              "nbt": "{Type:0,Variant:515}"
+            },
+            {
+              "key": "brown-whitedots",
+              "nbt": "{Type:0,Variant:771}"
+            },
+            {
+              "key": "brown-blackdots",
+              "nbt": "{Type:0,Variant:1027}"
+            },
+            {
+              "key": "black-none",
+              "nbt": "{Type:0,Variant:4}"
+            },
+            {
+              "key": "black-white",
+              "nbt": "{Type:0,Variant:260}"
+            },
+            {
+              "key": "black-whitefield",
+              "nbt": "{Type:0,Variant:516}"
+            },
+            {
+              "key": "black-whitedots",
+              "nbt": "{Type:0,Variant:772}"
+            },
+            {
+              "key": "black-blackdots",
+              "nbt": "{Type:0,Variant:1028}"
+            },
+            {
+              "key": "gray-none",
+              "nbt": "{Type:0,Variant:5}"
+            },
+            {
+              "key": "gray-white",
+              "nbt": "{Type:0,Variant:261}"
+            },
+            {
+              "key": "gray-whitefield",
+              "nbt": "{Type:0,Variant:517}"
+            },
+            {
+              "key": "gray-whitedots",
+              "nbt": "{Type:0,Variant:773}"
+            },
+            {
+              "key": "gray-blackdots",
+              "nbt": "{Type:0,Variant:1029}"
+            },
+            {
+              "key": "darkbrown-none",
+              "nbt": "{Type:0,Variant:6}"
+            },
+            {
+              "key": "darkbrown-white",
+              "nbt": "{Type:0,Variant:262}"
+            },
+            {
+              "key": "darkbrown-whitefield",
+              "nbt": "{Type:0,Variant:518}"
+            },
+            {
+              "key": "darkbrown-whitedots",
+              "nbt": "{Type:0,Variant:774}"
+            },
+            {
+              "key": "darkbrown-blackdots",
+              "nbt": "{Type:0,Variant:1030}"
+            },
+            {
+              "key": "donkey",
+              "nbt": "{Type:1,Variant:0}"
+            },
+            {
+              "key": "mule",
+              "nbt": "{Type:2,Variant:0}"
+            },
+            {
+              "key": "zombie",
+              "nbt": "{Type:3,Variant:0}"
+            },
+            {
+              "key": "skeleton",
+              "nbt": "{Type:4,Variant:0}"
+            }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:rabbit": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "brown",
+              "nbt": "{RabbitType:0}"
+            },
+            {
+              "key": "white",
+              "nbt": "{RabbitType:1}"
+            },
+            {
+              "key": "black",
+              "nbt": "{RabbitType:2}"
+            },
+            {
+              "key": "white_splotched",
+              "nbt": "{RabbitType:3}"
+            },
+            {
+              "key": "gold",
+              "nbt": "{RabbitType:4}"
+            },
+            {
+              "key": "salt",
+              "nbt": "{RabbitType:5}"
+            },
+            {
+              "key": "caerbannog",
+              "nbt": "{RabbitType:99}"
+            }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:villager": {
+      "dimensions": [
+        {
+          "name": "profession",
+          "values": [
+            {
+              "key": "farmer",
+              "nbt": "{Profession:0}"
+            },
+            {
+              "key": "librarian",
+              "nbt": "{Profession:1}"
+            },
+            {
+              "key": "priest",
+              "nbt": "{Profession:2}"
+            },
+            {
+              "key": "smith",
+              "nbt": "{Profession:3}"
+            },
+            {
+              "key": "butcher",
+              "nbt": "{Profession:4}"
+            }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:polarbear": {
+      "baby": "{Age:-24000}"
+    }
+  }
+}

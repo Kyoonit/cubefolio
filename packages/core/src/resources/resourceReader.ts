@@ -50,7 +50,10 @@ export interface ResourceReader extends ResourceSource {
 }
 
 export interface OpenResourceReaderOptions extends ResourceReaderLimits {
-  /** Folders to keep, each ending with `/`. Default: RESOURCE_PREFIXES. */
+  /**
+   * Entry-name prefixes to keep: folders ending with `/`, or whole file names such as `terrain.png`
+   * (resourcePrefixesFor, before 1.8). Default: RESOURCE_PREFIXES.
+   */
   readonly prefixes?: readonly string[]
 }
 

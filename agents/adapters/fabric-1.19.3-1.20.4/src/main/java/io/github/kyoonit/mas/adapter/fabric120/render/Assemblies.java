@@ -1,5 +1,6 @@
 package io.github.kyoonit.mas.adapter.fabric120.render;
 
+import io.github.kyoonit.mas.adapter.fabric120.GameCalls;
 import io.github.kyoonit.mas.bridge.RenderFailure;
 import io.github.kyoonit.mas.catalog.Assembly;
 import io.github.kyoonit.mas.catalog.AssemblyCatalog;
@@ -18,17 +19,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
-import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.PistonType;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /**
- * The assemblies of {@code catalog/assemblies.json} with the classes of Minecraft 1.20.1: which block
+ * The assemblies of {@code catalog/assemblies.json} with the classes of Minecraft 1.19.3 to 1.20.4: which block
  * each predicate takes, which variants it has, and the block states drawn for one variant.
  *
  * <ul>
@@ -85,7 +84,7 @@ final class Assemblies {
             case "bed":
                 return block instanceof BedBlock;
             case "tall_plant":
-                return block instanceof DoublePlantBlock && !(block instanceof PitcherCropBlock);
+                return block instanceof DoublePlantBlock && !GameCalls.isPitcherCrop(block);
             case "double_chest":
                 return block instanceof ChestBlock;
             case "extended_piston":
@@ -176,10 +175,10 @@ final class Assemblies {
         if (!variantApplied) {
             throw new IllegalArgumentException("no part has the properties " + choice.state().keySet());
         }
-        if ("crop".equals(assembly.match) && block instanceof PitcherCropBlock
-                && origin.getValue(PitcherCropBlock.AGE) >= 3) {
-            // From stage 3 the game grows the pitcher crop into a second block above (PitcherCropBlock).
-            parts.add(new BlockScene.Part(origin.setValue(PitcherCropBlock.HALF, DoubleBlockHalf.UPPER), 0, 1, 0));
+        BlockState pitcherTop = "crop".equals(assembly.match) ? GameCalls.pitcherCropTop(origin) : null;
+        if (pitcherTop != null) {
+            // From stage 3 the game grows the pitcher crop (1.20 and later) into a second block above.
+            parts.add(new BlockScene.Part(pitcherTop, 0, 1, 0));
         }
         return parts;
     }

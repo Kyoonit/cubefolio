@@ -67,6 +67,66 @@ describe('what can change an image', () => {
     ]
     for (const file of notVisual) expect(visualPlaceOf(file), file).toBeNull()
   })
+
+  it('before 1.6, is any image at the root of the jar apart from languages, fonts, the title screen and the interface', () => {
+    const visual = {
+      'terrain.png': 'textures',
+      'particles.png': 'textures',
+      'gui/items.png': 'textures',
+      'textures/blocks/stone.png': 'textures',
+      'textures/blocks/lava_flow.txt': 'textures',
+      'textures/items/compass.png': 'textures',
+      'terrain/moon.png': 'textures',
+      'mob/pig.png': 'textures',
+      'mob/enderdragon/dragon.png': 'textures',
+      'misc/glint.png': 'textures',
+      'misc/grasscolor.png': 'textures',
+      'item/chest.png': 'textures',
+      'armor/cloth_1.png': 'textures',
+      'art/kz.png': 'textures',
+      'environment/clouds.png': 'textures',
+      'newfolder/thing.png': 'other',
+    }
+    for (const [file, group] of Object.entries(visual)) expect(visualPlaceOf(file)?.group, file).toBe(group)
+    expect(visualPlaceOf('terrain.png')?.folder).toBe('jar')
+    expect(visualPlaceOf('mob/enderdragon/dragon.png')?.folder).toBe('jar/mob')
+    expect(visualPlaceOf('textures/blocks/stone.png')?.folder).toBe('jar/textures')
+
+    const notVisual = [
+      'pack.png',
+      'pack.txt',
+      'font.txt',
+      'lang/en_US.lang',
+      'font/default.png',
+      'title/mclogo.png',
+      'title/bg/panorama0.png',
+      'title/splashes.txt',
+      'achievement/bg.png',
+      'gui/gui.png',
+      'gui/creative_inv/list_items.png',
+    ]
+    for (const file of notVisual) expect(visualPlaceOf(file), file).toBeNull()
+  })
+
+  it('is no sound, music or record of the asset indexes without namespaces (before 1.7.6)', () => {
+    const notVisual = [
+      'index/sound/mob/cow/say1.ogg',
+      'index/sounds/mob/cow/say1.ogg',
+      'index/sound3/random/bow.ogg',
+      'index/newsound/mob/ghast/affectionate scream.ogg',
+      'index/newmusic/hal1.ogg',
+      'index/music/calm1.ogg',
+      'index/music/game/creative/a.ogg',
+      'index/records/11.ogg',
+      'index/streaming/13.ogg',
+      'index/streaming/old/13.mus',
+      'index/lang/af_ZA.lang',
+      'index/pe/humble.png',
+      'index/READ_ME_I_AM_VERY_IMPORTANT',
+      'index/sounds.json',
+    ]
+    for (const file of notVisual) expect(visualPlaceOf(file), file).toBeNull()
+  })
 })
 
 describe('the class of a comparison', () => {
@@ -240,9 +300,85 @@ describe('the signals that the agent may need work', () => {
   })
 })
 
+/** A client jar before 1.6: classes (one named after a Windows device), Java sources and resources at its root. */
+const JAR_1_5: Readonly<Record<string, unknown>> = {
+  'META-INF/MANIFEST.MF': 'Manifest-Version: 1.0',
+  'aux.class': 'code',
+  'net/minecraft/client/Minecraft.class': 'code',
+  'isom/IsomPreview.java': 'source',
+  'pack.png': 'icon',
+  'textures/blocks/stone.png': 'stone',
+  'textures/items/compass.png': 'compass',
+  'mob/pig.png': 'pig',
+  'lang/en_US.lang': 'tile.stone.name=Stone',
+  'title/splashes.txt': 'Hello',
+}
+
+describe('the assets of a version before 1.6', () => {
+  it('are the resources at the root of its jar, classes, sources and signatures left out', async () => {
+    const read = await inventory('1.5.2', { jar: JAR_1_5, index: { 'sound3/random/bow.ogg': 'bow' } })
+    expect([...read.files.keys()].sort()).toEqual([
+      'index/sound3/random/bow.ogg',
+      'lang/en_US.lang',
+      'mob/pig.png',
+      'pack.png',
+      'textures/blocks/stone.png',
+      'textures/items/compass.png',
+      'title/splashes.txt',
+    ])
+    expect([...read.visualFolders].sort()).toEqual(['jar/mob', 'jar/textures'])
+  })
+
+  it('are compared like the others: a texture changed, a sound and a language apart', async () => {
+    const diff = await compare(
+      { jar: JAR_1_5, index: { 'sound3/random/bow.ogg': 'bow', 'newsound/mob/cow/say1.ogg': 'moo' } },
+      {
+        jar: { ...JAR_1_5, 'textures/blocks/stone.png': 'new stone', 'lang/en_US.lang': 'tile.stone.name=Rock' },
+        index: { 'sound3/random/bow.ogg': 'bow2', 'newsound/mob/cow/say1.ogg': 'moo' },
+      },
+    )
+    expect(diff.summary).toMatchObject({
+      class: 'modified',
+      visual: { added: 0, modified: 1, removed: 0 },
+      groups: [{ group: 'textures', added: 0, modified: 1, removed: 0 }],
+      other: { added: 0, modified: 2, removed: 0 },
+      adaptation: [],
+    })
+    expect(diff.files).toEqual([{ path: 'textures/blocks/stone.png', change: 'modified' }])
+  })
+
+  it('name the new texture folders of 1.5 and of 1.6 as a need of adaptation', async () => {
+    const jar14 = { 'aux.class': 'code', 'terrain.png': 'atlas', 'gui/items.png': 'items', 'mob/pig.png': 'pig' }
+    const to15 = await compare({ jar: jar14 }, { jar: JAR_1_5 })
+    expect(to15.summary.adaptation).toEqual([{ reason: 'asset-folder', values: ['jar/textures'] }])
+    expect(to15.files).toContainEqual({ path: 'terrain.png', change: 'removed' })
+    expect(to15.files).toContainEqual({ path: 'gui/items.png', change: 'removed' })
+
+    const to16 = await compare({ jar: JAR_1_5 }, { jar: BASE_JAR })
+    expect(to16.summary.class).toBe('adaptation')
+    expect(to16.summary.adaptation).toContainEqual({
+      reason: 'asset-folder',
+      values: ['minecraft/items', 'minecraft/models', 'minecraft/textures'],
+    })
+  })
+
+  it('see no change of the sounds of the asset indexes without namespaces', async () => {
+    const diff = await compare(
+      { jar: BASE_JAR, index: { 'sound/mob/cow/say1.ogg': 'moo', 'sounds/mob/cow/say1.ogg': 'moo' } },
+      { jar: BASE_JAR, index: { 'sounds/mob/cow/say1.ogg': 'moo2', 'music/game/a.ogg': 'a' } },
+    )
+    expect(diff.summary).toMatchObject({
+      class: 'unchanged',
+      visual: { added: 0, modified: 0, removed: 0 },
+      other: { added: 1, modified: 1, removed: 1 },
+    })
+  })
+})
+
 describe('an inventory', () => {
-  it('refuses a jar without assets/ instead of reading it as empty', async () => {
-    await expect(inventory('1.5.2', { jar: { 'terrain.png': 'old' } })).rejects.toThrow(/no asset that can change/)
+  it('refuses a jar with no image under assets/ or at its root instead of reading it as empty', async () => {
+    const jar = { 'aux.class': 'code', 'lang/en_US.lang': 'x', 'pack.png': 'icon' }
+    await expect(inventory('1.5.2', { jar })).rejects.toThrow(/no asset that can change/)
   })
 
   it('refuses a jar whose assets change no image', async () => {

@@ -11,9 +11,26 @@ val renderRevision = providers.gradleProperty("render_revision").get()
 val minecraftVersion = providers.gradleProperty("minecraft_version").get()
 val loaderVersion = providers.gradleProperty("loader_version").get()
 
-// Jar name: mas-agent-legacy-1.8-<agent_version>+1.8.jar, for example mas-agent-legacy-1.8-0.3.0+1.8.jar
+// Jar name: mas-agent-legacy-1.8-<agent_version>+<minecraft_version>.jar, for example
+// mas-agent-legacy-1.8-0.4.0+1.8.9.jar: one jar per version of minecraft_versions (gradle.properties).
 version = "$agentVersion+$minecraftVersion"
 base.archivesName = "mas-agent-$family"
+
+// What differs between 1.8 and 1.8.9 (wave U5, D-57): GameCalls (two inner classes that Feather
+// names PaintingEntity__Motive and WorldSettings__GameMode in 1.8 and PaintingEntity.Motive and
+// WorldSettings.GameMode in 1.8.9, the generic BlockState.set of 1.8.9, Enchantment.getKeys giving
+// names in 1.8 and identifiers in 1.8.9) and MinecraftMixin (the frame call is GameRenderer.render(F)
+// in 1.8, render(FJ) in 1.8.9), one pair per source variant; the rest of src/main is shared and
+// compiled against each version. -Pmas_variant forces a variant (scripts/build-agents.mjs --try).
+val sourceVariant = providers.gradleProperty("mas_variant").orNull ?: when (minecraftVersion) {
+    "1.8" -> "mc180"
+    "1.8.9" -> "mc189"
+    else -> throw GradleException("legacy-1.8 has no source variant for Minecraft $minecraftVersion (src/mc*/)")
+}
+check(file("src/$sourceVariant/java").isDirectory) { "no source variant src/$sourceVariant" }
+sourceSets.main {
+    java.srcDir("src/$sourceVariant/java")
+}
 
 repositories {
     mavenCentral()

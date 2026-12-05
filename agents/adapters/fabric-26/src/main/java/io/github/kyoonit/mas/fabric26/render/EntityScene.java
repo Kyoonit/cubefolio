@@ -10,6 +10,8 @@ import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import io.github.kyoonit.mas.bridge.RenderFailure;
 import io.github.kyoonit.mas.bridge.RenderTarget;
+import io.github.kyoonit.mas.fabric26.AgentHooks;
+import io.github.kyoonit.mas.fabric26.mixin.DisplayAccessor;
 import io.github.kyoonit.mas.studio.Camera;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +20,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.GuardianRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
@@ -29,6 +32,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntitySpawnRequest;
@@ -38,6 +42,7 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.HangingEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -52,9 +57,10 @@ import org.joml.Vector3f;
  *
  * <ul>
  * <li><b>Creation</b>: {@code EntityType#create} with a {@code COMMAND} spawn request that ignores the
- * spawn checks (peaceful difficulty), in the studio world but never added to it, never ticked; a
- * fixed negative id keeps it apart from the world's entities; a random shape seed (lightning bolt)
- * is fixed too, so that a portrait is the same on every run.</li>
+ * spawn checks (peaceful difficulty), in the studio world but never added to it, never ticked (but
+ * for a display entity's one client tick that builds its render state); a fixed negative id keeps it
+ * apart from the world's entities; a random shape seed (lightning bolt) is fixed too, so that a
+ * portrait is the same on every run.</li>
  * <li><b>Variant data</b>: the {@code nbt} fragments of the entry, parsed by the game's SNBT parser,
  * deep-merged in order into what the entity saves ({@code saveWithoutId}), then loaded back
  * ({@code load}) through the game's {@code TagValueOutput}/{@code TagValueInput}, as the
@@ -63,8 +69,11 @@ import org.joml.Vector3f;
  * failure: the variant is never silently dropped.</li>
  * <li><b>Pose</b>: entity yaw 180 (it faces the viewer, as the inventory screen sets the body yaw),
  * head and body aligned, no pitch; render state without shadow, outline, name tag, score, leash or
- * fire, at full brightness, with the scale attribute removed as the inventory screen does; age 0
- * (partial tick 0 of a never ticked entity).</li>
+ * fire, at full brightness (also the light the renderers read from the level themselves: a
+ * painting's blocks, a falling block's model, {@code LevelLightMixin}), with the scale attribute
+ * removed as the inventory screen does; age 0 (partial tick 0 of a never ticked entity). States the
+ * game takes from the world's clock or a new entity's timer are fixed (D-115): a primed TNT's fuse
+ * ({@link #TNT_FUSE_PLAIN}), an armor stand's hit wobble ({@link #ARMOR_STAND_AT_REST}).</li>
  * <li><b>View</b>: orthographic (the canvas projection of {@link GpuCanvas}), the inventory's
  * upside-down GUI transform, then {@link Camera#pitchDegrees} about the horizontal screen axis and
  * {@link Camera#yawDegrees} about the entity's vertical axis; the camera orientation given to
@@ -94,6 +103,20 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
      * the scene's origin use it; the framing measures the pixels.
      */
     private static final AABB LIGHTNING_DRAWN = new AABB(-8.0, 0.0, -8.0, 8.0, 128.0, 8.0);
+    /**
+     * The fuse of a primed TNT portrait. TntRenderer takes {@code fuse - partialTick + 1} (extraction),
+     * draws the block under the white flash when {@code (int) (that / 5) % 2 == 0} ({@code isLit}) and
+     * swells it under 10; a new entity's 80 gives 81: flashed. 75 gives 75 to 76 for every partial
+     * tick, 15 once divided by 5 (odd: plain) and over 10 (no swell): the plain block, as the legacy
+     * families draw it (79 there, D-115).
+     */
+    private static final int TNT_FUSE_PLAIN = 75;
+    /**
+     * An armor stand wobbles for 5 ticks after a hit, by the level's game time minus the time of its
+     * last hit ({@code ArmorStandRenderer.extractRenderState}, {@code wiggle < 5} in setupRotations): a
+     * stand never hit is at rest from that value on, whatever the studio world's game time.
+     */
+    private static final float ARMOR_STAND_AT_REST = 5.0F;
 
     private final Entity entity;
     private final EntityRenderDispatcher dispatcher;
@@ -179,10 +202,23 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
             } else if (entity instanceof EndCrystal crystal) {
                 // Its spin and bob start at a random time: instant 0.
                 crystal.time = 0;
+            } else if (entity instanceof PrimedTnt tnt) {
+                // A new primed TNT's fuse (80) is drawn under the white flash: the plain block.
+                tnt.setFuse(TNT_FUSE_PLAIN);
+            } else if (entity instanceof Display display) {
+                buildDisplayState(display, typeId);
             }
             EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
             EntityRenderer<? super Entity, ?> renderer = dispatcher.getRenderer(entity);
-            EntityRenderState state = renderer.createRenderState(entity, 0.0F);
+            // Full level light while the state is extracted (LevelLightMixin): a painting reads the
+            // light of each of its blocks from the level there, not from lightCoords.
+            EntityRenderState state;
+            AgentHooks.studioDrawing(true);
+            try {
+                state = renderer.createRenderState(entity, 0.0F);
+            } finally {
+                AgentHooks.studioDrawing(false);
+            }
             neutral(state);
             EntityScene scene = new EntityScene(entity, dispatcher, state, target.camera);
             done = true;
@@ -282,6 +318,22 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         }
     }
 
+    /**
+     * A display entity draws from a render state ({@code Display#renderState} and its block, item or
+     * text part) that only its client tick builds, once its data has changed: the game marks it in
+     * {@code onSyncedDataUpdated} when the server sends the entity's data. A portrait entity is never
+     * sent any, so DisplayRenderer would draw nothing. The mark is set and the game's own tick run
+     * once: it builds the state from the entity's data, nothing else (no vehicle, no interpolation step).
+     */
+    private static void buildDisplayState(Display display, String typeId) throws RenderFailure {
+        ((DisplayAccessor) display).mas$setUpdateRenderState(true);
+        display.tick();
+        if (display.renderState() == null) {
+            throw new RenderFailure("unsupported", typeId + ": the game's client tick did not build the display "
+                    + "entity's render state");
+        }
+    }
+
     /** Whether the collector holds a problem ({@code forEach}: the same in 26.3 and 26.4). */
     private static boolean hasProblems(ProblemReporter.Collector reporter) {
         boolean[] found = {false};
@@ -327,6 +379,8 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
             } else {
                 guardian.lookAtPosition = null;
             }
+        } else if (state instanceof ArmorStandRenderState stand) {
+            stand.wiggle = ARMOR_STAND_AT_REST;
         }
         if (state instanceof LivingEntityRenderState living) {
             living.bodyRot = 180.0F;

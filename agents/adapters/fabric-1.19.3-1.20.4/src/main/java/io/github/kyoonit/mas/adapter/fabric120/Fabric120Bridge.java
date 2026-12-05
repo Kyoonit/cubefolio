@@ -86,7 +86,7 @@ final class Fabric120Bridge implements GameBridge {
     private GameDescription read() {
         String loaderVersion = FabricLoader.getInstance().getModContainer("fabricloader")
                 .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse(info.loaderVersion);
-        // Minecraft 1.20.1 draws through OpenGL only (no GPU abstraction, no Vulkan backend).
+        // Minecraft 1.19.3 to 1.20.4 draws through OpenGL only (no GPU abstraction, no Vulkan backend).
         // Inventory icons, block views and creative variants (wave 03), entity portraits (wave 04); no
         // direct alpha read (D-08: double pass only), and the window is not hidden by this agent.
         return new GameDescription(

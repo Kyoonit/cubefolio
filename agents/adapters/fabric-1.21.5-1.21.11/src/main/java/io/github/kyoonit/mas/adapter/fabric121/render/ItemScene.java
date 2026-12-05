@@ -1,13 +1,10 @@
 package io.github.kyoonit.mas.adapter.fabric121.render;
 
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
@@ -19,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
  */
 final class ItemScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     private final ItemStackRenderState state = new ItemStackRenderState();
-    private final Lighting.Entry lighting;
+    private final StudioLight lighting;
     private final boolean glintFrozen;
 
     ItemScene(ItemStack stack, String glint) {
@@ -30,7 +27,7 @@ final class ItemScene implements RenderBackend.Prepared, GpuCanvas.Scene {
             // glint "off" (the default): the layers are drawn without the enchantment glint.
             GameFacts.removeGlint(state);
         }
-        this.lighting = state.usesBlockLight() ? Lighting.Entry.ITEMS_3D : Lighting.Entry.ITEMS_FLAT;
+        this.lighting = state.usesBlockLight() ? StudioLight.ITEMS_3D : StudioLight.ITEMS_FLAT;
     }
 
     @Override
@@ -39,7 +36,7 @@ final class ItemScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     @Override
-    public Lighting.Entry lighting() {
+    public StudioLight lighting() {
         return lighting;
     }
 
@@ -49,12 +46,12 @@ final class ItemScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     @Override
-    public void submit(PoseStack pose, SubmitNodeStorage storage, int canvas, Placement placement) {
+    public void draw(PoseStack pose, int canvas, Placement placement) {
         float scale = placement.unit * canvas;
         pose.pushPose();
         pose.translate(canvas / 2.0F + placement.offsetX * canvas, canvas / 2.0F + placement.offsetY * canvas, 0.0F);
         pose.scale(scale, -scale, scale);
-        state.submit(pose, storage, GameFacts.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+        Draw.item(state, pose);
         pose.popPose();
     }
 }

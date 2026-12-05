@@ -20,13 +20,16 @@ import { BASE_JAR, sha1Of, tempDir, writeVersion, type SyntheticVersion } from '
 
 const NOW = new Date('2026-12-04T10:00:00.000Z')
 
-/** Five versions: b adds a texture, c changes nothing visual, d removes it, old has no assets/. */
+/**
+ * Five versions: b adds a texture, c changes nothing visual, d removes it, old has no image (neither
+ * under assets/ nor at the root of its jar, where the versions before 1.6 keep theirs).
+ */
 const VERSIONS: Readonly<Record<string, SyntheticVersion>> = {
   a: { jar: BASE_JAR },
   b: { jar: { ...BASE_JAR, 'assets/minecraft/textures/block/tuff.png': 'tuff' } },
   c: { jar: { ...BASE_JAR, 'assets/minecraft/textures/block/tuff.png': 'tuff', 'assets/minecraft/lang/x.json': {} } },
   d: { jar: BASE_JAR },
-  old: { jar: { 'terrain.png': 'old' } },
+  old: { jar: { 'a.class': 'code', 'lang/en_US.lang': 'old' } },
 }
 
 interface Fixture {

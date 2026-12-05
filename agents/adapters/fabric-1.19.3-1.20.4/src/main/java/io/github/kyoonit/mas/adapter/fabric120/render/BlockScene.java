@@ -2,6 +2,7 @@ package io.github.kyoonit.mas.adapter.fabric120.render;
 
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.github.kyoonit.mas.adapter.fabric120.GameCalls;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import java.util.ArrayList;
@@ -23,13 +24,15 @@ import org.joml.Vector3f;
 
 /**
  * A block view (RENDERING_GUIDE.md, section 7): one or more block states, each drawn as Minecraft
- * 1.20.1 draws a placed block, placed at their offsets, seen through the GUI block transform (30
+ * 1.19.3 to 1.20.4 draws a placed block, placed at their offsets, seen through the GUI block transform (30
  * degrees around X, 225 around Y), full-bright, with the GUI 3D item lighting.
  *
  * <ul>
  * <li>Block model ({@code RenderShape.MODEL}): the block renderer's single-block path
  * ({@code BlockRenderDispatcher.renderSingleBlock}: model of the state, tint of the block colours
- * without a level, the render type the game picks for that block).</li>
+ * without a level, the render type the game picks for that block; in 1.19.3 tall grass and large
+ * fern, which that version colours only in a world, take the default grass colour 1.19.4 gives
+ * them, see {@code GameCalls.renderBlockModel}).</li>
  * <li>Block entity (chest, bed, banner, head, sign, shulker box, bell, conduit, end portal…): the
  * block entity the block creates for that state, given the studio world as its level at a position
  * outside the build height (so that every lookup of the world around it finds nothing), drawn by
@@ -169,7 +172,7 @@ final class BlockScene implements RenderBackend.Prepared, GlCanvas.Scene {
             pose.pushPose();
             pose.translate((float) part.dx(), (float) part.dy(), (float) part.dz());
             if (part.state().getRenderShape() == RenderShape.MODEL) {
-                mc.getBlockRenderer().renderSingleBlock(part.state(), pose, buffers, GameFacts.FULL_BRIGHT,
+                GameCalls.renderBlockModel(mc, part.state(), pose, buffers, GameFacts.FULL_BRIGHT,
                         OverlayTexture.NO_OVERLAY);
             }
             BlockEntity blockEntity = blockEntities.get(i);

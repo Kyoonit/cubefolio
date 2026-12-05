@@ -10,6 +10,14 @@
 // resource packs; in `textures/gui/`, the interface's own textures (screens, sprites, title panorama),
 // which no icon, block view or entity portrait draws. When in doubt a file counts as visual: a false
 // "modified" costs a look, a false "unchanged" hides a change.
+//
+// Before 1.6 (wave U5B) a jar has nothing under assets/: its resources sit at its root (`terrain.png`,
+// `gui/items.png` until 1.4, `textures/blocks/` from 1.5, `mob/`, `item/`, `misc/`…) and are read
+// there, under their own path, classes and signatures left out. An image at the root counts as visual
+// apart from the pack's icon, and so does any file of a root folder apart from languages, fonts, the
+// title screen, achievements and the interface (`gui/`, but `gui/items.png`, the item atlas of 1.0 to
+// 1.4). The asset indexes before 1.7.6 have no namespace (`sound/…`, `sounds/…`, `sound3/…`): their
+// sounds, music and records change no image.
 import {
   ASSET_GROUPS,
   type AssetAdaptation,
@@ -54,7 +62,22 @@ export interface AssetInventoryRequest {
 
 // ---- what can change an image -------------------------------------------------------------------
 
-const NON_VISUAL_NAMESPACES: ReadonlySet<string> = new Set(['realms', 'icons'])
+/**
+ * `realms` and `icons`, then the first folders of the asset indexes without namespace (before 1.7.6),
+ * which stand where a namespace stands: sounds, music, records (wave U5B).
+ */
+const NON_VISUAL_NAMESPACES: ReadonlySet<string> = new Set([
+  'realms',
+  'icons',
+  'sound',
+  'sounds',
+  'sound3',
+  'newsound',
+  'music',
+  'newmusic',
+  'records',
+  'streaming',
+])
 const NON_VISUAL_FOLDERS: ReadonlySet<string> = new Set(['lang', 'sounds', 'texts', 'font', 'icons', 'resourcepacks'])
 /** Sub-folders of `textures/` that no render of the studio draws: the interface (rules revision 2). */
 const NON_VISUAL_TEXTURE_FOLDERS: ReadonlySet<string> = new Set(['gui'])
@@ -76,12 +99,45 @@ export interface VisualPlace {
   readonly group: AssetGroup
 }
 
+// Before 1.6: the root of the jar.
+/** Root folders that no render draws: languages, fonts, the title screen, achievements, the interface. */
+const LEGACY_NON_VISUAL_FOLDERS: ReadonlySet<string> = new Set(['lang', 'font', 'title', 'achievement', 'gui'])
+/** Files of those folders that a render draws all the same: the item atlas of 1.0 to 1.4. */
+const LEGACY_VISUAL_EXCEPTIONS: ReadonlySet<string> = new Set(['gui/items.png'])
+/** Root folders of textures; any other root folder counts as visual, in the group `other`. */
+const LEGACY_TEXTURE_FOLDERS: ReadonlySet<string> = new Set([
+  'textures',
+  'terrain',
+  'gui',
+  'misc',
+  'mob',
+  'item',
+  'armor',
+  'art',
+  'environment',
+])
+/** The icon of the default pack, the only image at the root that no render draws. */
+const LEGACY_NON_VISUAL_ROOT_FILES: ReadonlySet<string> = new Set(['pack.png'])
+/** `<namespace>/<folder>` stands for `jar/<folder>` at the root of a jar, and `jar` for its own files. */
+const LEGACY_JAR_FOLDER = 'jar'
+
+function jarRootPlaceOf(file: string, parts: readonly string[]): VisualPlace | null {
+  if (parts.length === 1) {
+    if (!file.endsWith('.png') || LEGACY_NON_VISUAL_ROOT_FILES.has(file)) return null
+    return { folder: LEGACY_JAR_FOLDER, group: 'textures' }
+  }
+  const folder = parts[0] as string
+  if (LEGACY_NON_VISUAL_FOLDERS.has(folder) && !LEGACY_VISUAL_EXCEPTIONS.has(file)) return null
+  return { folder: `${LEGACY_JAR_FOLDER}/${folder}`, group: LEGACY_TEXTURE_FOLDERS.has(folder) ? 'textures' : 'other' }
+}
+
 /**
- * Where an inventory path (`assets/<namespace>/<folder>/…` or `index/<namespace>/<folder>/…`) sits
- * when it can change an image; null when it cannot.
+ * Where an inventory path (`assets/<namespace>/<folder>/…` or `index/<namespace>/<folder>/…`, or a
+ * path at the root of a jar before 1.6) sits when it can change an image; null when it cannot.
  */
 export function visualPlaceOf(file: string): VisualPlace | null {
   const parts = file.split('/')
+  if (parts[0] !== 'assets' && parts[0] !== 'index') return jarRootPlaceOf(file, parts)
   if (parts.length < 4) return null
   const namespace = parts[1] as string
   const folder = parts[2] as string
@@ -149,17 +205,18 @@ const READS_IN_FLIGHT = 8
 
 async function hashJarFiles(
   reader: ResourceReader,
+  wanted: readonly string[],
   files: Map<string, string>,
   itemTypes: Set<string>,
   signal: AbortSignal | undefined,
 ): Promise<void> {
-  const total = reader.files.length
+  const total = wanted.length
   let next = 0
   const worker = async (): Promise<void> => {
     try {
       while (next < total) {
         signal?.throwIfAborted()
-        const file = reader.files[next++] as string
+        const file = wanted[next++] as string
         // read() caches the hash, so an item definition is inflated once.
         if (ITEM_DEFINITION.test(file)) readItemTypes(file, await reader.read(file), itemTypes)
         files.set(file, await reader.sha256(file))
@@ -173,25 +230,61 @@ async function hashJarFiles(
 }
 
 /**
- * Hashes every asset of one version. Throws when the jar holds no file that can change an image
- * (before 1.6 the textures are not under assets/): an empty inventory would read as "unchanged".
+ * The resources at the root of a jar before 1.6: every file but the classes, the signatures and the
+ * Java sources (the jar of 1.1 holds four, `isom/*.java`): code, not resources.
+ */
+const isRootResource = (file: string): boolean =>
+  !file.startsWith('META-INF/') && !file.endsWith('.class') && !file.endsWith('.java')
+
+/**
+ * The resources a jar is compared by: its assets/ when one of them can change an image (1.6 and
+ * later), otherwise its resources at the root (before 1.6). False, with nothing read, when neither
+ * holds such a file.
+ */
+async function hashJar(
+  jarPath: string,
+  files: Map<string, string>,
+  itemTypes: Set<string>,
+  signal: AbortSignal | undefined,
+): Promise<boolean> {
+  const assets = await openResourceReader(jarPath)
+  try {
+    if (assets.files.some((file) => visualPlaceOf(file) !== null)) {
+      await hashJarFiles(assets, assets.files, files, itemTypes, signal)
+      return true
+    }
+  } finally {
+    await assets.close()
+  }
+  signal?.throwIfAborted()
+  const root = await openResourceReader(jarPath, { prefixes: [''] })
+  try {
+    const resources = root.files.filter(isRootResource)
+    if (!resources.some((file) => visualPlaceOf(file) !== null)) return false
+    // An `index/` folder would mix with the objects of the asset index: no jar of Mojang has one.
+    const clash = resources.find((file) => file.startsWith('index/'))
+    if (clash !== undefined) throw new Error(`the client jar holds ${clash}, a path kept for the asset index`)
+    await hashJarFiles(root, resources, files, itemTypes, signal)
+    return true
+  } finally {
+    await root.close()
+  }
+}
+
+/**
+ * Hashes every asset of one version. Throws when the jar holds no file that can change an image,
+ * under assets/ or at its root: an empty inventory would read as "unchanged".
  */
 export async function readAssetInventory(request: AssetInventoryRequest): Promise<AssetInventory> {
   const { version, signal } = request
   signal?.throwIfAborted()
   const files = new Map<string, string>()
   const itemTypes = new Set<string>()
-  const reader = await openResourceReader(request.jarPath)
-  try {
-    if (!reader.files.some((file) => visualPlaceOf(file) !== null)) {
-      throw new Error(
-        `the client jar of Minecraft ${version} has no asset that can change an image under assets/ ` +
-          '(versions before 1.6 keep their textures elsewhere): its assets cannot be compared',
-      )
-    }
-    await hashJarFiles(reader, files, itemTypes, signal)
-  } finally {
-    await reader.close()
+  if (!(await hashJar(request.jarPath, files, itemTypes, signal))) {
+    throw new Error(
+      `the client jar of Minecraft ${version} has no asset that can change an image, under assets/ or at its ` +
+        'root: its assets cannot be compared',
+    )
   }
   signal?.throwIfAborted()
   const index = AssetIndexSchema.safeParse(JSON.parse(await readFile(request.assetIndexPath, 'utf8')))

@@ -1,0 +1,24 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.adapter.legacy12.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "BlockEntityRenderDispatcherAccessor",
+    "ClockSpriteMixin",
+    "CompassSpriteMixin",
+    "CreativeInventoryScreenMixin",
+    "CreativeMenuAccessor",
+    "EntitiesAccessor",
+    "GameRendererMixin",
+    "ItemRendererMixin",
+    "MinecraftAccessor",
+    "MinecraftMixin",
+    "ProceduralTextureMixin",
+    "TextureManagerAccessor",
+    "TextureManagerMixin",
+    "WorldMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

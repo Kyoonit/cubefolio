@@ -40,7 +40,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -298,11 +297,11 @@ final class Enumerator {
 
         mc.getItemModelResolver().updateForTopItem(scratch, stack, ItemDisplayContext.GUI, level, mc.player, 0);
         GameFacts.ItemLooks looks = GameFacts.looks(scratch);
-        Identifier modelId = stack.get(DataComponents.ITEM_MODEL);
+        var modelId = stack.get(DataComponents.ITEM_MODEL);
         ItemModel model = modelId == null ? null : mc.getModelManager().getItemModel(modelId);
         boolean staticModel = model == null || model instanceof BlockModelWrapper || model instanceof EmptyModel
                 || model instanceof MissingItemModel;
-        boolean codeDriven = looks.special() != null || looks.tinted() || scratch.isAnimated() || !staticModel
+        boolean codeDriven = looks.special() != null || looks.tinted() || GameCalls.animated(scratch) || !staticModel
                 || block instanceof EntityBlock;
 
         Map<String, Object> hints = new LinkedHashMap<>();
@@ -310,8 +309,8 @@ final class Enumerator {
         hints.put("modelKind", model == null ? null : modelKind(model));
         hints.put("special", looks.special());
         hints.put("tinted", looks.tinted());
-        hints.put("animated", scratch.isAnimated());
-        hints.put("oversized", scratch.isOversizedInGui());
+        hints.put("animated", GameCalls.animated(scratch));
+        hints.put("oversized", GameCalls.oversized(scratch));
         hints.put("glint", looks.foil());
         hints.put("enabled", item.isEnabled(level.enabledFeatures()));
 

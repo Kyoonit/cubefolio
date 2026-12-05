@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * {@code glint: off} (the default of an inventory icon): in 1.20.1 every item renderer (models, and
+ * {@code glint: off} (the default of an inventory icon): in 1.19.3 to 1.20.4 every item renderer (models, and
  * the block entity item renderer of shields and tridents) asks {@code ItemStack.hasFoil()} whether
  * to draw the enchantment glint. While an icon asking for no glint is drawn, the answer is no.
  */

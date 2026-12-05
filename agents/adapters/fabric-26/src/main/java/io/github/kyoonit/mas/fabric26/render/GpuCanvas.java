@@ -8,6 +8,7 @@ import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import io.github.kyoonit.mas.bridge.RenderFailure;
 import io.github.kyoonit.mas.bridge.RenderPass;
+import io.github.kyoonit.mas.fabric26.AgentHooks;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
@@ -103,10 +104,14 @@ final class GpuCanvas {
                 options.glintSpeed = 0.0;
             }
             modelView.pushMatrix().identity();
+            // Full level light while the scene is submitted and drawn (LevelLightMixin): a falling
+            // block's model is lit by the level's light engine when its node is drawn.
+            AgentHooks.studioDrawing(true);
             try {
                 scene.submit(new PoseStack(), storage, canvas, placement);
                 slot.targets.drawFeatures(mc.gameRenderer.featureRenderDispatcher(), storage);
             } finally {
+                AgentHooks.studioDrawing(false);
                 modelView.popMatrix();
             }
             Pass pass = new Pass(this, slot);

@@ -22,8 +22,6 @@ import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
-import net.minecraft.world.WorldSettings__GameMode;
-import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.opengl.GL11;
 
 /**
@@ -38,7 +36,7 @@ final class LegacyBridge implements GameBridge {
     static final String FAMILY = "legacy-1.8";
     static final String AGENT_VERSION = "0.4.0";
     /** Must equal render_revision of gradle.properties. */
-    static final long RENDER_REVISION = 1;
+    static final long RENDER_REVISION = 2;
     static final String WORLD = "mas-studio-1.8";
     /** Superflat preset of 1.8: version 3, one bedrock layer, plains biome, no structures. */
     private static final String FLAT_PRESET = "3;minecraft:bedrock;1;";
@@ -252,9 +250,11 @@ final class LegacyBridge implements GameBridge {
                 if (++settleFrames < SETTLE_FRAMES) {
                     return;
                 }
+                // The report first: a failure while it is made is still reported (fail() ignores DONE).
+                StudioReport report = report(mc);
                 next(Phase.DONE);
                 log("info", "studio world " + WORLD + (created ? " created" : " opened"));
-                listener.ready(report(mc));
+                listener.ready(report);
                 return;
             }
             default:
@@ -305,8 +305,7 @@ final class LegacyBridge implements GameBridge {
             return;
         }
         created = true;
-        WorldSettings worldSettings = new WorldSettings(0L, WorldSettings__GameMode.CREATIVE, false, false,
-                WorldGeneratorType.FLAT);
+        WorldSettings worldSettings = GameCalls.creativeFlatWorld();
         worldSettings.setGeneratorOptions(FLAT_PRESET);
         worldSettings.enableCommands();
         mc.startGame(WORLD, "MAS studio", worldSettings);

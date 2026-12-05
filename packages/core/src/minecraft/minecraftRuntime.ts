@@ -16,6 +16,8 @@ import {
   type InstallerDeps,
   type PlannedLibrary,
 } from './installer.ts'
+import { layOutLegacyAssets } from './legacyAssets.ts'
+import { classpathLibraries } from './legacyClasspath.ts'
 import type {
   CatalogVersion,
   DownloadOptions,
@@ -167,9 +169,20 @@ export function createMinecraftRuntime(deps: MinecraftRuntimeDeps): MinecraftRun
       await mkdir(nativesDir, { recursive: true })
       const natives = await extractNatives(storeDir, version, nativesDir)
       deps.logger?.debug('natives extracted', { profile: request.game.profileId, files: natives, nativesDir })
+      // Before 1.7.3 the game reads its sounds by name (legacyAssets.ts); later indexes write nothing.
+      const assets = await layOutLegacyAssets({
+        storeDir,
+        assetIndexId: version.assets,
+        gameDir: path.resolve(request.gameDir),
+        onWarning: (message) => deps.logger?.warn(message, { profile: request.game.profileId }),
+      })
+      if (assets.layouts.length > 0) {
+        deps.logger?.info('legacy assets laid out', { profile: request.game.profileId, ...assets })
+      }
 
       const argv = await generateArguments({
-        version,
+        // Before 1.8, the version's ASM 4.1 would sit next to the loader's ASM 9 (legacyClasspath.ts).
+        version: { ...version, libraries: classpathLibraries(version.libraries) },
         gamePath: path.resolve(request.gameDir),
         resourcePath: storeDir,
         javaPath: request.java.executable,

@@ -11,16 +11,18 @@ the role of `session/` (`session/README.md`).
 | `officialHosts.ts` | Host allowlist (`OFFICIAL_HOSTS`) and `assertOfficialUrl` |
 | `download.ts` | `createDownloader`: the engine's only network access; files verified by SHA-1, resumption, bounded parallelism, disk space |
 | `versionCatalog.ts` | `createVersionCatalog`: Mojang's `version_manifest_v2.json` manifest, disk cache, offline fallback; `selectVersions`, `findVersion` |
-| `families.ts` | `expectedFamily`: **names** the family that would cover a version, for the refusal message. Never chooses an agent. |
+| `families.ts` | `expectedFamily`: **names** the family that would cover a version, for the refusal message and the support status. Never chooses an agent. Families from `legacy-1.0-1.2` (1.0) to `fabric-26`; a version before the oldest first version the catalog knows (alphas, betas) has none; every version, snapshots included, is named by its release date (a weekly snapshot released while the previous line was still patched gets that line's family, D-158, D-191) |
 | `agentCatalog.ts` | `loadAgentCatalog`: reads `agents/dist/agents.json`, chooses the agent by exact version, verifies its jar (SHA-256 and size); `problemOf` says why a listed agent cannot be used (jar missing or modified), hashing the jar again only when its size or date changed |
 | `versionSeries.ts` | `versionSeries(versions)`: built once over Mojang's list, answers `seriesOf`, `isAprilFools`, `previousOf`, `versionsOf`, `scanPairs`: the series of a version and the version it is compared with (wave U4, D-158, D-159; pure) |
 | `versionSupport.ts` | `supportOf`: `supported`, `partial`, `not-yet` or `error`, with its reason; `canRender` (wave U4, D-158; pure) |
 | `versionAssets.ts` | `fetchVersionAssets`: the version file and client jar into the store, the asset index into `catalog/asset-indexes/`, only what is missing, through the `Downloader` (wave U4, D-159) |
 | `installer.ts` | `installGame`, `readInstallStatus`: version file, loader profile, client jar, libraries, resource index and objects, all through the `Downloader`. Does not import `@xmcl`. |
-| `loaderInstaller.ts` | Fabric and Ornithe profiles: downloaded from the loader's `meta` server, validated, inheritance fixed, written to the store |
-| `minecraftRuntime.ts` | **The only file in the repository that imports `@xmcl`** (D-05, ESLint rule `mas/boundaries`): reads the version files (inheritance, libraries, natives), extracts the natives, builds the command line |
+| `loaderInstaller.ts` | Fabric and Ornithe profiles: downloaded from the loader's `meta` server, validated, inheritance fixed, written to the store. Ornithe knows Mojang's 1.0 as `1.0.0` (`ORNITHE_IDS`, D-201): its profile is asked under that id and its parent `1.0.0-vanilla` read as 1.0 |
+| `minecraftRuntime.ts` | **The only file in the repository that imports `@xmcl`** (D-05, ESLint rule `mas/boundaries`): reads the version files (inheritance, libraries, natives), extracts the natives, lays out the legacy assets, builds the command line |
+| `legacyAssets.ts` | `layOutLegacyAssets`: before each launch, the objects of a `virtual` asset index are copied by name into `<store>/assets/virtual/<id>/`, those of a `map_to_resources` index into the instance's `game/resources/` (before 1.7.3 the game reads them by name); each copy checked by SHA-1, written atomically, kept when right, nothing deleted; an index with neither flag writes nothing; an index that is not JSON stops the launch with its file named (wave U5B, D-187) |
+| `legacyClasspath.ts` | `classpathLibraries`: the classpath of a launch leaves out `org.ow2.asm:asm-all` (ASM 4.1 of the version files before 1.8) when the profile has `org.ow2.asm:asm` (the loader's ASM 9), which Fabric Loader refuses side by side; the install plan is unchanged (wave U5B, D-191) |
 | `javaRuntimes.ts` | Mojang's Java runtimes in `<data>/runtimes/<component>/`, never the system's Java; `javaRequirementOf` |
-| `instanceManager.ts` | Isolated instances per version and family pair, lock, `mods/` reduced to the agent alone, `options.txt` per family, with the game's data version (`version:`) when the file has none; graphics backend from `MAS_GRAPHICS_BACKEND` (`default`, `opengl`, `vulkan`; `opengl` by default) for `fabric-26` (D-124) |
+| `instanceManager.ts` | Isolated instances per version and family pair, lock, `mods/` reduced to the agent alone, `options.txt` per family (option names of the era), the language code per version (`languageCodeFor`: `en_US` before 1.11, `en_us` after, D-164), with the game's data version (`version:`) when the file has none; graphics backend from `MAS_GRAPHICS_BACKEND` (`default`, `opengl`, `vulkan`; `opengl` by default) for `fabric-26` (D-124) |
 | `gameProcess.ts` | `startGame`: process without a shell, output in a log, tree killed, crash evidence |
 | `offlineProfile.ts` | Offline profile (D-06): name `MAS`, UUID v3 of `OfflinePlayer:MAS` |
 | `versionSetup.ts` | `prepareVersion`: the order that upholds the invariants (below) |
@@ -36,10 +38,12 @@ command line with the `-Dmas.*` properties, watched process, lock released when 
   minecraft/                       shared store, official layout
     versions/<id>/<id>.json, <id>.jar
     libraries/  assets/indexes/  assets/objects/  assets/log_configs/
+    assets/virtual/<id>/           objects of a `virtual` asset index, by name (legacyAssets.ts)
     mas-loader-profiles.json       which profile belongs to (loader, game version, loader version)
   runtimes/<component>/            a Mojang Java runtime, .mas-runtime.json written last
   instances/<version>__<family>/
-    game/                          game folder: options.txt, mods/, saves/, logs/, crash-reports/
+    game/                          game folder: options.txt, mods/, saves/, logs/, crash-reports/,
+                                   resources/ (objects of a `map_to_resources` index)
     natives/                       natives extracted for the launch
     instance.lock                  instance lock
   sessions/<id>/                   session.log, game.log, agent outputs
@@ -100,7 +104,7 @@ are created in place, without a request.
 | Mojang: manifests, version files, jars, indexes, Java runtimes | `piston-meta.mojang.com`, `piston-data.mojang.com`, `launchermeta.mojang.com`, `launcher.mojang.com` |
 | Mojang: libraries and resource objects | `libraries.minecraft.net`, `resources.download.minecraft.net` |
 | Fabric | `meta.fabricmc.net`, `maven.fabricmc.net` |
-| Ornithe (loader of 1.8, wave 01) | `meta.ornithemc.net`, `maven.ornithemc.net` |
+| Ornithe (loader of the families up to 1.14.4, from wave 01) | `meta.ornithemc.net`, `maven.ornithemc.net` |
 
 Ten hosts, nothing else (D-37): the real installations of 26.3 and 1.8 contact no other. A new loader
 or repository is added by a reviewed change to this file, never at run time. A URL is refused
@@ -130,7 +134,7 @@ refused.
 | `LoaderProfileError` | Unknown loader, invalid profile or one inheriting from another version |
 | `JavaRuntimeError` | Component missing for the platform, invalid manifest, dangerous path, `java.exe` missing |
 | `InstanceLockedError` | Instance already in use (holder's pid when readable) |
-| `UnknownFamilyError` | No `options.txt` preset for the family (known: `fabric-26`, `fabric-1.21.5-1.21.11`, `fabric-1.19.3-1.20.4`, `fabric-1.15-1.16`, `legacy-1.9-1.12`, `legacy-1.8`) |
+| `UnknownFamilyError` | No `options.txt` preset for the family (known: `fabric-26`, `fabric-1.21.5-1.21.11`, `fabric-1.21.2-1.21.4`, `fabric-1.20.5-1.21.1`, `fabric-1.19.3-1.20.4`, `fabric-1.17-1.19.2`, `fabric-1.15-1.16`, `legacy-1.13-1.14`, `legacy-1.9-1.12`, `legacy-1.8`, `legacy-1.7`, `legacy-1.6`, `legacy-1.3-1.5`, `legacy-1.0-1.2`) |
 | `GameStartError` | Process impossible to create (executable missing, log not writable) |
 | `GraphicsBackendError` | Unknown `MAS_GRAPHICS_BACKEND` value, or `vulkan` for a family that only renders with OpenGL |
 

@@ -89,6 +89,13 @@ final class OffscreenCanvas {
         float level = background == RenderBackend.Background.WHITE ? 1.0F : 0.0F;
         ByteBuffer pixels = null;
         try {
+            // glClear writes depth only where the depth mask allows it, and RenderTarget.clear does not
+            // set the mask. The charge layer of 1.8.9 (CreeperChargeLayer.render) ends with
+            // depthMask(isInvisible()), false for a visible creeper (1.8's layer leaves it on): without
+            // this line, the pass that follows a charged creeper kept the previous pass's depth and
+            // the body failed the depth test, as in 1.12.2 (D-112). GlStateManager skips the call
+            // when the mask is already on, so 1.8 is unchanged.
+            GlStateManager.depthMask(true);
             target.setClearColor(level, level, level, 1.0F);
             target.clear();
             target.bindWrite(true);
@@ -162,6 +169,9 @@ final class OffscreenCanvas {
             GlStateManager.disableRescaleNormal();
             GlStateManager.disableBlend();
             GlStateManager.enableAlphaTest();
+            // A renderer may leave depth writes off (the 1.8.9 charge layer does): the next pass and
+            // the game's own frame get them back.
+            GlStateManager.depthMask(true);
             GlStateManager.color4f(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.matrixMode(GL11.GL_PROJECTION);
             GlStateManager.popMatrix();

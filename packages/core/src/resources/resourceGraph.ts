@@ -2,8 +2,9 @@
 // each icon (`inventory`) and block view (`blockstate`) described by files, the closure of the files
 // of the jar that determine its image: item definition (1.21.4 and later), item and block models
 // with their parents, block state files, textures with their .mcmeta, colour maps when a tint is
-// involved. One analyser per epoch of the resource format, chosen from the version string alone
-// (this folder may not import minecraft/).
+// involved. Before 1.8 (`textures` epoch, wave U5B) there is no model: the files are the sprites the
+// agent names, or whole atlases before 1.5. One analyser per epoch of the resource format, chosen
+// from the version string alone (this folder may not import minecraft/).
 //
 // Never ignore what cannot be resolved: a target whose look is not certain from the files alone is
 // `codeDriven: true` with the reason (decision D-11, second stage: checked by pixels). That covers
@@ -11,16 +12,23 @@
 // item with layers, `minecraft:special` and other item models chosen or drawn by code, tints
 // computed by code, overrides, missing or unreadable files, unresolved texture variables, models
 // without geometry, block states the files do not map with certainty.
-import type { CameraPreset, InventoryEntry, RenderType } from '@mas/contracts'
-import type { ResourceSource } from './resourceReader.ts'
+import {
+  type CameraPreset,
+  type InventoryEntry,
+  RESOURCE_EPOCHS,
+  type RenderType,
+  type ResourceEpoch,
+} from '@mas/contracts'
+import { openResourceReader, RESOURCE_PREFIXES, type ResourceReader, type ResourceSource } from './resourceReader.ts'
 
-export const RESOURCE_EPOCHS = ['legacy', 'flattened', 'item-definitions'] as const
 /**
- * `legacy`: 1.8 to 1.12.2 (numeric metadata, models under `block/` and `item/`, block state
+ * The epochs, as the contract lists them (libraryMetadata.ts). `textures`: 1.0 to 1.7.10, no model
+ * files (sprites picked by code; 1.6 and 1.7 under `assets/`, 1.5 at the jar root, atlases before
+ * 1.5). `legacy`: 1.8 to 1.12.2 (numeric metadata, models under `block/` and `item/`, block state
  * mappers in code). `flattened`: 1.13 to 1.21.3 (one item model per item id, full model paths).
  * `item-definitions`: 1.21.4 and later, the 26.x versions included (`assets/<ns>/items/*.json`).
  */
-export type ResourceEpoch = (typeof RESOURCE_EPOCHS)[number]
+export { RESOURCE_EPOCHS, type ResourceEpoch }
 
 export class ResourceEpochError extends Error {
   readonly version: string
@@ -37,10 +45,10 @@ const SNAPSHOT_FLATTENING = 1747
 const SNAPSHOT_ITEM_DEFINITIONS = 2445
 
 /**
- * The resource format of a version, from its name alone: `1.8`…`1.12.2` legacy, `1.13`…`1.21.3`
- * flattened, `1.21.4` and later item definitions, as are the year-numbered versions (`26.3`,
- * `26.4-pre-2`). Pre-releases and weekly snapshots follow their release. Throws ResourceEpochError
- * for a version before 1.8 (no model files) or a name it cannot read.
+ * The resource format of a version, from its name alone: `1.0`…`1.7.10` textures only (no model
+ * files), `1.8`…`1.12.2` legacy, `1.13`…`1.21.3` flattened, `1.21.4` and later item definitions,
+ * as are the year-numbered versions (`26.3`, `26.4-pre-2`). Pre-releases and weekly snapshots
+ * follow their release. Throws ResourceEpochError for a name it cannot read (alpha, beta…).
  */
 export function resourceEpochFor(version: string): ResourceEpoch {
   const text = version.trim()
@@ -48,9 +56,7 @@ export function resourceEpochFor(version: string): ResourceEpoch {
   if (release !== null) {
     const minor = Number(release[1])
     const patch = release[2] === undefined ? 0 : Number(release[2])
-    if (minor < 8) {
-      throw new ResourceEpochError(version, `Minecraft ${version} has no model files (they appeared in 1.8)`)
-    }
+    if (minor < 8) return 'textures'
     if (minor <= 12) return 'legacy'
     if (minor < 21 || (minor === 21 && patch < 4)) return 'flattened'
     return 'item-definitions'
@@ -58,9 +64,7 @@ export function resourceEpochFor(version: string): ResourceEpoch {
   const snapshot = /^(\d{2})w(\d{2})[a-z]$/.exec(text)
   if (snapshot !== null) {
     const code = Number(snapshot[1]) * 100 + Number(snapshot[2])
-    if (code < SNAPSHOT_FIRST_MODELS) {
-      throw new ResourceEpochError(version, `snapshot ${version} has no model files (they appeared in 14w25a)`)
-    }
+    if (code < SNAPSHOT_FIRST_MODELS) return 'textures'
     if (code < SNAPSHOT_FLATTENING) return 'legacy'
     if (code < SNAPSHOT_ITEM_DEFINITIONS) return 'flattened'
     return 'item-definitions'
@@ -68,6 +72,29 @@ export function resourceEpochFor(version: string): ResourceEpoch {
   const yearly = /^(\d+)\.(\d+)(?:\.\d+)?(?:-[a-z0-9.-]+)?$/i.exec(text)
   if (yearly !== null && Number(yearly[1]) >= 25) return 'item-definitions'
   throw new ResourceEpochError(version, `cannot tell the resource format of version "${version}"`)
+}
+
+/**
+ * Folders and files a jar of the texture-only epoch keeps: `assets/` (1.6 and 1.7), the sprites at
+ * the root (`textures/`, 1.5), the two atlases (1.0 to 1.4) and the colour maps of `misc/` (before
+ * 1.6). Classes, `META-INF/` and the other root files are never kept.
+ */
+export const TEXTURE_EPOCH_PREFIXES: readonly string[] = [
+  'assets/',
+  'textures/',
+  'terrain.png',
+  'gui/items.png',
+  'misc/',
+]
+
+/** What to keep of the jar of `version` (openResourceReader `prefixes`): RESOURCE_PREFIXES from 1.8. */
+export function resourcePrefixesFor(version: string): readonly string[] {
+  return resourceEpochFor(version) === 'textures' ? TEXTURE_EPOCH_PREFIXES : RESOURCE_PREFIXES
+}
+
+/** The client jar of `version`, opened for the resource graph of its epoch (resourcePrefixesFor). */
+export function openVersionResources(jarPath: string, version: string): Promise<ResourceReader> {
+  return openResourceReader(jarPath, { prefixes: resourcePrefixesFor(version) })
 }
 
 /** One render target: the key is opaque here (the caller's asset key). */
@@ -369,7 +396,8 @@ const ITEM_DEFINITIONS: EpochAnalyzer = {
   selectVariants: subsetVariants,
 }
 
-const ANALYZERS: { readonly [E in ResourceEpoch]: EpochAnalyzer } = {
+/** The epochs with model files; `textures` has its own builder (TextureGraphBuilder). */
+const ANALYZERS: { readonly [E in Exclude<ResourceEpoch, 'textures'>]: EpochAnalyzer } = {
   legacy: LEGACY,
   flattened: FLATTENED,
   'item-definitions': ITEM_DEFINITIONS,
@@ -855,6 +883,134 @@ class GraphBuilder {
   }
 }
 
+// ---- the texture-only epoch (before 1.8) --------------------------------------------------------
+
+/**
+ * Where the sprites of a jar before 1.8 are, found from its files rather than from the version name
+ * (snapshots moved them): `assets` 1.6 and 1.7 (`assets/<ns>/textures/{blocks,items}/<name>.png`,
+ * animation in `<file>.mcmeta`), `root` 1.5 (`textures/{blocks,items}/<name>.png`, animation in
+ * `<name>.txt`), `atlas` 1.0 to 1.4 (`terrain.png` and `gui/items.png`, every sprite in one of them).
+ */
+type SpriteLayout = 'assets' | 'root' | 'atlas'
+
+const SPRITE_FOLDERS = ['blocks', 'items'] as const
+const ROOT_SPRITES = 'textures/'
+const ATLASES = ['terrain.png', 'gui/items.png'] as const
+const ASSET_COLORMAPS = 'assets/minecraft/textures/colormap/'
+/** The colour maps before 1.6: misc/grasscolor.png, foliagecolor.png, watercolor.png. */
+const ROOT_COLORMAPS = 'misc/'
+
+const assetSprites = (ns: string) => `assets/${ns}/textures/`
+
+function spriteLayout(source: ResourceSource): SpriteLayout | null {
+  const holds = (base: string) => SPRITE_FOLDERS.some((folder) => source.list(`${base}${folder}/`).length > 0)
+  if (holds(assetSprites('minecraft'))) return 'assets'
+  if (holds(ROOT_SPRITES)) return 'root'
+  return ATLASES.some((path) => source.has(path)) ? 'atlas' : null
+}
+
+/**
+ * A sprite name as the game of 1.5 to 1.7 gives it (`diamond_sword`, `swordDiamond`,
+ * `minecraft:reeds`): its namespace and path, or null when it holds anything a file name cannot.
+ * Upper case is kept: 1.5's names are camel case.
+ */
+function parseSprite(name: string): ResourceId | null {
+  const colon = name.indexOf(':')
+  const ns = colon === -1 ? 'minecraft' : name.slice(0, colon)
+  const path = colon === -1 ? name : name.slice(colon + 1)
+  if (!/^[a-z0-9_.-]+$/.test(ns) || !/^[A-Za-z0-9_./-]+$/.test(path)) return null
+  if (path.split('/').some((part) => part === '' || part === '.' || part === '..')) return null
+  return { ns, path }
+}
+
+/** Why the hints of an entry the agent does not mark code-driven still say only a render can tell. */
+function hintProblems(entry: InventoryEntry): string[] {
+  const hints = entry.renderHints
+  const problems: string[] = []
+  if (typeof hints.special === 'string') problems.push(`drawn by code (special: ${hints.special})`)
+  if (hints.tinted === true) problems.push('tint colour computed by code')
+  if (hints.glint === true) problems.push('enchantment glint drawn by code')
+  if (hints.animated === true) problems.push('animated by code')
+  if (hints.overrides === true) problems.push('icon chosen by code')
+  return problems
+}
+
+/**
+ * The texture-only epoch: the game picks the textures of an element in code, so the files it depends
+ * on are, conservatively (an update never misses a change, it may render more):
+ * - 1.5 to 1.7.10: the sprite the agent names (`renderHints.texture`) in `blocks/` and in `items/`
+ *   (both when both exist), with its animation file; every sprite of both folders when it names none;
+ * - 1.0 to 1.4: both whole atlases, whatever the sprite;
+ * - the colour maps when the entry is tinted.
+ * What the files cannot tell stays code-driven, with the reason: entries the agent marks so (every
+ * block view and three-dimensional icon before 1.8), tints, glints and special drawings, entity
+ * portraits, a sprite named but absent.
+ */
+class TextureGraphBuilder {
+  private readonly source: ResourceSource
+  private readonly layout: SpriteLayout | null
+
+  constructor(source: ResourceSource) {
+    this.source = source
+    this.layout = spriteLayout(source)
+  }
+
+  // Same shape as GraphBuilder.node, so that buildResourceGraph runs either.
+  node(target: ResourceTarget): Promise<ResourceNode> {
+    const { entry, render } = target
+    const reasons: string[] = []
+    if (entry.codeDriven) reasons.push(agentReason(entry))
+    const deps = new Set<string>()
+    if (render === 'entity') {
+      reasons.push('entity portrait: drawn by code')
+    } else if (
+      (render === 'inventory' && entry.kind === 'item') ||
+      (render === 'blockstate' && entry.kind === 'block')
+    ) {
+      if (!entry.codeDriven) reasons.push(...hintProblems(entry))
+      reasons.push(...this.sprites(entry, deps))
+      if (entry.renderHints.tinted === true) for (const path of this.colormaps()) deps.add(path)
+    } else {
+      reasons.push(`a ${render} render of a ${entry.kind} entry is not described by files`)
+    }
+    const reason = summarize(reasons)
+    return Promise.resolve({ deps: [...deps].sort(), codeDriven: reason !== null, reason })
+  }
+
+  /** Adds the sprite files of the entry to `deps`; returns the problems. */
+  private sprites(entry: InventoryEntry, deps: Set<string>): string[] {
+    if (this.layout === null) return ['no sprite or atlas of a version before 1.8 in the jar']
+    if (this.layout === 'atlas') {
+      for (const atlas of ATLASES) if (this.source.has(atlas)) deps.add(atlas)
+      return []
+    }
+    const name = entry.renderHints.texture
+    if (typeof name !== 'string' || name === '') {
+      const base = this.layout === 'assets' ? assetSprites('minecraft') : ROOT_SPRITES
+      for (const folder of SPRITE_FOLDERS) for (const path of this.source.list(`${base}${folder}/`)) deps.add(path)
+      return []
+    }
+    const sprite = parseSprite(name)
+    if (sprite === null || (this.layout === 'root' && sprite.ns !== 'minecraft')) return [`invalid sprite name ${name}`]
+    const base = this.layout === 'assets' ? assetSprites(sprite.ns) : ROOT_SPRITES
+    const tried: string[] = []
+    for (const folder of SPRITE_FOLDERS) {
+      const file = `${base}${folder}/${sprite.path}.png`
+      tried.push(file)
+      if (!this.source.has(file)) continue
+      deps.add(file)
+      const animation = this.layout === 'assets' ? `${file}.mcmeta` : `${base}${folder}/${sprite.path}.txt`
+      if (this.source.has(animation)) deps.add(animation)
+    }
+    return tried.some((file) => deps.has(file)) ? [] : [`no file for the sprite ${name} (${tried.join(', ')})`]
+  }
+
+  private colormaps(): string[] {
+    if (this.layout === 'assets') return this.source.list(ASSET_COLORMAPS).filter((path) => path.endsWith('.png'))
+    return this.source.list(ROOT_COLORMAPS).filter((path) => path.endsWith('color.png'))
+  }
+}
+
 /**
  * The dependency closure of every target, read from the jar of `version`. Throws
  * ResourceEpochError for a version it cannot place, and on a key given twice. Read failures of
@@ -871,7 +1027,7 @@ export async function buildResourceGraph(
     if (keys.has(target.key)) throw new Error(`target key given twice: ${target.key}`)
     keys.add(target.key)
   }
-  const builder = new GraphBuilder(source, ANALYZERS[epoch])
+  const builder = epoch === 'textures' ? new TextureGraphBuilder(source) : new GraphBuilder(source, ANALYZERS[epoch])
   const built = await mapWithConcurrency(targets, CONCURRENCY, (target) => builder.node(target))
   const nodes = new Map<string, ResourceNode>()
   targets.forEach((target, index) => nodes.set(target.key, built[index] as ResourceNode))

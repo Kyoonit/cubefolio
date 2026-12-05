@@ -3,7 +3,7 @@
   "id": "mas_agent_legacy_1_8",
   "version": "${version}",
   "name": "Cubefolio capture agent (legacy-1.8)",
-  "description": "Capture agent of Cubefolio for Minecraft 1.8. Inert unless the engine passes the mas.port and mas.token system properties.",
+  "description": "Capture agent of Cubefolio for Minecraft ${minecraft}. Inert unless the engine passes the mas.port and mas.token system properties.",
   "environment": "client",
   "entrypoints": {
     "client": ["io.github.kyoonit.mas.adapter.legacy18.LegacyClient"]

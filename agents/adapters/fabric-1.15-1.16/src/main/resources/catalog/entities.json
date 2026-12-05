@@ -64,6 +64,7 @@
     "minecraft:zoglin": "monster",
     "minecraft:zombie": "monster",
     "minecraft:zombie_horse": "monster",
+    "minecraft:zombie_pigman": "monster",
     "minecraft:zombie_villager": "monster",
     "minecraft:zombified_piglin": "monster",
     "minecraft:villager": "villager",
@@ -621,6 +622,10 @@
       "baby": "{IsBaby:1b}"
     },
     "minecraft:zombie": {
+      "dimensions": [],
+      "baby": "{IsBaby:1b}"
+    },
+    "minecraft:zombie_pigman": {
       "dimensions": [],
       "baby": "{IsBaby:1b}"
     },

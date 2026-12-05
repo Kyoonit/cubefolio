@@ -1,0 +1,23 @@
+package io.github.kyoonit.mas.adapter.legacy17.mixin;
+
+import java.util.Map;
+import net.minecraft.entity.Entities;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+
+/**
+ * The entity list's name to id table. 1.7.10 has no {@code Entities.getId(String)} (1.8 added it):
+ * the registration order and the spawn eggs are read from this table.
+ */
+@Mixin(Entities.class)
+public interface EntitiesAccessor {
+    @Accessor("KEY_TO_ID")
+    static Map<String, Integer> mas$keyToId() {
+        throw new AssertionError();
+    }
+
+    @Accessor("KEY_TO_TYPE")
+    static Map<String, Class<?>> mas$keyToType() {
+        throw new AssertionError();
+    }
+}

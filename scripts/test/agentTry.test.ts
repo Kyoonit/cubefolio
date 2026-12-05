@@ -1,7 +1,12 @@
 // `node scripts/build-agents.mjs --try <version>` (wave U4): the variants tried and what a Gradle
 // run says. A run that fails before javac is never read as "needs adaptation".
+import { existsSync, readdirSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { readTry, variantsOf } from '../agentTry.mjs'
+
+const ADAPTERS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'agents', 'adapters')
 
 const REFUSED = `
 > Task :compileJava FAILED
@@ -38,6 +43,20 @@ describe('variantsOf', () => {
       'mc263',
     ])
   })
+
+  // The order is numeric, so it is the order of the versions only when every variant of an adapter
+  // spells its version with the same number of digits (mc1150, mc1152, mc1160: not mc115, mc1152).
+  it.each(readdirSync(ADAPTERS).filter((name) => existsSync(path.join(ADAPTERS, name, 'src'))))(
+    'finds the variants of %s spelled with the same number of digits',
+    (adapter) => {
+      const lengths = new Map<number, string[]>()
+      for (const name of variantsOf(readdirSync(path.join(ADAPTERS, adapter, 'src')))) {
+        const digits = /^mc([0-9]+)/.exec(name)?.[1]?.length ?? 0
+        lengths.set(digits, [...(lengths.get(digits) ?? []), name])
+      }
+      expect(lengths.size, JSON.stringify(Object.fromEntries(lengths))).toBeLessThanOrEqual(1)
+    },
+  )
 })
 
 describe('readTry', () => {

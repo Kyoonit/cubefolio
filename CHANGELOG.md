@@ -35,15 +35,27 @@ project's archived private repository.
   26.4-rc-1, each tried with the real game. The snapshots whose files change no image
   (26.4-snapshot-10, 26.4-pre-1, 26.4-pre-2) are not supported: the one before them gives the same
   images.
+- **47 historical Minecraft versions render**: every release from 1.13 to 1.21.11, and 1.8.9,
+  1.9.4, 1.10.2 and 1.11.2, each tried with a complete generation by the real game; 65 versions in
+  all. Four new capture agent families serve 1.13 to 1.14.4, 1.17 to 1.19.2, 1.20.5 to 1.21.1 and
+  1.21.2 to 1.21.4. The other patches of 1.8 to 1.12 are not supported yet.
+- **Minecraft 1.0 to 1.7.10 render**: the 28 releases Mojang lists from 1.0 to 1.7.10, each tried
+  with complete generations by the real game; 93 versions in all. Four new capture agent families
+  serve 1.0 to 1.2.5, 1.3.1 to 1.5.2, 1.6.1 to 1.6.4 and 1.7.2 to 1.7.10. Blocks that these versions
+  draw only inside a world (beds, doors, redstone wire, repeaters, the cauldron…) have no block view.
+  The agents of 1.0 to 1.5.2 carry Gson 2.2.4 (those games have none); the third-party notices list
+  it with its licence.
 
 ### Changed
 
 - A collection of a fixed version is now called **Fixed version** in the window, so that it is no
   longer confused with a Minecraft snapshot.
-- The guardian and the elder guardian are drawn with the eye looking straight ahead: it used to
-  follow the position of the game's player, and moved from one version to the next. The next update
-  of a 26.2 or 26.3 collection renders every element again and compares it; the guardians come out
-  modified once.
+- The guardian and the elder guardian are drawn with the eye looking straight ahead in every
+  version: it used to follow the position of the game's player, and moved from one version to the
+  next. In the same way, the falling block and the paintings are drawn in full light, the falling
+  block at a fixed spot, and the chest icons no longer change from 24 to 26 December. The next
+  update of a 1.12.2, 1.16.5, 1.20.1, 1.21.11, 26.2 or 26.3 collection renders every element again
+  and compares it; the guardians, the falling block or the paintings come out modified once.
 
 - A collection's folder now follows its name: renaming a collection moves its folder, and a new
   collection or a copy gets a folder named after its name. The rename shows the folder it will
@@ -74,6 +86,22 @@ project's archived private repository.
 ### Removed
 
 - The last traces of the former language choice. The window stays English only.
+
+### Fixed
+
+- A capture agent that failed in the last step of preparing its studio world was reported only
+  after two minutes, as a timeout; the error now arrives at once, in every family.
+- Primed TNT was drawn flashing white from Minecraft 1.15 on; it is now the plain block, as in
+  earlier versions.
+- From 1.8 to 1.14, primed TNT, the minecarts, boats, the End crystal, the item frame and the
+  experience orb were drawn darker than the game lights them; they now have the game's lighting.
+  The next update of a 1.8 or 1.12.2 collection renders every element again and shows these as
+  modified once.
+- From 1.8 to 1.14, the armor stand's base plate was turned against its body; it now faces the
+  same way as in later versions. A 1.8 or 1.12.2 collection shows the armor stand modified once
+  too, in the same update.
+- The text display entity now has an image from 1.20 to 1.21.1 (its empty background, as in
+  1.19.4).
 
 ### Development
 

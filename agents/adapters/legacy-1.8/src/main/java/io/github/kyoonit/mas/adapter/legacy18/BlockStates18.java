@@ -92,7 +92,7 @@ final class BlockStates18 {
         for (Object candidate : property.values()) {
             Comparable<?> comparable = (Comparable<?>) candidate;
             if (valueName(property, comparable).equals(value)) {
-                return state.set(property, comparable);
+                return GameCalls.with(state, property, comparable);
             }
         }
         throw new IllegalArgumentException(id(state.getBlock()) + " property " + name + " has no value " + value);

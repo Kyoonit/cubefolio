@@ -5,8 +5,11 @@
   "client": [
     "BannerTimeMixin",
     "ChristmasChestMixin",
+    "GlintClockMixin",
     "GuardianAccessor",
+    "GuardianEyeMixin",
     "ItemStackFoilMixin",
+    "LevelLightMixin",
     "MinecraftMixin",
     "NeedleRestMixin",
     "SpriteAnimationMixin"

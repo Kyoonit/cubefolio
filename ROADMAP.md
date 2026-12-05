@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated: 30 November 2026.
+Last updated: 5 December 2026.
 
 ## Where the project stands
 
@@ -10,6 +10,10 @@ of blocks, items and entities on seven exact Minecraft versions (1.8, 1.12.2, 1.
 line, the TypeScript SDK, a Windows installer and signed updates. It was built in twelve development
 stages (waves 00 to 11), whose detailed reports are kept in the project's archived private
 repository; the decisions they took are in [`docs/TECHNICAL_DECISIONS.md`](docs/TECHNICAL_DECISIONS.md).
+Since then, wave U4 added eleven 26.4 snapshots, wave U5A every release from 1.13 to 1.21.11 and
+the last patches of 1.8 to 1.12, and wave U5B the releases from 1.0 to 1.7.10: 93 versions in
+fourteen families
+([`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md)).
 
 ## Milestones
 
@@ -29,12 +33,11 @@ to them: [`docs/MAJOR_UPDATE_PLAN.md`](docs/MAJOR_UPDATE_PLAN.md).
 
 | Priority | Change |
 |---|---|
-| P1 | **More Minecraft versions.** Eleven 26.4 snapshots render since wave U4, chosen by their asset changes; historical versions come in wave U5. Every version without a capture agent is refused. |
+| P1 | **More Minecraft versions.** Eleven 26.4 snapshots render since wave U4, chosen by their asset changes, 47 historical versions since wave U5A and 28 more, 1.0 to 1.7.10, since wave U5B. Every version without a capture agent is refused. |
 | P1 | Windows 11 trial of the installer and of real rendering |
 | P2 | Resource packs: a library rendered with a pack, vanilla compared with a pack |
 | P2 | Equipped entities: armour, saddles, held items |
 | P2 | Rename suggestions between versions |
-| P2 | Version families on demand (1.13, 1.14, 1.17 to 1.19.2, 1.20.5 to 1.21.4) |
 | P3 | Entity poses and animations |
 | P3 | Modded content |
 | P3 | Linux and macOS |

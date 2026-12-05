@@ -1,10 +1,11 @@
 package io.github.kyoonit.mas.adapter.fabric116.render;
 
+import io.github.kyoonit.mas.adapter.fabric116.GameCalls;
 import io.github.kyoonit.mas.catalog.DiscoveredValue;
 import io.github.kyoonit.mas.catalog.VariantValueSource;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.ByteTag;
@@ -15,8 +16,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Fox;
 import net.minecraft.world.entity.animal.Panda;
 import net.minecraft.world.entity.animal.TropicalFish;
-import net.minecraft.world.entity.animal.horse.Markings;
-import net.minecraft.world.entity.animal.horse.Variant;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.DyeColor;
@@ -94,13 +93,9 @@ final class EntityVariants implements VariantValueSource {
                 }
                 break;
             case "horse_coat":
-                for (Variant color : Variant.values()) {
-                    for (Markings markings : Markings.values()) {
-                        // Horse#setVariantAndMarkings: colour in the low byte, markings in the next one.
-                        int packed = color.getId() & 0xFF | markings.getId() << 8 & 0xFF00;
-                        values.add(new DiscoveredValue(Integer.toString(packed), color.name().toLowerCase(Locale.ROOT)
-                                + "-" + markings.name().toLowerCase(Locale.ROOT)));
-                    }
+                // Horse#setVariantAndMarkings: colour in the low byte, markings in the next one.
+                for (Map.Entry<Integer, String> coat : GameCalls.horseCoats().entrySet()) {
+                    values.add(new DiscoveredValue(Integer.toString(coat.getKey()), coat.getValue()));
                 }
                 break;
             case "tropical_fish_named":

@@ -25,7 +25,7 @@ rendered images.
 | Each useful snapshot or pre-release | Trial on a separate branch, no stable release | Section 2, special cases |
 | **Every Monday** | Review the Dependabot pull requests (npm, Gradle, GitHub Actions) | Section 3.1 |
 | **Every month** | `npm ci` then `npm run check` on `main`; `npm run mas -- doctor`; `npm run mas -- versions list` (new version? agent present?); read Electron's security fixes; verify a real library (section 6) | Sections 3, 6 |
-| **Every quarter** | Real-game regression trial on the seven supported versions (section 7); `npm run dist` then `npm run release:inspect` on the package; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
+| **Every quarter** | Real-game regression trial on the reference version of each family, and 26.2 (section 7); `npm run dist` then `npm run release:inspect` on the package; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
 | **Every year** | Check the offline copies of the signing key; decide on a key rotation; review decision D-17 (code signing); reread the Minecraft EULA and Mojang's usage guidelines; build the project from a fresh clone on a new machine (`README.md`) | Section 5 |
 
 Every check that finds a defect opens a fix branch. A decision that changes goes into
@@ -43,7 +43,10 @@ Points to keep in mind:
 - Since 26.1, every mod must at least be recompiled for each version. A new version can also change
   the rendering API, the registries, the entity variants or the graphics backend.
 - A change to an agent that alters the images it produces increments its `renderRevision`
-  (`agents/README.md`).
+  (`agents/README.md`): `render_revision` in its `gradle.properties` and, in the Ornithe adapters,
+  `RENDER_REVISION` in `LegacyBridge`, which the `hello` reports. The two must agree, or every
+  collection of the family fails with `agent-mismatch`; `scripts/test/adapterRevisions.test.ts`
+  (`npm test`) checks them for every adapter (D-204).
 - Updating the **collections** themselves remains a user action in the application: this procedure
   modifies no library.
 
@@ -77,8 +80,8 @@ the **Dashboard** and the **Updates** section announce it too.
    | Situation | Action |
    |---|---|
    | It compiles and works | Extend the family's version range |
-   | A few calls have changed | Source variant within the same family (D-57) |
-   | The rendering API changed deeply | New family: `docs/VERSION_COMPATIBILITY.md`, section 8, and the procedure for adding a family in `agents/README.md` |
+   | A few calls have changed | Source variant within the same family (D-57), named with as many digits as the family's other variants (`mc1150`, `mc1152`, `mc1160`: D-170, checked by `scripts/test/agentTry.test.ts`); code shared by several variants goes into a folder not named `mc*` (`common113`, `v116`, `layer-*`) that `build.gradle.kts` adds to them |
+   | The rendering API changed deeply | New family: its range in `docs/VERSION_COMPATIBILITY.md`, section 3, and `packages/core/src/minecraft/families.ts`, and the procedure for adding a family in `agents/README.md` |
    | The default graphics backend changed | Check rendering on the default backend; update decisions D-16 and D-124 |
 
    Any new version, new Loader or new family changes the Gradle dependencies: regenerate the
@@ -127,6 +130,15 @@ The agents ship inside the application: a Minecraft version is supported on a us
 after a new application version (`docs/RELEASE_GUIDE.md`). Once it is installed, users
 update their current collection from the application.
 
+A render revision raised after a release reaches users' collections: at their next update, every
+element of a collection of that family is rendered again and compared, and the changed images come
+out modified once, for review. Name those versions and images in the release notes
+(`CHANGELOG.md`). In wave U5B `legacy-1.8` goes from revision 1, shipped in v1.0.0-beta.1, to 2
+(D-197, D-167, D-206): a 1.8 collection then shows 12 entities modified under each camera (primed
+TNT, the minecarts, the boat, the End crystal, the item frame, the experience orb) and the armor
+stand under the default, front and side cameras, and nothing else. The
+other families that shipped had already moved since that release (D-205).
+
 ### 2.5 Adding a snapshot (wave U4)
 
 A weekly snapshot, a pre-release or a release candidate is added to `fabric-26` like any version
@@ -138,7 +150,9 @@ A weekly snapshot, a pre-release or a release candidate is added to `fabric-26` 
    would be those of the version before, and an agent is rarely worth it. `adaptation` is a signal
    to look at, not a proof: only the compile tells. The scan cannot see code changes.
 2. **Does the agent compile?** `node scripts/build-agents.mjs --try <version>` compiles
-   `fabric-26` with each source variant (`src/mc*`), newest first. `compiles` names the variant;
+   `fabric-26` (another family with `--adapter <family>`) with each source variant (`src/mc*`),
+   newest first: the digits sorted as numbers, the order of the versions since every variant of an
+   adapter has the same number of digits (D-170). `compiles` names the variant;
    `needs adaptation` prints the first compiler errors (write a new variant, D-57); `could not try`
    means Gradle failed before compiling (network, unknown version) and says nothing about the code.
 3. **Declare**, once the trial of step 5 has passed. Add the version to `minecraft_versions` in
@@ -162,7 +176,73 @@ A weekly snapshot, a pre-release or a release candidate is added to `fabric-26` 
 Which snapshots get a jar (D-163): those whose scan is not `unchanged`, and the newest of the series.
 Compare each new generation with the one of the version before it: an image that changes while its
 files did not (the guardian's eye before D-163) means a state that depends on the world, the player
-or the time, to fix in the agent before declaring (D-115).
+or the time, to fix in the agent before declaring (D-115). Wave U5A found such states in every
+family (the guardian's eye, the light the falling block and paintings read from the level, the
+falling block's position, the chest icons of 24 to 26 December, the framing of paintings: D-165 to
+D-169); check them in each new family or version, against a neighbour whose files did not change.
+
+### 2.6 Adding a version before 1.8 (wave U5B)
+
+A version from 1.0 to 1.7.10 goes to the family of its range (`families.ts`,
+`docs/VERSION_COMPATIBILITY.md`, section 3) and follows section 2.2, with these checks first. The
+four proven families, `legacy-1.7`, `legacy-1.6`, `legacy-1.3-1.5` and `legacy-1.0-1.2`, show each
+step (`docs/VERSION_COMPATIBILITY.md`, 5.8; D-192 to D-199, D-202).
+
+1. **Mojang lists it.** The engine installs from Mojang's manifest only (I-2). A version Ornithe
+   knows but Mojang does not list (1.3, 1.4, 1.4.1, 1.4.3, 1.5, 1.6.3) cannot be declared. The
+   alphas and betas have no family (D-191).
+2. **Ornithe serves it.** Before any code:
+   - Feather: `maven.ornithemc.net/releases/net/ornithemc/feather-gen2/maven-metadata.xml` lists
+     `<id>+build.2` (the adapters' `feather_build`);
+   - the loader profile, `meta.ornithemc.net/v3/versions/fabric-loader/<id>/0.20.1/profile/json`,
+     answers and lists `calamus-intermediary-gen2:<id>`. Ornithe may know the version under another
+     id: add it to `ORNITHE_IDS` in `loaderInstaller.ts`, with a test (1.0 is `1.0.0`, D-201);
+   - Ornithe's own installer writes version files from a host outside the allow-list. The engine
+     never uses them: it keeps Mojang's version file and points the profile's parent
+     (`<id>-vanilla`) at it.
+3. **The launch.** Mojang's files of 1.3.1 to 1.5.2 start `net.minecraft.launchwrapper.Launch` with
+   positional arguments (player, session), `--gameDir` and `--assetsDir`, and bring ASM 4.1
+   (`asm-all`). The Ornithe profile's main class replaces it, Fabric Loader starts the old client
+   itself and takes the game folder from `--gameDir`, and the engine leaves `asm-all` off the
+   classpath (D-191). A smoke that stops at once on "duplicate ASM classes found on classpath" means
+   another ASM jar to leave off. After the first smoke, check that the game wrote nothing outside
+   the instance: no `.minecraft` folder under the user's Roaming, Local or home folder (I-3). These
+   games also call Mojang hosts of their time (resources, skins, snooper); those calls fail
+   harmlessly and are the game's, not the engine's.
+4. **The asset index.** Before 1.7.3 the index is `virtual` (`legacy`, used by 1.6.x and 1.7.2) or
+   `map_to_resources` (`pre-1.6`); the engine lays it out before each launch (D-187). A smoke that
+   fails with `studio_failed` and "the ready message could not be sent: cannot encode ready", the
+   language list empty, means the game found no language file: the layout is missing (before
+   D-203's amendment the same case waited 120 s for `ready_timeout`).
+   `npm run mas -- versions diff <a> <b>` reads these jars (D-185, D-186): the pairs whose files
+   did not change serve step 8.
+5. **Names.** Before 1.7.2 the game has numeric ids only. Extend the adapter's
+   `ids/legacy-names.json` with the 1.7.10 name of each numeric id the version adds, checking the
+   translation keys id by id against 1.7.10's; an id that 1.7.10 gave to something else is named
+   from its own key (block 95, `minecraft:lockedchest`). An enumeration warns "numeric ids have no
+   1.7.10 name" for every id the table misses (D-184).
+6. **The slots' state and `opaqueSprite`.** Draw icons in the state the version's inventory screens
+   use, read in its decompiled screen code and set by the agent, never inherited from the frame
+   (1.0 to 1.6: blending off, alpha test 0.1; 1.7: alpha test 0.1, the game's `renderGuiItem`
+   blending flat icons itself; D-199). Compare the icons at the family's boundaries: a translucent
+   icon on one side and an opaque one on the other is a state to read, and what remains after it
+   may be the game's own change (the cube icons turn at 1.3, D-208). An icon that fills its slot
+   opaque is right only if the game draws it so: the agent hints `opaqueSprite` when every texel of
+   its sprite is drawn opaque in that state (D-189). A `no_transparency` failure without the hint
+   is a state to set or a hint to give, never a check to relax.
+7. **What is listed.** Block views and items as D-195 says, so that no element is listed twice;
+   block views the game draws only in a world fail with `unsupported` and the reason (D-196).
+8. **Fixed states** (D-198): the falling block's spot, the time of day (no `doDaylightCycle` before
+   1.6.1, no integrated server before 1.3), the animated textures (before 1.5, the textures drawn by
+   code, one rule for 1.0 to 1.4.7 whose icons the agent hints `animated`; a dynamic texture the
+   agent does not know fails the studio), the compass and the clock, the Christmas chest (from
+   1.4.6), primed TNT (fuse 79), the player's position, paintings facing the camera (D-197) and, in
+   `legacy-1.0-1.2` and `legacy-1.3-1.5`, at the fixed spot (D-167). Check them as in 2.5: two
+   generations of the version give the same images, and so do two versions whose files did not
+   change; render one version in a second studio world too (a new instance), since a portrait that
+   reads the world's position or light differs there. Then compare the boundary with the next
+   family: the same entity lit differently on both sides is a state of the agent (rescaled normals,
+   D-197), not of the game, until the game's code says otherwise.
 
 ## 3. Dependencies, Electron and Node.js
 
@@ -230,13 +310,14 @@ schedule published by Node.js.
 
 ### 3.4 Java, Gradle and mod loaders
 
-| Tool | Version at commit `c55c6cd` | Where to change it |
+| Tool | Version (wave U5, 5 December 2026) | Where to change it |
 |---|---|---|
-| JDK to build the agents | 25 (CI: Temurin 25) | Machine, `.github/workflows/ci.yml` and `release.yml` (`java-version`) |
-| Gradle | 9.9.3, in all seven builds | `gradle/wrapper/gradle-wrapper.properties` of each build |
-| Fabric Loader | 0.20.1 for the six families | `gradle.properties` of each family |
-| Build plugins | Fabric Loom 1.19.6 (Fabric families); Loom 1.18.4 and Ploceus 1.18.5 (Ornithe families `legacy-1.8` and `legacy-1.9-1.12`) | `plugins` block of each family's `build.gradle.kts` |
-| gitleaks (CI) | 8.30.1, checksum verified | `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `.github/workflows/ci.yml` (Dependabot does not track it) |
+| JDK to build the agents | 25 | Machine (no CI since D-132) |
+| Gradle | 9.9.3, in all 15 builds (`agents/common` and the 14 adapters) | `gradle/wrapper/gradle-wrapper.properties` of each build |
+| Fabric Loader | 0.20.1 in every family | `gradle.properties` of each family (`loader_version`) |
+| Build plugins | `net.fabricmc.fabric-loom` 1.19.7 (`fabric-26`); `fabric-loom` 1.19.6 (the six Fabric families from 1.15 to 1.21.11); `fabric-loom` 1.18.4 and `ploceus` 1.18.5 (the seven Ornithe families, 1.0 to 1.14.4) | `plugins` block of each family's `build.gradle.kts` |
+| Feather (Ornithe names) | Build 2 for every Ornithe family | `gradle.properties` of each family (`feather_build`) |
+| gitleaks | 8.30.1 ran in the CI, removed with D-132; locally `npm run hygiene:check` looks for secret patterns | — |
 
 The Java that runs the game is not managed by hand: the engine downloads the Java runtime that
 Mojang declares for each version.
@@ -252,7 +333,7 @@ a Maven repository removed, a loader version deleted, a change on Mojang's side.
    `packages/core/src/minecraft/families.ts`.
 2. Reproduce: `npm run agents:build`, then `npm run mas -- session smoke --version <v>` (launches
    the game). The session log is in the `sessions` folder of the data folder.
-3. Fix it in the family, following `docs/VERSION_COMPATIBILITY.md`, section 8:
+3. Fix it in the family, within the boundaries of `docs/VERSION_COMPATIBILITY.md`, section 3:
    - a new version that breaks `fabric-26`: section 2 of this guide;
    - a family to add or rebuild: the procedure for adding a family in `agents/README.md`;
    - a family that has become too heterogeneous: split it and record the new boundary and its
@@ -261,7 +342,7 @@ a Maven repository removed, a loader version deleted, a change on Mojang's side.
    long as the family is broken, the application must refuse the version with a clear message.
 5. Prove it: `npm run agents:build`, then render the version again (`npm run mas -- render run
    --version <v>`), look at the images, and make a regression check of the family's other
-   versions. If the images change, increment `renderRevision`.
+   versions. If the images change, increment `renderRevision` (both places of section 2, D-204).
 6. Update the proof table (`docs/VERSION_COMPATIBILITY.md`, section 7) and `CHANGELOG.md`.
 
 If a download comes from a new host (a new loader repository, for example), add it to
@@ -380,8 +461,9 @@ it. The data folder is monitored with `npm run mas -- cache status`;
 
 ## 7. Quarterly real-game checks
 
-Run locally, one game session at a time, for each of the seven supported versions (26.3, 26.2,
-1.21.11, 1.20.1, 1.16.5, 1.12.2, 1.8):
+Run locally, one game session at a time, for the reference version of each family (the
+`minecraft_version` of its `gradle.properties`: 26.3, 1.21.11, 1.21.4, 1.21.1, 1.20.1, 1.19.2,
+1.16.5, 1.13.2, 1.12.2, 1.8) and 26.2, which include the seven versions supported in 1.0.0-beta.1:
 
 ```powershell
 npm run mas -- session smoke --version 26.3

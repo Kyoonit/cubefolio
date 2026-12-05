@@ -4,12 +4,15 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ChristmasChestMixin",
+    "DisplayAccessor",
     "FramerateLimitTrackerMixin",
     "ItemLayerAccessor",
     "ItemStackRenderStateAccessor",
+    "LevelLightMixin",
+    "LocalTimeMixin",
     "MinecraftMixin",
     "NeedleRestMixin",
-    "SpriteAnimationMixin"
+    "SpriteAnimationMixin"${variantMixins}
   ],
   "injectors": { "defaultRequire": 1 }
 }

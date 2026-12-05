@@ -67,8 +67,7 @@ import { runTransaction, type TransactionStep } from '../library/transaction.ts'
 import { errorCode } from '../platform/atomicWrite.ts'
 import { safeJoin } from '../platform/safePath.ts'
 import { canonicalJson, fingerprintTargets, renderSettingsDigest } from '../resources/fingerprinter.ts'
-import { buildResourceGraph, type ResourceTarget } from '../resources/resourceGraph.ts'
-import { openResourceReader } from '../resources/resourceReader.ts'
+import { buildResourceGraph, openVersionResources, type ResourceTarget } from '../resources/resourceGraph.ts'
 import { jobKey, planRender } from '../session/renderPlan.ts'
 import { RenderRunError, runRender } from '../session/renderRun.ts'
 import { sessionManifestPath } from '../session/sessionStore.ts'
@@ -602,7 +601,7 @@ class PreviewRun {
       entry: item.entry,
       camera: item.camera,
     }))
-    const reader = await openResourceReader(this.game.clientJar)
+    const reader = await openVersionResources(this.game.clientJar, this.game.version)
     let graph: Awaited<ReturnType<typeof buildResourceGraph>>
     let prints: Awaited<ReturnType<typeof fingerprintTargets>>
     try {

@@ -21,14 +21,14 @@ import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * The render backend of Minecraft 1.21.11 (wave 05, ported from the 26.x backend of waves 03 and 04):
+ * The render backend of Minecraft 1.21.5 to 1.21.11 (wave 05 for 1.21.11, ported from the 26.x backend
+ * of waves 03 and 04; the earlier versions in wave U5 through the source variants of build.gradle.kts):
  * enumeration ({@link Enumerator}), preparation of an inventory icon ({@link ItemScene}), a block
  * view ({@link BlockScene}) or an entity portrait ({@link EntityScene}), and the passes drawn through
  * the game's GPU abstraction ({@link GpuCanvas}). Everything runs on the render thread, called by the
@@ -155,7 +155,7 @@ public final class Fabric121RenderBackend implements RenderBackend {
 
     /** The block of {@code id}: the block of that name, or the block an item of that name places. */
     private static Block blockOf(String id) throws RenderFailure {
-        Identifier name = Identifier.tryParse(id);
+        var name = Ids.tryParse(id);
         if (name != null && !BuiltInRegistries.BLOCK.containsKey(name) && BuiltInRegistries.ITEM.containsKey(name)
                 && BuiltInRegistries.ITEM.getValue(name) instanceof BlockItem blockItem) {
             return blockItem.getBlock();

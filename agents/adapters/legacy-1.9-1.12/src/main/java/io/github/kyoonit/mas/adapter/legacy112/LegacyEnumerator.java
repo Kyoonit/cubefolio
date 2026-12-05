@@ -42,11 +42,9 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.living.mob.MobEntity;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.CreativeModeTab;
-import net.minecraft.item.EnchantedBookItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.item.SpawnEggItem;
 import net.minecraft.locale.I18n;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
@@ -54,17 +52,17 @@ import net.minecraft.nbt.SnbtParser;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionUtils;
 import net.minecraft.resource.Identifier;
-import net.minecraft.util.DefaultedList;
-import net.minecraft.block.Blocks;
 import net.minecraft.util.math.Direction;
 
 /**
- * Reads the elements of Minecraft 1.12.2 (plan of wave 03, 2.2; wave 05) on the render thread.
+ * Reads the elements of the game (plan of wave 03, 2.2; wave 05; written for 1.12.2, the calls that
+ * differ between versions are in {@code GameCalls}, wave U5) on the render thread.
  *
  * <ul>
- * <li>Items: the creative search list of the game ({@code CreativeInventoryScreen}: every registry
- * item through {@code addToCreativeMenu(SEARCH, list)}, enchanted books of every level included)
- * gives the order; the tabs other than search, inventory and the saved hotbars give
+ * <li>Items: the creative search list of the game ({@code CreativeInventoryScreen}, as
+ * {@code GameCalls.searchStacks} builds it; in 1.12.2 every registry item through
+ * {@code addToCreativeMenu(SEARCH, list)}, enchanted books of every level included) gives the
+ * order; the tabs other than search, inventory and the saved hotbars (1.12) give
  * {@code creative.tabs}; every registry item with no stack there follows with
  * {@code creative.in: false} and meta 0. One entry per stack: {@code data {"meta": n}} (and
  * {@code "nbt"} in the game's SNBT when the stack has a tag), {@code variantProps {"meta": n}}, or,
@@ -146,14 +144,11 @@ final class LegacyEnumerator {
         for (CreativeModeTab tab : CreativeModeTab.ALL) {
             // Search and inventory have no stacks of their own; the saved hotbars (1.12) hold the
             // player's choices, and their addItems throws.
-            if (tab == null || tab == CreativeModeTab.SEARCH || tab == CreativeModeTab.INVENTORY
-                    || tab == CreativeModeTab.HOTBAR) {
+            if (tab == null || GameCalls.tabWithoutStacks(tab)) {
                 continue;
             }
-            DefaultedList<ItemStack> stacks = DefaultedList.ofNull();
-            tab.addItems(stacks);
-            for (ItemStack stack : stacks) {
-                if (stack == null || stack.isEmpty()) {
+            for (ItemStack stack : GameCalls.tabStacks(tab)) {
+                if (GameCalls.isEmpty(stack)) {
                     continue;
                 }
                 String key = stackKey(stack);
@@ -194,20 +189,14 @@ final class LegacyEnumerator {
     }
 
     /**
-     * The search tab's list, built as {@code CreativeInventoryScreen} builds it in 1.12.2: every
-     * registry item adds its stacks for the search tab (an item without a tab adds none; the
-     * enchanted book adds every enchantment at every level).
+     * The search tab's list, built as the game's {@code CreativeInventoryScreen} builds it
+     * ({@code GameCalls.searchStacks}), without empty stacks.
      */
     private static List<ItemStack> searchList() {
-        DefaultedList<ItemStack> list = DefaultedList.ofNull();
-        for (Item item : Item.REGISTRY) {
-            if (item != null) {
-                item.addToCreativeMenu(CreativeModeTab.SEARCH, list);
-            }
-        }
+        List<ItemStack> list = GameCalls.searchStacks();
         List<ItemStack> result = new ArrayList<ItemStack>(list.size());
         for (ItemStack stack : list) {
-            if (stack != null && !stack.isEmpty()) {
+            if (!GameCalls.isEmpty(stack)) {
                 result.add(stack);
             }
         }
@@ -243,18 +232,17 @@ final class LegacyEnumerator {
             traits.add("damageable");
         }
         // The game's own answer: the slot a mob or a player wears the stack in (head, chest, legs, feet).
-        if (!stack.isEmpty() && MobEntity.getEquipmentSlot(stack).getType() == EquipmentSlot.Type.ARMOR) {
+        if (!GameCalls.isEmpty(stack) && MobEntity.getEquipmentSlot(stack).getType() == EquipmentSlot.Type.ARMOR) {
             traits.add("wearable");
         }
-        if (block == Blocks.COMMAND_BLOCK || block == Blocks.REPEATING_COMMAND_BLOCK
-                || block == Blocks.CHAIN_COMMAND_BLOCK || block == Blocks.STRUCTURE_BLOCK
-                || block == Blocks.STRUCTURE_VOID || block == Blocks.BARRIER || item == Items.COMMAND_BLOCK_MINECART) {
+        if ((block != null && GameCalls.operatorBlock(block)) || item == Items.COMMAND_BLOCK_MINECART) {
             traits.add("operator");
         }
         Map<String, Object> hints = new LinkedHashMap<String, Object>();
         boolean codeDriven = itemHints(stack, hints);
         return new RawEntry("item", id, variantProps, null, item instanceof BlockItem, names, creativeIn, tabs, order,
-                stack.isEmpty() ? 0 : stack.getMaxSize(), traits, new RawEntry.Legacy(Item.getId(item), meta, translationKey), codeDriven,
+                GameCalls.isEmpty(stack) ? 0 : stack.getMaxSize(), traits,
+                new RawEntry.Legacy(Item.getId(item), meta, translationKey), codeDriven,
                 hints, data, null);
     }
 
@@ -269,7 +257,7 @@ final class LegacyEnumerator {
             return false;
         }
         if (item == Items.ENCHANTED_BOOK) {
-            NbtList stored = EnchantedBookItem.getStoredEnchantments(stack);
+            NbtList stored = GameCalls.storedEnchantments(stack);
             if (stored == null || stored.size() != 1) {
                 return false;
             }
@@ -293,11 +281,11 @@ final class LegacyEnumerator {
             return true;
         }
         if (item == Items.SPAWN_EGG) {
-            Identifier type = SpawnEggItem.readTypeFromNbt(stack);
+            String type = GameCalls.spawnEggEntity(stack);
             if (type == null) {
                 return false;
             }
-            variantProps.put("entity", type.toString());
+            variantProps.put("entity", type);
             return true;
         }
         return false;
@@ -378,8 +366,8 @@ final class LegacyEnumerator {
                 for (Assemblies112.Resolved resolved : assemblies.expand(assembly, block)) {
                     entries.add(assemblyEntry(block, resolved));
                 }
-            } else if (Item.byBlock(block) == Items.AIR) {
-                // No item of its own (Item.byBlock answers the air item since 1.11).
+            } else if (GameCalls.hasNoItem(block)) {
+                // No item of its own (Item.byBlock answers the air item since 1.11, null before).
                 entries.add(defaultStateEntry(block));
             }
         }

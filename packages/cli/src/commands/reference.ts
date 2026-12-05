@@ -22,7 +22,7 @@ import {
   type RenderSettings,
   type SessionManifest,
 } from '@mas/contracts'
-import { atomicWriteFile, errorCode, qualityInputFor, safeJoin } from '@mas/core'
+import { atomicWriteFile, errorCode, qualityInputForJob, safeJoin } from '@mas/core'
 import { compileFilter, issues, jobKeyOf, openSessionFolder } from './sessionFiles.ts'
 import {
   EXIT_FAILURE,
@@ -176,14 +176,7 @@ async function bless(ctx: CommandContext, args: readonly string[]): Promise<numb
   // Only images that pass their checks again become references.
   io.stderr(`Checking ${jobs.length} images of session ${manifest.sessionId}...\n`)
   const checks = await mapPool(jobs, 8, (job) =>
-    deps.render.checkRenderedFile(
-      join(sessionDir, job.file),
-      qualityInputFor(job.render, manifest.settings, {
-        width: job.result.width,
-        height: job.result.height,
-        pixelHash: job.result.pixelHash,
-      }),
-    ),
+    deps.render.checkRenderedFile(join(sessionDir, job.file), qualityInputForJob(job, manifest)),
   )
   const unfit = jobs.filter((_, index) => (checks[index]?.failed.length ?? 1) > 0)
   if (unfit.length > 0) {

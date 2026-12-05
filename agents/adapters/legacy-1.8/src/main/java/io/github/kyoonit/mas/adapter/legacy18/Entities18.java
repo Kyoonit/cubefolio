@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.entity.Entities;
-import net.minecraft.entity.decoration.PaintingEntity__Motive;
 import net.minecraft.entity.living.mob.MobCategory;
 import net.minecraft.item.DyeColor;
 
@@ -160,8 +159,8 @@ final class Entities18 {
                     values.add(new DiscoveredValue(Integer.toString(color.getId()), color.getSerializedName()));
                 }
             } else if ("painting_motive".equals(source)) {
-                for (PaintingEntity__Motive motive : PaintingEntity__Motive.values()) {
-                    values.add(new DiscoveredValue(motive.name, motive.name.toLowerCase(Locale.ROOT)));
+                for (String motive : GameCalls.paintingMotives()) {
+                    values.add(new DiscoveredValue(motive, motive.toLowerCase(Locale.ROOT)));
                 }
             } else {
                 throw new IllegalArgumentException("the 1.8 agent knows no variant source " + source);

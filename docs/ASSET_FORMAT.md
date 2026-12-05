@@ -311,7 +311,7 @@ file, in `packages/contracts/src/`, also published as a JSON schema
 | `library-journal.json` (library root), then `METADATA\journals\<id>.json` | `mas.library-journal` | `libraryJournal.ts` (`library-journal`) | Folder rename of a collection (A.4, D-139): `collection`, `previousName`, `name`, `fromPath`, `toPath`, `stage` (`prepared`, `moved`, `listed`, `named`), `state` (`open`, `committed`, `rolled-back`); id `<yyyymmdd>-<hhmmss>-folder-rename`. Once closed, filed in the collection's journals |
 | `REPORTS\<id>.json` | `mas.report` | `libraryReport.ts` (`report`) | Report of an operation: counters per class, lists, failures and causes, control sample, alerts, verification findings |
 | `METADATA\fingerprints.json` | `mas.fingerprints` | `libraryMetadata.ts` (`fingerprints`) | Source fingerprint of each key, `codeDriven` and its reason |
-| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch, fingerprint of each jar file used, dependencies of each key |
+| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch (`textures` for 1.0 to 1.7.10, `legacy`, `flattened`, `item-definitions`: `RESOURCE_EPOCHS`), fingerprint of each jar file used, dependencies of each key |
 | `METADATA\category-overrides.json` | `mas.category-overrides` | `libraryMetadata.ts` (`category-overrides`) | A.3 |
 | `METADATA\id-mappings.json` | `mas.id-mappings` | `libraryMetadata.ts` (`id-mappings`) | Rows `{ "from", "to", "source": "flattening" \| "rename" \| "manual", "note" }`; `from` and `to` are an identifier, followed by `#<variant>` if needed |
 | `METADATA\history.json` | `mas.history` | `libraryMetadata.ts` (`history`) | One row per operation: date, operation, revision, version, report, summary (`summary`, in English); since 1.1, optional `summaryCode` and `summaryParams`, translated by the window; for an unknown code, `summary` is shown as an engine detail (D-121) |
@@ -320,6 +320,11 @@ All these files follow the rule of B.3: a reader accepts any `1.x` and refuses a
 writer does not rewrite a file of a minor newer than its own: it would lose fields. It does
 rewrite, in its own minor, a file of an older minor: at the first addition, a 1.0 history becomes
 1.1, with all its rows kept (D-121).
+
+One exception (D-183): the `epoch` of the resource graph may gain a value without a version change
+(an internal file, read only by the integration of an update). A Cubefolio that does not know
+`textures` (before wave U5B) refuses to integrate a collection that went through 1.0 to 1.7.10,
+which it could not make; nothing is written.
 
 ---
 
@@ -391,7 +396,7 @@ example.
 | Field | Type | Meaning |
 |---|---|---|
 | `key` | text | **Unique identifier within the collection.** `<render>/<id>[#<variant>][@<camera>]`: `entity/minecraft:sheep#red@side`. The camera appears only if it is not `default`. Stable from one revision to the next. |
-| `id` | text | Full Minecraft identifier, the one of the rendered version. |
+| `id` | text | Full Minecraft identifier, the one of the rendered version. Entities of 1.8 to 1.10.2: `minecraft:` and the registered name in lower case (`minecraft:pigzombie`); from 1.11 the registry identifier (D-171). Before 1.7.2, where the game has numeric identifiers only, the 1.7.10 registry name of the same numeric id (D-184). |
 | `type` | `block` \| `item` \| `entity` | Nature of the object. A block item is a `block`. |
 | `render` | `inventory` \| `blockstate` \| `entity` | Render type. |
 | `category` | text | See A.3. |

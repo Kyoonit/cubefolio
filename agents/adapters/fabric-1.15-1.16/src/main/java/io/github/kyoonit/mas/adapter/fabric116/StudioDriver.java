@@ -4,33 +4,16 @@ import io.github.kyoonit.mas.bridge.StudioListener;
 import io.github.kyoonit.mas.bridge.StudioReport;
 import io.github.kyoonit.mas.bridge.StudioSettings;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.language.LanguageInfo;
 import net.minecraft.client.resources.language.LanguageManager;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.DataPackConfig;
 import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.levelgen.FlatLevelSource;
-import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
-import net.minecraft.world.level.levelgen.StructureSettings;
-import net.minecraft.world.level.levelgen.WorldGenSettings;
-import net.minecraft.world.level.levelgen.flat.FlatLayerInfo;
-import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 
 /**
  * Enters the studio world (D-09) on the game thread: a flat void, creative, peaceful, with time,
@@ -102,8 +85,10 @@ final class StudioDriver {
                     if (++frames < SETTLE_FRAMES) {
                         return;
                     }
+                    // The report first: a failure while it is made is still reported (fail() ignores DONE).
+                    StudioReport report = report(mc);
                     phase = Phase.DONE;
-                    listener.ready(report(mc));
+                    listener.ready(report);
                     break;
                 default:
                     break;
@@ -145,10 +130,10 @@ final class StudioDriver {
         if (wanted == null || wanted.equals(languages.getSelected().getCode())) {
             return;
         }
-        LanguageInfo info = languages.getLanguage(wanted);
-        if (info != null) {
+        // The type of a language is LanguageInfo from 1.16 and Language before: left to the compiler.
+        if (languages.getLanguage(wanted) != null) {
             mc.options.languageCode = wanted;
-            languages.setSelected(info);
+            languages.setSelected(languages.getLanguage(wanted));
             mc.reloadResourcePacks();
         }
     }
@@ -157,36 +142,13 @@ final class StudioDriver {
         if (mc.getLevelSource().levelExists(world)) {
             created = false;
             // An unreadable world shows an error screen: the timeout then names that screen.
-            mc.loadLevel(world);
+            StudioWorld.open(mc, world);
             return;
         }
         created = true;
-        LevelSettings levelSettings = new LevelSettings("MAS studio " + SharedConstants.getCurrentVersion().getName(),
-                GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(), DataPackConfig.DEFAULT);
-        RegistryAccess.RegistryHolder registries = RegistryAccess.builtin();
-        // Blocking in 1.16.5 (as from the world creation screen): the world data is built here, then
-        // the integrated server starts and the client loop runs until it is ready.
-        mc.createLevel(world, levelSettings, registries, voidWorld(registries));
-    }
-
-    /**
-     * The game's own "The Void" flat preset (PresetFlatWorldScreen): one layer of air, the void biome,
-     * decoration on (the start platform), no structure; the nether and the end stay the default ones.
-     */
-    private static WorldGenSettings voidWorld(RegistryAccess registries) {
-        final Registry<Biome> biomes = registries.registryOrThrow(Registry.BIOME_REGISTRY);
-        Registry<DimensionType> dimensions = registries.registryOrThrow(Registry.DIMENSION_TYPE_REGISTRY);
-        Registry<NoiseGeneratorSettings> noises = registries.registryOrThrow(Registry.NOISE_GENERATOR_SETTINGS_REGISTRY);
-        StructureSettings structures = new StructureSettings(Optional.empty(), Collections.emptyMap());
-        FlatLevelGeneratorSettings flat = new FlatLevelGeneratorSettings(structures, biomes);
-        flat.setDecoration();
-        flat.getLayersInfo().add(new FlatLayerInfo(1, Blocks.AIR));
-        flat.setBiome(() -> biomes.getOrThrow(Biomes.THE_VOID));
-        flat.updateLayers();
-        FlatLevelSource generator = new FlatLevelSource(flat.withStructureSettings(structures));
-        long seed = 0L;
-        return new WorldGenSettings(seed, false, false, WorldGenSettings.withOverworld(dimensions,
-                DimensionType.defaultDimensions(dimensions, biomes, noises, seed), generator));
+        // The void flat world, created the way this version's world creation screen does it (a source
+        // variant, D-57).
+        StudioWorld.create(mc, world);
     }
 
     /** Server thread. An opened world gets the same settings as a created one. */
@@ -205,9 +167,7 @@ final class StudioDriver {
 
     private StudioReport report(Minecraft mc) {
         List<String> languages = new ArrayList<>();
-        for (LanguageInfo info : mc.getLanguageManager().getLanguages()) {
-            languages.add(info.getCode());
-        }
+        mc.getLanguageManager().getLanguages().forEach(info -> languages.add(info.getCode()));
         return new StudioReport(Registry.ITEM.keySet().size(), Registry.BLOCK.keySet().size(),
                 Registry.ENTITY_TYPE.keySet().size(), languages, world, created);
     }

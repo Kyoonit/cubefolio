@@ -14,7 +14,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U2 | Updater hardening (the updater already exists) | Small | Delivered on 4 December 2026 (branch `feature/u2-updater-hardening`), validated by the owner on 4 December 2026; see section 10 |
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
-| U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Planned |
+| U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Delivered on 5 December 2026 (branch `feature/u5-historical-versions`), waiting for the owner's validation; see section 13 |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | Planned |
 | U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
 
@@ -264,6 +264,10 @@ to say "loader not supported yet" instead of failing.
 | More agent jars | — | Installer size measured at each addition (wave U4: +2.8 MB for eleven snapshots, D-163) |
 | `fabric-26` render revision 2 (guardian's eye, wave U4) | None | The next update of a 26.2 or 26.3 collection renders every element again and compares it; the guardians come out modified once (D-163) |
 | `<data>/catalog/asset-changes.json` (wave U4) | None: written by the first check | A file that does not parse is copied aside before it is replaced; a result of another rules revision is no longer shown, and the next check of its version replaces it (D-159) |
+| Render revisions raised in wave U5 (since 1.0.0-beta.1): `legacy-1.8` 1 → 2, `legacy-1.9-1.12` 1 → 2, `fabric-1.15-1.16` 0 → 1, `fabric-1.19.3-1.20.4` 1 → 3, `fabric-1.21.5-1.21.11` 1 → 2 (`fabric-26` stays at the 2 of wave U4, its new images included) | None | The next update of a collection of those versions renders every element again and compares it (D-56); what the wave fixed comes out modified once: guardians, falling block, paintings, primed TNT, the entities lit with rescaled normals in 1.8 to 1.12 (D-197), `text_display` from 1.20 (D-165 to D-169, D-197, D-205 to D-207) |
+| Resource epoch `textures` (wave U5B, 1.0 to 1.7.10) | None: only new collections of those versions use it | An application older than U5 refuses such a collection with an explicit error instead of misreading it (D-182, D-183) |
+| Old asset layouts (`virtual`, `map_to_resources`, wave U5B) | Written by the first launch of a version before 1.7.3 | Into the store or the instance only, never into the user's Minecraft (I-3); every copy checked against its SHA-1, nothing deleted; rehashed at each launch (D-187) |
+| 93 agent jars instead of 18 (wave U5) | — | Installer size measured (section 13) |
 
 ## 8. Working method
 

@@ -336,7 +336,10 @@ npm run dist
 
 `dist` and `dist:dir` first write `apps/desktop/resources/licenses/THIRD_PARTY_NOTICES.txt` (licence
 notices of the packages actually shipped, `scripts/release/generateNotices.mjs`, ignored by Git);
-`release:inspect` refuses a package without it.
+`release:inspect` refuses a package without it. The file also lists the third-party libraries the
+capture agents carry (Gson 2.2.4 in the agents of 1.0 to 1.5.2, with the Apache-2.0 text kept in
+`scripts/release/licenses/`); `scripts/test/agentNotices.test.ts` fails when an adapter bundles a
+library the list does not declare (D-209).
 
 The package inspection (nothing from the game, no image, no Java runtime, no test engine or fake
 agent, the jars of `agents.json` and only those):

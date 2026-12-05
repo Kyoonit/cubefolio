@@ -64,10 +64,12 @@ export const FingerprintsSchema = z
 export type Fingerprints = z.infer<typeof FingerprintsSchema>
 
 /**
- * Formats of resources, one analyser each: `legacy` before 1.13 (numeric ids), `flattened` from
- * 1.13, `item-definitions` from 1.21.4 (assets/<namespace>/items/*.json).
+ * Formats of resources, one analyser each: `textures` before 1.8 (no model files: the game picks
+ * its textures in code; the dependencies are sprite files, or whole atlases before 1.5, wave U5B),
+ * `legacy` from 1.8 to 1.12.2 (numeric ids), `flattened` from 1.13, `item-definitions` from 1.21.4
+ * (assets/<namespace>/items/*.json).
  */
-export const RESOURCE_EPOCHS = ['legacy', 'flattened', 'item-definitions'] as const
+export const RESOURCE_EPOCHS = ['textures', 'legacy', 'flattened', 'item-definitions'] as const
 export type ResourceEpoch = (typeof RESOURCE_EPOCHS)[number]
 
 export const ResourceGraphEntrySchema = z

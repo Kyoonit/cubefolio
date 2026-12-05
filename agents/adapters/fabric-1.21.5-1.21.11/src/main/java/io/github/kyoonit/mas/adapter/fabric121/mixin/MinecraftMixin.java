@@ -18,7 +18,7 @@ public abstract class MinecraftMixin {
     /**
      * Once per frame on the render thread, after the game ran its pending GPU tasks (readback
      * completions) and cleared its main target, just before it draws the frame: off-screen drawing
-     * is allowed here. 1.21.11 has no {@code renderFrame} method; the frame is drawn from
+     * is allowed here. 1.21.5 to 1.21.11 have no {@code renderFrame} method; the frame is drawn from
      * {@code runTick} itself.
      */
     @Inject(method = "runTick", at = @At(value = "INVOKE",

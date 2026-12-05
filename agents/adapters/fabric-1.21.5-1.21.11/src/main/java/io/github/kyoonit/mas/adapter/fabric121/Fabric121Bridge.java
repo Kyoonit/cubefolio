@@ -15,7 +15,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
@@ -93,7 +92,7 @@ final class Fabric121Bridge implements GameBridge {
         // direct alpha read (D-08: double pass only), and the window is not hidden by this agent.
         return new GameDescription(
                 new HelloBody.Agent(info.family, info.agentVersion, info.renderRevision),
-                new HelloBody.Game(SharedConstants.getCurrentVersion().name(), "fabric " + loaderVersion,
+                new HelloBody.Game(StudioCalls.versionName(), "fabric " + loaderVersion,
                         System.getProperty("java.version")),
                 new HelloBody.Gpu(api, device.getVendor(), device.getRenderer()),
                 new HelloBody.Capabilities(true, true, true, true, false, false, maxCanvas));

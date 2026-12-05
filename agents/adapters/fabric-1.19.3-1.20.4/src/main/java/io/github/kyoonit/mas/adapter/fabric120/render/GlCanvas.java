@@ -4,8 +4,8 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import io.github.kyoonit.mas.adapter.fabric120.AgentHooks;
+import io.github.kyoonit.mas.adapter.fabric120.GameCalls;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import io.github.kyoonit.mas.bridge.RenderFailure;
@@ -28,7 +28,7 @@ import org.lwjgl.system.MemoryUtil;
  * Off-screen drawing and readback for Minecraft 1.19.3 to 1.20.4, which has no GPU abstraction yet:
  * the game's own framebuffer class ({@link TextureTarget}: RGBA8 colour texture, depth texture),
  * cleared to an opaque black or white, the scene drawn through the game's buffer source as its GUI
- * draws a slot (projection {@code ORTHOGRAPHIC_Z}, identity model view, no fog), then a synchronous
+ * draws a slot (orthographic projection, identity model view, no fog), then a synchronous
  * {@code glReadPixels}: a pass is complete when {@link #draw} returns. Same scheme as the 1.8 agent's
  * {@code OffscreenCanvas} (wave 01), with the state calls of {@link RenderSystem}. Render thread
  * only.
@@ -96,7 +96,6 @@ final class GlCanvas {
         drainErrors();
         TextureTarget target = target(canvas);
         float level = background == RenderBackend.Background.WHITE ? 1.0F : 0.0F;
-        double glintSpeed = mc.options.glintSpeed().get();
         PoseStack modelView = RenderSystem.getModelViewStack();
         boolean projectionSaved = false;
         boolean modelViewPushed = false;
@@ -106,13 +105,13 @@ final class GlCanvas {
             target.setClearColor(level, level, level, 1.0F);
             target.clear(Minecraft.ON_OSX);
             target.bindWrite(true);
-            // The projection of the game's GUI (GameRenderer.render: ortho 0..w, h..0, ORTHOGRAPHIC_Z
-            // sorting), with a depth range wide enough for canvases and framings far larger than a slot.
+            // The projection of the game's GUI (GameRenderer.render: ortho 0..w, h..0, with the
+            // version's sorting, GameCalls), with a depth range wide enough for canvases and framings
+            // far larger than a slot.
             float depthRange = Math.max(1000.0F, canvas * 4.0F * Math.max(1.0F, placement.unit));
             RenderSystem.backupProjectionMatrix();
             projectionSaved = true;
-            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0.0F, canvas, canvas, 0.0F, -depthRange,
-                    depthRange), VertexSorting.ORTHOGRAPHIC_Z);
+            GameCalls.setGuiProjection(new Matrix4f().setOrtho(0.0F, canvas, canvas, 0.0F, -depthRange, depthRange));
             modelView.pushPose();
             modelViewPushed = true;
             modelView.setIdentity();
@@ -124,11 +123,9 @@ final class GlCanvas {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.enableDepthTest();
             scene.light();
-            if (scene.glintFrozen()) {
-                // The glint offset is Util.getMillis() × glintSpeed × 8: 0 draws it at instant 0.
-                mc.options.glintSpeed().set(0.0);
-            }
-            AgentHooks.drawing(true, scene.glintOff());
+            // A frozen glint: its offset is Util.getMillis() × 8 (× glintSpeed from 1.19.4), the clock
+            // reading 0 while this pass is drawn (GlintClockMixin) draws it at instant 0.
+            AgentHooks.drawing(true, scene.glintOff(), scene.glintFrozen());
             scene.draw(new PoseStack(), buffers, canvas, placement);
             buffers.endBatch();
             drawn = true;
@@ -161,8 +158,7 @@ final class GlCanvas {
                     // The buffers are reset by the next frame of the game.
                 }
             }
-            AgentHooks.drawing(false, false);
-            mc.options.glintSpeed().set(glintSpeed);
+            AgentHooks.drawing(false, false, false);
             if (modelViewPushed) {
                 modelView.popPose();
                 RenderSystem.applyModelViewMatrix();

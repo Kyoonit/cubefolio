@@ -26,7 +26,13 @@ import { SESSION_LOCK } from '../minecraft/cache.ts'
 import { acquireLock } from '../platform/lock.ts'
 import type { Logger } from '../platform/logger.ts'
 import { safeJoin } from '../platform/safePath.ts'
-import { checkRenderedFile, qualityInputFor, type QualityInput, type QualityResult } from './qualityChecks.ts'
+import {
+  checkRenderedFile,
+  qualityInputFor,
+  qualityInputForJob,
+  type QualityInput,
+  type QualityResult,
+} from './qualityChecks.ts'
 import {
   CanvasTooLargeError,
   enumerationFor,
@@ -491,11 +497,12 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
     try {
       quality = await checkFile(
         safeJoin(sessionDir, record.file),
-        qualityInputFor(record.render, settings, {
-          width: body.width,
-          height: body.height,
-          pixelHash: body.pixelHash,
-        }),
+        qualityInputFor(
+          record.render,
+          settings,
+          { width: body.width, height: body.height, pixelHash: body.pixelHash },
+          { entry: job.entry, version: request.version },
+        ),
       )
     } catch (error) {
       record.status = 'failed'
@@ -980,13 +987,10 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
         const result =
           announced === null
             ? null
-            : await checkFile(
+            : // The entry of the job (its hints) is the one of the recorded enumeration.
+              await checkFile(
                 safeJoin(sessionDir, record.file),
-                qualityInputFor(record.render, settings, {
-                  width: announced.width,
-                  height: announced.height,
-                  pixelHash: announced.pixelHash,
-                }),
+                qualityInputForJob(record, { settings, enumeration, request }),
               ).catch((error: unknown) => {
                 // Not a wrong image: the check itself failed. Said, then rendered again like one (TEC-09 c).
                 log?.warn(`the recorded image of ${job.key} could not be checked; it is rendered again`, {

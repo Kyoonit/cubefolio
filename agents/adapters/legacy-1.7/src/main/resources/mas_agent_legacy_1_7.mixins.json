@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.adapter.legacy17.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "BlockEntityRenderDispatcherAccessor",
+    "ChestRendererMixin",
+    "CompassSpriteMixin",
+    "EntitiesAccessor",
+    "ItemRendererMixin",
+    "MinecraftMixin",
+    "MinecraftServerMixin",
+    "TextureAtlasMixin",
+    "WitherEntityAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

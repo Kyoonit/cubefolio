@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
- * Minecraft 1.20.1 draws chests with the Christmas texture from 24 to 26 December, by the
+ * Minecraft 1.19.3 to 1.20.4 draws chests with the Christmas texture from 24 to 26 December, by the
  * computer's calendar read when the chest renderer is built ({@code xmasTextures}). A collection
  * must not depend on the day it was rendered, so while the agent is active the material chosen is
  * always the ordinary chest's, for the block and for the item (drawn by the same renderer).

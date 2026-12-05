@@ -14,10 +14,17 @@ export interface AgentFamilyRange {
 
 /** Oldest first. Keep in step with docs/VERSION_COMPATIBILITY.md, section 3. */
 export const AGENT_FAMILY_RANGES: readonly AgentFamilyRange[] = [
+  // Wave U5B: the eras before 1.8 of docs/MAJOR_UPDATE_PLAN.md, section 6 (Ornithe, Feather, LWJGL 2),
+  // each confirmed by complete generations of its versions with the real game (D-191, D-202).
+  { family: 'legacy-1.0-1.2', first: '1.0', last: '1.2.5' },
+  { family: 'legacy-1.3-1.5', first: '1.3.1', last: '1.5.2' },
+  { family: 'legacy-1.6', first: '1.6.1', last: '1.6.4' },
+  { family: 'legacy-1.7', first: '1.7.2', last: '1.7.10' },
   { family: 'legacy-1.8', first: '1.8', last: '1.8.9' },
   { family: 'legacy-1.9-1.12', first: '1.9', last: '1.12.2' },
-  { family: 'legacy-1.13', first: '1.13', last: '1.13.2' },
-  { family: 'fabric-1.14', first: '1.14', last: '1.14.4' },
+  // Wave U5A (D-164): Ornithe covers 1.13 to 1.14.4 with one set of mappings (Feather), where Fabric
+  // has no intermediary before 1.14 and Mojang's mappings start at 1.14.4.
+  { family: 'legacy-1.13-1.14', first: '1.13', last: '1.14.4' },
   { family: 'fabric-1.15-1.16', first: '1.15', last: '1.16.5' },
   { family: 'fabric-1.17-1.19.2', first: '1.17', last: '1.19.2' },
   { family: 'fabric-1.19.3-1.20.4', first: '1.19.3', last: '1.20.4' },
@@ -29,9 +36,12 @@ export const AGENT_FAMILY_RANGES: readonly AgentFamilyRange[] = [
 
 /**
  * The family whose release-date interval contains the version. A version released between two
- * families (typically a snapshot) goes to the family whose first version comes out right after.
- * Null before 1.8, or when the version is not in the catalog. This is a naming aid based on dates:
- * snapshots released while an older family was still being patched can be named one family early.
+ * families (typically a snapshot) goes to the family whose first version comes out right after. Null
+ * before 1.0, or when the version is not in the catalog. This is a naming aid based on dates: a
+ * pre-release follows its date, so it is named by its own release, and so does a weekly snapshot in
+ * most periods. Limit: the catalog does not say which release a weekly snapshot leads to, so one
+ * released while the previous line was still patched (14w02a, during 1.7.5 to 1.7.10) is named by
+ * that line's family (D-158).
  */
 export function expectedFamily(versionId: string, snapshot: CatalogSnapshot): string | null {
   const version = findVersion(snapshot, versionId)
@@ -47,7 +57,12 @@ export function expectedFamily(versionId: string, snapshot: CatalogSnapshot): st
   for (const range of AGENT_FAMILY_RANGES) {
     if (versionId === range.first || versionId === range.last) return range.family
   }
-  const first = timeOf(AGENT_FAMILY_RANGES[0]!.first)
+  // The oldest first version the catalog knows bounds everything (a partial catalog may lack 1.0).
+  let first: number | null = null
+  for (const range of AGENT_FAMILY_RANGES) {
+    first = timeOf(range.first)
+    if (first !== null) break
+  }
   if (first === null || time < first) return null
 
   for (const range of AGENT_FAMILY_RANGES) {

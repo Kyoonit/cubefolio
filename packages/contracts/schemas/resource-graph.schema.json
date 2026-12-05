@@ -18,6 +18,7 @@
     "epoch": {
       "type": "string",
       "enum": [
+        "textures",
         "legacy",
         "flattened",
         "item-definitions"

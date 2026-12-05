@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * The render backend of Minecraft 1.20.1 (family {@code fabric-1.19.3-1.20.4}, wave 05):
+ * The render backend of Minecraft 1.19.3 to 1.20.4 (family {@code fabric-1.19.3-1.20.4}, waves 05 and U5):
  * enumeration ({@link Enumerator}), preparation of an inventory icon ({@link ItemScene}), a block
  * view ({@link BlockScene}) or an entity portrait ({@link EntityScene}), and the passes drawn
  * through OpenGL offscreen targets of the game ({@link GlCanvas}). Everything runs on the render

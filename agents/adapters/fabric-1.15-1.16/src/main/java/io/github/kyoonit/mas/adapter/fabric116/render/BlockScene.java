@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Quaternion;
 import com.mojang.math.Vector3f;
+import io.github.kyoonit.mas.adapter.fabric116.GameCalls;
 import io.github.kyoonit.mas.adapter.fabric116.mixin.BlockEntityAccessor;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
@@ -158,7 +159,7 @@ final class BlockScene implements RenderBackend.Prepared, GlCanvas.Scene {
         }
         try {
             // The data a client receives with the chunk of a placed block (ClientPacketListener).
-            blockEntity.load(state, blockEntity.getUpdateTag());
+            GameCalls.loadBlockEntity(blockEntity, state, blockEntity.getUpdateTag());
         } catch (RuntimeException failure) {
             throw new RenderFailure("game_error", "the block entity of " + GameFacts.serialize(state)
                     + " cannot load its own data: " + failure, failure);

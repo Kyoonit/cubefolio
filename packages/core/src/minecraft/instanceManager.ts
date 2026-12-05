@@ -45,19 +45,93 @@ const COMMON_OPTIONS: OptionsPreset = {
 }
 
 /**
- * options.txt values forced at every launch, per family. A family with no entry is refused: an
- * approximate preset could change what the game renders. Families are added with their agent.
+ * options.txt values forced at every launch, per family; the language code is added per version
+ * (languageCodeFor). A family with no entry is refused: an approximate preset could change what the
+ * game renders. Families are added with their agent.
  */
 export const OPTIONS_PRESETS: Readonly<Record<string, OptionsPreset>> = {
   // D-16: OpenGL unless MAS_GRAPHICS_BACKEND says otherwise; the agent works on both backends.
-  'fabric-26': { ...COMMON_OPTIONS, lang: 'en_us', [BACKEND_OPTION]: quoted(DEFAULT_GRAPHICS_BACKEND) },
-  'legacy-1.8': { ...COMMON_OPTIONS, lang: 'en_US' },
-  // Wave 05. No graphics backend option before 26.2; language codes are lower case since 1.11, so
-  // legacy-1.9-1.12 holds for 1.12.2 (the version it proves), not for 1.9 and 1.10.
-  'fabric-1.21.5-1.21.11': { ...COMMON_OPTIONS, lang: 'en_us' },
-  'fabric-1.19.3-1.20.4': { ...COMMON_OPTIONS, lang: 'en_us' },
-  'fabric-1.15-1.16': { ...COMMON_OPTIONS, lang: 'en_us' },
-  'legacy-1.9-1.12': { ...COMMON_OPTIONS, lang: 'en_us' },
+  'fabric-26': { ...COMMON_OPTIONS, [BACKEND_OPTION]: quoted(DEFAULT_GRAPHICS_BACKEND) },
+  'legacy-1.8': COMMON_OPTIONS,
+  // Wave 05. No graphics backend option before 26.2.
+  'fabric-1.21.5-1.21.11': COMMON_OPTIONS,
+  'fabric-1.19.3-1.20.4': COMMON_OPTIONS,
+  'fabric-1.15-1.16': COMMON_OPTIONS,
+  'legacy-1.9-1.12': COMMON_OPTIONS,
+  // Wave U5A (D-164): the families built on demand.
+  'legacy-1.13-1.14': COMMON_OPTIONS,
+  'fabric-1.17-1.19.2': COMMON_OPTIONS,
+  'fabric-1.20.5-1.21.1': COMMON_OPTIONS,
+  'fabric-1.21.2-1.21.4': COMMON_OPTIONS,
+  // Wave U5B: the option names of the era, read from GameSettings of the version each family proves.
+  // 1.7.10: one volume per sound category, maxFps 260 is "no limit"; no narrator, tutorial or
+  // multiplayer warning yet.
+  'legacy-1.7': {
+    pauseOnLostFocus: 'false',
+    renderDistance: '2',
+    particles: '2',
+    fullscreen: 'false',
+    soundCategory_master: '0.0',
+    maxFps: '260',
+    enableVsync: 'false',
+  },
+  // 1.6.4: the option names of 1.5.2 (GameOptions of 1.6.4 reads the same keys).
+  'legacy-1.6': {
+    pauseOnLostFocus: 'false',
+    viewDistance: '3',
+    particles: '2',
+    fullscreen: 'false',
+    sound: '0.0',
+    music: '0.0',
+    fpsLimit: '0',
+    enableVsync: 'false',
+  },
+  // 1.5.2: viewDistance 3 is "tiny" (0 is "far"), fpsLimit 0 is "max framerate", one volume for the
+  // sounds and one for the music.
+  'legacy-1.3-1.5': {
+    pauseOnLostFocus: 'false',
+    viewDistance: '3',
+    particles: '2',
+    fullscreen: 'false',
+    sound: '0.0',
+    music: '0.0',
+    fpsLimit: '0',
+    enableVsync: 'false',
+  },
+  // 1.0 to 1.2.5 (GameOptions of 1.0, 1.1 and 1.2.5): the names of 1.5.2, without pauseOnLostFocus
+  // (the agent keeps the game running when its window is in the background), fullscreen (a launch
+  // argument) and enableVsync (not an option yet); 1.0 has no lang either and skips that line.
+  // Before 1.3 the difficulty is a client option the game copies into its world on every tick: 0,
+  // peaceful, the studio rule the later agents set with a command.
+  'legacy-1.0-1.2': {
+    viewDistance: '3',
+    particles: '2',
+    sound: '0.0',
+    music: '0.0',
+    fpsLimit: '0',
+    difficulty: '0',
+  },
+}
+
+/** Weekly snapshot 16w32a (1.11) is the first to spell language codes in lower case. */
+const SNAPSHOT_LOWER_CASE_LANGUAGE = 1632
+
+/**
+ * The `lang` value of options.txt for a version: `en_US` before 1.11, `en_us` from 1.11 (weekly
+ * snapshot 16w32a), as for the year-numbered versions. A code the game does not know leaves it in its
+ * default language (D-164). InstanceError for an id it cannot place.
+ */
+export function languageCodeFor(gameVersion: string): 'en_US' | 'en_us' {
+  const text = gameVersion.trim()
+  const release = /^1\.(\d+)(?:\.\d+)?(?:[-_ ].*)?$/i.exec(text)
+  if (release !== null) return Number(release[1]) < 11 ? 'en_US' : 'en_us'
+  const weekly = /^(\d{2})w(\d{2})[a-z]$/.exec(text)
+  if (weekly !== null) {
+    return Number(weekly[1]) * 100 + Number(weekly[2]) < SNAPSHOT_LOWER_CASE_LANGUAGE ? 'en_US' : 'en_us'
+  }
+  const yearly = /^(\d+)\.\d+(?:\.\d+)?(?:-[a-z0-9.-]+)?$/i.exec(text)
+  if (yearly !== null && Number(yearly[1]) >= 25) return 'en_us'
+  throw new InstanceError(`cannot tell how version ${JSON.stringify(gameVersion)} spells its language codes`)
 }
 
 export class UnknownFamilyError extends Error {
@@ -124,11 +198,21 @@ export function graphicsBackendForFamily(family: string, env: Env = process.env)
   return null
 }
 
-/** The options of a family, with the backend of MAS_GRAPHICS_BACKEND. UnknownFamilyError, GraphicsBackendError. */
-export function optionsForFamily(family: string, env: Env = process.env): OptionsPreset {
-  const preset = presetOf(family)
+/**
+ * The options of one launch: the family's preset, the language code of the version and the backend
+ * of MAS_GRAPHICS_BACKEND. UnknownFamilyError, GraphicsBackendError, InstanceError.
+ */
+export function optionsForInstance(family: string, gameVersion: string, env: Env = process.env): OptionsPreset {
   const backend = graphicsBackendForFamily(family, env)
-  return backend === null ? preset : { ...preset, [BACKEND_OPTION]: quoted(backend) }
+  // The language before the backend, as the presets had it before wave U5: a new options.txt
+  // keeps its key order (applyOptions appends the keys it does not find).
+  const options: Record<string, string> = {}
+  for (const [key, value] of Object.entries(presetOf(family))) {
+    if (key !== BACKEND_OPTION) options[key] = value
+  }
+  options['lang'] = languageCodeFor(gameVersion)
+  if (backend !== null) options[BACKEND_OPTION] = quoted(backend)
+  return options
 }
 
 /** A client jar holds tens of thousands of entries (34 227 for 26.3): the bound of resources/. */
@@ -238,7 +322,7 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
       checkId('family', spec.family)
       const env = options.env ?? process.env
       const graphicsBackend = graphicsBackendForFamily(spec.family, env)
-      const preset = optionsForFamily(spec.family, env)
+      const preset = optionsForInstance(spec.family, spec.gameVersion, env)
       const jarName = basename(spec.agentJar)
       if (!jarName.toLowerCase().endsWith('.jar'))
         throw new InstanceError(`the agent file is not a jar: ${spec.agentJar}`)

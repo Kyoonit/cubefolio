@@ -28,13 +28,13 @@ import net.minecraft.world.level.block.state.properties.PistonType;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /**
- * The assemblies of {@code catalog/assemblies.json} with the classes of Minecraft 1.21.11: which block
- * each predicate takes, which variants it has, and the block states drawn for one variant.
+ * The assemblies of {@code catalog/assemblies.json} with the classes of Minecraft 1.21.5 to 1.21.11:
+ * which block each predicate takes, which variants it has, and the block states drawn for one variant.
  *
  * <ul>
  * <li>{@code door}: {@link DoorBlock}. {@code bed}: {@link BedBlock}.
  * {@code tall_plant}: {@link DoublePlantBlock} except the pitcher crop, which has growth stages.
- * {@code double_chest}: {@link ChestBlock} (chest, trapped chest, copper chests; not the ender
+ * {@code double_chest}: {@link ChestBlock} (chest, trapped chest, copper chests from 1.21.9; not the ender
  * chest). {@code extended_piston}: {@link PistonBaseBlock}, its second part being the
  * {@code piston_head} block (type {@code sticky} for the sticky piston, same facing). {@code crop}:
  * crops, stems, nether wart, cocoa, sweet berry bush, pitcher crop (two blocks tall from stage 3, as

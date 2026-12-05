@@ -6,10 +6,6 @@ import io.github.kyoonit.mas.session.MasAgent;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.Level;
 
 /**
  * What the mixins call. Every method returns at once unless the engine activated the agent, so a
@@ -47,26 +43,6 @@ public final class AgentHooks {
     /** True while a studio pass that asks for no enchantment glint is being drawn (render thread only). */
     public static boolean glintSuppressed() {
         return glintSuppressed;
-    }
-
-    /**
-     * The level the anger data of a neutral mob is read against. In Minecraft 1.16.5, the
-     * {@code readAdditionalSaveData} of {@code Bee}, {@code IronGolem}, {@code PolarBear}, {@code Wolf},
-     * {@code EnderMan} and {@code ZombifiedPiglin} casts the entity's level to {@code ServerLevel}
-     * for {@code NeutralMob.readPersistentAngerSaveData}, so the game cannot load any data into such
-     * an entity of the client level (the vanilla client never does). The studio creates its entities
-     * in the client level and loads variant data into them: for those, the cast receives the
-     * integrated server's level of the same dimension, which the anger data reads only to look up
-     * an {@code AngryAt} entity (the catalog sets none). Anywhere else, and before the agent is
-     * active, the entity's own level is returned unchanged.
-     */
-    public static Level angerLevel(Level level) {
-        if (!active || !(level instanceof ClientLevel)) {
-            return level;
-        }
-        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
-        ServerLevel serverLevel = server == null ? null : server.getLevel(level.dimension());
-        return serverLevel == null ? level : serverLevel;
     }
 
     /** Set by the canvas around each studio pass. */

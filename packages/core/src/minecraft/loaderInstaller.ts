@@ -52,9 +52,24 @@ export class LoaderProfileError extends Error {
   }
 }
 
+/**
+ * The Mojang versions Ornithe knows by another id (wave U5B). Ornithe calls Mojang's "1.0" "1.0.0":
+ * its meta server also answers for "1.0", but with a profile that lists no calamus-intermediary-gen2
+ * (the game could not load an agent), while the "1.0.0" profile lists calamus-intermediary-gen2:1.0.0.
+ * Same game: Mojang's 1.0.json and Ornithe's 1.0.0.json name the same client jar (sha1
+ * b679fea27f2284836202e9365e13a82552092e5d, 2362837 bytes, checked on 2026-12-05). From 1.1 on, the ids
+ * are the same.
+ */
+const ORNITHE_IDS: ReadonlyMap<string, string> = new Map([['1.0', '1.0.0']])
+
+/** The id a loader's meta server knows a Mojang game version by. */
+function loaderGameId(kind: AgentLoader, gameVersion: string): string {
+  return kind === 'ornithe' ? (ORNITHE_IDS.get(gameVersion) ?? gameVersion) : gameVersion
+}
+
 /** The profile URL of each loader, on its official meta server. */
 export function loaderProfileUrl(kind: AgentLoader, gameVersion: string, loaderVersion: string): string {
-  const mc = encodeURIComponent(gameVersion)
+  const mc = encodeURIComponent(loaderGameId(kind, gameVersion))
   const lv = encodeURIComponent(loaderVersion)
   switch (kind) {
     case 'fabric':
@@ -80,9 +95,10 @@ function checkSpec(gameVersion: string, loader: LoaderSpec): void {
 }
 
 /**
- * Validates a profile and fixes its inheritance. Ornithe inherits from "<mc>-vanilla", a version
- * only its own installer creates; the plain Mojang version is the same game, so the profile is
- * pointed at it. Any other parent is refused: the store holds Mojang versions only.
+ * Validates a profile and fixes its inheritance. Ornithe inherits from "<id>-vanilla", a version
+ * only its own installer creates, <id> being Ornithe's id of the game (ORNITHE_IDS); the plain Mojang
+ * version is the same game, so the profile is pointed at it. Any other parent is refused: the store
+ * holds Mojang versions only.
  */
 export function parseLoaderProfile(text: string, loader: LoaderSpec, gameVersion: string): LoaderProfile {
   let profile: LoaderProfile
@@ -96,7 +112,9 @@ export function parseLoaderProfile(text: string, loader: LoaderSpec, gameVersion
       { cause: error },
     )
   }
-  if (profile.inheritsFrom === `${gameVersion}-vanilla`) profile = { ...profile, inheritsFrom: gameVersion }
+  if (profile.inheritsFrom === `${loaderGameId(loader.kind, gameVersion)}-vanilla`) {
+    profile = { ...profile, inheritsFrom: gameVersion }
+  }
   if (profile.inheritsFrom !== gameVersion) {
     throw new LoaderProfileError(
       loader.kind,

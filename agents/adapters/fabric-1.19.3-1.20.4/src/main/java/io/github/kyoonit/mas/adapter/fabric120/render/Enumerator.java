@@ -2,6 +2,7 @@ package io.github.kyoonit.mas.adapter.fabric120.render;
 
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import io.github.kyoonit.mas.adapter.fabric120.GameCalls;
 import io.github.kyoonit.mas.bridge.RawEntry;
 import io.github.kyoonit.mas.bridge.RenderFailure;
 import io.github.kyoonit.mas.catalog.Assembly;
@@ -28,7 +29,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
-import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -39,11 +39,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.GameMasterBlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -55,8 +55,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * What the game of this session (Minecraft 1.20.1) holds, read on the render thread, in the same
- * shape as the 26.x agent's enumeration.
+ * What the game of this session (Minecraft 1.19.3 to 1.20.4) holds, read on the render thread, in
+ * the same shape as the 26.x agent's enumeration.
  *
  * <h2>Items</h2>
  * The creative tabs are built as for a player with operator rights (the operator tab is listed).
@@ -66,8 +66,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * The rank is the stack's position in the search tab, the game's full creative listing; a stack
  * that a tab shows but the search tab does not comes after it, in order of appearance. A stack
  * shown by several tabs gives one raw entry per tab: agents/common merges them.
+ * A tab's id is its name in the game's tab registry from 1.20; 1.19.3 and 1.19.4 register no
+ * tabs, and their tabs get the same names, read from the key of their title ({@code GameCalls}).
  *
- * <p>{@code data.nbt} is the stack's tag (1.20.1 has no item components) as the game's SNBT writer
+ * <p>{@code data.nbt} is the stack's tag (no item components before 1.20.5) as the game's SNBT writer
  * writes it, keys sorted, when it differs from a new stack's tag: enough to rebuild the exact stack
  * ({@link GameFacts#stack}). Two stacks are the same creative stack when they have the same item and
  * tag ({@code ItemStack.isSameItemSameTags}, as the game's tabs).
@@ -141,7 +143,7 @@ final class Enumerator {
             throw new RenderFailure("game_error", "the studio world is not loaded");
         }
         Language previous = Language.getInstance();
-        Language english = ClientLanguage.loadFrom(mc.getResourceManager(), List.of("en_us"), false);
+        Language english = GameCalls.loadLanguage(mc, "en_us");
         nameWarnings = 0;
         Language.inject(english);
         try {
@@ -186,7 +188,7 @@ final class Enumerator {
         }
         EntityEntries.Result result;
         try {
-            result = EntityEntries.build(catalog, facts, options, new EntityVariants(level));
+            result = EntityEntries.build(catalog, facts, options, new EntityVariants(level, warn));
         } catch (IllegalArgumentException failure) {
             throw new RenderFailure("game_error", "the entity catalog of fabric-1.19.3-1.20.4 does not fit this game: "
                     + failure.getMessage(), failure);
@@ -220,7 +222,7 @@ final class Enumerator {
 
     private void items(Minecraft mc, ClientLevel level, Language english, boolean includeVariants,
             List<RawEntry> entries) {
-        CreativeModeTabs.tryRebuildTabContents(level.enabledFeatures(), true, level.registryAccess());
+        GameCalls.rebuildCreativeTabs(level);
         Object2IntMap<ItemStack> ranks = new Object2IntOpenCustomHashMap<>(STACKS);
         for (ItemStack stack : CreativeModeTabs.searchTab().getDisplayItems()) {
             if (!ranks.containsKey(stack)) {
@@ -234,7 +236,7 @@ final class Enumerator {
             if (tab.getType() != CreativeModeTab.Type.CATEGORY) {
                 continue;
             }
-            String tabId = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab).toString();
+            String tabId = GameCalls.tabId(tab);
             Set<ItemStack> shown = new ObjectOpenCustomHashSet<>(STACKS);
             shown.addAll(tab.getDisplayItems());
             List<ItemStack> occurrences = new ArrayList<>(tab.getDisplayItems());
@@ -294,8 +296,8 @@ final class Enumerator {
         if (stack.isDamageableItem()) {
             traits.add("damageable");
         }
-        Equipable equipable = Equipable.get(stack);
-        if (equipable != null && equipable.getEquipmentSlot().isArmor()) {
+        // Where the game puts the stack on a mob (Equipable from 1.19.4, the same items before it).
+        if (Mob.getEquipmentSlotForItem(stack).isArmor()) {
             traits.add("wearable");
         }
         if (item instanceof GameMasterBlockItem || tabs.contains("minecraft:op_blocks")) {

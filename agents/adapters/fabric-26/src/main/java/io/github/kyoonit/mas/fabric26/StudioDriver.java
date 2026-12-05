@@ -107,8 +107,10 @@ final class StudioDriver {
                     if (++frames < SETTLE_FRAMES) {
                         return;
                     }
+                    // The report first: a failure while it is made is still reported (fail() ignores DONE).
+                    StudioReport report = report(mc);
                     phase = Phase.DONE;
-                    listener.ready(report(mc));
+                    listener.ready(report);
                 }
                 default -> {
                 }

@@ -23,15 +23,12 @@ import net.minecraft.block.ChestBlock;
 import net.minecraft.block.EnderChestBlock;
 import net.minecraft.block.LiquidBlock;
 import net.minecraft.block.MovingBlock;
-import net.minecraft.block.ShulkerBoxBlock;
 import net.minecraft.block.SignBlock;
 import net.minecraft.block.SkullBlock;
 import net.minecraft.block.entity.BannerBlockEntity;
-import net.minecraft.block.entity.BedBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.block.entity.EnderChestBlockEntity;
-import net.minecraft.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.block.entity.SkullBlockEntity;
 import net.minecraft.block.state.BlockState;
@@ -63,23 +60,25 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.opengl.GL11;
 
 /**
- * {@link RenderBackend} of Minecraft 1.12.2: every image comes from the game's own drawing code, on
- * the render thread, into an off-screen target ({@link OffscreenCanvas}).
+ * {@link RenderBackend} of Minecraft 1.9.4 to 1.12.2 (the calls that differ are in the source
+ * variant's {@code GameCalls}, D-57): every image comes from the game's own drawing code, on the
+ * render thread, into an off-screen target ({@link OffscreenCanvas}).
  * <ul>
  * <li>{@code inventory}: {@code ItemRenderer.renderGuiItem(null, stack, 0, 0)}, the path of the
  * inventory slots, with the GUI item lighting; the model overrides (compass, clock, bow, shield…)
  * are resolved for no entity, as for an item outside any hand, so the icon does not depend on the
- * studio player; chests, banners, beds, shulker boxes, heads and the shield go through the game's
- * block entity item renderer, as in the inventory.</li>
+ * studio player; chests, banners, beds (1.12), shulker boxes (1.11+), heads and the shield go
+ * through the game's block entity item renderer, as in the inventory.</li>
  * <li>{@code blockstate}: the GUI block transform (30° down, 225° around the vertical) and the GUI
  * lighting; a model block is drawn by {@code BlockModelRenderer.render(state, model, brightness, r,
  * g, b)}, the game's out-of-world block path, coloured as {@code BlockColors} colours a block out of a
- * world; a chest, an ender chest, a bed, a shulker box, a sign, a banner and a head by their block
- * entity renderer; air draws nothing (the engine then reports {@code empty_render}).</li>
+ * world; a chest, an ender chest, a bed (1.12; a model block before), a shulker box, a sign, a banner
+ * and a head by their block entity renderer; air draws nothing (the engine then reports
+ * {@code empty_render}).</li>
  * <li>{@code entity}: the game's entity renderer along the inventory screen's path, see
  * {@link EntityStudio112}.</li>
  * </ul>
- * There is no substitute drawing (I-1): what 1.12.2 can draw only inside a world (liquids, the end
+ * There is no substitute drawing (I-1): what the game can draw only inside a world (liquids, the end
  * portal and gateway, the moving piston, a shulker box not facing up) is refused with
  * {@code unsupported}.
  */
@@ -100,7 +99,8 @@ final class LegacyRenderBackend implements RenderBackend {
     LegacyRenderBackend(LegacyEnumerator.Log log) {
         Assemblies112 assemblies = new Assemblies112(AssemblyCatalog.load().assemblies());
         if (!assemblies.unknownPredicates().isEmpty()) {
-            log.log("warn", "assemblies without a 1.12.2 predicate match no block: " + assemblies.unknownPredicates());
+            log.log("warn", "assemblies without a " + GameCalls.VERSION + " predicate match no block: "
+                    + assemblies.unknownPredicates());
         }
         enumerator = new LegacyEnumerator(assemblies, log);
         this.log = log;
@@ -219,14 +219,16 @@ final class LegacyRenderBackend implements RenderBackend {
             RenderType type = block.getRenderType(part.state);
             String id = BlockStates112.id(block);
             if (block instanceof LiquidBlock || type == RenderType.LIQUID) {
-                throw new RenderFailure("unsupported", id + " is drawn only by the world's fluid renderer in 1.12.2");
+                throw new RenderFailure("unsupported", id + " is drawn only by the world's fluid renderer in "
+                        + GameCalls.VERSION);
             } else if (block instanceof ChestBlock) {
                 ChestBlockEntity chest = new ChestBlockEntity(((ChestBlock) block).type);
                 if (chestPair != null) {
                     // Second half: the first half draws the large chest across both blocks.
                     if (part.dx != 1 || part.dy != 0 || part.dz != 0
                             || !"north".equals(facing(part.state))) {
-                        throw new RenderFailure("unsupported", "the 1.12.2 agent draws a double chest facing north only");
+                        throw new RenderFailure("unsupported", "the " + GameCalls.VERSION
+                                + " agent draws a double chest facing north only");
                     }
                     chestPair.eastNeighbor = chest;
                     chestPair = null;
@@ -234,7 +236,8 @@ final class LegacyRenderBackend implements RenderBackend {
                 }
                 if (i + 1 < parts.size() && parts.get(i + 1).state.getBlock() == block) {
                     if (part.dx != 0 || part.dy != 0 || part.dz != 0 || !"north".equals(facing(part.state))) {
-                        throw new RenderFailure("unsupported", "the 1.12.2 agent draws a double chest facing north only");
+                        throw new RenderFailure("unsupported", "the " + GameCalls.VERSION
+                                + " agent draws a double chest facing north only");
                     }
                     chestPair = chest;
                 }
@@ -244,16 +247,19 @@ final class LegacyRenderBackend implements RenderBackend {
                 drawn.add(part.withBlockEntity(new EnderChestBlockEntity(), chestTurn(part.state, false)));
             } else if (block instanceof SignBlock || block instanceof SkullBlock) {
                 drawn.add(part.withBlockEntity(fixedBlockEntity(part.state), null));
-            } else if (block instanceof BannerBlock || block instanceof BedBlock) {
+            } else if (block instanceof BannerBlock
+                    || (block instanceof BedBlock && GameCalls.BED_HAS_BLOCK_ENTITY)) {
                 if (mc.world == null && (block instanceof BedBlock || block != Blocks.STANDING_BANNER)) {
-                    throw new RenderFailure("unsupported", id + ": 1.12.2 draws this block entity by its own state only"
+                    throw new RenderFailure("unsupported", id + ": " + GameCalls.VERSION
+                            + " draws this block entity by its own state only"
                             + " with a world");
                 }
                 drawn.add(part.withBlockEntity(fixedBlockEntity(part.state), null));
-            } else if (block instanceof ShulkerBoxBlock) {
+            } else if (GameCalls.isShulkerBox(block)) {
                 // Without a world the renderer draws the box opening upwards, whatever the block's facing.
                 if (!"up".equals(facing(part.state))) {
-                    throw new RenderFailure("unsupported", id + ": 1.12.2 draws a shulker box facing "
+                    throw new RenderFailure("unsupported", id + ": " + GameCalls.VERSION
+                            + " draws a shulker box facing "
                             + facing(part.state) + " only inside a world");
                 }
                 drawn.add(part.withBlockEntity(fixedBlockEntity(part.state), null));
@@ -274,7 +280,7 @@ final class LegacyRenderBackend implements RenderBackend {
                 continue;
             } else {
                 throw new RenderFailure("unsupported", id + " has render type " + type
-                        + ", which 1.12.2 draws only in a world");
+                        + ", which " + GameCalls.VERSION + " draws only in a world");
             }
         }
         return new BlockScene(drawn, bounds(parts), target.glint);
@@ -378,34 +384,10 @@ final class LegacyRenderBackend implements RenderBackend {
                 }
             };
         } else if (targetBlock instanceof BedBlock) {
-            // The bed's colour is its block entity's (red by default, BedBlockEntity); with a world
-            // the renderer draws the one half (head or foot) and facing the metadata gives.
-            BedBlockEntity bed = new BedBlockEntity() {
-                @Override
-                public Block getBlock() {
-                    return targetBlock;
-                }
-
-                @Override
-                public int getBlockMetadata() {
-                    return targetMeta;
-                }
-            };
-            bed.setWorld(Minecraft.getInstance().world);
-            return bed;
-        } else if (targetBlock instanceof ShulkerBoxBlock) {
-            // Its colour is its block's (ShulkerBoxBlock.getColor); without a world it opens upwards.
-            return new ShulkerBoxBlockEntity() {
-                @Override
-                public Block getBlock() {
-                    return targetBlock;
-                }
-
-                @Override
-                public int getBlockMetadata() {
-                    return targetMeta;
-                }
-            };
+            // Only where a bed has a block entity (1.12); the variant builds it (GameCalls).
+            return GameCalls.bedBlockEntity(targetBlock, targetMeta);
+        } else if (GameCalls.isShulkerBox(targetBlock)) {
+            return GameCalls.shulkerBoxBlockEntity(targetBlock, targetMeta);
         }
         BannerBlockEntity banner = new BannerBlockEntity() {
             @Override
@@ -421,7 +403,7 @@ final class LegacyRenderBackend implements RenderBackend {
         // A banner block entity draws nothing until its patterns are loaded, which the game does from
         // the server's data or from an item. The block has no colour of its own before 1.13: load it
         // as the banner item of meta 0 (black, BannerItem.getBaseColor) would.
-        banner.set(new ItemStack(Items.BANNER, 1, 0), false);
+        GameCalls.loadBanner(banner, new ItemStack(Items.BANNER, 1, 0));
         // Without a world the renderer draws every banner standing; with one it reads the block (wall
         // or standing) and waves the cloth with the world time, held at 0 in a studio render
         // (BannerRendererMixin).
@@ -747,6 +729,14 @@ final class LegacyRenderBackend implements RenderBackend {
         @Override
         public WorldGeneratorType getGeneratorType() {
             return WorldGeneratorType.DEFAULT;
+        }
+
+        /**
+         * {@code WorldView.isEmpty()} of 1.9.4 (the chunk cache's "extended levels" flag, as in 1.8),
+         * gone in 1.10: no {@code @Override}, so the one class compiles against every version.
+         */
+        public boolean isEmpty() {
+            return false;
         }
     }
 }

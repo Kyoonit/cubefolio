@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.kyoonit.mas.adapter.fabric120.GameCalls;
 import io.github.kyoonit.mas.adapter.fabric120.mixin.GuardianAccessor;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
@@ -31,8 +32,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4f;
@@ -41,20 +44,22 @@ import org.joml.Vector3f;
 
 /**
  * An entity portrait (RENDERING_GUIDE.md, section 8), drawn by the game's own entity renderer
- * exactly as the inventory screen of Minecraft 1.20.1 draws an entity
+ * exactly as the inventory screen of Minecraft 1.19.3 to 1.20.4 draws an entity
  * ({@code InventoryScreen.renderEntityInInventory}).
  *
  * <ul>
  * <li><b>Creation</b>: {@code EntityType#create(Level)} in the studio world, never added to it,
- * never ticked; a fixed negative id keeps it apart from the world's entities; random starting
- * states (lightning bolt shape, end crystal spin, guardian tail sway) are fixed too, so that a
- * portrait is the same on every run.</li>
+ * never ticked (but a display entity from 1.20, whose first client tick builds the render state it
+ * is drawn from: {@code GameCalls.buildRenderState}); a fixed negative id keeps it apart from the
+ * world's entities; random starting states (lightning bolt shape, end crystal spin, guardian tail
+ * sway) are fixed too, so that a portrait is the same on every run, and so are states that follow
+ * the clock (primed TNT's fuse, an armor stand's wobble after a hit: D-115).</li>
  * <li><b>Variant data</b>: the {@code nbt} fragments of the entry, parsed by the game's SNBT parser,
  * deep-merged in order into what the entity saves ({@code saveWithoutId}), then loaded back
  * ({@code load}), as the {@code /data merge entity} command does. A load that fails, a fragment the
  * entity does not save back, or a baby fragment that does not make a baby is an {@code unsupported}
  * failure: the variant is never silently dropped. One reading of "saves back" is specific to
- * 1.20.1: a flag the fragment sets to {@code 0b} and that the entity leaves out of its save counts as
+ * this family: a flag the fragment sets to {@code 0b} and that the entity leaves out of its save counts as
  * saved back, the game of that era writing some flags only when they are set ({@code powered} of a
  * creeper, {@code IsBaby} of a piglin).</li>
  * <li><b>Pose</b>: entity yaw 180 (it faces the viewer, as the inventory screen sets the body yaw),
@@ -64,7 +69,7 @@ import org.joml.Vector3f;
  * transform (scale with z flipped, then turned upside down), then {@link Camera#pitchDegrees} about
  * the horizontal screen axis and {@link Camera#yawDegrees} about the entity's vertical axis. The
  * camera orientation given to billboards (fireballs, thrown items, orbs) is the inverse of that
- * view, as the 1.20.1 inventory screen gives the inverse of its own tilt
+ * view, as the inventory screen of these versions gives the inverse of its own tilt
  * ({@code overrideCameraOrientation}). Lighting {@code setupForEntityInInventory}.</li>
  * <li><b>Placement</b>: the scene origin is the centre of the entity's bounding box; the first trial
  * fits the turned box in half the canvas, the model often exceeding its box (wings, tails, the
@@ -92,6 +97,19 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
     private static final AABB LIGHTNING_DRAWN = new AABB(-8.0, 0.0, -8.0, 8.0, 128.0, 8.0);
     /** The entity's yaw: facing the viewer (north, towards the camera of the inventory screen). */
     private static final float FACING_VIEWER = 180.0F;
+    /**
+     * Primed TNT's fuse. Made by its type, it has 80, lit this tick: TntRenderer draws it under its
+     * white flash while {@code fuse / 5} is even, and swells it while {@code fuse - partialTick + 1} is
+     * under 10. 75 is drawn plain and unswollen at any partial tick (75 / 5 = 15, odd), the value of
+     * every Fabric family.
+     */
+    private static final int PRIMED_TNT_FUSE = 75;
+    /**
+     * An armor stand wobbles while the game time of its level minus the time of its last hit, plus the
+     * partial tick, is under 5 ({@code ArmorStandRenderer.setupRotations}): its last hit is set 5 ticks
+     * before the game time of each drawing, so that it is at rest whatever the studio world's age.
+     */
+    private static final long ARMOR_STAND_AT_REST = 5L;
 
     private final Entity entity;
     private final EntityRenderDispatcher dispatcher;
@@ -179,7 +197,10 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
                 // A guardian's tail starts its sway at a random phase (its constructor): phase 0.
                 ((GuardianAccessor) guardian).mas$setTailAnimation(0.0F);
                 ((GuardianAccessor) guardian).mas$setTailAnimationO(0.0F);
+            } else if (entity instanceof PrimedTnt tnt) {
+                tnt.setFuse(PRIMED_TNT_FUSE);
             }
+            GameCalls.buildRenderState(entity, typeId);
             EntityScene scene = new EntityScene(entity, mc.getEntityRenderDispatcher(), target.camera);
             done = true;
             return scene;
@@ -250,7 +271,7 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
     /**
      * Whether {@code saved} holds {@code fragment}: the game's own comparison (a list in the fragment
      * being a part of the saved one), after leaving out the top-level {@code 0b} flags the entity does
-     * not write at all (1.20.1 writes {@code powered} and {@code IsBaby} only when they are set).
+     * not write at all (this era writes {@code powered} and {@code IsBaby} only when they are set).
      */
     private static boolean savedBack(CompoundTag fragment, CompoundTag saved) {
         CompoundTag expected = fragment.copy();
@@ -332,7 +353,7 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
         return false;
     }
 
-    /** {@code RenderSystem.runAsFancy} is deprecated in 1.20.1 but is what the inventory screen calls. */
+    /** {@code RenderSystem.runAsFancy} is deprecated in these versions but is what the inventory screen calls. */
     @SuppressWarnings("deprecation")
     @Override
     public void draw(PoseStack pose, MultiBufferSource.BufferSource buffers, int canvas, Placement placement) {
@@ -348,6 +369,10 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
         dispatcher.overrideCameraOrientation(new Quaternionf(cameraOrientation));
         dispatcher.setRenderShadow(false);
         dispatcher.setRenderHitBoxes(false);
+        if (entity instanceof ArmorStand stand) {
+            // At rest (ARMOR_STAND_AT_REST), against the game time the renderer reads in this drawing.
+            stand.lastHit = stand.getCommandSenderWorld().getGameTime() - ARMOR_STAND_AT_REST;
+        }
         try {
             // As the level renderer: a non-living entity is turned by the yaw given here.
             RenderSystem.runAsFancy(() -> dispatcher.render(entity, 0.0, 0.0, 0.0, FACING_VIEWER, 0.0F, pose, buffers,

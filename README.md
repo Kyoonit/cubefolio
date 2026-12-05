@@ -54,18 +54,25 @@ grouped by series: releases, snapshots, pre-releases and release candidates, fil
 availability.
 
 A version can be rendered only when a capture agent has been built and tested for it. Today that
-is **eighteen exact versions**:
+is **93 exact versions**: every release Mojang lists from 1.0 to 1.7.10 and from 1.13 to 1.21.11,
+26.2 and 26.3, 1.8 and the last patch of 1.8 to 1.12, and eleven 26.4 snapshots.
 
 | Minecraft | Capture agent family | Loader |
 |---|---|---|
-| 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1 | `fabric-26` | Fabric |
-| 26.3 | `fabric-26` | Fabric |
-| 26.2 | `fabric-26` | Fabric |
-| 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
-| 1.20.1 | `fabric-1.19.3-1.20.4` | Fabric |
-| 1.16.5 | `fabric-1.15-1.16` | Fabric |
-| 1.12.2 | `legacy-1.9-1.12` | Ornithe (Fabric Loader) |
-| 1.8 | `legacy-1.8` | Ornithe (Fabric Loader) |
+| 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1, 26.3, 26.2 | `fabric-26` | Fabric |
+| 1.21.5 to 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
+| 1.21.2, 1.21.3, 1.21.4 | `fabric-1.21.2-1.21.4` | Fabric |
+| 1.20.5, 1.20.6, 1.21, 1.21.1 | `fabric-1.20.5-1.21.1` | Fabric |
+| 1.19.3 to 1.20.4 | `fabric-1.19.3-1.20.4` | Fabric |
+| 1.17 to 1.19.2 | `fabric-1.17-1.19.2` | Fabric |
+| 1.15 to 1.16.5 | `fabric-1.15-1.16` | Fabric |
+| 1.13 to 1.14.4 | `legacy-1.13-1.14` | Ornithe (Fabric Loader) |
+| 1.9.4, 1.10.2, 1.11.2, 1.12.2 | `legacy-1.9-1.12` | Ornithe (Fabric Loader) |
+| 1.8, 1.8.9 | `legacy-1.8` | Ornithe (Fabric Loader) |
+| 1.7.2 to 1.7.10 | `legacy-1.7` | Ornithe (Fabric Loader) |
+| 1.6.1, 1.6.2, 1.6.4 | `legacy-1.6` | Ornithe (Fabric Loader) |
+| 1.3.1, 1.3.2, 1.4.2, 1.4.4 to 1.4.7, 1.5.1, 1.5.2 | `legacy-1.3-1.5` | Ornithe (Fabric Loader) |
+| 1.0, 1.1, 1.2.1 to 1.2.5 | `legacy-1.0-1.2` | Ornithe (Fabric Loader) |
 
 A family is named after the range of versions its code targets; only the exact versions above are
 declared and tested.
@@ -73,7 +80,7 @@ declared and tested.
 **Every other version is listed with its status and the reason.** A version without an agent is
 marked **Not supported yet** and refused before anything is downloaded. **Check changes** compares a
 version's game files with the version before it, to see whether a snapshot changes any image.
-Older versions are planned. Details and the procedure to add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
+Details and the procedure to add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md).
 
 ## Screenshots
@@ -187,7 +194,7 @@ supported versions
 ## Limitations
 
 - Windows only, and tried on Windows 10 so far; Windows 11 is targeted but not yet tried.
-- Eighteen Minecraft versions render today, eleven of them 26.4 snapshots; the other versions are
+- 93 Minecraft versions render today, from 1.0 to the 26.4 snapshots; the other versions are
   listed but refused.
 - The installer is not code-signed, hence the SmartScreen warning.
 - More known limitations are listed in the [changelog](CHANGELOG.md).

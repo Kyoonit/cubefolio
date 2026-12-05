@@ -216,7 +216,7 @@ the agent is working.
 | `traits` | Properties useful for classification (`docs/ASSET_FORMAT.md`, A.3), computed by the adapter: `plant`, `damageable`, `wearable`, `operator`. Empty list if none. |
 | `legacy` | Before 1.13: `{ "numericId": 35, "meta": 14, "unlocalizedName": "tile.cloth.red" }`; otherwise `null`. |
 | `codeDriven` | True if the appearance depends on the game's code (D-11). When in doubt: true. |
-| `renderHints` | Hints for the dependency analysis on the engine side (values: string, number, boolean or `null`). |
+| `renderHints` | Hints for the dependency analysis on the engine side (values: string, number, boolean or `null`). Read by the engine: `model` (the model of a 1.8 to 1.12.2 entry); `texture` (before 1.8: the sprite an icon or block view draws, looked up in `textures/blocks/` and `textures/items/`, D-182; before 1.5 the atlas cell, `/terrain.png#<index>` or `/gui/items.png#<index>` in 1.3 and 1.4, `terrain.png#<index>` or `items.png#<index>` in 1.0 to 1.2.5, for information only, the graph then depending on both atlases; from 1.8 the particle texture, checked against the model found); the code-driven reasons (`special`, `modelKind`, `tinted`, `glint`, `animated`, `overrides`; before 1.5, `animated: true` marks an icon or block view that shows an atlas cell the game redraws by code at every tick, from its own list of those textures: water, lava and their flowing forms, fire, the portal, the compass, the clock; D-198); `opaqueSprite: true` (inventory entries only, strictly `true`: the icon the game draws is fully opaque given its sprite and the GUI state of its slots, so the engine does not apply `no_transparency` to it; any other value, or any other render, is checked as always, D-189). Given for information only: `enabled` (the Fabric agents from 1.19.3: `false` for an item behind a feature flag the studio world does not enable; the item is still listed and rendered from its files). |
 | `data` | Opaque object, returned as is in `render.target.data`. The engine never builds it. For an entity: `{ "type": <identifier>, "nbt": [<SNBT fragments>], "baby": <boolean> }` (below). |
 | `entity` | `null` for items and blocks; for an entity: `{ "group": …, "spawnable": … }`, `group` among `animal`, `aquatic`, `monster`, `villager`, `golem`, `vehicle`, `projectile`, `decoration`, `boss`, `other` (meaning of the groups: `docs/ASSET_FORMAT.md`, A.3). `spawnable`: the game has a spawn egg for this type (D-47). |
 
@@ -501,7 +501,11 @@ adapter through `GameBridge` (`describe`, `enterStudio`, `shutdown`).
    with the studio settings (by default language `en_us`, time frozen at 6,000 ticks).
 5. The agent opens or creates the studio world (`GameBridge.enterStudio`), then sends `ready`. The engine
    waits for it for 120 s by default (`readyMs`); it measures `launchToHelloMs`, `helloToReadyMs` and
-   `totalMs`.
+   `totalMs`. Every adapter builds the body of `ready` (registries, languages, world) before it marks
+   the studio done: a failure while building it is sent at once as a fatal `error` `studio_failed`
+   carrying the exception's text, not left to `readyMs` (D-203). A `ready` body that `MasAgent`
+   cannot build or encode (an empty language list, say) ends the session the same way, with a fatal
+   `studio_failed` and the reason (D-203, amended).
 
 **During the session.** The engine logs each `log` of the agent under the scope `agent`, at its
 level, token masked. The agent's levels (`AGENT_LOG_LEVELS`, `agentProtocol.ts`) are a type

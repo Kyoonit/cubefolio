@@ -86,14 +86,14 @@ A single-player world created by the agent at the first session of an instance, 
 
 | Setting | Value |
 |---|---|
-| Type | Void (superflat with no layer) or the closest equivalent in the version. Wave 01: void in 26.x; one bedrock layer in 1.8 |
+| Type | Void (superflat with no layer) or the closest equivalent in the version. Wave 01: void in 26.x; one bedrock layer in 1.8, and in 1.3 to 1.7 (preset `2;7;1;`); the game's own superflat in 1.1 to 1.2.5 (no preset yet) and the default terrain in 1.0 (no superflat yet), both with seed 0 and no structures |
 | Mode | Creative, cheats enabled, peaceful difficulty |
 | Rules | Day/night cycle, weather, mob spawning, fire spread, random tick: stopped |
 | Time | Noon, frozen |
 | Player | Invisible in the renders. Its position and gaze are those the game gives it when the studio world is created: no adapter sets them, and no image depends on them (D-115, below) |
 | Graphics | High quality, no forced mipmaps, minimum render distance, minimum particles |
 | Interface | Hidden; the agent ignores keyboard and mouse |
-| Language | `en_us` during enumeration (other languages are read on demand) |
+| Language | English during enumeration: `en_us`, or `en_US` before 1.11, the code each version knows (D-164); other languages are read on demand |
 
 Items whose drawing follows the world (compass, recovery compass, clock) are rendered in **a
 single fixed state**, the same in every world, session and version (D-115): the state the game
@@ -106,10 +106,13 @@ COMP-02, issue #16). The means depends on the family:
 
 | Family | Means (active agent only) |
 |---|---|
-| `fabric-26`, `fabric-1.21.5-1.21.11` | `NeedleRestMixin`: the common needle property (`NeedleDirectionHelper.get`, parent of `CompassAngleState` and `Time`) is 0 |
-| `fabric-1.19.3-1.20.4` | `NeedleRestMixin`: `ItemProperties.getProperty` returns a constant function at 0 for `angle` (compass, recovery compass) and `time` (clock) |
-| `fabric-1.15-1.16`, `legacy-1.9-1.12` | Nothing to do: the item scene resolves the model without an entity, and the game then gives 0 |
+| `fabric-26`, `fabric-1.21.5-1.21.11`, `fabric-1.21.2-1.21.4` (1.21.4) | `NeedleRestMixin`: the common needle property (`NeedleDirectionHelper.get`, parent of `CompassAngleState` and `Time`) is 0 |
+| `fabric-1.17-1.19.2`, `fabric-1.19.3-1.20.4`, `fabric-1.20.5-1.21.1`, `fabric-1.21.2-1.21.4` (1.21.2, 1.21.3) | `NeedleRestMixin`: `ItemProperties.getProperty` returns a constant function at 0 for `angle` (compass, recovery compass) and `time` (clock); from 1.20.5 the method takes the `ItemStack` |
+| `fabric-1.15-1.16`, `legacy-1.13-1.14`, `legacy-1.9-1.12` | Nothing to do: the item scene resolves the model without an entity, and the game then gives 0 |
 | `legacy-1.8` | The compass is an animated texture of 32 frames, chosen from the player. Right after each atlas assembly, it switches once to the frame the game gives at a half turn, frame 16, that of `compass_16` in 1.9 and later, then stops moving (`CompassSpriteMixin`, `TextureAtlasMixin`). The clock stays on frame 0, noon (`clock_00`) |
+| `legacy-1.7`, `legacy-1.6`, `legacy-1.3-1.5` (1.5.1, 1.5.2) | As `legacy-1.8`: the needle set at rest (angle π) after each atlas reload, the atlas no longer ticked during a session, the clock on its frame 0 |
+| `legacy-1.3-1.5` (1.3.1 to 1.4.7) | The compass and the clock are textures drawn by code: each is drawn once with the needle at rest (angle π) and the dial at noon, then the texture tick stops for the session (D-198) |
+| `legacy-1.0-1.2` | Textures drawn by code too: they keep ticking, their angle held at rest (π) and at noon (D-198, amended) |
 
 Proof: the "needles" real-game test (retired, D-137) rendered these items in the
 studio world then in a fresh world, and compared 26.2 with 26.3, and 1.8 with 1.12.2. To check by
@@ -359,15 +362,29 @@ What the code does (agents 0.4.0) or what the controls observed.
   `interaction`, `item`, `item_display`, `marker`, `ominous_item_spawner` and `text_display` draw
   nothing on their own. They answer `empty_render`, are classed "no visual" in the manifest and the
   report (`noVisual`), and do not count in the success rate (rendered over total minus no visual).
-- **`minecraft:item` in 1.8**: an item entity created by its type holds no object, and 1.8 would
-  draw its missing model. The render is refused, `unsupported`, with this explanation.
+- **Display entities** (from 1.19.4). From 1.20 the game draws `text_display`, `block_display` and
+  `item_display` only from a render state that its client tick builds when their data arrive; a
+  portrait entity is never ticked, so the agent sets the game's flag (`updateRenderState`) and runs
+  the game's own `Display.tick()` once at creation (D-207). `text_display` then draws the grey
+  background of an empty text from 1.19.4 to 1.21.1, the same pixels in every version; from 1.21.2
+  the game gives an empty text a background zero lines high and draws nothing, so it is
+  `empty_render` there, as in the 26.3 list above. `block_display` (air) and `item_display` (an
+  empty stack) draw nothing in any version. From 1.20, a render state still missing after the
+  tick refuses the portrait (`unsupported`), never drawn empty.
+- **`minecraft:item` before 1.11**: an item entity created by its type holds no object; 1.8 would
+  draw its missing model, 1.9.4 and 1.10.2 a stone block, the game's stand-in. The render is
+  refused, `unsupported`, with this explanation (D-172). From 1.11 the empty stack draws nothing:
+  `empty_render`.
 - **Player**: excluded from the enumeration (D-48). In 26.x it cannot be created through the
   registry (it needs a connection and a profile); in 1.8 it is never registered in the entity
   list.
-- **Primed TNT (1.8)**: created by its type, it has a fuse of 0 and is drawn swollen and all
-  white. The agent sets it to 79, a block lit one tick ago, drawn solid, outside its 5-tick white
-  flashes. This render, like the falling block, the End crystal, the leash knot and lightning,
-  ignores the entity's yaw: the agent rotates the whole around the vertical.
+- **Primed TNT**: created by its type, it has a fuse of 0 in 1.8 (drawn swollen and all white) and
+  of 80 from 1.15 (drawn under the white flash). The legacy agents set it to 79, a block lit one tick
+  ago, drawn solid, outside its 5-tick white flashes. The Fabric agents set it to 75: from 1.21.2 the
+  renderer reads `fuse − partialTick + 1`, which is 80 for a fuse of 79 and flashes, while 75 is
+  plain and unswollen at every partial tick in every Fabric family (D-205). This render, like the
+  falling block, the End crystal, the leash knot and lightning, ignores the entity's yaw: the agent
+  rotates the whole around the vertical.
 - **Bat**: in 1.8 it is hanging, wings folded, as its constructor creates it. In 26.3, the control
   shows it with wings spread.
 - **Equipment**: an entity is created by its type, without the equipment a spawn gives. The 1.8
@@ -375,13 +392,39 @@ What the code does (agents 0.4.0) or what the controls observed.
 - **Hanging elements** (painting, item frame, leash knot): the game draws them from their
   attachment direction, not their yaw. In 26.x, the agent turns them to the north, facing the
   viewer, through the same save and reload as the variant data. In 1.8, it starts from the state
-  `/summon` gives (facing south).
+  `/summon` gives (facing south). Where loading the data does not place the decoration again
+  (1.14.3 to 1.16.1), the agent asks the game to (`updateShape` in `legacy-1.13-1.14`, `setPos` in
+  `fabric-1.15-1.16`), so the painting is framed from the box of its own motive (D-169).
 - **Values drawn at random by the game**: fixed so that two renders are identical (lightning
   shape, End crystal rotation, guardian tail, glint of an enchanted object held by an entity in
   26.x).
 - **Values that follow the world or the player**: fixed so that two versions with the same files
-  give the same image. In 26.x the guardian's eye looks straight ahead instead of at the studio
-  world's player, whose place changes with each version's world (D-163).
+  give the same image (section 10):
+  - the guardian's eye looks straight ahead at its own height instead of at the studio world's
+    player, whose place changes with each version's world (D-163 in 26.x, D-165 in every family:
+    a mixin on the guardian model up to 1.21.1, the render state's `lookAtPosition` from 1.21.2;
+    the legacy studios before 1.13 put the guardian straight above the player, which gives the
+    same eye);
+  - **level light**: the falling block (tesselated against the level) and paintings (light of each
+    canvas block) read the studio world's light, which depends on the world each version
+    generates. While the studio draws, `LevelRenderer.getLightColor` returns full light in every
+    Fabric family from 1.15 to 1.21.11, and from 1.21.2 the painting's per-block light is filled
+    with full light; `legacy-1.13-1.14` pins the entity's own light (`EntityLightMixin`), because
+    its spot lies in an unloaded chunk where primed TNT and the blocks of block minecarts came out
+    black (D-166);
+  - **fixed spot**: the falling block puts its vertices at its block position; a legacy studio that
+    placed it above the player, whom each world spawns elsewhere, drew other edges. It stands at
+    (0.5, 200, 0.5) in `legacy-1.8` and `legacy-1.9-1.12`, and every portrait does in
+    `legacy-1.13-1.14`; the Fabric families create the entity at the origin and never move it
+    (D-167);
+  - **armor stand** (from 1.9): its wobble follows the level's time since its last hit, so a stand
+    in a world younger than 5 ticks came out tilted. The agent sets it at rest with the game's own
+    field: `lastDamageTime` in 1.9 to 1.14, `lastHit` from 1.15 to 1.21.1, the render state's
+    `wiggle` from 1.21.2. 1.8 has no wobble (D-206). Its base plate is the one part turned by the
+    entity's own yaw: from 1.8 to 1.14 the agent sets that yaw to 180, as the Fabric agents do,
+    while body and head keep the camera's yaw, so the plate faces as in 1.15 (D-206, amended);
+  - **banner wave**: read from the studio world's time while drawing up to 1.21.8
+    (`BannerTimeMixin` gives phase 0), extracted and set to 0 from 1.21.9.
 - **Thrown Ender pearl (1.8)**: the game creates it only with a thrower; the studio's player plays
   that role.
 - **Identical variants**: flagged by the engine, never by the agent (D-51), see above.
@@ -428,11 +471,17 @@ is not a cut, and the "Clipping" check does not apply to `inventory`.
 | Source of variation | Neutralisation |
 |---|---|
 | Entity animations | Tick and partial time at 0 |
-| Animated textures | Frame 0 (except the 1.8 compass: frame 16, D-115) |
+| Animated textures | Frame 0 (except the 1.8 compass: frame 16, D-115); in 1.0 to 1.4 the textures drawn by code are computed once with a fixed random source, and the icons that show them are code-driven (D-198) |
 | Enchantment glint | `off` or frozen |
 | Compass, recovery compass, clock (they follow the player, the world, the time or chance) | A single fixed state: needle at rest, clock at noon (D-115, section 5) |
 | End portal and End gateway | Game time 0 in the studio passes (D-44) |
-| Christmas chest (24 to 26 December) | Always the ordinary chest during a session (D-44) |
+| Christmas chest (24 to 26 December) | Always the ordinary chest during a session (D-44): the block renderer's choice is pinned in every family; from 1.21.4 the chest and trapped chest item definitions choose by `minecraft:local_time`, which formats the fixed instant 2000-07-01T12:00:00Z while the agent is active (`LocalTimeMixin`, D-168) |
+| Guardian's eye (follows the camera entity, the studio world's player) | Straight ahead at its own height (D-163, D-165) |
+| Light read from the level (falling block, paintings) | Full light while the studio draws (D-166, `fabric-26`: D-200); before 1.8, sky light 15 at the studio spot, at noon (D-198) |
+| Position of the entity (falling block) | A fixed spot, never the player's (D-167, D-198) |
+| Time of day and weather (light of the entities that read the level) | Noon and clear weather held: by the game rule from 1.6.1, by the agent on each server tick in 1.3 to 1.5, on each tick of the client's world before 1.3 (D-198) |
+| Banner wave, armor stand wobble (follow the level's time) | Phase 0, at rest (D-206) |
+| Primed TNT fuse (white flash, swell) | A fixed fuse, drawn plain: 79 in the legacy families, 75 in the Fabric ones (D-205) |
 | Game randomness | No simulation in the studio |
 | Graphics backend | OpenGL requested when the setting exists (D-16) |
 | Driver and graphics card | Comparison tolerance (below) |
@@ -447,6 +496,25 @@ called by the update plan):
 
 These thresholds are profile settings (`compare.maxChannelDelta`,
 `compare.maxDifferentPixelsPercent`).
+
+**What an image depends on** (resource graph, D-69). An update renders again only the elements
+whose fingerprint changed: the files the graph names for them, their entry data, the render settings
+and the agent's `renderRevision`. An element the graph cannot resolve with certainty is
+`codeDriven`: rendered again at every update and compared by pixels, as every entity portrait is.
+The analysis follows the era of the version:
+
+- **`textures`, 1.0 to 1.7.10 and weekly snapshots before 14w25a** (D-182): no model files. An
+  icon or block view depends on the sprite the agent names (`renderHints.texture`), looked up in
+  `textures/blocks/` and `textures/items/` (under `assets/minecraft/` in 1.6 to 1.7.10, at the jar
+  root in 1.5), with its animation file (`.png.mcmeta`, in 1.5 `.txt`); on every sprite of both
+  folders when the agent names none; before 1.5 on both whole atlases (`terrain.png`,
+  `gui/items.png`): any change of an atlas renders every icon again. Colour maps count when the
+  entry is tinted. Every block view and three-dimensional icon is code-driven (the agents' rule),
+  and so is an entry whose hints say tint, glint, special renderer, animation or overrides. Only
+  `assets/`, `textures/`, `terrain.png`, `gui/items.png` and `misc/` of the jar are read.
+- **`legacy`, 1.8 to 1.12.2**: the model named by the agent (`renderHints.model`) and its variants.
+- **`flattened`, 1.13 to 1.21.3**: `models/item/<id>.json` and what it inherits.
+- **`item-definitions`, 1.21.4 and 26.x**: `items/<id>.json`.
 
 **Wave 06 calibration** (2026-11-28, same machine as wave 01, default profile settings: 512 px,
 supersampling 4, glint `off`, icons, block views and portraits): two successive full generations of
@@ -472,8 +540,8 @@ Done by the agent, then redone by the engine on the received file:
 | Content | Entirely transparent image |
 | Clipping | Opaque pixels on an edge (except `inventory`) |
 | Margin (`outside_margin`) | Entity portrait whose content enters the requested `padding` margin, to within one pixel (`MARGIN_TOLERANCE`) |
-| Missing texture | The game's black and magenta checkerboard on more than 5% of the content: 2 × min(magenta pixels, black pixels) / content pixels (a truly magenta texture, without a black half, stays valid) |
-| Transparency | All pixels opaque: transparency is lost (a translucent icon that fills its slot stays valid) |
+| Missing texture | The game's black and magenta checkerboard on more than 5% of the content: 2 × min(magenta pixels, black pixels) / content pixels (a truly magenta texture, without a black half, stays valid). For 1.0 to 1.5.x and the alphas and betas, also the missing texture of those games: white paper with black text (`missingtex` in 1.0 to 1.4, lines of `missing` and `texture` in 1.5), measured on the pixels of at least half alpha: at least 99.5% without colour, 0.5% to 30% black text, a paper of mean brightness 140 or more whose 4 main tones cover at least 85% (D-190). From 1.6 the game draws the checkerboard |
+| Transparency | All pixels opaque: transparency is lost (a translucent icon that fills its slot stays valid). Not applied to an inventory icon whose entry has the hint `opaqueSprite: true`: the icon the game draws is fully opaque given its sprite and the GUI state of its slots (D-189, D-199) |
 | File | Unreadable PNG or `pixelHash` different from the one announced |
 
 A failed check classes the job as `failed`; the image is kept apart in the session folder for
@@ -633,7 +701,7 @@ Cases specific to 1.21.11:
 
 | | `fabric-1.19.3-1.20.4` (1.20.1) | `legacy-1.9-1.12` (1.12.2) |
 |---|---|---|
-| Icons | `ItemRenderer.getModel` then `render` in `GUI` context; flat or 3D lighting according to `usesBlockLight`; glint `off` by Mixin on `ItemStack.hasFoil()`, `frozen` by `glintSpeed` at 0 | `ItemRenderer.renderGuiItem(null, stack, 0, 0)`, which resolves model overrides; tint by `ItemColors`; glint at frozen time by `ItemRendererMixin` |
+| Icons | `ItemRenderer.getModel` then `render` in `GUI` context; flat or 3D lighting according to `usesBlockLight`; glint `off` by Mixin on `ItemStack.hasFoil()`, `frozen` by `Util.getMillis()` read as 0 while drawn (`GlintClockMixin`, wave U5A; the `glintSpeed` option at 0 in wave 05) | `ItemRenderer.renderGuiItem(null, stack, 0, 0)`, which resolves model overrides; tint by `ItemColors`; glint at frozen time by `ItemRendererMixin` |
 | Block views | `BlockRenderDispatcher.renderSingleBlock`; block entity by `BlockEntityRenderDispatcher.renderItem` (Christmas chest cut by Mixin) | `BlockModelRenderer.render` in the studio world; `ENTITYBLOCK_ANIMATED` blocks through their block entity (bed head and foot, large chest) |
 | Entities | `EntityRenderDispatcher.render` in `runAsFancy`, lighting `setupForEntityInInventory`, shadow and boxes cut | `EntityRenderDispatcher.render(entity, 0, 0, 0, 0, 0, false)`; absence of a render is tested by `getRenderer` |
 | Off-screen drawing | `TextureTarget` (colour and depth), orthographic projection, main target restored after each pass | OpenGL off-screen buffer (`OffscreenCanvas`, like 1.8) |
@@ -695,5 +763,122 @@ Cases specific to 1.16.5:
   `moving_piston`, `area_effect_cloud`, `evoker_fangs` and `item`: `empty_render`, no visual.
 - Variants through the NBT of the time, the pre-components era (like 1.20.1); the variants' SNBT is
   written sorted, for a stable key.
-- **Neighbouring versions**: 1.15.x has neither `WorldGenSettings` nor `RegistryAccess` (since
-  1.16.2): the studio world will be created differently there. Only 1.16.5 is proven.
+- **Neighbouring versions**: 1.15 to 1.16.4 are proven since wave U5A (below, and
+  `docs/VERSION_COMPATIBILITY.md`, 5.7). 1.16 and 1.16.1 have `WorldGenSettings` and `RegistryAccess`
+  but not the worldgen registries of 1.16.2; 1.15.x creates its world as 1.15 does.
+
+### Wave U5A (agents 0.4.0 and 0.5.0): historical versions
+
+Every family from 1.8 to 1.21.11 now renders the versions of its range (list and differences:
+`docs/VERSION_COMPATIBILITY.md`, 5.7). The chains above stay; what wave U5A adds to the way the
+agents draw:
+
+- **Main render target (from 1.21.2).** Every render type binds the game's main render target when
+  it draws (`RenderStateShard.MAIN_TARGET`); outline, translucent and item entity targets fall back
+  to it while the "fabulous" graphics mode is off. Without a redirection the studio drew into the
+  window (the first 1.21.4 generation gave 2,615 empty renders). `MainTargetMixin` makes
+  `Minecraft.getMainRenderTarget()` return the canvas's target while a pass draws, in
+  `fabric-1.21.2-1.21.4` and in the 1.21.5 variant of `fabric-1.21.5-1.21.11`; from 1.21.6 the
+  game's output overrides do it. The game's own render types and shaders are kept (I-1). Limit: the
+  "fabulous" mode, whose other targets would be bound, is not handled; the studio keeps the default.
+- **Chest icons by date (from 1.21.4).** The item definitions of the chest and trapped chest choose
+  the Christmas texture with `minecraft:local_time` (24 to 26 December). `LocalTimeMixin` formats the
+  fixed instant 2000-07-01T12:00:00Z while the agent is active (`fabric-26` too, D-200); `ChristmasChestMixin` (and in 1.21.4
+  `ChestXmasMixin`) still pins the block renderer (D-168).
+- **Level light.** `FallingBlockRenderer` tesselates the block against the level, `PaintingRenderer`
+  reads the light of each canvas block: both take the studio world's light, not the light the agent
+  gives. `LevelLightMixin` returns full light from `LevelRenderer.getLightColor` while the studio
+  draws, in every Fabric family from 1.15 to 1.21.11; from 1.21.2 the agent also fills the painting
+  render state's per-block light. `fabric-26` returns it from `LightCoordsUtil.getLightCoords`, only
+  on the thread drawing a studio image (D-200); there the studio's sky light 15 already drew as
+  full light, so no image changed. `legacy-1.13-1.14` pins `getBrightness()` and `getLightLevel()` of
+  the drawn entity (`EntityLightMixin`) (D-166).
+- **Fixed spot.** The falling block's image follows its block position. `legacy-1.9-1.12` (and since
+  wave U5B `legacy-1.8`) draws it at (0.5, 200, 0.5); `legacy-1.13-1.14` draws every portrait there,
+  an unloaded chunk (sky 15, block 0, air around); the Fabric families create the entity at the
+  origin and never move it (D-167).
+- **Rescaled normals (1.8 to 1.14, since wave U5B).** The canvas's scale shrinks the normals in the
+  fixed-function pipeline. `legacy-1.8`, `legacy-1.9-1.12` and `legacy-1.13-1.14` turn
+  `GL_RESCALE_NORMAL` on at the start of every entity pass, as the agents of 1.0 to 1.7 do: primed
+  TNT, the minecarts, the boat, the End crystal, the item frame, the experience orb and llama spit,
+  whose renderers do not turn it on themselves, were drawn darker than the game lights them. It is
+  held on through the game's render call (`RescaleNormalMixin` refuses `GlStateManager`'s
+  `disableRescaleNormal` while a portrait draws): the chest renderer turns it off before the chest
+  minecart's cart, and in 1.8 the spawner minecart's mob before its cart. From 1.15 the pose stack
+  leaves normals alone under a uniform scale, so the Fabric families are not concerned (D-197,
+  amended). Before 1.8 the rule stays "on at the start of the pass": the spawner minecart's mob of
+  1.5 to 1.7.10 turns it off by a direct GL call, and its cart is drawn darker there.
+- **Paintings placed again.** 1.14.3 to 1.16.1 do not place a decoration when loading its data, so a
+  painting kept the box of its default motive. The agent places it again once the data is read
+  (D-169).
+- **Guardian's eye.** Straight ahead at its own height in every family (D-165).
+- **1.15.** The canvas starts each draw from the cull state the version's render types assume
+  (`GameCalls.defaultCull`: off in 1.15, on in 1.16); as 1.15 draws them, the frosted ice and nether
+  portal block views show their far faces. 1.15 and 1.15.1 apply the game's flat interface light
+  test (not `isGui3d()`, shield, trident), which 1.15.2 turned into `usesBlockLight`.
+- **1.19.3 to 1.20.4.** The frozen glint reads `Util.getMillis()` as 0 while drawn
+  (`GlintClockMixin`; 1.19.3 has no `glintSpeed` option); 1.19.3's tall grass and large fern block
+  views are tinted `GrassColor.get(0.5, 1.0)`, as 1.19.4 gives them.
+- **1.20.5 and 1.20.6.** Billboards (fireballs, snowball, experience orb…) without the half turn
+  that 1.21 adds to the camera's rotation: the images are the same in both variants.
+
+### Wave U5B (agents 0.1.0): versions before 1.8
+
+`legacy-1.7` (1.7.2 to 1.7.10), `legacy-1.6` (1.6.1 to 1.6.4), `legacy-1.3-1.5` (1.3.1 to 1.5.2) and
+`legacy-1.0-1.2` (1.0 to 1.2.5) render the versions of their ranges (list, differences and limits:
+`docs/VERSION_COMPATIBILITY.md`, 5.8). These games have no models: an icon or a block view is drawn
+by code from the textures (`ItemRenderer`, `BlockRenderer`), along the path of the inventory slots.
+
+- **Names.** 1.7 has registry names. Before 1.7.2 the game knows numeric ids only: the agent names
+  an element by the 1.7.10 name of the same id and keeps the numeric id, the meta and the
+  translation key in `legacy` (D-184).
+- **What is listed.** Icons: the creative search tab's list, the stacks only a tab holds, then one
+  stack of every other item; before 1.3, which has no tabs, the creative inventory's single list
+  (built by the game and read, never shown). Block views: in 1.7 every block without an item; in 1.0
+  to 1.6 only a block whose automatic item bears another item's name (bed, doors, crops, sugar cane,
+  cake, cauldron, brewing stand, flower pot, skull, nether wart), the other automatic items (lava,
+  water, fire, signs, redstone wire, repeaters…) being icons as the game gives them. No assemblies
+  (D-195).
+- **Block views drawn only in a world.** `renderAsItem`, the game's out-of-world block path, does not
+  draw beds, doors, redstone wire, repeaters, comparators, tripwire, piston parts, the brewing stand,
+  the cauldron or the flower pot: those block views fail with `unsupported` and the reason, never a
+  substitute (D-196, I-1). In 1.7 signs and skulls are drawn by their block entity renderer.
+- **The slots' state** (D-199), read in each version's screen code and set by the agent, never
+  inherited from the frame. 1.0 to 1.6: every inventory screen and the hotbar draw items with
+  blending off and the alpha test at "greater than 0.1", so a texel of alpha 26 or more is drawn
+  opaque; ice, the portal and water fill their slot opaque. 1.7: the same alpha test, but
+  `renderGuiItem` turns blending on for flat icons itself, so a texel of alpha 1 to 25 is dropped
+  and only alpha 255 is opaque.
+- **`opaqueSprite`.** The icon the game draws is fully opaque given its sprite and the slots' state:
+  in 1.0 to 1.6 every texel of the sprite (in 1.0 to 1.4.7 the atlas cell) passes the slots' alpha
+  test; in 1.7 every texel is at alpha 255. 1.6 and 1.7 free a still sprite's pixels, so the atlas is
+  read back once per enumeration. The engine then skips `no_transparency` for that icon (D-189).
+- **Cube icons turn at 1.3.** From 1.3.1 the game's `renderAsItem` turns a cube by 90° before the
+  interface turns it back: 1.0 to 1.2.5 show the south face on the left and the east face on the
+  right, 1.3 and later the west face on the left and the south face on the right. Nearly every cube
+  icon differs between 1.2.5 and 1.3.1 (the furnace's front changes sides); the agents keep each
+  game's drawing (D-208).
+- **Paintings and item frames** are turned by `180 + camera yaw` (these versions turn them by `+yaw`,
+  1.8 by `180 − yaw`), so that they face the camera as in `legacy-1.8`; the leash knot keeps its own
+  yaw. Rescaled normals are on at the start of every entity pass (D-197). From 1.0 to 1.3.2 the game
+  places a painting with a rounding that follows the block: paintings are drawn at the fixed spot
+  (D-167).
+- **Fixed states.** The falling block at (0.5, 200, 0.5); noon and clear weather held, by the
+  `doDaylightCycle` rule from 1.6.1, by the agent on each server tick in 1.3 to 1.5 and on each tick
+  of the client's world before 1.3 (no integrated server); frozen animated textures, the compass at
+  rest and the clock at noon; in 1.0 to 1.4 the textures drawn by code (liquids, fire, portal)
+  computed once by one rule, a new instance of the game's class run 256 ticks with `Random(0)`,
+  anaglyph off, and the compass and clock drawn at rest and at noon, so that 1.2.5 and 1.3.1 give
+  the same liquids and fire; a dynamic texture the agent does not know fails the studio; no
+  Christmas chest; in 1.3 to 1.5 the player held flying above the floor (D-198).
+- **Textures drawn by code** (1.0 to 1.4.7). Their cells change with the game's code, not with a
+  file: the icons that show one (water, lava and their flowing forms, fire, the portal, the compass,
+  the clock) carry `renderHints.animated: true` and are code-driven, rendered again at every update
+  (D-198, amended).
+- **What the agent brings.** Before 1.7: its own OpenGL 3.0 framebuffer (the game has no framebuffer
+  class), item data as binary NBT in Base64 (`nbt64`, no text NBT) and its own task queues. In 1.0
+  to 1.5: Gson 2.2.4 in its jar. 1.7.2 to 1.7.5 lack the game's client task queue, so the family
+  uses its own (D-192 to D-194). Before 1.3 the agent opens the studio world as the game's world
+  screens do, and keeps the game from pausing when its window loses the focus (D-202).
+- **The missing texture.** 1.5's locked chest has no sprite and the game draws its paper missing
+  texture, which `missing_texture` recognises (D-190); 1.6 draws the checkerboard.
