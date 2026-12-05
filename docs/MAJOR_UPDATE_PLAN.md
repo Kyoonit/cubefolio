@@ -16,7 +16,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Delivered on 5 December 2026 (branch `feature/u5-historical-versions`), validated by the owner on 5 December 2026; see section 13 |
 | U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), validated by the owner on 5 December 2026; see section 15. U6C (NeoForge; Forge not supported, D-229) delivered on 5 December 2026 (branch `feature/u6c-neoforge`), validated by the owner on 5 December 2026; see section 16 |
-| U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
+| U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Delivered on 6 December 2026 (branch `feature/u7-cache-comparator`), awaiting the owner's validation; see section 17 |
 
 ## 2. Audit
 
@@ -269,6 +269,10 @@ to say "loader not supported yet" instead of failing.
 | Resource epoch `textures` (wave U5B, 1.0 to 1.7.10) | None: only new collections of those versions use it | An application older than U5 refuses such a collection with an explicit error instead of misreading it (D-182, D-183) |
 | Old asset layouts (`virtual`, `map_to_resources`, wave U5B) | Written by the first launch of a version before 1.7.3 | Into the store or the instance only, never into the user's Minecraft (I-3); every copy checked against its SHA-1, nothing deleted; rehashed at each launch (D-187) |
 | 93 agent jars instead of 18 (wave U5) | — | Installer size measured (section 13) |
+| `export.json` 1.2 (`environment`, wave U7) | None: written 1.2 only for a collection with packs or mods | An export of the game alone keeps every byte: its schema copy is the 1.1 schema exactly (`exportManifestSchemaText(false)`, its SHA-256 pinned by a test) and export.json is pinned; SDK 1.x readers ignore the field, SDK 1.4.0 reads it (D-238). Proved with the real game: the six exports of the game alone made by `b6d834b` and by the wave have the same schema copy (`2dfddae8…`) and, times restored, the same export.json bytes; the packs exports differ only by `environment`, the schema copy (`47b9bccd…`) and `counts.bytes` (+1,404, the larger schema copy). An export is refused (`environment-changed`) when the packs or mods changed after the last generation |
+| `update-plan.json` 1.1 (`cache`, `cached`, wave U7) | None: written 1.1 only by a preview that checked at least one image served from the render cache | A preview that served nothing writes the 1.0 plan byte for byte (test, and the real-game byte proof: plan equal to the one of `b6d834b` once times are normalised); a 1.1 plan follows the rule of ASSET_FORMAT A.6 (a reader accepts any 1.x); it lives only until the integration or the discard (D-235) |
+| Render cache `<data>/render-cache/` (wave U7) | None: empty at first, filled by previews | Outside every library (I-5): served images are copied into the staging area and compared like renders; buckets keyed on the exact game version, settings, agent jar, loader and environment; a sample of served images rendered again and compared byte for byte, a mismatch serves nothing and refuses the bucket; cleaning explicit, refused while a preview holds the cache; disk use shown in Settings › Cache (D-235). Tried with the real game (1.21.4, 64 px): a second collection served 1,357 images, 28 checked, 0 mismatches, its 2,384 library images identical byte for byte to a fresh render; nothing served with another pack, another agent jar or a requested regeneration; cleaning left the 4,805 library files identical. A first generation with a matching bucket launches the game once more to list the elements, so the cache saves time only when renders are slow |
+| CLI outputs (wave U7) | None | `mas versions diff --files` prints a table with two new columns (scripts that parsed the old `+ path` lines must read `--json`, which only gains the optional `image`); `mas cache status` gains the part `renders` and a text line; `mas collection show` prints environment changes under rendering lines, and its JSON gains `history.environmentChanges`; the preview's JSON gains an optional `cache` (D-235, D-236, D-239) |
 
 ## 8. Working method
 
@@ -1405,3 +1409,131 @@ classes, a cycle, `incompatible`, `discouraged`, a mixin on a missing method, a 
 
 **Validated** by the owner on 5 December 2026. **Next.** U7 (shared render cache, comparator, provenance, metadata,
 history, search), in a new session.
+
+## 17. U7 report (6 December 2026)
+
+Branch `feature/u7-cache-comparator`, from `b6d834b` (U6C validated). Commits: the code, the tests, the
+decisions D-235 to D-241 and the documentation, then this report. Not pushed, not merged into `main`.
+
+**Delivered.** The last wave of the plan. Images rendered once can be reused by any other collection
+rendered with exactly the same game version, render settings, capture agent (family, version, render
+revision, jar SHA-256), loader and environment, and only then (I-1); the game renders a check sample of
+every reused group again and compares it byte for byte. Any two versions or snapshots can be compared
+with the dimensions and transparency of every image. The element sheet tells where each image comes
+from. `export.json` names the resource packs and mods it was rendered with. A collection's history shows
+what changed in its environment before each generation. The explorer filters by namespace, source, mod,
+pack and the version an element was rendered with, and every library command is about ten times faster
+in a large library.
+
+| Item | Result | Decision |
+|---|---|---|
+| 7.1 Shared render cache | `<data>/render-cache/` (`mas.render-cache-bucket` 1.0, one bucket per exact key, images by SHA-256); serves an unchanged fingerprint only under the same key; a check sample per bucket that serves (at least one image) is rendered again, and one different byte refuses the bucket for good and serves nothing; code-driven elements, shared-scale entities, full renders and regenerations of chosen elements never use it; `update-plan.json` 1.1 (`cache`, entries `cached`) only when the cache was checked, 1.0 bytes otherwise; Settings › Cache and `mas cache status/clean --renders` show and clean it, never touching a library, refused while a preview uses it | D-235 |
+| 7.2 Comparator | `versions.compare` (window "Compare versions", `mas versions diff`) over U4's asset diff, no second diff; every PNG on both sides gets width, height and alpha kind (opaque, cutout, translucent), with dimension and transparency columns and filters; PNGs of every bit depth read (`decodePngAnyDepth`); a table that turns into cards on narrow screens | D-236 |
+| 7.3 Provenance | The element sheet's Provenance block: namespace, source (game, resource pack, mod, drawn by code), mod with its id, overriding pack, class (D-226) and its reason, image date; a source kind this version does not know is shown as such | D-237 |
+| 7.4 `export.json` | 1.2 with `environment` (loader, packs top first, mods) only when the collection has packs or mods; a collection without them writes 1.0 or 1.1 byte for byte and copies the same schema (SHA-256 `2dfddae8…`); an export is refused (`environment-changed`) when the environment changed after the last generation; SDK 1.4.0 reads it | D-238 |
+| 7.5 History | Under each generation line, the environment changes since the previous generation (a view over the existing lines, no format change), in the window and `mas collection show` | D-239 |
+| 7.6 Search and speed | Filters and facets for namespace, source kind, source, mod and version rendered with; on 20,000 elements the index builds in 118–168 ms and a query takes 1.4–4.5 ms (medians tested with budgets of 2,000 and 100 ms); the ~17 s library commands were ours: the staging walk (`lstat` per file, one at a time) and repeated listings; now 2.0–3.1 s on 45 collections with 2,461 staged files each, outputs byte-identical | D-240, D-241 |
+
+Work method. Shared contracts first (`renderCache.ts`, the plan 1.1 and export 1.2 rules, the comparator
+and explorer schemas), written and tested by this session; then Opus sub-agents only, each on its own
+files: X1–X3 (mapping), A (render cache), B (comparator), C (explorer search), D (library speed), E (export
+and history), W1 and W2 (window), P and P2 (byte proof), F and F2 (documentation), FX-png, FX-core,
+FX-apps, R (real trials) and FX-R (the trials' findings). Every report went into a ledger kept by this
+session. No Sonnet agent was used.
+
+**Independent review.** Two read-only reviews by Opus agents that wrote none of the code: contracts and
+core (1 critical, 2 important, 6 minor) and window and engine (0 critical, 1 important, 6 minor, 4
+notes). Each point was fixed test first, or written as a limit:
+
+- **Fixed.** `npm run check` failed (an ESLint error and Prettier on four contract files). The check
+  sample was drawn over all buckets, so a bucket could serve without any check: now per bucket.
+  `export.json` could name packs added after the render: such an export is now refused. A refusal that
+  cannot be written stopped the preview: now a warning, and everything is rendered for real. A stale use
+  lock after a crash blocked cleaning: evicted when its process is gone. A mismatch was forgotten by a
+  resumed preview. An unknown source kind failed the sheet. The update review counted cached images only
+  from its own operation: it now reads the plan on disk, so the line and the badges survive a restart and
+  `mas update preview`. The cache clean of other parts was blocked by a locked render cache. Comparisons
+  were not counted as using their versions. Plural forms, a list key, simulator error codes.
+- **Found by the trials and fixed.** A regeneration of chosen elements went through the cache and wrote
+  plan 1.1 with nothing served; a first generation with `full` was served from the cache. A pack filter
+  stayed set on another collection as a raw id. The clean confirmation said rendered images are
+  "downloaded again". `mas cache status --json` had no render cache detail. 222 images of 1.5.2 → 1.7.10
+  (1-bit PNG) could not be compared.
+- **Written as limits** (below).
+
+**Checks** (6 December 2026, on the tree of the commit):
+
+- `npm run check`: exit 0. ESLint without warning, Prettier, `tsc --build`, then "Repository hygiene:
+  1655 files inspected, no game file, no image outside the allow-list, no secret.", "Docs check: 29
+  Markdown files, 98 relative links, all resolve.", "Product check: electron-builder.yml agrees with
+  product.ts".
+- `npm test`: exit 0. Vitest "Test Files 146 passed (146)", "Tests 1457 passed | 1 skipped (1458)";
+  Playwright "311 passed (7.0m)" (the cache part of Settings, the comparator table and cards, the
+  explorer filters and Provenance block, the history's environment changes and the update review's cache
+  line and mismatch banner at 375, 768, 1024, 1280 and 1440 px, text 100 % and 150 %: no internal
+  scroll, no broken word, no missing key, no focus outline).
+- `npm run build`: exit 0 (main, preload and renderer "✓ built").
+- `npm run agents:build`: exit 0, 105 Gradle builds "BUILD SUCCESSFUL", none failed, "Agents manifest:
+  104 agent(s) in agents/dist/agents.json", "Agents: build succeeded." The manifest equals the one before
+  the wave except `generatedAt`: no agent changed in this wave.
+
+**Byte proof** (the code before the wave, `b6d834b`, in a temporary worktree under `.claude/worktrees/`,
+generated "vanilla-one", "vanilla-sizes" and "packs-one" at 1.21.4 and five exports; the library was then
+updated by the U7 code, and generated again from nothing): "RESULT: IDENTICAL". Library updated 7,211
+files identical and 17 explained, from nothing 7,169 and 46, 0 unexpected; every image byte-identical
+(2,384, 2,388, 2,384). The six exports without packs copy the same schema (`2dfddae8…`) and write the same
+`export.json` once the export date and source index fingerprint are put back; their update plan stays 1.0
+with no `cache`. The pack exports differ only by `environment`, the 1.2 schema copy (`47b9bccd…`) and
+`counts.bytes` (+1,404 bytes, the larger schema copy). A 12-fault negative test proved the comparison
+catches changes.
+
+**Trials** (real game 1.21.4 at 64 px, data isolated under `.mas-data/u7-trial/` with
+`MAS_CONFIG_DIR`, `MAS_DATA_DIR`, `MAS_LIBRARY_DIR`; game caches copied, not linked; the owner's library
+and data were not opened; no third-party pack or mod downloaded):
+
+- **Render cache, command line.** Collection A (empty cache): plan 1.0, then 2 buckets, 1,357 entries,
+  1,099 images. Collection B, same settings: 1,357 served, 28 checked, 0 different, plan 1.1. After
+  `mas cache clean --renders --yes` (3.4 MiB; nothing without `--yes`), collection C rendered fresh. A, B
+  and C: 2,384 / 2,384 library images identical, index `sha256` and `pixelHash` identical. Nothing
+  served with a resource pack, with another agent jar SHA-256, or for a regeneration of three elements.
+  Cleaning left the SHA-256 of the 4,805 library files unchanged.
+- **Export.** B: `export.json` 1.0, schema copy `2dfddae8…`; D (with a pack): 1.2 with `environment`; B
+  after adding a pack without rendering: refused `environment-changed`, no folder created.
+- **The application** (`npm run build`, then `npx electron .` in `apps/desktop` with the trial folders,
+  driven over the remote debugging port; 19 screenshots). Settings › Cache: 6 contexts, 4,071 entries,
+  4.4 MB, cleaned after the confirmation, library unchanged. Compare 1.21.3 → 1.21.4: 2,521 files, 73
+  images, 1 dimension change (the magma cube, 64×32 → 64×64), 0 transparency changes; table at 1280 px,
+  cards at 375 px. Explorer: Pack filter on D 47 elements; Provenance of a pack-won, a vanilla and a
+  code-drawn element. D's history shows the pack added under its generation. The update review keeps the
+  cache line and the badges after a restart. A search on 2,384 elements answers in about 130–140 ms,
+  input pause included.
+
+**Limits and points for the owner.**
+
+- **Speed of the cache.** A first generation with a matching bucket launches the game once more to list
+  the elements; at 64 px on 1.21.4 the cache saved no time (41–63 s against 47–49 s fresh). It pays for
+  slow renders (large sizes, many elements). Removing the extra launch would need a change to the agent
+  protocol (D-235).
+- **Not tried for real.** A raised render revision: the game refuses a copied `agents.json` whose
+  revision differs from the agent's own (`agent-mismatch`); unit tests cover it. The Namespace and
+  "Version rendered with" filters in the application (every trial collection has one of each). A
+  `mas versions diff` run with the real CLI: the step that writes the owner's license attestation was
+  refused by the permission system and not worked around; the comparator ran on copied jars and in the
+  application.
+- **Older applications.** A version before U7 reads any 1.x (B.3): it integrates a waiting plan 1.1
+  without its `cache` and `cached` fields (the staged images are real files), and it, like the SDK
+  before 1.4.0, ignores an `export.json`'s `environment`. Nothing new needs a major version.
+- **Smaller.** The platform lock has no process start time (a reused process id keeps a crashed use lock
+  until that process ends). `mas export run --json` reports a refusal on stderr only, like every command.
+  An index 1.0 without a resource graph shows every element as `game`. The `-uncached` session is not
+  named in `plan.sessions`.
+- **Trial leftovers outside Git**, for the owner to delete (recursive deletions are refused to Claude):
+  `.mas-data\u7-trial` (about 3.9 GB: `proof` 2.0 GB, `R` 1.0 GB, `perf` 0.8 GB, the rest under 0.1
+  GB; collection E staged in `R` was rendered with a modified jar and must not be integrated), and the
+  temporary worktree of the proof: `node .mas-data/u7-trial/proof/tools/link-head-worktree.cjs --unlink`,
+  then `git worktree remove --force .claude/worktrees/u7-head`. `.mas-data\u6a-trial`, `u6b-trial`,
+  `u6c-trial` and the worktree `.claude/worktrees/u6a-head` are still there from earlier waves.
+  `.mas-data\u5-trial` was only read.
+
+**Next.** Every wave of the plan is delivered. Proposed: a release preparation (version, notes, installer
+build and checks, [`RELEASE_GUIDE.md`](RELEASE_GUIDE.md)), with nothing published until the owner asks.
