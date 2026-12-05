@@ -935,4 +935,7 @@ tree, with this report):
   investigations). `.mas-data\u3-trial` and `.mas-data\u4-trial` were not touched, apart from
   copying the U4 game cache into the U5 trial.
 
-**Validated** by the owner on 5 December 2026. **Next.** U6A (resource packs), in a new session.
+**Validated** by the owner on 5 December 2026. **Next.** U6A (resource packs), in a new session. The
+app refused to start it from the U5 session (the owner was working over Remote Control): it waits
+for the owner to start it in the desktop app, with its brief (branch `feature/u6a-resource-packs`
+from the tip of `feature/u5-historical-versions`).
