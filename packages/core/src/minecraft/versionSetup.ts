@@ -27,13 +27,26 @@ export interface PreparedVersion {
   readonly durationMs: number
 }
 
+export interface PrepareVersionOptions extends DownloadOptions {
+  /**
+   * Wave U6C (D-228, D-233): `neoforge` for a collection whose mods are NeoForge mods: the version's
+   * NeoForge agent is chosen (refused before any download when there is none) and NeoForge is
+   * installed. Absent: the version's own agent (Fabric or Ornithe), as before.
+   */
+  readonly loader?: 'neoforge' | undefined
+}
+
 export async function prepareVersion(
   services: VersionServices,
   gameVersion: string,
-  options: DownloadOptions = {},
+  prepareOptions: PrepareVersionOptions = {},
 ): Promise<PreparedVersion> {
   const started = Date.now()
-  const agent = await services.agents.choose(gameVersion)
+  const { loader, ...options } = prepareOptions
+  const agent =
+    loader === 'neoforge'
+      ? await services.agents.choose(gameVersion, 'neoforge')
+      : await services.agents.choose(gameVersion)
   const install = await services.runtime.install(gameVersion, agent.entry.loader, options)
   const java = await services.javaRuntimes.ensure(install.game.javaComponent, {
     ...options,

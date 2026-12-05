@@ -34,7 +34,7 @@ import { PRODUCT } from '../../shared/product.ts'
 import { type ImageUrls } from '../ipc/imageUrls.ts'
 import { createSimAppUpdate, type SimAppUpdateControl } from './simulatedAppUpdate.ts'
 import { SimError } from './simulatedErrors.ts'
-import { createSimulatedEnvironments } from './simulatedEnvironments.ts'
+import { addNeoForgeDemo, createSimulatedEnvironments } from './simulatedEnvironments.ts'
 import { DROPPED_FOLDER } from './simulatedMods.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
@@ -147,6 +147,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   world.engine = { ...world.engine, since: iso() }
   // Wave U3: a collection of several sizes and its kept outputs, in the default scenario.
   if (scenario === 'populated') addSizesDemo(world)
+  // Wave U6C: a NeoForge collection of 1.21.11 (simulatedEnvironments.ts, D-231).
+  if (scenario === 'populated') addNeoForgeDemo(world)
 
   const listeners = new Map<string, Set<(payload: unknown) => void>>()
   const timers = new Set<ReturnType<typeof setTimeout>>()

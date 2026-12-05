@@ -43,6 +43,26 @@ block from its files, 2,386 new images with 2,599 checks passed, and the vanilla
 a collection of the game alone but one entity portrait (`experience_bottle`), changed by the mods'
 atlas as the game itself draws it.
 
+A collection with NeoForge mods (wave U6C, D-228 to D-234) is drawn by the version's NeoForge capture
+agent (eleven versions from 1.20.6, `neoforge-*` families), in an instance where Cubefolio installed
+the pinned NeoForge release itself; FancyModLoader loads the mods, and the agent enumerates the
+registries as above. NeoForge reads every mod's `assets/` itself, so no resource loader mod is
+needed. The renderer-replacing list (D-232 adds `xenon` and `celeritas`) and the namespace rules are
+the same. The instance's `config/fml.toml` turns off the early loading window and the version check,
+and a launch FML refuses ends with FML's own sentence (D-233). The real trial (5 December 2026, the 11
+versions, a test mod built for the wave) rendered the mod's item and its `diamond_block` texture,
+2,461 to 2,910 elements per version at 64 px in 40 to 62 s, the time of a vanilla generation.
+
+NeoForge's engine draws some of the game's own elements differently, and a NeoForge collection is
+drawn by it (I-1, D-234): 11 to 24 images per version differ from the vanilla collection.
+NeoForge's `FaceBakery` gives a tilted face its true normal (`ClientHooks.fillNormal`) where vanilla
+writes the face's axis, so fire, the sunflower, the lectern, sculk sensors, the mooshroom and other
+faces off the axes are lit lighter or darker. On NeoForge 21.6 to 21.11 (1.21.8, 1.21.10, 1.21.11)
+the blaze's rods sit 1 rad apart instead of 90°, from the `BlazeModel` NeoForge recompiles; 1.21.5
+and 26.2 match vanilla. Small differences of `experience_bottle` (up to 1.21.10) and `sculk_shrieker`
+(1.21.11, 26.3) are not traced to a patch. These images are the same at every launch. A collection
+that changes between no mods or Fabric mods and NeoForge mods therefore changes some vanilla images.
+
 ## 2. The three render types
 
 | Type | What it is | Fidelity reference |
@@ -552,7 +572,14 @@ read them: one layer per jar holding `assets/`, the top-level jar and each neste
 loads, the greatest mod id highest (the order Cubefolio assumes for Fabric API, whose own code was not
 read), each named after the mod the user imported. Each dependency is hashed from its
 winning file as with packs, and the render settings' fingerprint covers the mods by SHA-256, as a
-set: any change of the set renders every element again, then compares it by pixels. Each element
+set: any change of the set renders every element again, then compares it by pixels. With NeoForge
+mods (D-234) every mod file FML loads that holds `assets/` (an imported jar, a nested mod chosen by
+Jar-in-Jar) is a layer, always, top first in reverse of FML's load order: the iteration order of a
+Java `HashMap` keyed by mod id (`javaHashMapOrder`), then the mods' ordering constraints
+(`neoforgeLoadOrder`); neither the ids' alphabetical order nor the file names count. The packs stay
+above the mods (`options.txt` lists `mod_resources` just above `vanilla`). NeoForge's own jar has no
+layer. When Cubefolio's order differs from the game's, `source`, conflicts and classes may name the
+wrong mod; the images stay the game's (I-1). Each element
 is also given a class (D-226): **in the files** (its own files, in its mod or the game),
 **registered** (listed by the game, no file describes it: the game's fallback), **generated** (drawn
 by code), **environment** (a file another source provides wins) or **not renderable** (its render

@@ -222,6 +222,11 @@ export interface InstanceSpec {
   readonly gameVersion: string
   readonly family: string
   /**
+   * Wave U6C (D-233): the loader of the agent, which says what mods/ must hold (Fabric Loader and
+   * NeoForge do not read the same files). Absent: the family's loader as before (Fabric or Ornithe).
+   */
+  readonly loader?: AgentLoader | undefined
+  /**
    * The verified agent jar copied into mods/: alone for the game alone or packs only, beside the
    * environment's mods otherwise (wave U6B, D-223).
    */
@@ -245,7 +250,7 @@ export interface InstanceResourcePack {
   readonly acceptIncompatible: boolean
 }
 
-/** A Fabric mod the instance loads, kept by Cubefolio (<data>/environments/mods/<sha256>.jar). */
+/** A mod the instance loads (Fabric, or NeoForge since wave U6C), kept by Cubefolio (<data>/environments/mods/<sha256>.jar). */
 export interface InstanceMod {
   readonly path: string
   /** SHA-256 of the jar: the copy in mods/ is checked against it. */
@@ -333,9 +338,11 @@ export interface GameStart {
 export interface CrashEvidence {
   /**
    * `fabric-loader` (wave U6B, D-227): no crash report, but the game's log (logs/latest.log) shows
-   * Fabric Loader refusing the launch (minecraft/fabricLog.ts).
+   * Fabric Loader refusing the launch (minecraft/fabricLog.ts). `neoforge-loader` (wave U6C, D-233): the
+   * same for NeoForge's FancyModLoader (minecraft/neoforgeLog.ts), including a launch the engine stopped
+   * because the loader showed its error screen instead of starting the game.
    */
-  readonly kind: 'crash-report' | 'jvm-crash' | 'fabric-loader' | 'exit-code'
+  readonly kind: 'crash-report' | 'jvm-crash' | 'fabric-loader' | 'neoforge-loader' | 'exit-code'
   /** The crash report, hs_err file or game log, when there is one. */
   readonly file: string | null
   /** First meaningful line (crash description, JVM error, the loader's own sentence), for the user. */

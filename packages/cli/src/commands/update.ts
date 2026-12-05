@@ -10,6 +10,7 @@ import {
   ASSET_CATEGORIES,
   CLI_OUTPUT_SCHEMA_VERSION,
   CollectionIdSchema,
+  collectionModLoader,
   isAssetKey,
   MinecraftVersionSchema,
   UpdateDecideSchema,
@@ -27,6 +28,7 @@ import {
 } from '@mas/contracts'
 import {
   assertNotFrozen,
+  collectionAgentLoader,
   collectionFolder,
   decideElements,
   discardOutput,
@@ -64,6 +66,7 @@ import {
   ENVIRONMENT_ERROR_NAMES,
   environmentErrorAdvice,
   environmentErrorCode,
+  loaderName,
   type EnvironmentErrorContext,
   withAdvice,
 } from './environmentShared.ts'
@@ -345,6 +348,11 @@ function queueErrorOf(error: NonNullable<CollectionOutcome['error']>): NonNullab
   return code === undefined ? error : { ...error, code }
 }
 
+/** The game a collection is rendered by: its version, and the NeoForge agent for NeoForge mods (D-228). */
+function gameKey(target: Pick<PreviewTarget, 'version' | 'manifest'>): string {
+  return `${target.version}\n${collectionAgentLoader(target.manifest.profile) ?? ''}`
+}
+
 /** What the game of a collection renders with, on stderr before the queue starts. */
 function environmentLine(id: string, environment: ResolvedEnvironment): string {
   const packs = environment.packs.map(
@@ -355,11 +363,12 @@ function environmentLine(id: string, environment: ResolvedEnvironment): string {
   if (mods.length === 0) {
     return `${id}: renders with ${packs.join(', ')}, then Minecraft ${environment.version}; instance of environment ${environment.id}\n`
   }
-  // Wave U6B: the mods, a set (Fabric Loader orders them), and the warnings the checks left (D-222).
+  // Wave U6B: the mods, a set (their loader orders them), and the warnings the checks left (D-222).
+  // Wave U6C: named by their loader (D-231).
   const warnings = (environment.modChecks?.checks ?? []).filter((check) => check.level === 'warning').length
   return (
     `${id}: renders with ${packs.length === 0 ? '' : `${packs.join(', ')}, then `}Minecraft ${environment.version} ` +
-    `and ${mods.length} Fabric mod${mods.length === 1 ? '' : 's'} (${mods.map((mod) => `${mod.record.name} ${mod.sourceId}`).join(', ')})` +
+    `and ${mods.length} ${loaderName(environment.modLoader ?? 'fabric')} mod${mods.length === 1 ? '' : 's'} (${mods.map((mod) => `${mod.record.name} ${mod.sourceId}`).join(', ')})` +
     `${environment.modResourcesLoaded === true ? '' : ', their textures and models not loaded (no resource loader)'}; ` +
     `instance of environment ${environment.id}` +
     `${warnings === 0 ? '' : `; ${warnings} warning${warnings === 1 ? '' : 's'} in the checks (mas environment checks --collection ${id})`}\n`
@@ -410,18 +419,28 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
   const interrupts = new Interrupts(ctx, 'stopping the render session (the same command resumes it)')
   try {
     // One preparation per version, before any render: downloads come first, one game at a time after.
+    // Wave U6C (D-228): per version and agent loader, a collection of NeoForge mods being prepared with
+    // the version's NeoForge agent (collectionAgentLoader); the others with its own agent, as before.
     const games = new Map<string, { game: PreparedGame; latest: string | null } | Error>()
     for (const target of targets) {
-      if (target.refusal !== null || games.has(target.version)) continue
+      const key = gameKey(target)
+      if (target.refusal !== null || games.has(key)) continue
       let game
       try {
-        game = await prepareGame(ctx, command, target.version, request.accept, interrupts.controller.signal)
+        game = await prepareGame(
+          ctx,
+          command,
+          target.version,
+          request.accept,
+          interrupts.controller.signal,
+          collectionAgentLoader(target.manifest.profile),
+        )
       } catch (error) {
         if (interrupts.exitCode !== null) {
           io.stderr(`mas ${command}: interrupted while preparing ${target.version} (${describeError(error)}).\n`)
           return interrupts.exitCode
         }
-        games.set(target.version, error instanceof Error ? error : new Error(String(error)))
+        games.set(key, error instanceof Error ? error : new Error(String(error)))
         continue
       }
       if (game === null) return EXIT_FAILURE
@@ -429,13 +448,13 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
       const needsLatest =
         request.operation === 'preview' &&
         targets.some((item) => item.version === target.version && item.manifest.kind === 'current')
-      games.set(target.version, { game, latest: needsLatest ? await latestRelease(ctx, game) : null })
+      games.set(key, { game, latest: needsLatest ? await latestRelease(ctx, game) : null })
     }
 
     const tasks: QueueTask[] = []
     for (const target of targets) {
       if (target.refusal !== null) continue
-      const prepared = games.get(target.version)
+      const prepared = games.get(gameKey(target))
       // Each collection's environment for the version prepared (wave U6A, D-215): its packs checked and
       // opened once here, so that a pack missing, refused or unreadable stops this collection, with its
       // name, before any game is launched; the queue goes on with the next one. Wave U6B: so do its
@@ -450,6 +469,7 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
           prepared.game,
           target.manifest.profile.resourcePacks,
           target.manifest.profile.mods ?? [],
+          collectionModLoader(target.manifest.profile),
         )
         if (environment !== null) io.stderr(environmentLine(target.id, environment))
         access = gameAccess(ctx, prepared.game, environment)

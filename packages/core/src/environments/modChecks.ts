@@ -21,6 +21,8 @@
 // one candidate, which two jars giving one id (an error here) cannot break.
 import {
   type FabricModMetadata,
+  type FabricModRecord,
+  type KeptModLoader,
   MOD_CHECK_CODES,
   MOD_CHECK_LEVELS,
   MOD_CHECK_RULES,
@@ -29,7 +31,9 @@ import {
   type ModCheckCode,
   type ModChecks,
   type ModDependencyKind,
+  modIdOf,
   type ModRecord,
+  modVersionOf,
   type ModRef,
   RENDERER_REPLACING_MOD_IDS,
 } from '@mas/contracts'
@@ -44,6 +48,7 @@ import {
   predicateMatches,
 } from './modVersions.ts'
 import { showInvisible } from './displayText.ts'
+import { checkNeoForgeMods, describeNeoForgeModCheck } from './neoforgeChecks.ts'
 import type { ModGame } from './types.ts'
 
 /** One mod of the environment: the collection's reference and its record (null when no longer kept). */
@@ -74,6 +79,11 @@ const AGENT_MOD_IDS: Readonly<Record<string, string>> = {
   'legacy-1.6': 'mas_agent_legacy_1_6',
   'legacy-1.3-1.5': 'mas_agent_legacy_1_3_1_5',
   'legacy-1.0-1.2': 'mas_agent_legacy_1_0_1_2',
+  // Wave U6C: the NeoForge agents (their META-INF/neoforge.mods.toml, read by a test).
+  'neoforge-26': 'mas_agent',
+  'neoforge-1.21.5-1.21.11': 'mas_agent',
+  'neoforge-1.21.2-1.21.4': 'mas_agent',
+  'neoforge-1.20.5-1.21.1': 'mas_agent',
 }
 
 /** The capture agent's mod id for an agent family; throws for a family Cubefolio does not have. */
@@ -117,7 +127,7 @@ interface Candidate {
   readonly parents: string[]
   readonly fabric: FabricModMetadata | null
   /** For a check: the imported jar, and the file inside it. */
-  readonly record: ModRecord | null
+  readonly record: FabricModRecord | null
   readonly nestedPath: readonly string[]
 }
 
@@ -150,7 +160,7 @@ interface Environment {
   /** Candidates disabled on the client (`environment: server`), by name (envDisabledMods). */
   readonly disabled: Map<string, Candidate[]>
   /** The jars of the environment with `environment: server`, for `server-only`. */
-  readonly serverOnly: ModRecord[]
+  readonly serverOnly: FabricModRecord[]
 }
 
 function addName(map: Map<string, Candidate[]>, name: string, value: Candidate): void {
@@ -159,10 +169,13 @@ function addName(map: Map<string, Candidate[]>, name: string, value: Candidate):
   else list.push(value)
 }
 
-function buildEnvironment(records: readonly ModRecord[], game: ModGame & { loader: { version: string } }): Environment {
+function buildEnvironment(
+  records: readonly FabricModRecord[],
+  game: ModGame & { loader: { version: string } },
+): Environment {
   const all: Candidate[] = []
   const disabled: Candidate[] = []
-  const serverOnly: ModRecord[] = []
+  const serverOnly: FabricModRecord[] = []
   const nestedBySha = new Map<string, Candidate>()
 
   all.push(
@@ -432,12 +445,13 @@ const truncate = (text: string, max: number) => (text.length <= max ? text : `${
 const shown = (predicates: readonly string[]) =>
   truncate(predicates.map((text) => (text.trim() === '' ? '*' : text)).join(' or '), MAX_TEXT)
 
-interface Builder {
+/** Shared with neoforgeChecks.ts (wave U6C): one way to bound, escape, order and deduplicate checks. */
+export interface Builder {
   readonly checks: ModCheck[]
   add(code: ModCheckCode, fields: Partial<Omit<ModCheck, 'code' | 'level' | 'effect'>>): void
 }
 
-function builder(): Builder {
+export function builder(): Builder {
   const checks: ModCheck[] = []
   return {
     checks,
@@ -481,10 +495,22 @@ function modOf(value: Candidate): ModCheck['mod'] {
   }
 }
 
+/** `wrong-loader` (D-231): subject the mod's loader, expected the collection's. Shared with neoforgeChecks.ts. */
+export function wrongLoaderAbout(record: ModRecord, expected: KeptModLoader) {
+  return {
+    mod: { sha256: record.sha256, id: modIdOf(record), name: record.name, version: modVersionOf(record) },
+    file: record.fileName,
+    subject: record.loader,
+    expected,
+    // What the list has: this mod's own loader (review U6C: never "nothing found" for a mod that is there).
+    found: record.loader,
+  }
+}
+
 const fileOf = (value: Candidate) =>
   value.record === null ? null : [value.record.fileName, ...value.nestedPath].join(' › ')
 const about = (value: Candidate) => ({ mod: modOf(value), file: fileOf(value) })
-const recordAbout = (record: ModRecord) => ({
+const recordAbout = (record: FabricModRecord) => ({
   mod: { sha256: record.sha256, id: record.fabric.id, name: record.name, version: record.fabric.version },
   file: record.fileName,
 })
@@ -525,7 +551,7 @@ function compareChecks(a: ModCheck, b: ModCheck): number {
   )
 }
 
-function finish(checks: readonly ModCheck[]): ModChecks {
+export function finish(checks: readonly ModCheck[]): ModChecks {
   const seen = new Set<string>()
   const unique: ModCheck[] = []
   for (const check of [...checks].sort(compareChecks)) {
@@ -540,15 +566,29 @@ function finish(checks: readonly ModCheck[]): ModChecks {
 /**
  * The checks of an environment's mods for the game of a version (ModChecks): errors (the generation is
  * refused), warnings, notes, errors first, then by mod name and code. No mods: nothing to say.
+ * `loader` is the collection's mod loader (wave U6C, D-231): `neoforge` gives FancyModLoader's checks
+ * (neoforgeChecks.ts); absent or `fabric`, Fabric Loader's, as in U6B, a NeoForge record being
+ * `wrong-loader`.
  */
-export function checkMods(entries: readonly ModCheckEntry[], game: ModGame): ModChecks {
+export function checkMods(
+  entries: readonly ModCheckEntry[],
+  game: ModGame,
+  loader: KeptModLoader = 'fabric',
+): ModChecks {
+  if (loader === 'neoforge') return checkNeoForgeMods(entries, game)
+  return checkFabricMods(entries, game)
+}
+
+function checkFabricMods(entries: readonly ModCheckEntry[], game: ModGame): ModChecks {
   if (entries.length === 0) return { launchable: true, checks: [] }
   const out = builder()
   const sorted = [...entries].sort((a, b) => (a.ref.sha256 < b.ref.sha256 ? -1 : a.ref.sha256 > b.ref.sha256 ? 1 : 0))
-  const records: ModRecord[] = []
+  const records: FabricModRecord[] = []
   for (const { ref, record } of sorted) {
     // The record cannot name a jar it no longer has: the collection's name for it, and its SHA-256.
     if (record === null) out.add('mod-missing', { file: ref.name, subject: ref.sha256 })
+    // D-231: a NeoForge mod among Fabric ones is refused, and not read further.
+    else if (record.loader !== 'fabric') out.add('wrong-loader', wrongLoaderAbout(record, 'fabric'))
     else records.push(record)
   }
   const loader = game.loader
@@ -744,9 +784,11 @@ const quoted = (text: string | null) => (text === null ? '' : `"${text}"`)
 /**
  * One paragraph of plain English for a check (the command line, the diagnostics of D-227): what is
  * wrong, in which file, what is expected and found, what it does to the images, and what to do.
- * Cubefolio never downloads a mod (D-37): the remedy is always the user's own import.
+ * Cubefolio never downloads a mod (D-37): the remedy is always the user's own import. `loader` is the
+ * collection's mod loader (wave U6C): `neoforge` names FancyModLoader and NeoForge's rules.
  */
-export function describeModCheck(check: ModCheck): string {
+export function describeModCheck(check: ModCheck, loader: KeptModLoader = 'fabric'): string {
+  if (loader === 'neoforge') return describeNeoForgeModCheck(check)
   const name =
     check.mod === null ? 'The environment' : `The mod ${quoted(check.mod.name)} (${check.mod.id} ${check.mod.version})`
   const where = check.file === null ? '' : ` (file ${check.file})`
@@ -801,5 +843,12 @@ export function describeModCheck(check: ModCheck): string {
         : `${name}${where} names ${subject} ${expected}, and Cubefolio cannot read its version ${found} exactly. The game checks it at launch; nothing changes in the images if it starts.`
     case 'missing-suggested':
       return `${name}${where} suggests ${subject} ${expected}, and the environment has ${found === null ? 'no such mod' : subjectAt(found)}. Nothing changes in the images; import ${subject} ${expected} yourself if you want it.`
+    // Wave U6C (D-231): only wrong-loader occurs with Fabric mods; the other three are NeoForge's.
+    case 'wrong-loader':
+      return `${name}${where} is a ${subject === 'neoforge' ? 'NeoForge' : subject} mod, and this collection's mods are ${expected === 'neoforge' ? 'NeoForge' : 'Fabric'} mods. It cannot be loaded with them, so nothing is rendered: remove it from the environment.`
+    case 'incompatible':
+    case 'discouraged':
+    case 'dependency-cycle':
+      return describeNeoForgeModCheck(check)
   }
 }

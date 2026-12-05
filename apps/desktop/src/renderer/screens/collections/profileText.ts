@@ -64,7 +64,10 @@ export function entitiesText(t: TFunction, language: string, profile: Collection
   })
 }
 
-type ProfileEnvironment = Pick<CollectionProfile, 'resourcePacks' | 'mods'>
+// `modLoader` (wave U6C, D-231): `neoforge` for NeoForge mods; absent for Fabric mods, as in U6B.
+type ProfileEnvironment = Pick<CollectionProfile, 'resourcePacks' | 'mods'> & {
+  readonly modLoader?: CollectionProfile['modLoader']
+}
 
 /** The resource packs of a profile (wave U6A): none, or how many and their names, top first. */
 export function packsText(t: TFunction, language: string, profile: ProfileEnvironment): string {
@@ -80,13 +83,15 @@ export function packsText(t: TFunction, language: string, profile: ProfileEnviro
 }
 
 /**
- * The Fabric mods of a profile (wave U6B, D-219), said as the packs are: none, or how many and their
- * names, each isolated (`isolated`: a name read from a jar cannot reorder the sentence, review P3-6).
+ * The mods of a profile (wave U6B, D-219), said as the packs are: none, or how many and their names, each
+ * isolated (`isolated`: a name read from a jar cannot reorder the sentence, review P3-6). Wave U6C: the
+ * sentence names their loader, Fabric (`modsList`) or NeoForge (`modsListNeoforge`).
  */
 export function modsText(t: TFunction, language: string, profile: ProfileEnvironment): string {
   const mods = profile.mods ?? []
   if (mods.length === 0) return t('collections:detail.profile.modsNone')
-  return t('collections:detail.profile.modsList', {
+  const key = profile.modLoader === 'neoforge' ? 'modsListNeoforge' : 'modsList'
+  return t(`collections:detail.profile.${key}`, {
     count: mods.length,
     names: formatList(
       language,
@@ -98,11 +103,12 @@ export function modsText(t: TFunction, language: string, profile: ProfileEnviron
 /**
  * What the confirmation of a generation or an update says of the environment (U6B review R): the packs the
  * game loads and the mods it starts with (their own code runs, D-225); nothing for the game alone, so a
- * vanilla collection's confirmation is unchanged.
+ * vanilla collection's confirmation is unchanged. Wave U6C: the mods line names their loader (D-231).
  */
 export function launchEnvironmentLines(t: TFunction, language: string, profile: ProfileEnvironment): string[] {
   const packs = profile.resourcePacks
   const mods = profile.mods ?? []
+  const modsKey = profile.modLoader === 'neoforge' ? 'modsNeoforge' : 'mods'
   return [
     ...(packs.length === 0
       ? []
@@ -118,7 +124,7 @@ export function launchEnvironmentLines(t: TFunction, language: string, profile: 
     ...(mods.length === 0
       ? []
       : [
-          t('collections:launchEnvironment.mods', {
+          t(`collections:launchEnvironment.${modsKey}`, {
             count: mods.length,
             names: formatList(
               language,

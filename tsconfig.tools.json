@@ -11,6 +11,7 @@
     "playwright.config.ts",
     "scripts/check-product.mjs",
     "scripts/agentTry.mjs",
+    "scripts/build-agents.mjs",
     "scripts/release/**/*.mjs",
     "scripts/test/**/*.ts"
   ],

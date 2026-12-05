@@ -7,8 +7,12 @@ import { RENDER_TYPES } from './agentProtocol.ts'
 export const AGENTS_MANIFEST_FILE_NAME = 'agents.json'
 export const AGENTS_MANIFEST_SCHEMA_VERSION = 1
 
-/** Mod loaders the agents run on. ornithe: Fabric Loader with Ornithe's gen2 intermediary (D-02). */
-export const AGENT_LOADERS = ['fabric', 'ornithe'] as const
+/**
+ * Mod loaders the agents run on. ornithe: Fabric Loader with Ornithe's gen2 intermediary (D-02).
+ * neoforge (wave U6C, D-228): a second agent of a version, launched only for a collection whose mods
+ * are NeoForge mods; a version has at most one agent per loader, and one that is not `neoforge`.
+ */
+export const AGENT_LOADERS = ['fabric', 'ornithe', 'neoforge'] as const
 export type AgentLoader = (typeof AGENT_LOADERS)[number]
 
 /** A family name of docs/VERSION_COMPATIBILITY.md, section 3: fabric-26, legacy-1.8… */

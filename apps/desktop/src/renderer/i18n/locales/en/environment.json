@@ -42,14 +42,24 @@
       "version": "Minecraft",
       "kind": "Collection",
       "format": "Pack format",
-      "packs": "Resource packs"
+      "packs": "Resource packs",
+      "launch": "Starts with"
     },
     "format": {
       "known": "{{format}}",
       "unknown": "Not known yet: the game files of Minecraft {{version}} are not installed. Install them in Versions to check the packs.",
       "texturePacks": "None: Minecraft {{version}} uses texture packs, not resource packs."
     },
-    "open": "Open Versions"
+    "open": "Open Versions",
+    "launch": {
+      "game": "The game alone with its capture agent: no mod",
+      "fabric": "Fabric Loader {{version}}, with the Fabric mods of this collection",
+      "neoforge": "NeoForge {{version}}, with the NeoForge mods of this collection",
+      "notOffered": {
+        "fabric": "Fabric mods, which Minecraft {{version}} does not take: the next generation is refused",
+        "neoforge": "NeoForge mods, which Minecraft {{version}} does not take: the next generation is refused"
+      }
+    }
   },
   "limit": {
     "many": "Up to {{max}} packs, top first: when two packs hold the same file, the higher one wins.",
@@ -235,22 +245,38 @@
       "mods": "The mods kept in Cubefolio: none is deleted",
       "minecraft": "Your own Minecraft installation"
     },
-    "confirm": "Save the list"
+    "confirm": "Save the list",
+    "modLoader": {
+      "fabric": "The mods are Fabric mods: the game starts with Fabric Loader {{version}}",
+      "neoforge": "The mods are NeoForge mods: the game starts with NeoForge {{version}}, installed in Cubefolio's own data folder"
+    }
   },
   "mods": {
     "title": "Mods",
-    "sub": "Fabric mods the game loads to render this collection. Fabric Loader decides their load order: the list is a set, sorted by mod id.",
+    "sub": "Mods the game loads to render this collection: Fabric mods or NeoForge mods, one loader per collection. The loader decides their load order: the list is a set, sorted by mod id.",
     "support": {
       "title": "This version takes no mod",
-      "ornithe": "The capture agent of Minecraft {{version}} ({{family}}) runs on Ornithe, not on Fabric Loader: this version takes no mod. Fabric mods need a version whose capture agent runs Fabric Loader, from Minecraft 1.15 on.",
-      "noAgent": "Minecraft {{version}} has no capture agent that runs Fabric Loader: this version takes no mod. Fabric mods need a version whose capture agent runs Fabric Loader, from Minecraft 1.15 on.",
-      "loaderLabel": "Loader",
+      "ornithe": "The capture agent of Minecraft {{version}} ({{family}}) runs on Ornithe, not on Fabric Loader: this version takes no mod. Fabric mods need a version whose capture agent runs Fabric Loader, from Minecraft 1.15 on; NeoForge mods, a version from Minecraft 1.20.6 on that has a NeoForge capture agent.",
+      "noAgent": "Minecraft {{version}} has no capture agent that runs Fabric Loader or NeoForge: this version takes no mod. Fabric mods need a version whose capture agent runs Fabric Loader, from Minecraft 1.15 on; NeoForge mods, a version from Minecraft 1.20.6 on that has a NeoForge capture agent.",
       "javaLabel": "Java",
-      "familyLabel": "Agent family",
-      "loader": "Fabric Loader {{version}}, the loader of the capture agent",
-      "loaderUnknown": "Fabric Loader, version not known yet",
       "java": "Java {{java}}, the runtime of Minecraft {{version}}",
-      "javaUnknown": "Not known yet: the game files of Minecraft {{version}} are not installed."
+      "javaUnknown": "Not known yet: the game files of Minecraft {{version}} are not installed.",
+      "loadersLabel": "Loaders",
+      "modLoaderLabel": "Mods of this collection",
+      "offer": {
+        "fabric": "Fabric Loader {{version}}, capture agent {{family}}",
+        "neoforge": "NeoForge {{version}}, capture agent {{family}}"
+      },
+      "modLoader": {
+        "none": "No mod yet. The first mod added decides whether the collection takes Fabric mods or NeoForge mods: one loader per collection.",
+        "only": {
+          "fabric": "No mod yet. This version takes Fabric mods only.",
+          "neoforge": "No mod yet. This version takes NeoForge mods only."
+        },
+        "fabric": "Fabric mods: the game starts with Fabric Loader.",
+        "neoforge": "NeoForge mods: the game starts with NeoForge.",
+        "several": "Fabric mods and NeoForge mods: a collection takes the mods of one loader. Remove the mods of one of them."
+      }
     },
     "empty": "No mod in the list: the collection renders with Minecraft and its resource packs only.",
     "caption": "Mods of the collection, by mod id",
@@ -309,7 +335,21 @@
       "sha256": "SHA-256",
       "approved": "Accepted to run",
       "approvedNever": "Not yet: the warning comes before its first launch",
-      "classFile": "Class needing it"
+      "classFile": "Class needing it",
+      "neoforgeDependency": "{{id}} {{range}}: {{type}}, {{side}}, {{ordering}}",
+      "neoforgeDependencyOf": "{{owner}} needs {{id}} {{range}}: {{type}}, {{side}}, {{ordering}}",
+      "anyVersion": "any version",
+      "noVersion": "no version",
+      "languageLoader": "Language loader",
+      "languageLoaderValue": "{{loader}} {{range}}",
+      "entries": "Mods in the jar",
+      "dependencies": "Dependencies",
+      "jarJar": "Jar-in-Jar",
+      "jarJarLibrary": "{{artifact}} {{version}} (range {{range}}): a library",
+      "jarJarMod": "{{artifact}} {{version}} (range {{range}}): the mod {{id}}",
+      "license": "License",
+      "noLicense": "Not given",
+      "accessTransformers": "Access transformers"
     },
     "side": {
       "both": "Client and server",
@@ -326,6 +366,14 @@
         "locked": "The list cannot change now.",
         "not-supported": "Minecraft {{version}} takes no mod.",
         "full": "The list holds {{max}} mods, the most a collection takes."
+      },
+      "loaderNotOffered": {
+        "fabric": "Minecraft {{version}} takes no Fabric mod: this mod cannot be added.",
+        "neoforge": "Minecraft {{version}} takes no NeoForge mod: this mod cannot be added."
+      },
+      "otherLoader": {
+        "fabric": "A Fabric mod, and the mods of the list are NeoForge mods: a collection takes the mods of one loader. Added, it is an error until the mods of one loader are removed.",
+        "neoforge": "A NeoForge mod, and the mods of the list are Fabric mods: a collection takes the mods of one loader. Added, it is an error until the mods of one loader are removed."
       }
     },
     "import": {
@@ -338,7 +386,7 @@
       "done": "The import is done",
       "kept_one": "{{count, number}} mod kept",
       "kept_other": "{{count, number}} mods kept",
-      "keptLine": "{{name}} {{version}} ({{id}}), from {{file}}",
+      "keptLine": "{{name}} {{version}} ({{id}}), {{loader}}, from {{file}}",
       "present": "kept already: nothing was written",
       "refused_one": "{{count, number}} jar refused",
       "refused_other": "{{count, number}} jars refused",
@@ -350,12 +398,16 @@
       "stopped": "The import was stopped before the jars were kept.",
       "tooMany": "At most {{max}} jars can be imported at once: choose fewer.",
       "dropTitle": "Some files were not imported",
-      "notJar_one": "{{names}} is not a .jar file: only Fabric mod jars can be imported.",
-      "notJar_other": "{{names}} are not .jar files: only Fabric mod jars can be imported.",
+      "notJar_one": "{{names}} is not a .jar file: only mod jars (Fabric or NeoForge) can be imported.",
+      "notJar_other": "{{names}} are not .jar files: only mod jars (Fabric or NeoForge) can be imported.",
       "noPath_one": "{{names}} is not a file of this computer: save it to a folder first, then import it.",
       "noPath_other": "{{names}} are not files of this computer: save them to a folder first, then import them.",
       "beyond_one": "{{count, number}} more jar was left out: one import takes {{max}} jars at most.",
-      "beyond_other": "{{count, number}} more jars were left out: one import takes {{max}} jars at most."
+      "beyond_other": "{{count, number}} more jars were left out: one import takes {{max}} jars at most.",
+      "otherLoader_one": "{{count, number}} mod kept is made for another loader than the mods of the list: it is not added, as a collection takes the mods of one loader. It stays kept for another collection.",
+      "otherLoader_other": "{{count, number}} mods kept are made for another loader than the mods of the list: they are not added, as a collection takes the mods of one loader. They stay kept for another collection.",
+      "notOffered_one": "{{count, number}} mod kept is made for a loader this version of Minecraft takes no mod of: it is not added. It stays kept for another collection.",
+      "notOffered_other": "{{count, number}} mods kept are made for a loader this version of Minecraft takes no mod of: they are not added. They stay kept for another collection."
     },
     "refusal": {
       "not-found": "{{file}} does not exist any more.",
@@ -367,22 +419,23 @@
       "too-large": "{{file}} is larger than a mod jar may be.",
       "corrupt": "{{file}} is damaged: its archive cannot be read to the end.",
       "no-mod-metadata": "{{file}} is not a mod: it has no fabric.mod.json, neoforge.mods.toml or mods.toml at its root.",
-      "invalid-mod-metadata": "The fabric.mod.json of {{file}} cannot be read.",
+      "invalid-mod-metadata": "The fabric.mod.json or neoforge.mods.toml of {{file}} cannot be read.",
       "loader-not-supported": {
-        "neoforge": "{{file}} is a NeoForge mod ({{modId}}): Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
-        "neoforge-unnamed": "{{file}} is a NeoForge mod: Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
-        "forge": "{{file}} is a Forge mod ({{modId}}): Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
-        "forge-unnamed": "{{file}} is a Forge mod: Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
-        "unknown": "{{file}} is made for another loader ({{modId}}): Cubefolio loads Fabric mods only for now.",
-        "unknown-unnamed": "{{file}} is made for another loader: Cubefolio loads Fabric mods only for now."
+        "neoforge": "{{file}} is a NeoForge mod ({{modId}}) that Cubefolio cannot keep.",
+        "neoforge-unnamed": "{{file}} is a NeoForge mod that Cubefolio cannot keep.",
+        "forge": "{{file}} is a Forge mod ({{modId}}): Cubefolio does not load Forge mods. If the mod has a NeoForge or Fabric version, import that one.",
+        "forge-unnamed": "{{file}} is a Forge mod: Cubefolio does not load Forge mods. If the mod has a NeoForge or Fabric version, import that one.",
+        "unknown": "{{file}} is made for another loader ({{modId}}): Cubefolio loads Fabric mods and NeoForge mods only.",
+        "unknown-unnamed": "{{file}} is made for another loader: Cubefolio loads Fabric mods and NeoForge mods only."
       },
-      "nested-jar": "A jar inside {{file}} that its fabric.mod.json lists is missing or cannot be read.",
+      "nested-jar": "A jar inside {{file}} that its metadata lists is missing or cannot be read.",
       "cancelled": "The import was stopped before {{file}} was read.",
-      "detail": "Detail: {{detail}}"
+      "detail": "Detail: {{detail}}",
+      "several-loaders": "{{file}} holds the descriptions of two loaders (fabric.mod.json and neoforge.mods.toml): which loader would start it is not for Cubefolio to choose, so it is refused. Import the jar made for one loader."
     },
     "checks": {
       "title": "Checks before a launch",
-      "sub": "What Cubefolio checks before it starts the game with these mods, with Fabric Loader's own rules. Nothing is launched to check.",
+      "sub": "What Cubefolio checks before it starts the game with these mods, with the loader's own rules (Fabric Loader, or NeoForge's FancyModLoader). Nothing is launched to check.",
       "draft": "Checks of the list as you changed it.",
       "checking": "Checking the list…",
       "failed": "The checks could not be run",
@@ -398,6 +451,7 @@
       "mod": "Mod",
       "file": "File",
       "expected": "Expected",
+      "emptyRange": "(an empty range: no version matches)",
       "found": "Found",
       "nothingFound": "Nothing in the list",
       "effect": "Effect on the images",
@@ -411,8 +465,16 @@
     },
     "check": {
       "mods-not-supported": {
-        "problem": "Minecraft {{minecraft}} takes no mod: its capture agent does not run Fabric Loader.",
-        "solution": "Remove the mods from this list, or use them in a collection of a version whose capture agent runs Fabric Loader (Minecraft 1.15 and later)."
+        "problem": "Minecraft {{minecraft}} takes no mod of this loader.",
+        "solution": "Remove the mods from this list, or use them in a collection of a version that takes them.",
+        "fabric": {
+          "problem": "Minecraft {{minecraft}} takes no Fabric mod: its capture agent does not run Fabric Loader.",
+          "solution": "Remove the mods from this list, or use them in a collection of a version whose capture agent runs Fabric Loader (Minecraft 1.15 and later)."
+        },
+        "neoforge": {
+          "problem": "Minecraft {{minecraft}} takes no NeoForge mod: it has no NeoForge capture agent.",
+          "solution": "Remove the mods from this list, or use them in a collection of a version that has a NeoForge capture agent (from Minecraft 1.20.6; Versions lists them)."
+        }
       },
       "mod-missing": {
         "problem": "{{name}} is no longer kept by Cubefolio: its jar is not among the mods kept.",
@@ -428,7 +490,11 @@
       },
       "duplicate-mod": {
         "problem": "The mod id {{subject}} is given twice, by {{name}} and by another jar, Fabric Loader or the capture agent: Fabric Loader refuses to start.",
-        "solution": "Keep a single jar that gives {{subject}}, and remove the others from the list."
+        "solution": "Keep a single jar that gives {{subject}}, and remove the others from the list.",
+        "neoforge": {
+          "problem": "The mod id {{subject}} is given twice, by {{name}} and by another jar or by NeoForge itself: NeoForge refuses to start.",
+          "solution": "Keep a single jar that gives {{subject}}, and remove the others from the list."
+        }
       },
       "missing-dependency": {
         "problem": "{{name}} needs {{subject}}, and no mod of the list gives it.",
@@ -444,7 +510,15 @@
       },
       "loader-version": {
         "problem": "{{name}} needs another version of Fabric Loader than the one the capture agent runs.",
-        "solution": "Import a version of {{name}} that accepts the Fabric Loader found, or remove it."
+        "solution": "Import a version of {{name}} that accepts the Fabric Loader found, or remove it.",
+        "neoforge": {
+          "problem": "{{name}} needs another version of NeoForge than the one the capture agent runs (see Expected and Found).",
+          "solution": "Import a version of {{name}} made for this NeoForge, or remove it. Cubefolio starts one NeoForge version for each version of Minecraft."
+        },
+        "language": {
+          "problem": "{{name}} needs another version of its language loader ({{subject}}) than the one this NeoForge gives (see Expected and Found).",
+          "solution": "Import a version of {{name}} made for Minecraft {{minecraft}} and its NeoForge, or remove it."
+        }
       },
       "java-version": {
         "problem": "{{name}} asks for another Java than the one Minecraft {{minecraft}} runs on.",
@@ -481,6 +555,30 @@
       "missing-suggested": {
         "problem": "{{name}} suggests {{subject}}, which the list does not hold.",
         "solution": "Nothing to do; add {{subject}} only if you want it."
+      },
+      "wrong-loader": {
+        "problem": "{{name}} is made for another loader than the other mods of this collection: a collection takes the mods of one loader.",
+        "solution": "Remove the mods of one loader from the list. To render with both sets, make another collection of Minecraft {{minecraft}} for the other mods.",
+        "fabric": {
+          "problem": "{{name}} is a Fabric mod, and the mods of this collection are NeoForge mods: a collection starts one loader, so the game cannot load them together.",
+          "solution": "Remove {{name}}, or remove the NeoForge mods to keep Fabric mods only. To render with both sets, make another collection of Minecraft {{minecraft}} for the Fabric mods."
+        },
+        "neoforge": {
+          "problem": "{{name}} is a NeoForge mod, and the mods of this collection are Fabric mods: a collection starts one loader, so the game cannot load them together.",
+          "solution": "Remove {{name}}, or remove the Fabric mods to keep NeoForge mods only. To render with both sets, make another collection of Minecraft {{minecraft}} for the NeoForge mods."
+        }
+      },
+      "incompatible": {
+        "problem": "{{name}} declares that it is incompatible with {{subject}} at the version in the list: NeoForge refuses to start.",
+        "solution": "Remove one of the two, or use versions of them that work together (see Expected)."
+      },
+      "discouraged": {
+        "problem": "{{name}} advises against {{subject}} at the version in the list: NeoForge warns and loads both.",
+        "solution": "Check the images of both mods, or keep one of them."
+      },
+      "dependency-cycle": {
+        "problem": "The load order the mods ask for goes round in a circle (see Found): NeoForge cannot sort them and refuses to start.",
+        "solution": "Remove one of the mods of the circle, or use versions of them whose order does not loop."
       }
     },
     "effect": {
@@ -493,7 +591,12 @@
     "problem": {
       "notSupported": "Minecraft {{version}} takes no mod: remove the mods from the list.",
       "missing": "{{name}} is no longer kept: remove it, or import its jar again.",
-      "tooMany": "A collection takes {{max}} mods at most."
+      "tooMany": "A collection takes {{max}} mods at most.",
+      "severalLoaders": "The list holds Fabric mods and NeoForge mods: a collection takes the mods of one loader. Remove the mods of one of them.",
+      "loaderNotOffered": {
+        "fabric": "Minecraft {{version}} takes no Fabric mod: remove them from the list.",
+        "neoforge": "Minecraft {{version}} takes no NeoForge mod: remove them from the list."
+      }
     },
     "save": {
       "changed": "The mods have changes that are not saved.",
@@ -503,6 +606,30 @@
       "undo": "Undo the changes to the mods",
       "problems": "To fix before saving",
       "checking": "The checks of the new list are running: saving waits for them."
+    },
+    "loaderBadge": {
+      "fabric": "Fabric",
+      "neoforge": "NeoForge"
+    },
+    "loaderMod": {
+      "fabric": "Fabric mod",
+      "neoforge": "NeoForge mod"
+    },
+    "dependencyType": {
+      "required": "required",
+      "optional": "optional",
+      "incompatible": "incompatible",
+      "discouraged": "discouraged"
+    },
+    "dependencySide": {
+      "BOTH": "client and server",
+      "CLIENT": "client only",
+      "SERVER": "server only, skipped by the client"
+    },
+    "dependencyOrdering": {
+      "NONE": "any order",
+      "BEFORE": "loads before it",
+      "AFTER": "loads after it"
     }
   },
   "elements": {

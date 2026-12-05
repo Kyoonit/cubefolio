@@ -8,12 +8,12 @@
 // logs folder. Every jar is made by the test (I-4), never downloaded.
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { modSourceId, type ModRef, type ResourcePackRef } from '@mas/contracts'
+import { modIdOf, modSourceId, type ModRef, type ResourcePackRef } from '@mas/contracts'
 import type { OperationSnapshot } from '@mas/contracts/ipc'
-import { environmentId, readCollectionManifest } from '@mas/core'
+import { environmentId, modGameOf, readCollectionManifest } from '@mas/core'
 import { buildStoredZip, encodeTestPng, iconImage } from '@mas/core/testing'
 import { expect, test } from 'vitest'
-import { gameEnvironment, modGameOf } from '../../../src/engine/backend.ts'
+import { gameEnvironment } from '../../../src/engine/backend.ts'
 import { ipcErrorOf } from '../../../src/engine/errors.ts'
 import { TEST_AGENT } from '../../../src/engine/testing/testBackend.ts'
 import { startTestEngine, type TestEngine } from './engineHarness.ts'
@@ -79,10 +79,11 @@ test('jars are imported as one operation, each kept or refused with its code, an
   const done = await importMods(engine, [ruby, neoforge, notAMod])
   expect(done.state).toBe('succeeded')
   const result = importedOf(done)
-  expect(result.imported.map((item) => [item.mod.fabric.id, item.alreadyPresent])).toEqual([['ruby_tools', false]])
+  expect(result.imported.map((item) => [modIdOf(item.mod), item.alreadyPresent])).toEqual([['ruby_tools', false]])
   expect(result.imported[0]?.mod.approvedAt).toBeNull()
   expect(result.refused.map((item) => [path.basename(item.file), item.code, item.loader])).toEqual([
-    ['backpacks.jar', 'loader-not-supported', 'neoforge'],
+    // Wave U6C (D-230): NeoForge jars are read now; this one lacks the fields FancyModLoader requires.
+    ['backpacks.jar', 'invalid-mod-metadata', null],
     ['library.jar', 'no-mod-metadata', null],
   ])
   // One operation outside any collection, its progress counted in files.
@@ -94,7 +95,7 @@ test('jars are imported as one operation, each kept or refused with its code, an
 
   // The same jar again: kept once.
   expect(importedOf(await importMods(engine, [ruby])).imported[0]?.alreadyPresent).toBe(true)
-  expect((await engine.call('mods.list', {})).mods.map((mod) => mod.fabric.id)).toEqual(['ruby_tools'])
+  expect((await engine.call('mods.list', {})).mods.map((mod) => modIdOf(mod))).toEqual(['ruby_tools'])
   expect((await engine.refusal('mods.import', { paths: ['relative.jar'] })).code).toBe('invalid-path')
 })
 
@@ -109,10 +110,13 @@ test('a vanilla and a packs-only collection take exactly the U6A path', { timeou
     family: 'fake',
     loader: { kind: 'fabric', version: '0.20.1' },
     java: 21,
+    // Wave U6C (D-228): the loader of the collection's mods and every loader the version offers.
+    modLoader: 'fabric',
+    loaders: [{ kind: 'fabric', family: 'fake', version: '0.20.1' }],
   })
   expect(view.mods).toEqual([])
   expect(view.modChecks).toEqual({ launchable: true, checks: [] })
-  expect(view.availableMods.map((mod) => mod.fabric.id)).toEqual(['ruby_tools'])
+  expect(view.availableMods.map((mod) => modIdOf(mod))).toEqual(['ruby_tools'])
 
   await engine.generateAndIntegrate('plain')
   const plain = engine.backend.preparations.at(-1)
@@ -181,7 +185,10 @@ test(
       mods: [ruby, pipes],
       confirm: true,
     })
-    expect(saved.mods.map((mod) => mod.record?.fabric.id)).toEqual(['copper_pipes', 'ruby_tools'])
+    expect(saved.mods.map((mod) => (mod.record === null ? null : modIdOf(mod.record)))).toEqual([
+      'copper_pipes',
+      'ruby_tools',
+    ])
     expect(saved.mods.every((mod) => mod.record?.approvedAt !== null)).toBe(true)
     const refused = await engine.refusal('collections.generate', { id: 'modded' })
     expect(refused.code).toBe('mod-checks')

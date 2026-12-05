@@ -91,6 +91,15 @@ function record(
   return ModRecordSchema.parse(value)
 }
 
+const NEOFORGE_METADATA = {
+  modLoader: 'javafml',
+  loaderVersion: '[1,)',
+  license: 'MIT',
+  mods: [{ modId: 'demo', version: '1.0.0', name: null, description: '', dependencies: [] }],
+  mixins: 0,
+  accessTransformers: 0,
+}
+
 const entry = (value: ModRecord): ModCheckEntry => ({ ref: { sha256: value.sha256, name: value.name }, record: value })
 
 function run(records: readonly (ModRecord | ModCheckEntry)[], game: ModGame = GAME) {
@@ -481,9 +490,14 @@ describe('describeModCheck', () => {
     const extra: ModCheck[] = [
       ...run([record('demo', { depends: { minecraft: ['*'] } })], { ...GAME, version: '20w14infinite' }).checks,
       ...run([record('demo')], { ...GAME, loader: null }).checks,
+      // Wave U6C: a NeoForge record among Fabric ones (the other new codes are NeoForge's: neoforgeChecks.test.ts).
+      ...run([{ ...record('demo'), loader: 'neoforge', neoforge: NEOFORGE_METADATA } as unknown as ModRecord]).checks,
     ]
     const all = [...result.checks, ...extra]
-    expect(new Set(all.map((check) => check.code))).toEqual(new Set(Object.keys(MOD_CHECK_RULES)))
+    const neoforgeOnly = ['incompatible', 'discouraged', 'dependency-cycle']
+    expect(new Set(all.map((check) => check.code))).toEqual(
+      new Set(Object.keys(MOD_CHECK_RULES).filter((code) => !neoforgeOnly.includes(code))),
+    )
     for (const check of all) {
       const text = sentence(check)
       expect(text.length).toBeGreaterThan(40)
@@ -494,9 +508,15 @@ describe('describeModCheck', () => {
 })
 
 describe('agentModIdOf', () => {
+  // Wave U6C: the neoforge-* agents declare their id in META-INF/neoforge.mods.toml and run no Fabric Loader.
+  const fabricFamilies = (adapters: string) =>
+    readdirSync(adapters, { withFileTypes: true }).filter(
+      (dirent) => dirent.isDirectory() && !dirent.name.startsWith('neoforge-'),
+    )
+
   it("gives the id each agent's own fabric.mod.json declares", () => {
     const adapters = join(REPO, 'agents', 'adapters')
-    const families = readdirSync(adapters, { withFileTypes: true }).filter((dirent) => dirent.isDirectory())
+    const families = fabricFamilies(adapters)
     expect(families.length).toBeGreaterThanOrEqual(14)
     for (const { name: family } of families) {
       const declared = JSON.parse(
@@ -508,9 +528,7 @@ describe('agentModIdOf', () => {
 
   it('every agent family runs Fabric Loader 0.20.1, whose bundled mods the checks know', () => {
     const adapters = join(REPO, 'agents', 'adapters')
-    for (const { name: family } of readdirSync(adapters, { withFileTypes: true }).filter((dirent) =>
-      dirent.isDirectory(),
-    )) {
+    for (const { name: family } of fabricFamilies(adapters)) {
       const properties = readFileSync(join(adapters, family, 'gradle.properties'), 'utf8')
       expect([family, /^loader_version=(.+)$/m.exec(properties)?.[1]?.trim()]).toEqual([family, '0.20.1'])
     }

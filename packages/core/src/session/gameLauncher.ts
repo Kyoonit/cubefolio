@@ -4,7 +4,7 @@
 // starts the watched process. The instance lock is held until the game exits.
 import { join } from 'node:path'
 import type { Logger } from '../platform/logger.ts'
-import { startGame as defaultStartGame } from '../minecraft/gameProcess.ts'
+import { startGame as defaultStartGame, type StartGameOptions } from '../minecraft/gameProcess.ts'
 import { offlinePlayer, type OfflinePlayer } from '../minecraft/offlineProfile.ts'
 import type {
   AgentChoice,
@@ -42,7 +42,7 @@ export interface GameLauncherOptions {
   readonly player?: OfflinePlayer
   readonly logger?: Logger
   /** For tests. */
-  readonly startGame?: (start: GameStart) => Promise<GameProcess>
+  readonly startGame?: (start: GameStart, options?: StartGameOptions) => Promise<GameProcess>
 }
 
 /** The -D properties of docs/AGENT_PROTOCOL.md, section 2. The token is never logged. */
@@ -68,9 +68,31 @@ export function loaderJvmArgs(loader: InstalledGame['loader']): string[] {
   return loader.kind === 'fabric' ? ['-Dfabric.noGui=true'] : []
 }
 
+/** The first NeoForge version whose FancyModLoader (12.0, 26.3.0.119) reads the variable CI. */
+const NEOFORGE_CI_FROM = [26, 3] as const
+
+/**
+ * Wave U6C (D-233): how a NeoForge launch is started. FancyModLoader has no property that ends a refused
+ * launch (no fml.headless, no exit-on-error: the early window is switched off in config/fml.toml by the
+ * instance manager), so startGame watches the game's log for FML's refusal and stops it
+ * (gameProcess.ts, `loader: 'neoforge'`). From FML 12 (NeoForge 26.3) the environment variable CI also
+ * makes FatalErrorReporting.reportFatalError print the error on stderr and exit 1 instead of opening a
+ * dialog (and DisplayWindow skip the early window); no other code of FML 3 to 12, NeoForge 20.6.144,
+ * 21.1.268, 21.10.64 and 26.3.0.119 or the 26.3 client reads CI, so it is set only from 26.3 on, where it was
+ * checked. Nothing for the other loaders: their launches stay as before.
+ */
+export function loaderStartOptions(loader: InstalledGame['loader']): StartGameOptions {
+  if (loader.kind !== 'neoforge') return {}
+  const [major = 0, minor = 0] = loader.version.split('.').map((part) => Number.parseInt(part, 10))
+  const [fromMajor, fromMinor] = NEOFORGE_CI_FROM
+  const readsCi = major > fromMajor || (major === fromMajor && minor >= fromMinor)
+  return { loader: 'neoforge', ...(readsCi ? { env: { CI: 'true' } } : {}) }
+}
+
 export function createGameLauncher(options: GameLauncherOptions): SessionLauncher {
   const { runtime, instances, agent, game, java, environment, logDir, logger } = options
-  const spawn = options.startGame ?? ((start: GameStart) => defaultStartGame(start))
+  const spawn =
+    options.startGame ?? ((start: GameStart, startOptions?: StartGameOptions) => defaultStartGame(start, startOptions))
 
   return {
     // A version declared partial renders only what its trial proved (D-158).
@@ -79,6 +101,8 @@ export function createGameLauncher(options: GameLauncherOptions): SessionLaunche
       const instance = await instances.prepare({
         gameVersion: game.gameVersion,
         family: agent.entry.family,
+        // Wave U6C: mods/ follows the agent's loader; the other launches ask exactly as before.
+        ...(game.loader.kind === 'neoforge' ? { loader: 'neoforge' as const } : {}),
         agentJar: agent.jarPath,
         ...(environment === undefined ? {} : { environment }),
       })
@@ -106,7 +130,11 @@ export function createGameLauncher(options: GameLauncherOptions): SessionLaunche
           ...(instance.graphicsBackend === undefined ? {} : { graphicsBackend: instance.graphicsBackend }),
           logFile,
         })
-        const process = await spawn({ launch, logFile, gameDir: instance.gameDir })
+        const startOptions = loaderStartOptions(game.loader)
+        const process =
+          Object.keys(startOptions).length === 0
+            ? await spawn({ launch, logFile, gameDir: instance.gameDir })
+            : await spawn({ launch, logFile, gameDir: instance.gameDir }, startOptions)
         void process.exited
           .then(() => instance.release())
           .catch((error: unknown) => {

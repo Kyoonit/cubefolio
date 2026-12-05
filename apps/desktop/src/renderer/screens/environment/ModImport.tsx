@@ -1,9 +1,10 @@
-// Import of Fabric mods (wave U6B, D-220): the system picker names several .jar files
-// (dialog.chooseMods), or the user drops them on the Mods part; the engine checks each jar as untrusted
-// input and keeps every Fabric mod by its SHA-256 (mods.import, a `mod-import` operation, followed here
-// with its progress). The result names each jar kept and each jar refused, with a sentence per refusal
-// (a NeoForge or Forge mod names its loader and its id). Nothing is ever downloaded (D-37).
-import { MAX_MOD_IMPORT_FILES, type ModImport as ModImportResult } from '@mas/contracts'
+// Import of mods (wave U6B, D-220): the system picker names several .jar files (dialog.chooseMods), or
+// the user drops them on the Mods part; the engine checks each jar as untrusted input and keeps every
+// Fabric mod, and since wave U6C every NeoForge mod (D-230), by its SHA-256 (mods.import, a `mod-import`
+// operation, followed here with its progress). The result names each jar kept with its loader and each
+// jar refused, with a sentence per refusal (a Forge mod names its loader and its id, D-229; a jar of two
+// loaders is refused `several-loaders`). Nothing is ever downloaded (D-37).
+import { MAX_MOD_IMPORT_FILES, type ModImport as ModImportResult, modIdOf, modVersionOf } from '@mas/contracts'
 import { type IpcError } from '@mas/contracts/ipc'
 import { FileUp } from 'lucide-react'
 import { type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
@@ -21,7 +22,15 @@ import { errorProps } from '../collections/errorProps.ts'
 import { formatList, formatNumber } from '../collections/format.ts'
 import { Banner } from '../collections/PageParts.tsx'
 import { envText } from './environmentLogic.ts'
-import { type DroppedFile, type DropSplit, isolated, refusalText, splitDropped } from './modsLogic.ts'
+import {
+  type DroppedFile,
+  type DropSplit,
+  type ImportOutcome,
+  importOutcomeLines,
+  isolated,
+  refusalText,
+  splitDropped,
+} from './modsLogic.ts'
 import './environment.css'
 
 export interface ModImporter {
@@ -30,8 +39,8 @@ export interface ModImporter {
   readonly count: number
   readonly operation: ReturnType<typeof selectOperation>
   readonly result: ModImportResult | null
-  /** Whether the mods kept were added to the list (null before an import ended). */
-  readonly added: boolean | null
+  /** What the import did to the list (null before an import ended). Wave U6C: why mods were not added. */
+  readonly outcome: ImportOutcome | null
   readonly refused: { readonly title: string; readonly error: IpcError } | null
   readonly dropped: DropSplit | null
   choose(): Promise<void>
@@ -40,15 +49,15 @@ export interface ModImporter {
 
 /**
  * The import of mods, shared by the button and the drop zone. `onImported` is told once per import
- * that ended with a result, and answers whether the mods kept were added to the list.
+ * that ended with a result, and answers what it added to the list.
  */
-export function useModImport(onImported: (result: ModImportResult) => boolean): ModImporter {
+export function useModImport(onImported: (result: ModImportResult) => ImportOutcome): ModImporter {
   const { t } = useTranslation('environment')
   const app = useAppState()
   const [choosing, setChoosing] = useState(false)
   const [operationId, setOperationId] = useState<string | null>(null)
   const [count, setCount] = useState(0)
-  const [added, setAdded] = useState<boolean | null>(null)
+  const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
   const [refused, setRefused] = useState<ModImporter['refused']>(null)
   const [dropped, setDropped] = useState<DropSplit | null>(null)
   const selectThis = useCallback(
@@ -65,7 +74,7 @@ export function useModImport(onImported: (result: ModImportResult) => boolean): 
   useEffect(() => {
     if (result === null || operationId === null || reported.current === operationId) return
     reported.current = operationId
-    setAdded(onImported(result))
+    setOutcome(onImported(result))
   }, [result, operationId, onImported])
 
   const start = async (paths: readonly string[]) => {
@@ -75,7 +84,7 @@ export function useModImport(onImported: (result: ModImportResult) => boolean): 
       return
     }
     setCount(paths.length)
-    setAdded(null)
+    setOutcome(null)
     setOperationId(started.value.operationId)
   }
 
@@ -85,7 +94,7 @@ export function useModImport(onImported: (result: ModImportResult) => boolean): 
     count,
     operation,
     result,
-    added,
+    outcome,
     refused,
     dropped,
     async choose() {
@@ -220,7 +229,7 @@ export function ModImportPanel({ importer }: { readonly importer: ModImporter })
           )}
         </Banner>
       )}
-      {result === null ? null : <ImportResult result={result} added={importer.added} />}
+      {result === null ? null : <ImportResult result={result} outcome={importer.outcome} />}
       {ended === null ? null : (
         <ErrorState
           size="inline"
@@ -244,7 +253,14 @@ export function ModImportPanel({ importer }: { readonly importer: ModImporter })
 }
 
 /** Each jar kept (or found kept already) and each jar refused, with why. */
-export function ImportResult({ result, added }: { readonly result: ModImportResult; readonly added: boolean | null }) {
+export function ImportResult({
+  result,
+  outcome,
+}: {
+  readonly result: ModImportResult
+  /** What the import did to the list; null: nothing to say of it. */
+  readonly outcome: ImportOutcome | null
+}) {
   const { t } = useTranslation('environment')
   const kept = result.imported
   return (
@@ -258,15 +274,18 @@ export function ImportResult({ result, added }: { readonly result: ModImportResu
                 <li key={mod.sha256}>
                   {t('mods.import.keptLine', {
                     name: isolated(mod.name),
-                    version: mod.fabric.version,
-                    id: mod.fabric.id,
+                    version: modVersionOf(mod),
+                    id: modIdOf(mod),
+                    loader: t(`mods.loaderMod.${mod.loader}`),
                     file: mod.fileName,
                   })}
                   {alreadyPresent ? ` (${t('mods.import.present')})` : null}
                 </li>
               ))}
             </ul>
-            {added === null ? null : <p>{t(added ? 'mods.import.addedToList' : 'mods.import.notAdded')}</p>}
+            {outcome === null
+              ? null
+              : importOutcomeLines(outcome).map((text) => <p key={text.key}>{envText(t, text)}</p>)}
           </>
         )}
         {result.refused.length === 0 ? null : (

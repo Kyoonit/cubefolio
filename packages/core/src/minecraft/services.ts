@@ -1,6 +1,7 @@
 // The minecraft/ modules put together over one data folder, for the command line and, later, the
 // application. Nothing here downloads by itself: it only wires the official downloader, the
 // version catalog, the agents, the store, the Java runtimes and the instances to their folders.
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createLogger, type Logger } from '../platform/logger.ts'
 import { DATA_SUBFOLDERS } from '../platform/paths.ts'
@@ -9,8 +10,9 @@ import { loadAgentCatalog, type AgentCatalog } from './agentCatalog.ts'
 import { createDownloader } from './download.ts'
 import { expectedFamily } from './families.ts'
 import { createInstanceManager } from './instanceManager.ts'
+import { installGame, readInstallStatus, type InstallerDeps } from './installer.ts'
 import { createJavaRuntimes } from './javaRuntimes.ts'
-import { createMinecraftRuntime } from './minecraftRuntime.ts'
+import { createInstallPlanner, createMinecraftRuntime } from './minecraftRuntime.ts'
 import type {
   CatalogSnapshot,
   CatalogVersion,
@@ -131,11 +133,12 @@ export async function createMinecraftServices(options: MinecraftServicesOptions)
   }
 
   const loaded = await loadAgentCatalog(options.agentsDir ?? defaultAgentsDir(), {
-    expectedFamily: (gameVersion) => (lastSnapshot === null ? null : expectedFamily(gameVersion, lastSnapshot)),
+    expectedFamily: (gameVersion, loader) =>
+      lastSnapshot === null ? null : expectedFamily(gameVersion, lastSnapshot, loader),
   })
   const agents: AgentCatalog = {
     ...loaded,
-    async choose(gameVersion) {
+    async choose(gameVersion, loader) {
       // The refusal names the family that would cover the version: read the catalog first when it
       // can be read (cache or network, never a game file). Its failure must not hide the refusal.
       if (lastSnapshot === null) {
@@ -143,7 +146,7 @@ export async function createMinecraftServices(options: MinecraftServicesOptions)
           logger.debug('catalog unavailable while choosing an agent', { gameVersion, error: String(error) })
         })
       }
-      return loaded.choose(gameVersion)
+      return loader === 'neoforge' ? loaded.choose(gameVersion, 'neoforge') : loaded.choose(gameVersion)
     },
   }
 
@@ -153,12 +156,33 @@ export async function createMinecraftServices(options: MinecraftServicesOptions)
     logger: logger.child('java'),
   })
   // Java is installed by prepareVersion (versionSetup.ts), not by install(): no javaRuntimes here.
-  const runtime = createMinecraftRuntime({
+  const base = createMinecraftRuntime({
     storeDir: folders.store,
     downloader,
     resolveVersion,
     logger: logger.child('runtime'),
   })
+  // Wave U6C (D-233): a NeoForge install runs the installer's processors with the version's Mojang
+  // Java runtime, so its installer gets the runtimes; Fabric and Ornithe keep the runtime above as is.
+  const neoforgeDeps: InstallerDeps = {
+    storeDir: path.resolve(folders.store),
+    downloader,
+    resolveVersion,
+    planner: createInstallPlanner(path.resolve(folders.store)),
+    logger: logger.child('runtime'),
+    javaRuntimes,
+  }
+  const runtime: MinecraftRuntime = {
+    ...base,
+    install: (gameVersion, loader, installOptions) =>
+      loader.kind === 'neoforge'
+        ? installGame(neoforgeDeps, gameVersion, loader, installOptions)
+        : base.install(gameVersion, loader, installOptions),
+    status: (gameVersion, loader) =>
+      loader.kind === 'neoforge'
+        ? readInstallStatus(neoforgeDeps, gameVersion, loader)
+        : base.status(gameVersion, loader),
+  }
   const instances = createInstanceManager({ dataDir: folders.dataDir, logger: logger.child('instances') })
 
   return {

@@ -5,7 +5,8 @@ import { type CollectionProfile } from '@mas/contracts'
 import { useEffect, useState } from 'react'
 import { useAppState } from '../../state/appStateContext.ts'
 
-export type CollectionEnvironment = Pick<CollectionProfile, 'resourcePacks' | 'mods'>
+// Wave U6C: `modLoader` names NeoForge mods (D-231), which the confirmations name.
+export type CollectionEnvironment = Pick<CollectionProfile, 'resourcePacks' | 'mods' | 'modLoader'>
 
 export function useCollectionEnvironment(collectionId: string | null): CollectionEnvironment | null {
   const { client } = useAppState()

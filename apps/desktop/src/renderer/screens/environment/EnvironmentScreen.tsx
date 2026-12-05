@@ -1,6 +1,7 @@
 // The environment of a collection (wave U6A, docs/MAJOR_UPDATE_PLAN.md section 6 "U6"): its game
 // version and what it allows (D-212 to D-214), the priority list of its resource packs and the packs
-// kept, its Fabric mods (wave U6B, D-219 to D-225), its rendering settings, the conflicts of its
+// kept, its mods (Fabric, wave U6B, D-219 to D-225; NeoForge, wave U6C, D-228 to D-231, with the loader
+// the collection launches), its rendering settings, the conflicts of its
 // integrated images (D-218), the classes of their elements (D-226) and the diagnostics (D-227). The
 // lists are edited here and saved only after a confirmation that says what changes (I-6, D-216), with
 // the warning before a mod's first launch (D-225); a frozen, staged or busy collection says why it
@@ -61,7 +62,11 @@ import { FirstLaunchWarning } from './ModChecks.tsx'
 import { type DraftChecks, ModsSection } from './ModsSection.tsx'
 import {
   addMods,
+  BLOCKED_IMPORT,
   type EnvironmentMod,
+  type ImportOutcome,
+  importedToAdd,
+  launchLine,
   modAddBlock,
   modRefsOf,
   modSaveProblems,
@@ -220,13 +225,19 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
       />
     )
 
-  // The mods kept by an import join the list when it can change (D-220); they stay kept otherwise.
-  const onImported = (result: ModImport): boolean => {
+  // The mods kept by an import join the list when it can change (D-220); they stay kept otherwise. Wave
+  // U6C (D-231): only those of the list's loader join it, one loader per collection.
+  const onImported = (result: ModImport): ImportOutcome => {
     reload()
     const records: ModRecord[] = result.imported.map((item) => item.mod)
-    if (records.length === 0 || modAddBlock(view, mods, lock) !== null) return false
-    editMods(addMods(mods, records))
-    return true
+    if (records.length === 0) return { added: false, blocked: false, otherLoader: 0, notOffered: 0 }
+    const block = modAddBlock(view, mods, lock)
+    // A version that takes no mod: none joins, each for its loader (not a list that cannot change).
+    if (block === 'not-supported') return { ...BLOCKED_IMPORT, blocked: false, notOffered: records.length }
+    if (block !== null) return BLOCKED_IMPORT
+    const { add, otherLoader, notOffered } = importedToAdd(view, mods, records)
+    if (add.length > 0) editMods(addMods(mods, add))
+    return { added: add.length > 0, blocked: false, otherLoader, notOffered }
   }
 
   const addKept = (record: ResourcePackRecord) => {
@@ -293,6 +304,8 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
             { id: 'kind', label: t('version.label.kind'), value: t(`collections:kind.${view.kind}`) },
             { id: 'format', label: t('version.label.format'), value: envText(t, versionFormatLine(view)) },
             { id: 'packs', label: t('version.label.packs'), value: envText(t, limitLine(view)) },
+            // Wave U6C (D-231): the game alone, Fabric Loader with Fabric mods, or NeoForge with NeoForge mods.
+            { id: 'launch', label: t('version.label.launch'), value: envText(t, launchLine(view)) },
           ]}
         />
         <div className="mas-page__actions">

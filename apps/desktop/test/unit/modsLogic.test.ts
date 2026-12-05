@@ -4,12 +4,16 @@
 // import (D-220), and the confirmation with the warning before the first launch of a mod (D-225).
 import {
   type EnvironmentView,
+  type FabricModRecord,
   MAX_MOD_IMPORT_FILES,
   MOD_CHECK_RULES,
   type ModCheck,
   type ModCheckCode,
   type ModImportRefusal,
+  modIdOf,
   type ModRecord,
+  modRecordFormatVersion,
+  type NeoForgeModRecord,
 } from '@mas/contracts'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -22,11 +26,20 @@ import {
   addMods,
   availableModsOf,
   checkText,
+  checkVariant,
   elementNamespaces,
   type EnvironmentMod,
   fileName,
   groupChecks,
+  importedToAdd,
+  importOutcomeLines,
+  versionRangeLine,
   isolated,
+  keptModAddable,
+  keptModNote,
+  launchLine,
+  listLoader,
+  loadersOf,
   modAddBlock,
   modNamespaces,
   modOfRecord,
@@ -41,6 +54,7 @@ import {
   removeMod,
   sameModSet,
   splitDropped,
+  takesMods,
   unapprovedMods,
 } from '../../src/renderer/screens/environment/modsLogic.ts'
 
@@ -49,9 +63,9 @@ const sha = (digit: string): string => digit.repeat(64)
 function record(
   digit: string,
   id: string,
-  patch: Partial<ModRecord> = {},
+  patch: Partial<FabricModRecord> = {},
   importedAt = '2026-12-01T10:00:00.000Z',
-): ModRecord {
+): FabricModRecord {
   return {
     format: 'mas.mod',
     formatVersion: '1.0',
@@ -113,6 +127,8 @@ const SUPPORT: EnvironmentView['modSupport'] = {
   family: 'fabric-26',
   loader: { kind: 'fabric', version: '0.20.1' },
   java: 25,
+  modLoader: 'fabric',
+  loaders: [{ kind: 'fabric', family: 'fabric-26', version: '0.20.1' }],
 }
 
 function view(patch: Partial<EnvironmentView> = {}): EnvironmentView {
@@ -163,7 +179,8 @@ function check(code: ModCheckCode, patch: Partial<ModCheck> = {}): ModCheck {
   }
 }
 
-const ids = (mods: readonly EnvironmentMod[]): string[] => mods.map((item) => item.record?.fabric.id ?? item.ref.name)
+const ids = (mods: readonly EnvironmentMod[]): string[] =>
+  mods.map((item) => (item.record === null ? item.ref.name : modIdOf(item.record)))
 
 describe('the draft set of mods', () => {
   it('is a set sorted by mod id: adding twice keeps one, removing leaves the others', () => {
@@ -188,13 +205,15 @@ describe('the draft set of mods', () => {
 
   it('offers the mods kept that the draft lacks, the saved ones removed included, newest first', () => {
     const draft = [mod(API)]
-    expect(availableModsOf(view(), draft).map((item) => item.fabric.id)).toEqual(['copperpipes', 'rubytools'])
+    expect(availableModsOf(view(), draft).map(modIdOf)).toEqual(['copperpipes', 'rubytools'])
     expect(availableModsOf(view(), [...draft, mod(RUBY), mod(PIPES)])).toEqual([])
   })
 
   it('says why no mod can be added: locked, not supported, full', () => {
     expect(modAddBlock(view(), [], 'frozen')).toBe('locked')
-    expect(modAddBlock(view({ modSupport: { ...SUPPORT, supported: false } }), [], null)).toBe('not-supported')
+    expect(modAddBlock(view({ modSupport: { ...SUPPORT, supported: false, loaders: [] } }), [], null)).toBe(
+      'not-supported',
+    )
     expect(modAddBlock(view(), [], null)).toBeNull()
   })
 })
@@ -241,7 +260,7 @@ describe('what environment.set carries (D-219, D-225)', () => {
   })
 
   it('never carries mods for a version that takes none, unless the list is emptied', () => {
-    const none = view({ modSupport: { ...SUPPORT, supported: false }, mods: [] })
+    const none = view({ modSupport: { ...SUPPORT, supported: false, loaders: [] }, mods: [] })
     expect(modsRequest(none, null)).toBeUndefined()
     expect(modsRequest(none, [])).toEqual([])
   })
@@ -258,10 +277,9 @@ describe('why a list of mods cannot be saved (environment.set refuses mods-not-s
     expect(modSaveProblems(view(), [mod(API), missing]).map((line) => [line.key, line.values])).toEqual([
       ['mods.problem.missing', { name: 'Gone' }],
     ])
-    expect(modSaveProblems(view({ modSupport: { ...SUPPORT, supported: false } }), [mod(API)])[0]?.key).toBe(
-      'mods.problem.notSupported',
-    )
-    expect(modSaveProblems(view({ modSupport: { ...SUPPORT, supported: false } }), [])).toEqual([])
+    const none = view({ modSupport: { ...SUPPORT, supported: false, loaders: [] } })
+    expect(modSaveProblems(none, [mod(API)])[0]?.key).toBe('mods.problem.notSupported')
+    expect(modSaveProblems(none, [])).toEqual([])
   })
 
   it('lets a list be saved while a dependency is still to import: the checks say the generation is refused', () => {
@@ -315,10 +333,14 @@ describe('the checks (D-222)', () => {
 })
 
 describe('the mod support of the version', () => {
-  it('names the loader and the Java of a version on Fabric Loader', () => {
+  it('names the loaders, the loader of the list and the Java of a version on Fabric Loader', () => {
     const lines = modSupportLines(view())
     expect(lines.reason).toBeNull()
-    expect(lines.loader).toEqual({ key: 'mods.support.loader', values: { version: '0.20.1' } })
+    expect(lines.loaders).toEqual([
+      { key: 'mods.support.offer.fabric', values: { version: '0.20.1', family: 'fabric-26' } },
+    ])
+    expect(lines.modLoader?.key).toBe('mods.support.modLoader.fabric')
+    expect(modSupportLines(view(), []).modLoader?.key).toBe('mods.support.modLoader.only.fabric')
     expect(lines.java).toEqual({ key: 'mods.support.java', values: { java: 25, version: '26.2' } })
     expect(modSupportLines(view({ modSupport: { ...SUPPORT, java: null } })).java?.key).toBe('mods.support.javaUnknown')
   })
@@ -331,13 +353,17 @@ describe('the mod support of the version', () => {
         family: 'legacy-1.9-1.12',
         loader: { kind: 'ornithe', version: '0.20.1' },
         java: 8,
+        modLoader: 'fabric',
+        loaders: [],
       },
     })
     expect(modSupportLines(ornithe).reason).toEqual({
       key: 'mods.support.ornithe',
       values: { version: '1.12.2', family: 'legacy-1.9-1.12' },
     })
-    const none = view({ modSupport: { supported: false, family: null, loader: null, java: null } })
+    const none = view({
+      modSupport: { supported: false, family: null, loader: null, java: null, modLoader: 'fabric', loaders: [] },
+    })
     expect(modSupportLines(none).reason?.key).toBe('mods.support.noAgent')
   })
 })
@@ -469,5 +495,257 @@ describe('the classes of the elements (D-226)', () => {
       { origin: 'environment', count: 0 },
       { origin: 'not-renderable', count: 2 },
     ])
+  })
+})
+
+// ---------------------------------------------------------------------------------------------
+// Wave U6C: NeoForge mods (D-228 to D-231)
+
+function neoRecord(digit: string, id: string, patch: Partial<NeoForgeModRecord> = {}): NeoForgeModRecord {
+  return {
+    format: 'mas.mod',
+    formatVersion: modRecordFormatVersion('neoforge'),
+    sha256: sha(digit),
+    fileName: `${id}-neoforge-1.0.jar`,
+    name: `Neo ${id}`,
+    importedAt: '2026-12-04T10:00:00.000Z',
+    bytes: 1000,
+    files: 10,
+    loader: 'neoforge',
+    neoforge: {
+      modLoader: 'javafml',
+      loaderVersion: '[1,)',
+      license: null,
+      mods: [{ modId: id, version: '2.0.1', name: `Neo ${id}`, description: '', dependencies: [] }],
+      mixins: 0,
+      accessTransformers: 0,
+    },
+    nested: [],
+    classVersion: null,
+    assetNamespaces: [],
+    approvedAt: '2026-12-04T10:05:00.000Z',
+    ...patch,
+  }
+}
+
+const GOLEMS = neoRecord('1', 'coppergolems')
+const GLOW = neoRecord('2', 'glowlib', { approvedAt: null })
+const BOTH: EnvironmentView['modSupport'] = {
+  ...SUPPORT,
+  loaders: [
+    { kind: 'fabric', family: 'fabric-1.21.5-1.21.11', version: '0.17.3' },
+    { kind: 'neoforge', family: 'neoforge-1.21.5-1.21.11', version: '21.11.48' },
+  ],
+}
+const NEO: EnvironmentView['modSupport'] = {
+  supported: true,
+  family: 'neoforge-1.21.5-1.21.11',
+  loader: { kind: 'neoforge', version: '21.11.48' },
+  java: 21,
+  modLoader: 'neoforge',
+  loaders: BOTH.loaders,
+}
+const neoView = (patch: Partial<EnvironmentView> = {}): EnvironmentView =>
+  view({ minecraftVersion: '1.21.11', modSupport: NEO, mods: [mod(GOLEMS)], availableMods: [GLOW, RUBY], ...patch })
+
+describe('the loaders of a version and of a list (wave U6C, D-228, D-231)', () => {
+  it('names the id and version of a NeoForge mod from its first [[mods]] entry, and its loader', () => {
+    expect(ids(addMods([mod(RUBY)], [GOLEMS, GLOW]))).toEqual(['coppergolems', 'glowlib', 'rubytools'])
+    expect(loadersOf([mod(RUBY), mod(GOLEMS), mod(API)])).toEqual(['fabric', 'neoforge'])
+    expect(loadersOf([])).toEqual([])
+    expect(listLoader(neoView(), [mod(GLOW)])).toBe('neoforge')
+    // An empty or mixed list keeps the collection's loader.
+    expect(listLoader(view(), [])).toBe('fabric')
+    expect(listLoader(neoView(), [mod(RUBY), mod(GLOW)])).toBe('neoforge')
+  })
+
+  it('takes mods when the version offers a loader, even when the collection loader is not offered', () => {
+    expect(takesMods(view({ modSupport: { ...SUPPORT, supported: false, loaders: [] } }))).toBe(false)
+    const neoOnly = { ...NEO, supported: false, modLoader: 'fabric' as const, loaders: [NEO.loaders[1]!] }
+    expect(takesMods(view({ modSupport: neoOnly }))).toBe(true)
+    expect(modAddBlock(view({ modSupport: neoOnly, mods: [] }), [], null)).toBeNull()
+  })
+
+  it('lists both loaders of 1.21.11 and the loader of the list, or that the first mod decides', () => {
+    const lines = modSupportLines(neoView())
+    expect(lines.loaders.map((item) => [item.key, item.values['version']])).toEqual([
+      ['mods.support.offer.fabric', '0.17.3'],
+      ['mods.support.offer.neoforge', '21.11.48'],
+    ])
+    expect(lines.modLoader?.key).toBe('mods.support.modLoader.neoforge')
+    expect(modSupportLines(neoView(), []).modLoader?.key).toBe('mods.support.modLoader.none')
+    expect(modSupportLines(neoView(), [mod(GOLEMS), mod(RUBY)]).modLoader?.key).toBe('mods.support.modLoader.several')
+  })
+
+  it('says what the collection launches: the game alone, Fabric Loader x, NeoForge x', () => {
+    expect(launchLine(view({ mods: [] })).key).toBe('version.launch.game')
+    expect(launchLine(view())).toEqual({ key: 'version.launch.fabric', values: { version: '0.20.1' } })
+    expect(launchLine(neoView())).toEqual({ key: 'version.launch.neoforge', values: { version: '21.11.48' } })
+    const lost = neoView({ modSupport: { ...NEO, supported: false, loader: null, loaders: [] } })
+    expect(launchLine(lost)).toEqual({ key: 'version.launch.notOffered.neoforge', values: { version: '1.21.11' } })
+  })
+})
+
+describe('one loader per collection (wave U6C, D-231)', () => {
+  it('refuses to save mods of both loaders, and mods of a loader the version does not launch', () => {
+    expect(modSaveProblems(neoView(), [mod(GOLEMS), mod(RUBY)]).map((item) => item.key)).toEqual([
+      'mods.problem.severalLoaders',
+    ])
+    expect(modSaveProblems(view(), [mod(GOLEMS)]).map((item) => [item.key, item.values])).toEqual([
+      ['mods.problem.loaderNotOffered.neoforge', { version: '26.2' }],
+    ])
+    expect(modSaveProblems(neoView(), [mod(GOLEMS), mod(GLOW)])).toEqual([])
+    expect(modSaveProblems(view({ modSupport: BOTH }), [mod(GOLEMS)])).toEqual([])
+  })
+
+  it('says beside a kept mod that it is of the other loader, or that the version does not launch it', () => {
+    expect(keptModNote(neoView(), [mod(GOLEMS)], RUBY)?.key).toBe('mods.kept.otherLoader.fabric')
+    expect(keptModNote(neoView(), [mod(GOLEMS)], GLOW)).toBeNull()
+    expect(keptModNote(neoView(), [], RUBY)).toBeNull()
+    expect(keptModNote(view(), [mod(RUBY)], GOLEMS)).toEqual({
+      key: 'mods.kept.loaderNotOffered.neoforge',
+      values: { version: '26.2' },
+    })
+    expect(keptModAddable(view(), GOLEMS)).toBe(false)
+    expect(keptModAddable(neoView(), RUBY)).toBe(true)
+  })
+
+  it('adds the mods of the list loader after an import, and counts the others', () => {
+    expect(importedToAdd(neoView(), [mod(GOLEMS)], [GLOW, RUBY])).toEqual({
+      add: [GLOW],
+      otherLoader: 1,
+      notOffered: 0,
+    })
+    // An empty list takes the loader of the first mod the version launches.
+    expect(importedToAdd(neoView({ mods: [] }), [], [RUBY, GLOW, API])).toEqual({
+      add: [RUBY, API],
+      otherLoader: 1,
+      notOffered: 0,
+    })
+    // A mod whose loader the version does not launch is counted apart: no list loader refuses it.
+    expect(importedToAdd(view(), [], [GOLEMS, RUBY])).toEqual({ add: [RUBY], otherLoader: 0, notOffered: 1 })
+    expect(importedToAdd(view(), [], [GOLEMS])).toEqual({ add: [], otherLoader: 0, notOffered: 1 })
+  })
+
+  it('tells an empty range as matching no version, a blank one as any (Maven ranges, review U6C)', () => {
+    expect(versionRangeLine('')?.key).toBe('mods.detail.noVersion')
+    expect(versionRangeLine(' ')?.key).toBe('mods.detail.anyVersion')
+    expect(versionRangeLine('[21.1,)')).toBeNull()
+  })
+
+  it('says the list cannot change only when the import found it locked (review U6C)', () => {
+    const keys = (outcome: Parameters<typeof importOutcomeLines>[0]) => importOutcomeLines(outcome).map((l) => l.key)
+    expect(keys({ added: true, blocked: false, otherLoader: 0, notOffered: 0 })).toEqual(['mods.import.addedToList'])
+    expect(keys({ added: false, blocked: true, otherLoader: 0, notOffered: 0 })).toEqual(['mods.import.notAdded'])
+    // A mod of the other loader only: the list could change, it just does not take that mod.
+    expect(keys({ added: false, blocked: false, otherLoader: 1, notOffered: 0 })).toEqual(['mods.import.otherLoader'])
+    expect(keys({ added: true, blocked: false, otherLoader: 1, notOffered: 2 })).toEqual([
+      'mods.import.addedToList',
+      'mods.import.otherLoader',
+      'mods.import.notOffered',
+    ])
+    expect(importOutcomeLines({ added: false, blocked: false, otherLoader: 0, notOffered: 2 })).toEqual([
+      { key: 'mods.import.notOffered', values: { count: 2 } },
+    ])
+    expect(keys({ added: false, blocked: false, otherLoader: 0, notOffered: 0 })).toEqual([])
+  })
+
+  it('names the loader in the confirmation when the save gives the collection its first or other mods', () => {
+    const first = neoView({ revision: 0, mods: [] })
+    const confirmation = confirmationOf(first, [], { draft: [mod(GOLEMS), mod(GLOW)], checks: [] })
+    expect(confirmation.affects[0]).toEqual({ key: 'confirm.modLoader.neoforge', values: { version: '21.11.48' } })
+    // The D-225 warning, word for word as for Fabric mods.
+    expect(confirmation.warning?.map((line) => line.key)).toEqual([
+      'confirm.warning.title',
+      'confirm.warning.code',
+      'confirm.warning.sandbox',
+      'confirm.warning.trust',
+    ])
+    expect(
+      confirmationOf(neoView(), [], { draft: [mod(GOLEMS), mod(GLOW)], checks: [] }).affects.map((l) => l.key),
+    ).not.toContain('confirm.modLoader.neoforge')
+  })
+})
+
+describe('the NeoForge checks and refusals in words (wave U6C, D-229 to D-231)', () => {
+  it('chooses the sentences that name the loader', () => {
+    expect(checkVariant(check('mods-not-supported', { mod: null }), 'neoforge')).toBe('neoforge')
+    expect(checkVariant(check('loader-version', { subject: 'neoforge' }), 'neoforge')).toBe('neoforge')
+    expect(checkVariant(check('loader-version', { subject: 'javafml' }), 'neoforge')).toBe('language')
+    expect(checkVariant(check('loader-version', { subject: 'fabricloader' }), 'fabric')).toBeNull()
+    expect(checkVariant(check('duplicate-mod'), 'neoforge')).toBe('neoforge')
+    expect(checkVariant(check('wrong-loader', { subject: 'fabric', expected: 'neoforge' }), 'neoforge')).toBe('fabric')
+    expect(checkVariant(check('incompatible'), 'neoforge')).toBeNull()
+    const text = checkText(check('wrong-loader', { subject: 'fabric', expected: 'neoforge' }), view(), 'neoforge')
+    expect([text.problem.key, text.solution.key, text.effect.key]).toEqual([
+      'mods.check.wrong-loader.fabric.problem',
+      'mods.check.wrong-loader.fabric.solution',
+      'mods.effect.no-launch',
+    ])
+    expect(checkText(check('dependency-cycle', { found: 'a → b → a' }), view(), 'neoforge').found).toBe('a → b → a')
+  })
+
+  it('tells the loaders of a wrong-loader check in words, the mod found and the list expected (trial R)', () => {
+    const text = checkText(
+      check('wrong-loader', { subject: 'fabric', expected: 'neoforge', found: 'fabric' }),
+      view(),
+      'neoforge',
+    )
+    expect(text.expectedWords).toEqual({ key: 'mods.loaderMod.neoforge', values: {} })
+    expect(text.foundWords).toEqual({ key: 'mods.loaderMod.fabric', values: {} })
+    // From a core that left `found` out: the mod's loader is its subject.
+    const older = checkText(check('wrong-loader', { subject: 'neoforge', expected: 'fabric' }), view(), 'fabric')
+    expect(older.foundWords).toEqual({ key: 'mods.loaderMod.neoforge', values: {} })
+    const cycle = checkText(check('dependency-cycle', { found: 'a → a' }), view(), 'neoforge')
+    expect([cycle.expectedWords, cycle.foundWords]).toEqual([null, null])
+  })
+
+  it('says that an empty NeoForge range (core\'s expected `""`) matches no version', () => {
+    const empty = checkText(check('dependency-version', { expected: '""', found: '1.0.0' }), view(), 'neoforge')
+    expect(empty.expected).toBe('""')
+    expect(empty.expectedNote?.key).toBe('mods.checks.emptyRange')
+    expect(checkText(check('dependency-version', { expected: '[1,)' }), view(), 'neoforge').expectedNote).toBeNull()
+    // A Fabric predicate is never a Maven range.
+    expect(checkText(check('dependency-version', { expected: '""' }), view(), 'fabric').expectedNote).toBeNull()
+  })
+
+  it('has every variant sentence, and the new codes say what to do', () => {
+    type Sentences = { problem: string; solution: string }
+    const words = JSON.parse(
+      readFileSync(new URL('../../src/renderer/i18n/locales/en/environment.json', import.meta.url), 'utf8'),
+    ) as { mods: { check: Record<string, Sentences & Record<string, Sentences>> } }
+    const variants: [string, string][] = [
+      ['mods-not-supported', 'fabric'],
+      ['mods-not-supported', 'neoforge'],
+      ['duplicate-mod', 'neoforge'],
+      ['loader-version', 'neoforge'],
+      ['loader-version', 'language'],
+      ['wrong-loader', 'fabric'],
+      ['wrong-loader', 'neoforge'],
+    ]
+    for (const [code, variant] of variants) {
+      expect(typeof words.mods.check[code]?.[variant]?.problem, `${code}.${variant}`).toBe('string')
+      expect(typeof words.mods.check[code]?.[variant]?.solution, `${code}.${variant}`).toBe('string')
+    }
+    // One loader per collection: the solution says to remove the others or make another collection.
+    expect(words.mods.check['wrong-loader']?.['neoforge']?.solution).toMatch(/Remove .*another collection/)
+  })
+
+  it('says a Forge mod and a jar of two loaders', () => {
+    const refusal = (patch: Partial<ModImportRefusal>): ModImportRefusal => ({
+      file: 'D:\\Mods\\x.jar',
+      code: 'loader-not-supported',
+      message: 'refused',
+      loader: 'forge',
+      modId: 'ironchests',
+      detail: null,
+      ...patch,
+    })
+    expect(refusalText(refusal({})).line).toEqual({
+      key: 'mods.refusal.loader-not-supported.forge',
+      values: { file: 'x.jar', modId: 'ironchests' },
+    })
+    const both = refusalText(refusal({ code: 'several-loaders', loader: null, detail: 'fabric.mod.json' }))
+    expect([both.line.key, both.detail]).toEqual(['mods.refusal.several-loaders', 'fabric.mod.json'])
   })
 })

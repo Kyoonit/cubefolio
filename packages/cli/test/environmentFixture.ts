@@ -16,6 +16,7 @@ import {
   type GameLauncherOptions,
   type MinecraftServices,
   type PreparedVersion,
+  type SessionLauncher,
 } from '@mas/core'
 import { buildStoredZip, createFakeGame, fakeEntry, syntheticClientJarFiles } from '@mas/core/testing'
 import { run } from '../src/cli.ts'
@@ -33,6 +34,11 @@ export const LOADER_VERSION = '0.20.1'
 export const JAVA_MAJOR = 21
 /** A version whose agent runs Ornithe: it takes no Fabric mod. */
 export const ORNITHE_VERSION = '1.8.9'
+/** Wave U6C: the NeoForge agent of VERSION (FixtureOptions `neoforge`), its family and NeoForge release. */
+export const NEOFORGE_FAMILY = 'neoforge-1.21.2-1.21.4'
+export const NEOFORGE_VERSION = '21.4.161'
+/** The NeoForge agent's jar as prepareVersion names it: its file name is the agent's name in mods/. */
+export const NEOFORGE_AGENT_FILE = 'mas-agent-neoforge-1.21.2-1.21.4.jar'
 
 const FAST_TIMEOUTS = { helloMs: 2000, readyMs: 2000, heartbeatSilenceMs: 1000, stopMs: 500 }
 
@@ -48,6 +54,8 @@ export interface CliFixture {
   readonly dataDir: string
   /** Every game the command line asked for, with its options (environment included). */
   readonly launched: GameLauncherOptions[]
+  /** Wave U6C: every prepareVersion call, with the loader asked for (undefined: the version's own agent). */
+  readonly prepared: { readonly version: string; readonly loader: string | undefined }[]
   /** Runs `mas <args>` with the fixture's folders (MAS_DATA_DIR, MAS_CONFIG_DIR, MAS_LIBRARY_DIR). */
   mas(...args: string[]): Promise<Run>
   /** A folder holding a pack: pack.mcmeta of `packFormat` and `files`. */
@@ -80,6 +88,13 @@ export interface FixtureOptions {
    * U6B): the game is launched with them, then the fake agent's `fake` is refused (`agent-mismatch`).
    */
   readonly preparedFamily?: string
+  /**
+   * Wave U6C: VERSION also has a NeoForge agent (NEOFORGE_FAMILY) in agents.json, which
+   * `prepareVersion(…, { loader: 'neoforge' })` gives.
+   */
+  readonly neoforge?: boolean
+  /** Wave U6C: the launcher of the games instead of the fake agent's (a loader that refuses the launch). */
+  readonly launcher?: (options: GameLauncherOptions) => SessionLauncher
 }
 
 const mcmeta = (packFormat: number) => JSON.stringify({ pack: { pack_format: packFormat, description: 'A test pack' } })
@@ -111,6 +126,15 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
     agents: [
       { gameVersions: [VERSION, '1.21.5'], family: AGENT_FAMILY, loader: { kind: 'fabric', version: LOADER_VERSION } },
       { gameVersions: [ORNITHE_VERSION], family: 'legacy-1.8', loader: { kind: 'ornithe', version: LOADER_VERSION } },
+      ...(options.neoforge === true
+        ? [
+            {
+              gameVersions: [VERSION],
+              family: NEOFORGE_FAMILY,
+              loader: { kind: 'neoforge', version: NEOFORGE_VERSION },
+            },
+          ]
+        : []),
     ],
   }
   const services = {
@@ -122,16 +146,26 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
       load: () => Promise.reject(new Error('no catalog in the tests')),
     },
   } as unknown as MinecraftServices
-  const prepared = (version: string) =>
+  const preparedCalls: { version: string; loader: string | undefined }[] = []
+  const prepared = (version: string, loader: string | undefined) =>
     ({
       game: { gameVersion: version, profileId: `fake-${version}`, javaMajor: JAVA_MAJOR },
       agent: {
-        entry: {
-          family: version === ORNITHE_VERSION ? 'legacy-1.8' : (options.preparedFamily ?? 'fake'),
-          loader: { kind: version === ORNITHE_VERSION ? 'ornithe' : 'fabric', version: LOADER_VERSION },
-          agentVersion: '0.0.0',
-          renderRevision: 0,
-        },
+        entry:
+          loader === 'neoforge'
+            ? {
+                family: NEOFORGE_FAMILY,
+                loader: { kind: 'neoforge', version: NEOFORGE_VERSION },
+                agentVersion: '0.0.0',
+                renderRevision: 0,
+              }
+            : {
+                family: version === ORNITHE_VERSION ? 'legacy-1.8' : (options.preparedFamily ?? 'fake'),
+                loader: { kind: version === ORNITHE_VERSION ? 'ornithe' : 'fabric', version: LOADER_VERSION },
+                agentVersion: '0.0.0',
+                renderRevision: 0,
+              },
+        jarPath: path.join(parent, 'agents', loader === 'neoforge' ? NEOFORGE_AGENT_FILE : 'mas-agent.jar'),
       },
       java: { component: 'fake', version: '0' },
       durationMs: 0,
@@ -145,9 +179,13 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
       cwd: sources,
     }),
     createServices: () => Promise.resolve(services),
-    prepareVersion: (_services, version) => Promise.resolve(prepared(version)),
-    createLauncher: (options) => {
-      launched.push(options)
+    prepareVersion: (_services, version, prepareOptions) => {
+      preparedCalls.push({ version, loader: prepareOptions?.loader })
+      return Promise.resolve(prepared(version, prepareOptions?.loader))
+    },
+    createLauncher: (launcherOptions) => {
+      launched.push(launcherOptions)
+      if (options.launcher !== undefined) return options.launcher(launcherOptions)
       return createFakeGame({
         heartbeatMs: 20,
         agent: {
@@ -197,6 +235,7 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
     root,
     dataDir,
     launched,
+    prepared: preparedCalls,
     mas,
     async packFolder(name, packFormat, extra = {}) {
       const dir = path.join(sources, name)

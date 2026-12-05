@@ -8,6 +8,8 @@
 //   generated       drawn by code (entity portraits, tints, special renderers);
 //   in-files        its own files describe it.
 // The element's own mod is the one whose namespace it is (`minecraft`: the game). Nothing is written.
+// Wave U6C (D-226 with NeoForge records): a NeoForge jar owns every `[[mods]]` modId of its
+// neoforge.mods.toml, then the modIds of its Jar-in-Jar mods, then its asset namespaces.
 import {
   type AssetIndex,
   type CollectionManifest,
@@ -77,9 +79,27 @@ export function missingFileReason(reason: string | null): boolean {
   )
 }
 
-/** The ids a mod claims as namespaces: its id, the ids it provides, those of its Fabric nested jars. */
+/**
+ * The ids that are a mod's own namespaces: its id (Fabric); every `[[mods]]` modId of its
+ * neoforge.mods.toml (NeoForge, wave U6C: each is a mod of that jar, D-226).
+ */
+function ownIds(record: ModRecord): Set<string> {
+  return new Set(record.loader === 'fabric' ? [record.fabric.id] : record.neoforge.mods.map((entry) => entry.modId))
+}
+
+/**
+ * The ids a mod claims as namespaces: its own, the ids it provides, those of its Fabric nested jars; for
+ * a NeoForge mod (wave U6C), those of its Jar-in-Jar mods (a nested library claims none).
+ */
 function claimedIds(record: ModRecord): Set<string> {
-  const names = new Set<string>([record.fabric.id, ...record.fabric.provides])
+  const names = ownIds(record)
+  if (record.loader === 'neoforge') {
+    for (const nested of record.nested) {
+      for (const entry of nested.neoforge?.mods ?? []) names.add(entry.modId)
+    }
+    return names
+  }
+  for (const id of record.fabric.provides) names.add(id)
   for (const nested of record.nested) {
     if (nested.fabric === null) continue
     names.add(nested.fabric.id)
@@ -107,13 +127,14 @@ export function modNamespaces(
 
 /**
  * The mod a namespace belongs to, null for the game's (`minecraft`) or a namespace no mod claims. When
- * several mods claim it: the one whose own id it is, then one that provides it or nests a mod of that
+ * several mods claim it: the one whose own id it is (a NeoForge jar: any of its `[[mods]]`), then one
+ * that provides it or nests a mod of that
  * id, then one with assets in it; then by SHA-256 (deterministic).
  */
 export function namespaceOwner(namespace: string, mods: readonly ModRecord[]): ModRecord | null {
   if (namespace === GAME_NAMESPACE) return null
   const rank = (record: ModRecord): number => {
-    if (record.fabric.id === namespace) return 0
+    if (ownIds(record).has(namespace)) return 0
     if (claimedIds(record).has(namespace)) return 1
     return record.assetNamespaces.includes(namespace) ? 2 : 3
   }

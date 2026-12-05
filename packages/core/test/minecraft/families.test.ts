@@ -1,7 +1,7 @@
 // The family a version would belong to, named in refusals and in the version list (D-158). Wave U5
 // builds 1.13 to 1.14.4 as one Ornithe family, `legacy-1.13-1.14` (D-164).
 import { describe, expect, it } from 'vitest'
-import { AGENT_FAMILY_RANGES, expectedFamily } from '../../src/minecraft/families.ts'
+import { AGENT_FAMILY_RANGES, expectedFamily, NEOFORGE_FAMILIES } from '../../src/minecraft/families.ts'
 import type { CatalogSnapshot } from '../../src/minecraft/types.ts'
 
 const release = (id: string, releaseTime: string) => ({
@@ -92,5 +92,44 @@ describe('expectedFamily for snapshots and pre-releases', () => {
     expect(expectedFamily('1.7.10-pre4', catalog)).toBe('legacy-1.7')
     expect(expectedFamily('1.8-pre1', catalog)).toBe('legacy-1.8')
     expect(expectedFamily('1.14.4-pre7', catalog)).toBe('legacy-1.13-1.14')
+  })
+})
+
+// Wave U6C (D-228): the NeoForge family of a version, for the refusal of a collection with NeoForge
+// mods; the same bounds as the Fabric family of the same versions, none before 1.20.5. What is
+// named without a loader does not change.
+describe('expectedFamily for NeoForge', () => {
+  const modern = {
+    ...snapshot,
+    versions: [
+      release('26.3', '2026-11-10T10:00:00Z'),
+      release('26.1', '2026-03-24T10:00:00Z'),
+      release('1.21.11', '2025-12-09T10:00:00Z'),
+      release('1.21.5', '2025-03-25T10:00:00Z'),
+      release('1.21.4', '2024-12-03T10:00:00Z'),
+      release('1.21.2', '2024-10-22T10:00:00Z'),
+      release('1.21.1', '2024-08-08T12:24:45Z'),
+      release('1.20.5', '2024-04-23T12:00:00Z'),
+      release('1.20.4', '2023-12-07T12:00:00Z'),
+      release('1.19.3', '2022-12-07T12:00:00Z'),
+      ...snapshot.versions,
+    ],
+  } as unknown as CatalogSnapshot
+
+  it('names the NeoForge family of the versions NeoForge is offered on', () => {
+    expect(expectedFamily('1.21.1', modern, 'neoforge')).toBe('neoforge-1.20.5-1.21.1')
+    expect(expectedFamily('1.21.4', modern, 'neoforge')).toBe('neoforge-1.21.2-1.21.4')
+    expect(expectedFamily('1.21.11', modern, 'neoforge')).toBe('neoforge-1.21.5-1.21.11')
+    expect(expectedFamily('26.3', modern, 'neoforge')).toBe('neoforge-26')
+  })
+
+  it('names none before 1.20.5, and keeps the Fabric names without a loader', () => {
+    expect(expectedFamily('1.20.4', modern, 'neoforge')).toBeNull()
+    expect(expectedFamily('1.8.9', modern, 'neoforge')).toBeNull()
+    expect(expectedFamily('1.21.1', modern)).toBe('fabric-1.20.5-1.21.1')
+    expect(expectedFamily('26.3', modern)).toBe('fabric-26')
+    expect([...NEOFORGE_FAMILIES.keys()].every((family) => AGENT_FAMILY_RANGES.some((r) => r.family === family))).toBe(
+      true,
+    )
   })
 })

@@ -7,11 +7,17 @@
 // code; the errors of the resource packs name the pack, the entry or the pattern in the detail. Wave
 // U6B: the mod problems of an environment name the mod and every failing check (describeModCheck);
 // a refused jar keeps the store's code (ModImportError, D-220) with the loader and the mod id read; a
-// launch Fabric Loader refused says the loader's own sentence (`fabric-launch-refused`, D-227).
+// launch Fabric Loader refused says the loader's own sentence (`fabric-launch-refused`, D-227). Wave
+// U6C: the checks of a NeoForge list are told in FancyModLoader's words, a list of both loaders is
+// `wrong-loader` (D-231), a launch FML refused says FML's sentence (`neoforge-launch-refused`), and the
+// NeoForge installation has its own codes (`neoforge-install-failed`, `neoforge-download-failed`, D-233).
+import type { KeptModLoader } from '@mas/contracts'
 import { IpcErrorSchema, type IpcError } from '@mas/contracts/ipc'
 import {
   describeModCheck,
+  DownloadError,
   EnvironmentError,
+  NeoForgeInstallError,
   ModImportError,
   ModLayerError,
   ModRecordError,
@@ -55,6 +61,47 @@ const NAMED_CODES: Readonly<Record<string, string>> = {
   // Wave U6B: the same shape for the mods.
   ModLayerError: 'mod-unreadable',
   ModRecordError: 'mod-record-unreadable',
+  // Wave U6C (D-233): a step of the NeoForge installer failed (a processor, the installer jar, its profile).
+  NeoForgeInstallError: 'neoforge-install-failed',
+}
+
+/** Wave U6C (D-233): NeoForge's own host (officialHosts.ts), where its installer and libraries are. */
+const NEOFORGE_HOST = 'maven.neoforged.net'
+
+/** The loader the mods of an EnvironmentError were checked with, when the engine knows it (withModLoader). */
+const checkedWith = new WeakMap<object, KeptModLoader>()
+
+/**
+ * Wave U6C (D-231): `error` (thrown while resolving an environment whose mods are checked with `loader`)
+ * keeps that loader, so that its checks are told in the loader's own words. Answers the error itself.
+ */
+export function withModLoader(error: unknown, loader: KeptModLoader): unknown {
+  if (error instanceof EnvironmentError) checkedWith.set(error, loader)
+  return error
+}
+
+/**
+ * The loader of an EnvironmentError's checks: the one the engine noted, else the collection's loader a
+ * `wrong-loader` check names (`expected`, D-231), else Fabric (U6B).
+ */
+function modLoaderOf(error: EnvironmentError): KeptModLoader {
+  const noted = checkedWith.get(error)
+  if (noted !== undefined) return noted
+  const wrong = error.modChecks?.checks.find((check) => check.code === 'wrong-loader')
+  return wrong?.expected === 'neoforge' ? 'neoforge' : 'fabric'
+}
+
+/** A download refused or failed on NeoForge's host (every attempt there), null otherwise. */
+function neoforgeDownload(error: object): DownloadError | null {
+  if (!(error instanceof DownloadError) || error.attempts.length === 0) return null
+  const onHost = error.attempts.every((attempt) => {
+    try {
+      return new URL(attempt.url).hostname === NEOFORGE_HOST
+    } catch {
+      return false
+    }
+  })
+  return onHost ? error : null
 }
 
 /** Names that say nothing about the cause: built-in errors are defects, `internal`. */
@@ -97,6 +144,7 @@ function packFacts(error: object): string[] {
   if (error instanceof EnvironmentError) {
     // Wave U6B: every check that is an error, in the order of the checks (errors first), one paragraph each.
     const failing = (error.modChecks?.checks ?? []).filter((check) => check.level === 'error')
+    const loader = modLoaderOf(error)
     return [
       `version: ${error.version}`,
       ...(error.pack === null ? [] : [`pack: ${error.pack.name} (${error.pack.sha256})`]),
@@ -111,8 +159,14 @@ function packFacts(error: object): string[] {
       ...(error.problem === 'mod-not-approved'
         ? ['approve it: Environment of the collection, Mods, then confirm the environment again']
         : []),
-      ...failing.map((check) => `check ${check.code}: ${describeModCheck(check)}`),
+      ...failing.map((check) => `check ${check.code}: ${describeModCheck(check, loader)}`),
     ]
+  }
+  if (error instanceof NeoForgeInstallError) return [`NeoForge: ${error.neoforgeVersion}`]
+  const download = neoforgeDownload(error)
+  if (download !== null) {
+    const last = download.attempts.at(-1)
+    return [`host: ${NEOFORGE_HOST}`, ...(last === undefined ? [] : [`url: ${last.url}`, `reason: ${last.reason}`])]
   }
   if (error instanceof ModImportError) {
     // `file` and `detail` are fields of the error: detailOf adds them.
@@ -163,7 +217,7 @@ function detailOf(error: object): string | undefined {
   return lines.length === 0 ? undefined : lines.join('\n').slice(0, DETAIL_MAX)
 }
 
-/** What one game operation learns of the launches Fabric Loader refused (D-227). */
+/** What one game operation learns of the launches Fabric Loader or FancyModLoader refused (D-227, D-233). */
 export interface LaunchRefusals {
   /** Given to prepareGame (PrepareGameRequest.onLaunchRefused). */
   readonly onLaunchRefused: (crash: CrashEvidence) => void
@@ -179,7 +233,9 @@ export interface LaunchRefusals {
  * Wave U6B (D-227): a game that Fabric Loader refuses to start (a dependency missing, a mod breaking
  * another…) exits before the agent says hello, and the workflow ends with `render-failed` naming the
  * session. The crash evidence of that session (`fabric-loader`: the loader's sentence, read from the
- * instance's logs/latest.log by minecraft/gameProcess.ts) is the cause the user can act on.
+ * instance's logs/latest.log by minecraft/gameProcess.ts) is the cause the user can act on. Wave U6C
+ * (D-233): FancyModLoader's refusal (`neoforge-loader`, its sentence read by neoforgeLog.ts) becomes
+ * `neoforge-launch-refused`; the same mods are refused the same way, so the detail says to fix them.
  */
 export function launchRefusals(version: string): LaunchRefusals {
   let refused: CrashEvidence | null = null
@@ -190,6 +246,17 @@ export function launchRefusals(version: string): LaunchRefusals {
     explain(error) {
       if (refused === null) return error
       if (error instanceof Error && (error.name === 'AbortError' || ownCode(error) === 'cancelled')) return error
+      if (refused.kind === 'neoforge-loader') {
+        return new EngineError(
+          'neoforge-launch-refused',
+          `NeoForge refused to start Minecraft ${version} with the mods of the collection: ${refused.summary}`,
+          [
+            ...(refused.file === null ? [] : [`log: ${refused.file}`]),
+            'fix the mods: Environment of the collection, Mods (FancyModLoader refuses this list until it changes)',
+          ].join('\n'),
+          { cause: error },
+        )
+      }
       return new EngineError(
         'fabric-launch-refused',
         `Fabric Loader refused to start Minecraft ${version} with the mods of the collection: ${refused.summary}`,
@@ -200,6 +267,15 @@ export function launchRefusals(version: string): LaunchRefusals {
   }
 }
 
+/**
+ * The code of an environment that cannot render: its problem; `wrong-loader` when its mods fail because
+ * the list holds mods of both loaders (D-231: core refuses it `mod-checks` naming each such mod).
+ */
+function environmentCode(error: EnvironmentError): string {
+  const wrong = error.modChecks?.checks.some((check) => check.level === 'error' && check.code === 'wrong-loader')
+  return error.problem === 'mod-checks' && wrong === true ? 'wrong-loader' : error.problem
+}
+
 /** The IpcError of anything thrown, `fallback` when nothing better is known. */
 export function ipcErrorOf(error: unknown, fallback = 'internal'): IpcError {
   if (typeof error !== 'object' || error === null) {
@@ -207,8 +283,9 @@ export function ipcErrorOf(error: unknown, fallback = 'internal'): IpcError {
   }
   const name = error instanceof Error ? error.name : ''
   // An environment that cannot render says why by its problem, the code the window translates.
-  const problem = error instanceof EnvironmentError ? error.problem : null
-  const code = problem ?? ownCode(error) ?? codeFromName(name) ?? fallback
+  const problem = error instanceof EnvironmentError ? environmentCode(error) : null
+  const download = neoforgeDownload(error) === null ? null : 'neoforge-download-failed'
+  const code = problem ?? download ?? ownCode(error) ?? codeFromName(name) ?? fallback
   const text = error instanceof Error && error.message !== '' ? error.message : name || 'unknown error'
   const detail = detailOf(error)
   const parsed = IpcErrorSchema.safeParse({

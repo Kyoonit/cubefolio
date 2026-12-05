@@ -166,18 +166,67 @@ describe('setting the mods of a collection', () => {
   })
 })
 
+describe('the loader of the mods (wave U6C, D-231)', () => {
+  it('writes 1.3 with modLoader for NeoForge mods, keeps it on a change of packs, and drops it with them', async () => {
+    const root = await tempLibrary()
+    await addCollection(root, 'neo', 'Neo', { withIndex: true })
+    const dir = await folderOf(root, 'neo')
+    const original = await readFile(path.join(dir, 'collection.json'), 'utf8')
+    const read = async () => JSON.parse(await readFile(path.join(dir, 'collection.json'), 'utf8')) as CollectionManifest
+
+    await setCollectionEnvironment(
+      root,
+      'neo',
+      { resourcePacks: [], mods: [mod('c'), mod('a')], modLoader: 'neoforge' },
+      { now: () => AT },
+    )
+    const written = await read()
+    expect(written.formatVersion).toBe('1.3')
+    expect(written.profile.mods).toEqual([mod('a'), mod('c')])
+    expect(written.profile.modLoader).toBe('neoforge')
+    // The new keys come last, the loader after the mods.
+    expect(Object.keys(written.profile).slice(-2)).toEqual(['mods', 'modLoader'])
+
+    // The same set and loader: nothing written.
+    const journals = await closedJournals(dir)
+    const same = await setCollectionEnvironment(root, 'neo', {
+      resourcePacks: [],
+      mods: [mod('a'), mod('c')],
+      modLoader: 'neoforge',
+    })
+    expect(same).toMatchObject({ changed: false, journal: null })
+    expect(await closedJournals(dir)).toEqual(journals)
+
+    // Packs alone: mods and loader stay.
+    await setCollectionResourcePacks(root, 'neo', [pack('e')], { now: () => AT })
+    expect(await read()).toMatchObject({ formatVersion: '1.3', profile: { modLoader: 'neoforge' } })
+
+    // The same mods as Fabric mods (no modLoader): 1.2 again, the key removed.
+    await setCollectionEnvironment(root, 'neo', { resourcePacks: [pack('e')], mods: [mod('a'), mod('c')] })
+    const fabric = await read()
+    expect(fabric.formatVersion).toBe('1.2')
+    expect('modLoader' in fabric.profile).toBe(false)
+
+    // NeoForge again, then no mod: the loader goes with the mods, collection.json is the original.
+    await setCollectionEnvironment(root, 'neo', { resourcePacks: [], mods: [mod('a')], modLoader: 'neoforge' })
+    await setCollectionEnvironment(root, 'neo', { resourcePacks: [], mods: [], modLoader: 'neoforge' })
+    expect(await readFile(path.join(dir, 'collection.json'), 'utf8')).toBe(original)
+  })
+})
+
 describe('a collection.json of a newer minor', () => {
   it('is refused before anything is written, as a 1.1 writer refuses a 1.2 collection', async () => {
-    // The rule this version applies to 1.3 is the one a version that writes 1.1 applies to 1.2.
-    expect(FILE_FORMATS.collection.version).toBe('1.2')
-    expect(isNewerMinor('1.3', 'collection')).toBe(true)
-    expect(isNewerMinor('1.2', 'collection')).toBe(false)
+    // The rule this version applies to 1.4 is the one a version that writes 1.2 applies to 1.3 (D-231),
+    // and one that writes 1.1 to 1.2.
+    expect(FILE_FORMATS.collection.version).toBe('1.3')
+    expect(isNewerMinor('1.4', 'collection')).toBe(true)
+    expect(isNewerMinor('1.3', 'collection')).toBe(false)
     const root = await tempLibrary()
     await addCollection(root, 'future', 'Future')
     const dir = await folderOf(root, 'future')
     const file = path.join(dir, 'collection.json')
     const manifest = JSON.parse(await readFile(file, 'utf8')) as CollectionManifest
-    const newer = `${JSON.stringify({ ...manifest, formatVersion: '1.3', profile: { ...manifest.profile, mods: [mod('a')] } }, null, 2)}\n`
+    const newer = `${JSON.stringify({ ...manifest, formatVersion: '1.4', profile: { ...manifest.profile, mods: [mod('a')] } }, null, 2)}\n`
     await writeFile(file, newer)
     const before = await contents(dir)
     for (const attempt of [

@@ -11,6 +11,7 @@ import {
   HistorySchema,
   type ModRef,
   ModChecksSchema,
+  modIdOf,
   sortModRefs,
 } from '@mas/contracts'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -160,7 +161,7 @@ describe('a change with mods', () => {
       'sodium-like.jar': null,
     })
     // The view: mods by mod id, their namespaces, nothing drawn with them yet; checks without error.
-    expect(view.mods.map((mod) => [mod.record?.fabric.id, mod.namespaces, mod.elements])).toEqual([
+    expect(view.mods.map((mod) => [mod.record && modIdOf(mod.record), mod.namespaces, mod.elements])).toEqual([
       ['u6b_gems', ['u6b_gems', 'u6b_gems_core'], null],
       // Its id and `provides` hold no element (U6B review: namespaces).
       ['u6b_resource_loader', [], null],
@@ -299,15 +300,27 @@ describe('the mod support of a version', () => {
       family: 'fabric-1.21.2-1.21.4',
       loader: { kind: 'fabric', version: '0.20.1' },
       java: 21,
+      // Wave U6C: the collection's loader, and the loaders the version offers (no NeoForge agent here).
+      modLoader: 'fabric',
+      loaders: [{ kind: 'fabric', family: 'fabric-1.21.2-1.21.4', version: '0.20.1' }],
     })
     expect((await environmentView(root, 'support', access({ modGame: ORNITHE_GAME }))).modSupport).toEqual({
       supported: false,
       family: 'legacy-1.8',
       loader: { kind: 'ornithe', version: '0.17.0' },
       java: 8,
+      modLoader: 'fabric',
+      loaders: [],
     })
     const none = await environmentView(root, 'support', access({ modGame: null }))
-    expect(none.modSupport).toEqual({ supported: false, family: null, loader: null, java: null })
+    expect(none.modSupport).toEqual({
+      supported: false,
+      family: null,
+      loader: null,
+      java: null,
+      modLoader: 'fabric',
+      loaders: [],
+    })
     expect(none).toMatchObject({ mods: [], modChecks: { launchable: true, checks: [] } })
     expect(none.availableMods).toHaveLength(4)
   })

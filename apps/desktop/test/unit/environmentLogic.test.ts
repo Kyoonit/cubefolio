@@ -10,6 +10,7 @@ import {
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { historyText } from '../../src/renderer/screens/collections/historyText.ts'
+import { launchEnvironmentLines, modsText } from '../../src/renderer/screens/collections/profileText.ts'
 import {
   acceptOption,
   acceptPack,
@@ -114,6 +115,8 @@ function view(patch: Partial<EnvironmentView> = {}): EnvironmentView {
       family: 'fabric-1.20.5-1.21.1',
       loader: { kind: 'fabric', version: '0.20.1' },
       java: 21,
+      modLoader: 'fabric',
+      loaders: [{ kind: 'fabric', family: 'fabric-1.20.5-1.21.1', version: '0.20.1' }],
     },
     mods: [],
     availableMods: [],
@@ -440,5 +443,33 @@ describe('the conflict table headings', () => {
     expect(words.wins).toMatch(/^Images\b/)
     expect(words.files).toMatch(/^Files\b/)
     expect(words.overrides).toMatch(/^Files\b/)
+  })
+})
+
+describe('the collection page and the Generate / Update confirmations name the loader of the mods (wave U6C)', () => {
+  // A t that echoes the key and its values, as in profileText.test.ts.
+  const echo = ((key: string, values?: Record<string, unknown>) =>
+    values === undefined ? key : `${key} ${JSON.stringify(values)}`) as unknown as Parameters<typeof modsText>[0]
+  const mods = [{ sha256: 'a'.repeat(64), name: 'Copper Golems' }]
+
+  it('says Fabric mods as in U6B, and NeoForge mods with their own sentences', () => {
+    expect(modsText(echo, 'en', { resourcePacks: [], mods })).toMatch(/^collections:detail\.profile\.modsList /)
+    expect(modsText(echo, 'en', { resourcePacks: [], mods, modLoader: 'neoforge' })).toMatch(
+      /^collections:detail\.profile\.modsListNeoforge /,
+    )
+    expect(launchEnvironmentLines(echo, 'en', { resourcePacks: [], mods, modLoader: 'neoforge' })).toEqual([
+      'collections:launchEnvironment.modsNeoforge {"count":1,"names":"⁨Copper Golems⁩"}',
+    ])
+    expect(launchEnvironmentLines(echo, 'en', { resourcePacks: [] })).toEqual([])
+  })
+
+  it('has the NeoForge sentences in collections.json', () => {
+    const words = JSON.parse(
+      readFileSync(new URL('../../src/renderer/i18n/locales/en/collections.json', import.meta.url), 'utf8'),
+    ) as { detail: { profile: Record<string, string> }; launchEnvironment: Record<string, string> }
+    for (const key of ['modsListNeoforge_one', 'modsListNeoforge_other']) {
+      expect(words.detail.profile[key], key).toContain('NeoForge')
+    }
+    expect(words.launchEnvironment['modsNeoforge_other']).toContain('NeoForge')
   })
 })

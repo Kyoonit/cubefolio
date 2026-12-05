@@ -250,7 +250,7 @@ function describeProfile(profile: CollectionProfile): string {
       : [
           [
             'Mods',
-            `${profile.mods.map((ref) => `${ref.name} (mod-${ref.sha256.slice(0, 12)})`).join(', ')}; Fabric Loader orders them`,
+            `${profile.mods.map((ref) => `${ref.name} (mod-${ref.sha256.slice(0, 12)})`).join(', ')}; ${profile.modLoader === 'neoforge' ? 'NeoForge' : 'Fabric Loader'} orders them`,
           ] as [string, string],
         ]),
     [

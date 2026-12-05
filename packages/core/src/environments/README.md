@@ -116,7 +116,7 @@ Loader orders them), packs an ordered list.
 | `fabricModJson.ts` | `parseFabricModJson(bytes)`: fabric.mod.json as Fabric Loader 0.20.1 reads it; `FabricModJsonError` with a `code` and the `field` |
 | `modVersions.ts` | Fabric Loader's versions and predicates: `parseFabricVersion`, `compareFabricVersions`, `matchesPredicate`, `fabricMinecraftVersion` |
 | `classVersion.ts` | `classFileMajor(bytes)`, `highestClassVersion(entries)` (D-221) |
-| `modStore.ts` | `createModStore({ dataDir })`: import of jars as untrusted input, `list`, `get`, `jarPath`, `nestedJarPath`, `approve`; `ModImportError` (`code`, `loader`, `modId`, `detail`), `ModRecordError`; `MOD_IMPORT_LIMITS`; `forgeModId`; never deletes a mod |
+| `modStore.ts` | `createModStore({ dataDir })`: import of jars as untrusted input, `list`, `get`, `jarPath`, `nestedJarPath`, `approve`; `ModImportError` (`code`, `loader`, `modId`, `detail`), `ModRecordError`; `MOD_IMPORT_LIMITS`; `manifestMainAttribute`, `parseJarJarMetadata`, `modRecordText`; never deletes a mod |
 | `modChecks.ts` | `checkMods(entries, game)`: the checks before any launch (D-222) |
 | `modLayers.ts` | `openModLayers(mods)`: one layer per loaded container, by its own mod id, named by the imported mod (D-224); `clientModContainers(record)`, `modLayerOrder(mods)`; `ModLayerError` |
 | `environment.ts` | with mods: `environmentId(packs, mods)`, `resolveEnvironment(…, mods)`, mods in `environmentSources` |
@@ -142,9 +142,10 @@ Loader orders them), packs an ordered list.
   times its compressed size is a bomb (`too-large`, refused from its declared sizes, which openArchive
   holds to the real ones).
 - **Loader.** `fabric.mod.json` at the root (else `no-mod-metadata`; `detail` says `quilt.mod.json`
-  for a Quilt mod, which Fabric Loader does not read). `META-INF/neoforge.mods.toml`, then
-  `META-INF/mods.toml`: `loader-not-supported` with the loader and the `modId` of the first `[[mods]]`
-  table, read line by line (`forgeModId`, no TOML library).
+  for a Quilt mod, which Fabric Loader does not read). A NeoForge jar is imported too (wave U6C, below);
+  `fabric.mod.json` and `META-INF/neoforge.mods.toml` together are `several-loaders`; a jar with only
+  `META-INF/mods.toml` is Forge: `loader-not-supported` with the `modId` of its first `[[mods]]` table
+  (`forgeModsTomlModId`, D-229).
 - **Nested jars.** Those `jars` lists, recursively, each checked the same way and extracted by its
   SHA-256: at most 4 levels and 512 jars; one listed but absent, unreadable or hostile refuses the
   whole jar (`nested-jar`, `detail` = the path, `a.jar!/b.jar`, and the entry inside it); a jar that
@@ -199,3 +200,73 @@ top-level jar first, the higher version, the shallower one). Only `assets/**` is
 - A `jars` entry naming an absent file is refused, where Fabric Loader skips it silently outside a
   development environment; one whose name does not end with `.jar` is dropped, as Fabric Loader does.
 - The CRC-32 of the entries is not checked (yauzl does not); the sizes are, on the real bytes.
+
+# Mods: NeoForge jars (wave U6C, D-230, D-234)
+
+The same store keeps NeoForge mods; a collection's mods are all of one loader (D-231). A Fabric record
+is still `mas.mod` 1.0, written byte for byte as U6B wrote it (`modRecordText` keeps U6B's key order;
+zod would put `loader` last); a NeoForge record is 1.1 (`modRecordFormatVersion`).
+
+## Import
+
+- **Descriptor.** `META-INF/neoforge.mods.toml` only (lot M1's `parseNeoForgeModsToml`); a jar with
+  only `META-INF/mods.toml` is Forge, refused. A TOML error is `invalid-mod-metadata`, `detail` the
+  field or `line N`. `${file.jarVersion}` is the manifest's main attribute `Implementation-Version`, or
+  `0.0NONE` without one (ModFile's constructor); `manifestMainAttribute` reads the main section as
+  java.util.jar.Manifest does (continuation lines, names without case).
+- **Jar-in-Jar.** `META-INF/jarjar/metadata.json` at every level (JarSelector.detectAndSelect has no
+  depth limit; Cubefolio keeps the U6B limits: 4 levels, 512 jars). Each entry is checked
+  (`parseJarJarMetadata`: identifier, version, a range Maven reads, a safe jar path); one listed but
+  absent, unreadable or hostile, or an unreadable metadata.json, refuses the whole jar (`nested-jar`).
+  FancyModLoader would skip those silently: Cubefolio is stricter. A jar that holds itself is refused.
+- **Mods and libraries.** A nested jar with `neoforge.mods.toml` is a nested mod (`neoforge` set); one
+  without is a plain library, loaded by NestedLibraryModReader for its classes but given no pack
+  (`neoforge: null`). Every nested jar keeps its `jarJar` entry. `FMLModType` in a manifest must be
+  `MOD`, `LIBRARY` or `GAMELIBRARY` (JarModsDotTomlModFileReader.getModType).
+- **Record.** `name`: the first `[[mods]]` `displayName`, else its `modId`; `classVersion` over the
+  jar and every nested jar (libraries included: their classes load); `assetNamespaces` of the jar and
+  its nested mods.
+
+## Environment
+
+`resolveEnvironment(…, { store, refs, game, loader: 'neoforge' })` runs `checkMods(entries, game,
+'neoforge')`, refuses `mods-not-supported` when `game.loader` is not NeoForge (and Fabric mods with a
+NeoForge agent), sets `modLoader: 'neoforge'` (absent for Fabric, so a Fabric environment is U6B's
+object) and `modResourcesLoaded: true`: NeoForge gives every mod a pack itself.
+
+## Layers (`openModLayers(mods, 'neoforge', context)`, D-234)
+
+Every mod file FancyModLoader loads (an imported jar, a selected Jar-in-Jar mod) with `assets/` is a
+layer named by the imported mod. Each is a hidden child pack of `mod_resources` in
+`ModList.getModFiles()` order, and a later pack wins (ResourcePackLoader), so the layers are top first in
+reverse load order. `neoforgeLoadOrder(mods, context)` reproduces that order from FML 4.0.45 (compared
+with FML 3.0.45 to 12.0.17):
+
+1. Discovery (ModDiscoverer.discoverMods): `minecraft`, `neoforge`, then `mods/` by lower-cased file
+   name (ModsFolderLocator): the instance's `cubefolio-mod-<16 hex>.jar` copies and the agent
+   (`context.agentModId`, `agentFileName`).
+2. UniqueModListBuilder.buildUniqueList: `groupingBy` first mod id into a java.util.HashMap, the newest
+   of one id kept; its iteration order is the list's order. Libraries are grouped apart and listed
+   after the mods.
+3. JarSelector: one jar per group:artifact (the newest inside every range; none: a `ModLayerError`),
+   keyed by JarInJarDependencyLocator.identifyMod in a `toMap` HashMap, root identifications dropped.
+   `context.neoforgeJarJarIdentifications` adds the jars NeoForge's own jar nests to that map.
+4. A second buildUniqueList, then ModSorter.sort: a third one, then TopologicalSort (Kahn's algorithm,
+   a PriorityQueue on that index) with `ordering` `BEFORE`/`AFTER` edges; a cycle is a `ModLayerError`.
+
+`javaHashMapOrder` emulates HashMap.computeIfAbsent and HashMap.merge (JDK 25 source): String.hashCode,
+the spread `h ^ h >>> 16`, a new key at the head of its bin, a resize before a call once the size passes
+0.75 of the table, `treeifyBin` doubling a table under 64. It matched Java 25 on 410 generated key lists
+(repeats and collisions included).
+
+## Limits (NeoForge)
+
+- A tree bin (8 keys in one bin of a table of 64 or more) is not reproduced.
+- The order in which JarSelector's HashSet hands over the selected jars is not known: two Jar-in-Jar
+  jars in one bucket of its map follow the record order.
+- Several in-range versions of one nested artifact: the newest is taken (FML takes the first of a
+  HashSet, the same jar when only one is in range).
+- The agent's own ordering dependencies are taken as none, and the identifications of NeoForge's own
+  nested jars are only those the caller gives.
+- NeoForge's own jar (`neoforge`) and the game get packs in the game; they have no mod layer here.
+- The order is to be confirmed in the game by lot T's `u6c_order_a`/`u6c_order_b` trial.

@@ -8,10 +8,13 @@
 //   encryption and duplicates refuse it, the entry count is bounded, every entry is decompressed once
 //   and bounded on its real bytes (per entry, in total over the jar and its nested jars, and by its
 //   compression ratio, which openArchive does not bound);
-// - fabric.mod.json at the root is read by Fabric Loader's rules (fabricModJson.ts); a NeoForge or
-//   Forge descriptor is recognised only to say its loader is not supported yet (U6C);
-// - the nested jars fabric.mod.json lists (`jars`) are checked the same way, recursively, at most
-//   MAX_NESTED_DEPTH levels and MAX_NESTED_JARS jars; any problem in one refuses the whole jar.
+// - fabric.mod.json at the root is read by Fabric Loader's rules (fabricModJson.ts); since wave U6C
+//   (D-230) META-INF/neoforge.mods.toml by FancyModLoader's (neoforgeModsToml.ts), `${file.jarVersion}`
+//   taken from the jar's own manifest; a jar with both descriptors is refused `several-loaders`; a
+//   Forge descriptor (META-INF/mods.toml alone) is recognised only to say Forge is not supported (D-229);
+// - the nested jars fabric.mod.json lists (`jars`), or META-INF/jarjar/metadata.json lists (NeoForge's
+//   Jar-in-Jar, read at every level as JarSelector.detect does), are checked the same way, recursively,
+//   at most MAX_NESTED_DEPTH levels and MAX_NESTED_JARS jars; any problem in one refuses the whole jar.
 //
 // The nested jars are moved to nested/<sha256>.jar first, then the jar to <sha256>.jar, then
 // <sha256>.json is written atomically, last: a record always names complete files. Nothing is ever
@@ -25,6 +28,10 @@ import {
   type ClassVersion,
   type FabricModMetadata,
   FILE_FORMATS,
+  type JarJarEntry,
+  JarJarEntrySchema,
+  JarPathSchema,
+  type KeptModLoader,
   MAX_MOD_IMPORT_FILES,
   MAX_NESTED_DEPTH,
   MAX_NESTED_JARS,
@@ -33,16 +40,21 @@ import {
   type ModImportRefusalCode,
   type ModLoader,
   type ModRecord,
+  modRecordFormatVersion,
   ModRecordSchema,
+  type NeoForgeModMetadata,
   type NestedMod,
   Sha256Schema,
   SourceNameSchema,
 } from '@mas/contracts'
 import { ArchiveError, type ArchiveReader, openArchive } from '../platform/archive.ts'
 import { atomicWriteFile, errorCode } from '../platform/atomicWrite.ts'
+import { SafePathError, safeJoin } from '../platform/safePath.ts'
 import { classFileMajor, highestClassVersion } from './classVersion.ts'
 import { stripInvisible } from './displayText.ts'
 import { FabricModJsonError, MAX_FABRIC_MOD_JSON_BYTES, parseFabricModJson } from './fabricModJson.ts'
+import { parseVersionRange } from './mavenVersions.ts'
+import { forgeModsTomlModId, NeoForgeModsTomlError, parseNeoForgeModsToml } from './neoforgeModsToml.ts'
 import {
   ENVIRONMENTS_FOLDER,
   type ModImportOne,
@@ -78,6 +90,11 @@ const FABRIC_MOD_JSON = 'fabric.mod.json'
 const NEOFORGE_DESCRIPTOR = 'META-INF/neoforge.mods.toml'
 const FORGE_DESCRIPTOR = 'META-INF/mods.toml'
 const QUILT_MOD_JSON = 'quilt.mod.json'
+/** JarJarSelector's Constants.CONTAINED_JARS_METADATA_PATH (0.4.1 and 0.5.x). */
+const JARJAR_METADATA = 'META-INF/jarjar/metadata.json'
+const MANIFEST = 'META-INF/MANIFEST.MF'
+/** IModFile.Type: the values JarModsDotTomlModFileReader.getModType accepts for `FMLModType`. */
+const FML_MOD_TYPES = new Set(['MOD', 'LIBRARY', 'GAMELIBRARY'])
 const COPY_CHUNK_BYTES = MIB
 /** The temporary files of an import (session `temp()`): `.import-<16 hex>-<n>.tmp`. */
 const TEMP_NAME = /^\.import-[0-9a-f]{16}-\d+\.tmp$/
@@ -163,33 +180,148 @@ export function modNameFrom(raw: string, fallback: string): string {
 }
 
 /**
- * The `modId` of the first `[[mods]]` table of a NeoForge or Forge descriptor, read line by line
- * without a TOML library (D-220: only to name the mod a refusal is about). Null when there is none, or
- * when it is not a plain one-line string of an id's characters.
+ * A main attribute of a jar manifest (META-INF/MANIFEST.MF), as java.util.jar.Manifest reads it: the
+ * main section ends at the first empty line, a line starting with one space continues the previous
+ * one, names compare without case (Attributes.Name). Null when absent. Wave U6C: FancyModLoader's
+ * ModFile takes `Implementation-Version` for `${file.jarVersion}` and JarModsDotTomlModFileReader reads
+ * `FMLModType`.
  */
-export function forgeModId(text: string): string | null {
-  let inFirstMods = false
-  let seenMods = false
-  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const line = raw.trim()
-    if (line === '' || line.startsWith('#')) continue
-    if (line.startsWith('[')) {
-      // The first [[mods]] table ends at the next table header, whatever it is.
-      if (inFirstMods) return null
-      if (!seenMods && /^\[\[\s*mods\s*\]\]\s*(#.*)?$/.test(line)) {
-        inFirstMods = true
-        seenMods = true
-      }
-      continue
-    }
-    if (!inFirstMods) continue
-    const match = /^modId\s*=\s*(?:"([^"\\]*)"|'([^']*)')\s*(#.*)?$/.exec(line)
-    if (match !== null) {
-      const id = match[1] ?? match[2] ?? ''
-      return /^[A-Za-z0-9_.-]{1,64}$/.test(id) ? id : null
-    }
+export function manifestMainAttribute(bytes: Uint8Array, name: string): string | null {
+  const lines = Buffer.from(bytes)
+    .toString('utf8')
+    .split(/\r\n|\r|\n/)
+  const unfolded: string[] = []
+  for (const line of lines) {
+    if (line === '') break
+    if (line.startsWith(' ') && unfolded.length > 0) unfolded[unfolded.length - 1] += line.slice(1)
+    else unfolded.push(line)
+  }
+  const wanted = name.toLowerCase()
+  for (const line of unfolded) {
+    const colon = line.indexOf(': ')
+    if (colon > 0 && line.slice(0, colon).toLowerCase() === wanted) return line.slice(colon + 2)
   }
   return null
+}
+
+/** One jar META-INF/jarjar/metadata.json lists: its path inside the jar and its entry. */
+interface JarJarListed {
+  readonly path: string
+  readonly jarJar: JarJarEntry
+}
+
+/**
+ * META-INF/jarjar/metadata.json as JarJarMetadata's serializers read it (ContainedJarMetadataSerializer:
+ * `identifier.group`, `identifier.artifact`, `version.range`, `version.artifactVersion`, `path`;
+ * `isObfuscated` ignored). JarSelector logs a file it cannot parse and loads none of its jars; D-230
+ * refuses it instead, so that a kept mod never misses a jar it lists. `range` must be a range
+ * maven-artifact reads (VersionRangeSerializer: createFromVersionSpec). The same path listed twice with
+ * the same entry is one jar; with two different entries it is refused. Throws an Error whose message
+ * says what is wrong.
+ */
+export function parseJarJarMetadata(bytes: Uint8Array): JarJarListed[] {
+  let json: unknown
+  try {
+    json = JSON.parse(
+      Buffer.from(bytes)
+        .toString('utf8')
+        .replace(/^\uFEFF/, ''),
+    )
+  } catch {
+    throw new Error(`${JARJAR_METADATA} is not JSON`)
+  }
+  const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+  if (!isObject(json) || !Array.isArray(json.jars)) throw new Error(`${JARJAR_METADATA} has no "jars" list`)
+  const listed = new Map<string, JarJarListed>()
+  for (const [index, raw] of json.jars.entries()) {
+    const where = `${JARJAR_METADATA} jars[${index}]`
+    const identifier = isObject(raw) ? raw.identifier : undefined
+    const version = isObject(raw) ? raw.version : undefined
+    const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+    const candidate = {
+      group: text(isObject(identifier) ? identifier.group : undefined),
+      artifact: text(isObject(identifier) ? identifier.artifact : undefined),
+      version: text(isObject(version) ? version.artifactVersion : undefined),
+      range: text(isObject(version) ? version.range : undefined),
+    }
+    const entry = JarJarEntrySchema.safeParse(candidate)
+    if (!entry.success)
+      throw new Error(
+        `${where}: identifier.group, identifier.artifact, version.range and version.artifactVersion must be strings`,
+      )
+    try {
+      parseVersionRange(entry.data.range)
+    } catch (error) {
+      throw new Error(
+        `${where}: version.range ${JSON.stringify(entry.data.range)} is not a Maven version range (${error instanceof Error ? error.message : String(error)})`,
+        { cause: error },
+      )
+    }
+    const jarPath = isObject(raw) ? raw.path : undefined
+    if (typeof jarPath !== 'string' || !isSafeJarPath(jarPath)) {
+      throw new Error(`${where}: path ${JSON.stringify(jarPath)} is not a plain path inside the jar`)
+    }
+    const before = listed.get(jarPath)
+    if (before !== undefined && JSON.stringify(before.jarJar) !== JSON.stringify(entry.data)) {
+      throw new Error(`${where}: ${jarPath} is listed twice with different entries`)
+    }
+    listed.set(jarPath, { path: jarPath, jarJar: entry.data })
+  }
+  return [...listed.values()]
+}
+
+/** A path inside a jar that names one entry and cannot leave it (platform/safePath, JarPathSchema). */
+function isSafeJarPath(jarPath: string): boolean {
+  try {
+    safeJoin('/', jarPath)
+  } catch (error) {
+    if (error instanceof SafePathError) return false
+    throw error
+  }
+  return JarPathSchema.safeParse(jarPath).success
+}
+
+/**
+ * The text of a record file, its keys in the order U6B wrote them (loader and its metadata after
+ * `files`): the record schema of wave U6C lists them last, and a parsed record follows the schema's
+ * order, so a Fabric record would otherwise no longer be written byte for byte as before (D-230).
+ */
+export function modRecordText(record: ModRecord): string {
+  const valid = ModRecordSchema.parse(record)
+  const head = {
+    format: valid.format,
+    formatVersion: valid.formatVersion,
+    sha256: valid.sha256,
+    fileName: valid.fileName,
+    name: valid.name,
+    importedAt: valid.importedAt,
+    bytes: valid.bytes,
+    files: valid.files,
+    loader: valid.loader,
+  }
+  const tail = {
+    nested: valid.nested,
+    classVersion: valid.classVersion,
+    assetNamespaces: valid.assetNamespaces,
+    approvedAt: valid.approvedAt,
+  }
+  const ordered =
+    valid.loader === 'fabric'
+      ? { ...head, fabric: valid.fabric, ...tail }
+      : { ...head, neoforge: valid.neoforge, ...tail }
+  return `${JSON.stringify(ordered, null, 2)}\n`
+}
+
+/** A refusal that names no mod yet, given the id of the imported jar's mod. */
+function withModId(error: unknown, modId: string): unknown {
+  if (!(error instanceof ModImportError) || error.modId !== null) return error
+  return new ModImportError(error.code, error.file, error.message, {
+    cause: error.cause,
+    loader: error.loader,
+    modId,
+    detail: error.detail,
+  })
 }
 
 function checkSha(sha256: string): void {
@@ -245,14 +377,16 @@ function namespaceOf(name: string): string | null {
 
 /** What one jar holds, once every entry has been read. */
 interface Inspected {
-  /** null: a nested jar without fabric.mod.json. */
+  /** null: a nested jar without fabric.mod.json (or a NeoForge jar). */
   readonly fabric: FabricModMetadata | null
+  /** Wave U6C: its neoforge.mods.toml; null for a Fabric jar, or a nested plain library. */
+  readonly neoforge: NeoForgeModMetadata | null
   /** File entries. */
   readonly files: number
   /** Class files that count for the class version, with their major version; names inside this jar. */
   readonly classes: readonly { readonly name: string; readonly major: number }[]
   readonly namespaces: ReadonlySet<string>
-  /** The nested jars fabric.mod.json lists, in its order, each written to a temporary file. */
+  /** The nested jars its metadata lists, in its order, each written to a temporary file. */
   readonly nested: readonly NestedFile[]
 }
 
@@ -262,6 +396,14 @@ interface NestedFile {
   readonly sha256: string
   readonly bytes: number
   readonly temp: string
+  /** Wave U6C: its entry in META-INF/jarjar/metadata.json; null for a Fabric nested jar. */
+  readonly jarJar: JarJarEntry | null
+}
+
+/** The nested jars a jar's metadata lists: fabric.mod.json `jars`, or META-INF/jarjar/metadata.json. */
+interface NestedList {
+  readonly loader: KeptModLoader
+  readonly jars: readonly { readonly path: string; readonly jarJar: JarJarEntry | null }[]
 }
 
 export function createModStore(options: ModStoreOptions): ModStore {
@@ -485,31 +627,99 @@ export function createModStore(options: ModStoreOptions): ModStore {
   }
 
   /**
+   * neoforge.mods.toml read by FancyModLoader's rules (neoforgeModsToml.ts), `${file.jarVersion}` from
+   * this jar's own manifest (ModFile: `Implementation-Version` of its main attributes).
+   */
+  async function parseNeoForge(s: Session, scope: Scope, archive: ArchiveReader): Promise<NeoForgeModMetadata> {
+    const bytes = await readMetadata(s, scope, archive, NEOFORGE_DESCRIPTOR)
+    const manifest =
+      archive.info(MANIFEST)?.directory === false ? await readMetadata(s, scope, archive, MANIFEST) : null
+    const implementationVersion = manifest === null ? null : manifestMainAttribute(manifest, 'Implementation-Version')
+    try {
+      return parseNeoForgeModsToml(bytes, { implementationVersion })
+    } catch (error) {
+      if (error instanceof NeoForgeModsTomlError) {
+        if (scope.kind === 'nested') {
+          throw refuse(s, scope, 'nested-jar', NEOFORGE_DESCRIPTOR, `its neoforge.mods.toml: ${error.message}`, {
+            cause: error,
+          })
+        }
+        const detail = error.field ?? (error.line === undefined || error.line === null ? null : `line ${error.line}`)
+        throw new ModImportError('invalid-mod-metadata', s.input, error.message, { cause: error, detail })
+      }
+      throw error
+    }
+  }
+
+  /** A metadata entry, at most maxMetadataBytes: a larger one is invalid metadata (nested-jar when nested). */
+  async function readMetadata(s: Session, scope: Scope, archive: ArchiveReader, name: string): Promise<Buffer> {
+    return readEntry(s, scope, archive, name, MOD_IMPORT_LIMITS.maxMetadataBytes).catch((error: unknown) => {
+      if (error instanceof ModImportError && error.code === 'too-large') {
+        throw new ModImportError(
+          'invalid-mod-metadata',
+          s.input,
+          `${name} is larger than ${MOD_IMPORT_LIMITS.maxMetadataBytes} bytes`,
+          { cause: error, detail: name },
+        )
+      }
+      throw error
+    })
+  }
+
+  /**
+   * The nested jars of a NeoForge jar (D-230): those META-INF/jarjar/metadata.json lists, read in every
+   * jar, mod or library (JarSelector.recursivelyDetectContainedJars), and the manifest's `FMLModType`,
+   * which FancyModLoader refuses when it is not a type it knows (JarModsDotTomlModFileReader.getModType).
+   */
+  async function neoforgeNested(s: Session, scope: Scope, archive: ArchiveReader): Promise<NestedList> {
+    if (archive.info(MANIFEST)?.directory === false) {
+      const type = manifestMainAttribute(await readMetadata(s, scope, archive, MANIFEST), 'FMLModType')
+      if (type !== null && !FML_MOD_TYPES.has(type)) {
+        throw refuse(
+          s,
+          scope,
+          'invalid-mod-metadata',
+          MANIFEST,
+          `its manifest names an unknown FMLModType ${JSON.stringify(type)}`,
+        )
+      }
+    }
+    if (archive.info(JARJAR_METADATA)?.directory !== false) return { loader: 'neoforge', jars: [] }
+    const bytes = await readMetadata(s, scope, archive, JARJAR_METADATA)
+    try {
+      return { loader: 'neoforge', jars: parseJarJarMetadata(bytes) }
+    } catch (error) {
+      throw refuse(s, scope, 'nested-jar', JARJAR_METADATA, error instanceof Error ? error.message : String(error), {
+        cause: error,
+      })
+    }
+  }
+
+  /**
    * Reads every entry of an open jar once (names, sizes and ratio checked), collects its classes and
-   * namespaces, and writes the nested jars `fabric` lists to temporary files. Closes nothing.
+   * namespaces, and writes the nested jars `list` names to temporary files. Closes nothing.
    */
   async function readAll(
     s: Session,
     scope: Scope,
     archive: ArchiveReader,
-    fabric: FabricModMetadata | null,
+    metadata: { readonly fabric: FabricModMetadata | null; readonly neoforge: NeoForgeModMetadata | null },
+    list: NestedList,
   ): Promise<Inspected> {
     // Fabric Loader reads each nested jar once (a set of paths, ModDiscoverer.computeJarFile) and only
-    // an entry that is a file whose name ends with ".jar" (isValidNestedJarEntry); D-220 refuses what
-    // it would skip, so that a kept mod never misses a jar it lists.
-    const jars = [...new Set(fabric?.jars ?? [])]
+    // an entry that is a file whose name ends with ".jar" (isValidNestedJarEntry); JarSelector reads
+    // each path metadata.json lists (JarInJarDependencyLocator.loadModFileFrom: findResource), whatever
+    // its name, and skips an absent one with a warning. D-220 and D-230 refuse what the loader would
+    // skip, so that a kept mod never misses a jar it lists.
+    const listedBy = list.loader === 'fabric' ? 'fabric.mod.json' : JARJAR_METADATA
+    const jarJarOf = new Map(list.jars.map((jar) => [jar.path, jar.jarJar]))
+    const jars = [...new Set(list.jars.map((jar) => jar.path))]
     for (const jar of jars) {
       const info = archive.info(jar)
       if (info === undefined || info.directory) {
-        throw refuse(
-          s,
-          scope,
-          'nested-jar',
-          jar,
-          `fabric.mod.json lists the nested jar ${jar}, which is not in the jar`,
-        )
+        throw refuse(s, scope, 'nested-jar', jar, `${listedBy} lists the nested jar ${jar}, which is not in the jar`)
       }
-      if (!jar.endsWith('.jar')) {
+      if (list.loader === 'fabric' && !jar.endsWith('.jar')) {
         throw refuse(
           s,
           scope,
@@ -557,11 +767,23 @@ export function createModStore(options: ModStoreOptions): ModStore {
           await handle.close()
         }
         const sha256 = createHash('sha256').update(bytes).digest('hex')
-        written.set(entry.name, { entry: entry.name, sha256, bytes: bytes.length, temp })
+        written.set(entry.name, {
+          entry: entry.name,
+          sha256,
+          bytes: bytes.length,
+          temp,
+          jarJar: jarJarOf.get(entry.name) ?? null,
+        })
       }
     }
     s.budget.remaining -= archive.bytesRead
-    return { fabric, files, classes, namespaces, nested: jars.map((jar) => written.get(jar) as NestedFile) }
+    return {
+      ...metadata,
+      files,
+      classes,
+      namespaces,
+      nested: jars.map((jar) => written.get(jar) as NestedFile),
+    }
   }
 
   async function openChecked(s: Session, scope: Scope, file: string): Promise<ArchiveReader> {
@@ -577,28 +799,40 @@ export function createModStore(options: ModStoreOptions): ModStore {
     }
   }
 
-  /** The imported jar: its loader first (only Fabric is kept), then every entry. */
+  /**
+   * The imported jar: its loader first (Fabric, or NeoForge since wave U6C), then every entry. A jar
+   * with both descriptors is refused `several-loaders` (D-230): Fabric Loader would load it as a Fabric
+   * mod and FancyModLoader as a NeoForge one, and which one Cubefolio launches is not the user's choice.
+   */
   async function inspectJar(s: Session, temp: string): Promise<Inspected> {
     const archive = await openChecked(s, TOP, temp)
     try {
       const isFile = (name: string) => archive.info(name)?.directory === false
-      if (!isFile(FABRIC_MOD_JSON)) {
-        for (const [descriptor, loader] of [
-          [NEOFORGE_DESCRIPTOR, 'neoforge'],
-          [FORGE_DESCRIPTOR, 'forge'],
-        ] as const) {
-          if (!isFile(descriptor)) continue
+      const fabricFile = isFile(FABRIC_MOD_JSON)
+      const neoforgeFile = isFile(NEOFORGE_DESCRIPTOR)
+      if (fabricFile && neoforgeFile) {
+        throw new ModImportError(
+          'several-loaders',
+          s.input,
+          `${s.input} is both a Fabric mod (fabric.mod.json) and a NeoForge mod (${NEOFORGE_DESCRIPTOR}): Cubefolio cannot tell which loader it is meant for`,
+          { detail: `${FABRIC_MOD_JSON}, ${NEOFORGE_DESCRIPTOR}` },
+        )
+      }
+      if (!fabricFile && !neoforgeFile) {
+        // FancyModLoader reads META-INF/neoforge.mods.toml only (JarModsDotTomlModFileReader.MODS_TOML):
+        // META-INF/mods.toml alone is a Forge mod (or a NeoForge mod before 1.20.5), D-229.
+        if (isFile(FORGE_DESCRIPTOR)) {
           // The id only names the mod in the refusal: a descriptor that cannot be read leaves it null.
           const modId = await archive
-            .read(descriptor, { maxBytes: MOD_IMPORT_LIMITS.maxMetadataBytes })
-            .then((bytes) => forgeModId(bytes.toString('utf8')))
+            .read(FORGE_DESCRIPTOR, { maxBytes: MOD_IMPORT_LIMITS.maxMetadataBytes })
+            .then((bytes) => forgeModsTomlModId(bytes))
             .catch(() => null)
           const named = modId === null ? 'a' : `the ${modId}`
           throw new ModImportError(
             'loader-not-supported',
             s.input,
-            `${s.input} is ${named} ${loader === 'neoforge' ? 'NeoForge' : 'Forge'} mod: only Fabric mods are supported for now`,
-            { loader, modId, detail: descriptor },
+            `${s.input} is ${named} Forge mod (META-INF/mods.toml): Forge is not supported, only Fabric and NeoForge mods`,
+            { loader: 'forge', modId, detail: FORGE_DESCRIPTOR },
           )
         }
         // Fabric Loader reads fabric.mod.json only (ModDiscoverer.computeJarFile): a Quilt mod's
@@ -609,53 +843,56 @@ export function createModStore(options: ModStoreOptions): ModStore {
           s.input,
           quilt
             ? `${s.input} is a Quilt mod (quilt.mod.json): Fabric Loader does not read it, only fabric.mod.json`
-            : `${s.input} has no fabric.mod.json at its root: not a Fabric mod`,
+            : `${s.input} has neither fabric.mod.json nor ${NEOFORGE_DESCRIPTOR}: not a Fabric or NeoForge mod`,
           { detail: quilt ? QUILT_MOD_JSON : null },
         )
       }
-      const metadata = await readEntry(s, TOP, archive, FABRIC_MOD_JSON, MOD_IMPORT_LIMITS.maxMetadataBytes).catch(
-        (error: unknown) => {
-          if (error instanceof ModImportError && error.code === 'too-large') {
-            throw new ModImportError(
-              'invalid-mod-metadata',
-              s.input,
-              `fabric.mod.json is larger than ${MOD_IMPORT_LIMITS.maxMetadataBytes} bytes`,
-              { cause: error, detail: FABRIC_MOD_JSON },
-            )
-          }
-          throw error
-        },
-      )
-      const fabric = parseFabric(s, TOP, metadata)
+      let metadata: { fabric: FabricModMetadata | null; neoforge: NeoForgeModMetadata | null }
+      let list: NestedList
+      let modId: string
+      if (fabricFile) {
+        const fabric = parseFabric(s, TOP, await readMetadata(s, TOP, archive, FABRIC_MOD_JSON))
+        metadata = { fabric, neoforge: null }
+        list = { loader: 'fabric', jars: fabric.jars.map((path) => ({ path, jarJar: null })) }
+        modId = fabric.id
+      } else {
+        const neoforge = await parseNeoForge(s, TOP, archive)
+        modId = (neoforge.mods[0] as NeoForgeModMetadata['mods'][number]).modId
+        metadata = { fabric: null, neoforge }
+        list = await neoforgeNested(s, TOP, archive).catch((error: unknown) => {
+          throw withModId(error, modId)
+        })
+      }
       try {
-        return await readAll(s, TOP, archive, fabric)
+        return await readAll(s, TOP, archive, metadata, list)
       } catch (error) {
-        if (error instanceof ModImportError && error.modId === null) {
-          throw new ModImportError(error.code, error.file, error.message, {
-            cause: error.cause,
-            loader: error.loader,
-            modId: fabric.id,
-            detail: error.detail,
-          })
-        }
-        throw error
+        throw withModId(error, modId)
       }
     } finally {
       archive.close()
     }
   }
 
-  /** A nested jar, checked as the jar is: fabric.mod.json when it has one (else a plain jar), every entry. */
-  async function inspectNested(s: Session, chain: string, temp: string): Promise<Inspected> {
+  /** A nested jar, checked as the jar is: its loader's descriptor when it has one (else a plain jar), every entry. */
+  async function inspectNested(s: Session, chain: string, temp: string, loader: KeptModLoader): Promise<Inspected> {
     const scope: Scope = { kind: 'nested', chain }
     const archive = await openChecked(s, scope, temp)
     try {
+      if (loader === 'neoforge') {
+        // A nested jar with neoforge.mods.toml is a mod (JarModsDotTomlModFileReader); any other is a
+        // library (NestedLibraryModReader takes every jar that has a parent), its classes loaded too.
+        const neoforge =
+          archive.info(NEOFORGE_DESCRIPTOR)?.directory === false ? await parseNeoForge(s, scope, archive) : null
+        const list = await neoforgeNested(s, scope, archive)
+        return await readAll(s, scope, archive, { fabric: null, neoforge }, list)
+      }
       let fabric: FabricModMetadata | null = null
       if (archive.info(FABRIC_MOD_JSON)?.directory === false) {
         const bytes = await readEntry(s, scope, archive, FABRIC_MOD_JSON, MOD_IMPORT_LIMITS.maxMetadataBytes)
         fabric = parseFabric(s, scope, bytes)
       }
-      return await readAll(s, scope, archive, fabric)
+      const list: NestedList = { loader: 'fabric', jars: (fabric?.jars ?? []).map((path) => ({ path, jarJar: null })) }
+      return await readAll(s, scope, archive, { fabric, neoforge: null }, list)
     } finally {
       archive.close()
     }
@@ -667,7 +904,7 @@ export function createModStore(options: ModStoreOptions): ModStore {
    * again elsewhere is read once; one that holds one of the jars it is inside of (a jar that contains
    * itself) is refused rather than followed.
    */
-  async function walkNested(s: Session, top: Inspected, topSha: string) {
+  async function walkNested(s: Session, top: Inspected, topSha: string, loader: KeptModLoader) {
     const nested: NestedMod[] = []
     const classes: { name: string; major: number }[] = [...top.classes]
     const namespaces = new Set(top.namespaces)
@@ -700,9 +937,27 @@ export function createModStore(options: ModStoreOptions): ModStore {
         }
         let inspected = seen.get(child.sha256)
         if (inspected === undefined) {
-          inspected = await inspectNested(s, chain, child.temp)
+          inspected = await inspectNested(s, chain, child.temp, loader)
           seen.set(child.sha256, inspected)
           firstTemp.set(child.sha256, child.temp)
+        }
+        if (loader === 'neoforge') {
+          // D-230: every nested jar NeoForge loads counts for the class version, a library too
+          // (NestedLibraryModReader); only a mod gets a resource pack (ResourcePackLoader reads the mod
+          // files of ModList), so only a mod's namespaces count.
+          nested.push({
+            path: jarPathList,
+            sha256: child.sha256,
+            bytes: child.bytes,
+            fabric: null,
+            neoforge: inspected.neoforge,
+            jarJar: child.jarJar as JarJarEntry,
+          })
+          for (const found of inspected.classes)
+            classes.push({ name: clip(`${chain}!/${found.name}`, MAX_CLASS_FILE), major: found.major })
+          if (inspected.neoforge !== null) for (const namespace of inspected.namespaces) namespaces.add(namespace)
+          await visit(inspected.nested, jarPathList, [...ancestors, child.sha256])
+          continue
         }
         nested.push({ path: jarPathList, sha256: child.sha256, bytes: child.bytes, fabric: inspected.fabric })
         // Fabric Loader skips a nested jar without fabric.mod.json (ModDiscoverer.computeJarStream
@@ -799,21 +1054,17 @@ export function createModStore(options: ModStoreOptions): ModStore {
       if (already !== null) return { mod: already, alreadyPresent: true }
 
       const top = await inspectJar(s, copy.temp)
-      const fabric = top.fabric as FabricModMetadata
-      const walked = await walkNested(s, top, copy.sha256).catch((error: unknown) => {
-        if (error instanceof ModImportError && error.modId === null) {
-          throw new ModImportError(error.code, error.file, error.message, {
-            cause: error.cause,
-            modId: fabric.id,
-            detail: error.detail,
-          })
-        }
-        throw error
+      const loader: KeptModLoader = top.neoforge !== null ? 'neoforge' : 'fabric'
+      const first = top.neoforge?.mods[0]
+      const modId = top.fabric?.id ?? first?.modId ?? '?'
+      const shownName = top.fabric !== null ? (top.fabric.name ?? top.fabric.id) : (first?.name ?? modId)
+      const walked = await walkNested(s, top, copy.sha256, loader).catch((error: unknown) => {
+        throw withModId(error, modId)
       })
       const namespaces = [...walked.namespaces].sort()
       if (namespaces.length > 256) {
         throw new ModImportError('too-many-entries', input, `${input} holds more than 256 asset namespaces`, {
-          modId: fabric.id,
+          modId,
           detail: 'assets/',
         })
       }
@@ -822,22 +1073,26 @@ export function createModStore(options: ModStoreOptions): ModStore {
 
       // A record kept before (its jar since damaged) keeps its name, date and approval: same bytes, same mod.
       const previous = await readRecordFile(copy.sha256).catch(() => null)
-      const record = ModRecordSchema.parse({
+      const common = {
         format: FILE_FORMATS.mod.format,
-        formatVersion: FILE_FORMATS.mod.version,
+        // D-230: a Fabric record is still written 1.0, byte for byte as U6B wrote it; a NeoForge one 1.1.
+        formatVersion: modRecordFormatVersion(loader),
         sha256: copy.sha256,
         fileName: previous?.fileName ?? modNameFrom(path.basename(input), DEFAULT_FILE_NAME),
-        name: modNameFrom(fabric.name ?? fabric.id, fabric.id),
+        name: modNameFrom(shownName, modId),
         importedAt: previous?.importedAt ?? isoSecond(now()),
         bytes: copy.bytes,
         files: top.files,
-        loader: 'fabric',
-        fabric,
         nested: walked.nested,
         classVersion,
         assetNamespaces: namespaces,
         approvedAt: previous?.approvedAt ?? null,
-      } satisfies ModRecord)
+      }
+      const record = ModRecordSchema.parse(
+        top.neoforge !== null
+          ? ({ ...common, loader: 'neoforge', neoforge: top.neoforge } satisfies ModRecord)
+          : ({ ...common, loader: 'fabric', fabric: top.fabric as FabricModMetadata } satisfies ModRecord),
+      )
 
       // Nested jars, then the jar, then the record, last.
       if (walked.temps.size > 0) await mkdir(nestedDir, { recursive: true })
@@ -846,10 +1101,11 @@ export function createModStore(options: ModStoreOptions): ModStore {
         await place(temp, nestedJarPath(sha256), sha256, bytes)
       }
       await place(copy.temp, jarPath(copy.sha256), copy.sha256, copy.bytes)
-      await atomicWriteFile(recordPath(copy.sha256), `${JSON.stringify(record, null, 2)}\n`)
+      await atomicWriteFile(recordPath(copy.sha256), modRecordText(record))
       logger?.info('mod kept', {
         sha256: record.sha256,
-        id: fabric.id,
+        loader,
+        id: modId,
         bytes: record.bytes,
         nested: record.nested.length,
       })
@@ -944,8 +1200,7 @@ export function createModStore(options: ModStoreOptions): ModStore {
       const approvedAt = isoSecond(at)
       for (const record of records) {
         if (record.approvedAt !== null) continue
-        const approved = ModRecordSchema.parse({ ...record, approvedAt } satisfies ModRecord)
-        await atomicWriteFile(recordPath(record.sha256), `${JSON.stringify(approved, null, 2)}\n`)
+        await atomicWriteFile(recordPath(record.sha256), modRecordText({ ...record, approvedAt }))
         logger?.info('mod approved to run', { sha256: record.sha256, approvedAt })
       }
     },

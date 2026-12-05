@@ -4,8 +4,9 @@
 // result has the schema of the matching `mas … --json` output. Wave 08: the generation is shown by
 // the rendering studio (studioObserver.ts); updates and regenerations are in updateCommands.ts. Wave
 // U6A: the game of a generation is prepared with the collection's resource packs (D-215, D-216); wave
-// U6B with its Fabric mods too, and a launch Fabric Loader refuses ends with the loader's sentence.
-import { CLI_OUTPUT_SCHEMA_VERSION, type CollectionManifest } from '@mas/contracts'
+// U6B with its Fabric mods too, and a launch Fabric Loader refuses ends with the loader's sentence; wave
+// U6C with its NeoForge mods and the version's NeoForge agent (modLoader), FML's refusal told the same way.
+import { CLI_OUTPUT_SCHEMA_VERSION, collectionModLoader, type CollectionManifest } from '@mas/contracts'
 import type { OperationProgress } from '@mas/contracts/ipc'
 import {
   decideElements,
@@ -134,6 +135,7 @@ export const collectionOperations = {
               version,
               resourcePacks: profile.resourcePacks,
               mods: profile.mods ?? [],
+              modLoader: collectionModLoader(profile),
               memoryMb: gameMemoryMb(settings),
               signal: op.signal,
               onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),

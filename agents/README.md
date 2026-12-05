@@ -27,9 +27,16 @@ agents/adapters/<family>   one standalone Gradle build per family of versions (f
   fabric-1.21.5-1.21.11    Fabric, obfuscated game, Java 21: 1.21.5 to 1.21.11   (waves 05, U5A)
   fabric-26                Fabric, unobfuscated game, Java 25: 26.2, 26.3 and    (waves 01, 05, U4)
                            eleven 26.4 snapshots
+  neoforge-1.20.5-1.21.1   NeoForge, Mojang's names, Java 21: 1.20.6, 1.21, 1.21.1  (wave U6C)
+  neoforge-1.21.2-1.21.4   NeoForge, Mojang's names, Java 21: 1.21.3, 1.21.4        (wave U6C)
+  neoforge-1.21.5-1.21.11  NeoForge, Mojang's names, Java 21: 1.21.5, 1.21.8,       (wave U6C)
+                           1.21.10, 1.21.11
+  neoforge-26              NeoForge, Java 25: 26.2, 26.3                            (wave U6C)
 ```
 
-Fourteen families declare 93 versions, one jar each (`npm run agents:build`). Each family only
+Fourteen Fabric and Ornithe families declare 93 versions, and four NeoForge families 11 more, one
+jar each (`npm run agents:build`); a NeoForge agent shares its game version with a Fabric agent
+(section "NeoForge agents"). Each family only
 declares the versions proved by a real run, never its whole range: the state of each family is in
 `docs/VERSION_COMPATIBILITY.md`, sections 3, 5.7, 5.8 and 7. `legacy-1.8` stays at agent 0.4.0
 (D-62), the families of 1.0 to 1.7.10 start at 0.1.0, the others are at 0.5.0. Every adapter builds
@@ -241,7 +248,8 @@ During `gradlew build`, each adapter writes a **descriptor** `build/mas/agent.js
   `coverage`, optional, lists the render types a real trial proved when it proved only some
   (a `coverage_<version>=…` line in `gradle.properties`, read by the Fabric adapters and
   `legacy-1.13-1.14`; D-158); absent, the three;
-  `loader.kind` is `fabric` or `ornithe`; `jar` is a path relative to the adapter's `build/` folder,
+  `loader.kind` is `fabric`, `ornithe` or `neoforge` (`loader.version`: the NeoForge release the jar
+  is built against); `jar` is a path relative to the adapter's `build/` folder,
   without `..`, ending with a simple file name in `.jar`.
 - `npm run agents:build` (`scripts/build-agents.mjs build`) reads and validates each adapter's
   descriptor after its `gradlew build` (same rules as `AgentEntrySchema` of `packages/contracts`),
@@ -249,12 +257,64 @@ During `gradlew build`, each adapter writes a **descriptor** `build/mas/agent.js
   `agents/dist/agents.json` (`schema: 1`, `generatedAt`, agents sorted by family) by atomic write.
   `agents/dist/` is ignored by Git (invariant I-4).
 - The script fails, without writing a manifest, if a descriptor is missing or invalid, if the jar is
-  absent, or if two agents claim the same game version. Without any adapter, the list is empty.
+  absent, if two jars have the same name, or if two agents claim the same game version, unless
+  exactly one of them is a NeoForge agent (D-228: at most one NeoForge agent and one other agent per
+  version; `checkClaims`, `scripts/test/buildAgents.test.ts`). Without any adapter, the list is empty.
   The script has no npm dependency (it runs without
   `npm ci`).
 - The engine picks the agent with `loadAgentCatalog` (`packages/core/src/minecraft/agentCatalog.ts`):
   exact version match, SHA-256 and jar size verification before any use. A version without an agent
   is refused with the steps to follow (`docs/MAINTENANCE.md`, section 2).
+
+## NeoForge agents (wave U6C, D-228)
+
+A NeoForge agent is the Fabric family's agent of the same versions with another loader entry: it is
+only used for a collection with NeoForge mods (`AgentCatalog.choose(v, 'neoforge')`). Since 1.20.5
+NeoForge runs the game in Mojang's names, the names the Fabric families of 1.20.5 and later are written
+in: the same sources compile against NeoForge's game, the jar is not remapped and the mixins need no
+refmap. NeoForge before 1.20.5 and its beta releases are not offered.
+
+| NeoForge family | Shares the folders of | Versions (NeoForge release) |
+|---|---|---|
+| `neoforge-1.20.5-1.21.1` | `fabric-1.20.5-1.21.1`: `src/main`, `src/mc1205` or `src/mc1210` | 1.20.6 (20.6.144), 1.21 (21.0.167), 1.21.1 (21.1.268) |
+| `neoforge-1.21.2-1.21.4` | `fabric-1.21.2-1.21.4`: `src/main`, `src/mc1212` or `src/mc1214` (java and resources) | 1.21.3 (21.3.100), 1.21.4 (21.4.161) |
+| `neoforge-1.21.5-1.21.11` | `fabric-1.21.5-1.21.11`: `src/main`, the variant `src/mc*` and its `src/layer-*` | 1.21.5 (21.5.101), 1.21.8 (21.8.57), 1.21.10 (21.10.64), 1.21.11 (21.11.48) |
+| `neoforge-26` | `fabric-26`: `src/main`, `src/mc262` or `src/mc263` | 26.2 (26.2.0.95), 26.3 (26.3.0.119) |
+
+- **Build**: NeoForge's ModDevGradle (`net.neoforged.moddev`, from `maven.neoforged.net`), the same
+  Gradle wrapper as the Fabric builds and `includeBuild("../../common")`. `gradle.properties` gives
+  `minecraft_versions`, one `neoforge_version_<mc>` per version, `agent_version`, `fabric_adapter`
+  (the Fabric family whose folders are compiled) and `render_revision`, which must equal the Fabric
+  family's (same code, same images; the build fails otherwise). `build.gradle.kts` repeats the Fabric
+  family's table of source variants for the versions it builds. Jar:
+  `mas-agent-<family>-<agentVersion>+<mc>.jar`, descriptor `loader: {kind: "neoforge", version}`.
+- **What is not shared**: the Fabric family's client entry (`Fabric…Client.java`), its bridge
+  (`Fabric…Bridge.java`), `fabric.mod.json` and its `mas_agent.properties` are excluded by path; in
+  `neoforge-1.20.5-1.21.1` and `neoforge-1.21.2-1.21.4`, its `ChristmasChestMixin.java` too, replaced
+  by the NeoForge build's own class of the same name (NeoForge moves the call that mixin targets out of
+  `ChestRenderer.render`). The
+  NeoForge build provides `NeoForgeClient` (the `@Mod(value = "mas_agent", dist = Dist.CLIENT)` entry,
+  inert without `mas.port` and `mas.token`, as the Fabric entry), `META-INF/neoforge.mods.toml`
+  (`minecraft` at the jar's exact version, `neoforge` from the pinned release, the mixins file) and its
+  own `mas_agent.properties` (family and NeoForge release). The bridge, which the shared `AgentHooks`
+  creates, is **generated** by the `neoforgeBridge` task from the Fabric family's: three lines change
+  (the loader version read from NeoForge's mod list, `game.loader` = `neoforge <version>`), and a change
+  of those lines in the Fabric file fails the build instead of drifting. The mixins file is the Fabric
+  family's, so the list of mixins is the same (with `ChristmasChestMixin` in those two families
+  naming the NeoForge build's own class).
+- **Compiler**: the Fabric family's flags plus `-Xlint:-deprecation`: NeoForge marks deprecated the
+  vanilla methods it offers a replacement for, which the shared code calls on purpose (the Fabric
+  build keeps that warning).
+- **Java**: ModDevGradle asks for the game's Java as its toolchain; the build sets the JDK 25 for
+  compiling and for its NeoForm runtime tasks (which build the game jar in Mojang's names into
+  `build/moddev/`, ignored by Git), and `options.release` gives the game's bytecode.
+- **Development launch** (trial that NeoForge loads the agent and applies its mixins): `runClient` runs
+  on the game's Java, as the engine does; give Gradle a Mojang runtime of the right version, for
+  example `gradlew runClient -Pminecraft_version=1.21.11
+  "-Porg.gradle.java.installations.paths=<…/runtimes/java-runtime-delta>"` (`java-runtime-epsilon`
+  for 26.x; a path without spaces, such as its short form). The game folder is `run/<version>/`
+  (ignored by Git). `-Dmixin.debug.export=true` in `JAVA_TOOL_OPTIONS` writes the transformed classes
+  to `run/<version>/.mixin.out/`.
 
 ## Adding a family
 

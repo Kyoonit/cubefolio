@@ -108,11 +108,11 @@ Commands:
   packs import <path> [--folder] [--json]
       Check a resource pack (a ZIP file, or a folder) as untrusted input and keep it by its SHA-256
   mods list [--json]
-      The Fabric mods kept in the data folder, newest import first, each by its SHA-256
+      The Fabric and NeoForge mods kept in the data folder, newest import first, each by its SHA-256
   mods import <jar>... [--json]
-      Check Fabric mod jars as untrusted input and keep each by its SHA-256 (each kept or refused)
+      Check Fabric and NeoForge mod jars as untrusted input and keep each by its SHA-256 (each kept or refused)
   environment show --collection <id> [--library <folder>] [--json]
-      The resource packs and Fabric mods of a collection, their compatibility with its version, the
+      The resource packs and mods of a collection, their compatibility with its version, the
       checks of the mods, the packs and mods kept, its instance and the sources of its integrated images
   environment set --collection <id> [--packs <sha256>[:accept],...|none] [--mod <sha256|file>... | --no-mods]
                   [--yes] [--library <folder>] [--json]
@@ -120,7 +120,7 @@ Commands:
       warning before a mod's first launch; changes and approves only with --yes); the next generation or
       update renders every element again
   environment checks --collection <id> [--mod <sha256|file>... | --no-mods] [--library <folder>] [--json]
-      The checks of the mods before any launch, as Fabric Loader would check them, with what to do
+      The checks of the mods before any launch, as Fabric Loader or NeoForge would check them, with what to do
   environment overrides --collection <id> [--source <id>] [--offset 0] [--limit 50] [--library <folder>] [--json]
   environment asset --collection <id> --key <key> [--library <folder>] [--json]
       The elements a pack or a mod touches; the sources, winner and vanilla image of one element

@@ -16,7 +16,14 @@ import {
 import { AGENT_LOADERS } from './agentsManifest.ts'
 import { ErrorCodeSchema } from './agentProtocol.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
-import { ELEMENT_ORIGINS, ElementOriginCountsSchema, ModChecksSchema, ModRecordSchema, ModRefSchema } from './mods.ts'
+import {
+  ELEMENT_ORIGINS,
+  ElementOriginCountsSchema,
+  KEPT_MOD_LOADERS,
+  ModChecksSchema,
+  ModRecordSchema,
+  ModRefSchema,
+} from './mods.ts'
 import { SizeListSchema } from './sizes.ts'
 
 const count = z.int().min(0)
@@ -63,16 +70,28 @@ const EnvironmentPackSchema = z.object({
 })
 
 /**
- * Wave U6B (D-219, D-222): what a version gives Fabric mods. `supported` is true when its agent family
- * runs Fabric Loader (the families `fabric-*`); the families on Ornithe and a version without agent take
- * no mod. `loader` is that family's Fabric Loader, `java` the major of the version's Java runtime (null
- * while the version file is not installed).
+ * Wave U6B (D-219, D-222): what a version gives mods. For Fabric mods, `supported` is true when its agent
+ * family runs Fabric Loader (the families `fabric-*`); the families on Ornithe and a version without agent
+ * take no mod. For NeoForge mods (wave U6C), when the version has a NeoForge agent. `loader` is that
+ * family's loader (Fabric Loader or NeoForge), `java` the major of the version's Java runtime (null while
+ * the version file is not installed).
  */
 export const ModSupportSchema = z.object({
+  /** For the collection's mod loader (`modLoader`): true when the version has an agent of that loader. */
   supported: z.boolean(),
   family: z.string().min(1).nullable(),
   loader: z.object({ kind: z.enum(AGENT_LOADERS), version: nonEmpty }).nullable(),
   java: z.int().min(1).nullable(),
+  /**
+   * Wave U6C (D-231): the loader of the collection's mods (`profile.modLoader`, else `fabric`), which
+   * `supported`, `family` and `loader` describe.
+   */
+  modLoader: z.enum(KEPT_MOD_LOADERS),
+  /**
+   * Wave U6C (D-228): every loader the version can launch mods with, each with its agent family and its
+   * pinned version (Fabric Loader, or NeoForge); empty when the version takes no mod.
+   */
+  loaders: z.array(z.object({ kind: z.enum(KEPT_MOD_LOADERS), family: nonEmpty, version: nonEmpty })),
 })
 export type ModSupport = z.infer<typeof ModSupportSchema>
 

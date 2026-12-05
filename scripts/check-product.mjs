@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isScript } from './isScript.mjs'
 
 export const BUILDER_CONFIG = join('apps', 'desktop', 'electron-builder.yml')
 const CHECKED_SCALARS = ['appId', 'productName', 'artifactName']
@@ -209,7 +210,7 @@ export async function main(argv) {
   return 0
 }
 
-if (process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (isScript(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code

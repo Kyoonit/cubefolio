@@ -14,6 +14,7 @@ import type {
 import type { IntegrationCounts } from '../diff/integrationPlan.ts'
 import type { ReportLanguage } from '../diff/reportWriter.ts'
 import type { DecisionSelection, PlanAlert } from '../diff/updatePlanner.ts'
+import type { FmlOrderContext } from '../environments/modLayers.ts'
 import type { ResolvedEnvironment } from '../environments/types.ts'
 import type { LibraryHandle } from '../library/library.ts'
 import type { RecoveryResult } from '../library/transaction.ts'
@@ -46,6 +47,14 @@ export interface GameAccess {
    * mods' assets are read only when a mod of the environment loads mod resources.
    */
   readonly environment?: ResolvedEnvironment | null | undefined
+  /**
+   * Wave U6C (D-234), for NeoForge mods only: what the launch adds to FancyModLoader's load order of the
+   * mods (the agent's mod id and its file name in mods/, the identifications of the jars NeoForge's own
+   * jar nests), which decides which mod's file wins in the plan's layers as in the game. Absent: none.
+   * A game of NeoForge mods is prepared with the version's NeoForge agent: `prepareVersion(services, v,
+   * { loader: collectionAgentLoader(profile) })` (workflows/environment.ts).
+   */
+  readonly modOrder?: FmlOrderContext | undefined
   /**
    * Where render sessions are kept, outside any library (the CLI's `<data>/sessions`, emptied by
    * `mas cache clean --sessions`). Each workflow uses folders named after the collection.

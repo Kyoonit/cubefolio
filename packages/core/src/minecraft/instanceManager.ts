@@ -3,7 +3,8 @@
 // The engine owns these folders and never reads or writes %APPDATA%\.minecraft or another launcher
 // (I-3). Every launch starts by locking the instance, synchronising mods/ to the agent jar and the
 // environment's mods (wave U6B, D-223), laying resourcepacks/ out to the environment's packs and
-// rewriting options.txt for the family and the packs.
+// rewriting options.txt for the family and the packs. A NeoForge instance (wave U6C, D-233) follows
+// FancyModLoader's rule for mods/ and gets FML's and NeoForge's settings in config/.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
@@ -74,6 +75,12 @@ export const OPTIONS_PRESETS: Readonly<Record<string, OptionsPreset>> = {
   'fabric-1.17-1.19.2': COMMON_OPTIONS,
   'fabric-1.20.5-1.21.1': COMMON_OPTIONS,
   'fabric-1.21.2-1.21.4': COMMON_OPTIONS,
+  // Wave U6C (D-228): the NeoForge families render the versions of the Fabric family of the same name
+  // with the same game, so with the same options (the graphics backend from 26.2 on, as fabric-26).
+  'neoforge-1.20.5-1.21.1': COMMON_OPTIONS,
+  'neoforge-1.21.2-1.21.4': COMMON_OPTIONS,
+  'neoforge-1.21.5-1.21.11': COMMON_OPTIONS,
+  'neoforge-26': { ...COMMON_OPTIONS, [BACKEND_OPTION]: quoted(DEFAULT_GRAPHICS_BACKEND) },
   // Wave U5B: the option names of the era, read from GameSettings of the version each family proves.
   // 1.7.10: one volume per sound category, maxFps 260 is "no limit"; no narrator, tutorial or
   // multiplayer warning yet.
@@ -319,6 +326,281 @@ async function fabricLoads(dir: string, name: string): Promise<boolean> {
   return info?.isFile() === true
 }
 
+/**
+ * Whether FancyModLoader proposes a file of mods/ as a mod, by its name (wave U6C, D-233):
+ * ModsFolderLocator.findCandidates (FML 3.0.45 to 12.0.17, the same code) lists mods/ itself
+ * (Files.list, not recursive) and keeps the names whose lower-cased form (StringUtils.toLowerCase,
+ * Locale.ROOT) ends with ".jar": "MOD.JAR" and ".hidden.jar" count, hidden files too. It then loads a
+ * regular file once links are followed (Files.isRegularFile); any other entry of such a name is only
+ * reported (a warning, brokenfile.unknown).
+ */
+export function isNeoForgeModFileName(name: string): boolean {
+  return name.toLowerCase().endsWith('.jar')
+}
+
+/** Whether FancyModLoader loads this entry of mods/: its name, then a regular file once links are followed. */
+async function neoforgeLoads(dir: string, name: string): Promise<boolean> {
+  if (!isNeoForgeModFileName(name)) return false
+  const info = await stat(safeJoin(dir, name)).catch(() => null)
+  return info?.isFile() === true
+}
+
+/** The loader that reads mods/: its name and its rule. */
+interface ModsLoader {
+  readonly name: string
+  readonly loads: (dir: string, name: string) => Promise<boolean>
+  readonly takesName: (name: string) => boolean
+}
+
+const FABRIC_LOADER: ModsLoader = { name: 'Fabric Loader', loads: fabricLoads, takesName: isFabricModFileName }
+const NEOFORGE_LOADER: ModsLoader = { name: 'FancyModLoader', loads: neoforgeLoads, takesName: isNeoForgeModFileName }
+
+/**
+ * config/ of a NeoForge instance, written whole before every launch unless the file already holds the
+ * same text (NeoForge saves it with the system's line ends) (wave U6C, D-233). Written whole, every launch
+ * is the same, and no `dependencyOverrides` is left that would make FML load a set other than the one the
+ * checks accepted (D-231). The text is the one FML and NeoForge accept as it is (NEOFORGE_CONFIG_FILES).
+ * - fml.toml (FMLPaths.FMLCONFIG): `earlyWindowControl = false`: no early loading window
+ *   (ImmediateWindowHandler: DummyProvider, FML 3 to 12), so Minecraft creates its own window with
+ *   vanilla's hints (NeoForge's NoVizFallback.windowHandoff calls glfwCreateWindow), and an FML error
+ *   never waits on the early display's own error loop (ErrorDisplay.fatal, FML 10+); `versionCheck =
+ *   false`: NeoForge's VersionChecker would contact the update URL of every mod.
+ * - neoforge-client.toml (ModConfig.Type.CLIENT of the mod neoforge, `<modid>-client.toml`):
+ *   `showLoadWarnings = false`: warnings (a Fabric jar, a discouraged mod) are logged instead of shown on
+ *   a LoadingErrorScreen that waits for a click (ClientModLoader.completeModLoading, 20.6 to 26.3); in
+ *   the `[client]` table on 20.6.
+ */
+/** NeoForge's pack that holds every mod's resources (ResourcePackLoader, 20.6 to 26.3). */
+const MOD_RESOURCES_PACK = 'mod_resources'
+
+/**
+ * Wave U6C (D-234): the environment's packs win over the mods with NeoForge as with Fabric. NeoForge puts
+ * every mod's pack in a hidden child of the required pack `mod_resources` (Position.TOP, not fixed). When
+ * options.txt does not list it, PackRepository.rebuildSelected inserts it at the top, above the user's
+ * packs; listed, it keeps its place (the selected ids are read in order, a required pack is inserted only
+ * when missing), and its children are expanded right after it. So it is listed explicitly just above
+ * `vanilla`, below the environment's packs (lowest priority first, as the game stores them). The real
+ * trial (21.1.268) shows the order the game loads. Only the `pack-ids` era exists for NeoForge (1.20.5+).
+ */
+export function withModResources(options: OptionsPreset): OptionsPreset {
+  const line = options['resourcePacks']
+  if (line === undefined) return options
+  const ids = JSON.parse(line) as unknown
+  if (!Array.isArray(ids) || ids[0] !== 'vanilla' || ids.includes(MOD_RESOURCES_PACK)) {
+    throw new InstanceError(`unexpected resource pack list for a NeoForge instance: ${line}`)
+  }
+  return { ...options, resourcePacks: JSON.stringify(['vanilla', MOD_RESOURCES_PACK, ...(ids.slice(1) as string[])]) }
+}
+
+/**
+ * A setting as FML and NeoForge save it: its comment, then `key = value`. FMLConfig.loadFrom logs "is not
+ * correct. Correcting" when a key of FMLConfig$ConfigValue is missing or unknown, and NeoForge's
+ * ModConfigSpec.isCorrect also compares each comment (FML 4+, ConfigTracker then keeps up to five
+ * `<name>-<n>.toml.bak` copies). So the files below are the text FML and NeoForge saved themselves in the
+ * real trial (lot R, 5 December 2026) with our three values (and FML's `dependencyOverrides = {}`, below),
+ * and nothing is corrected: proved by two launches of 21.1.268 (lot FX2) (wave U6C, D-233).
+ */
+const setting = (comment: string, line: string): readonly string[] => [`#${comment}`, line]
+const tomlFile = (...settings: readonly (readonly string[])[]): string => [...settings.flat(), ''].join('\n')
+
+const FML = {
+  windowControl: setting(
+    'Should we control the window. Disabling this disables new GL features and can be bad for mods that rely on them.',
+    'earlyWindowControl = false',
+  ),
+  loadingScreen: setting(
+    'Shows an early loading screen for mod loading which improves the user experience with early feedback about mod loading.',
+    'earlyWindowControl = false',
+  ),
+  versionCheck: setting('Enable NeoForge global version checking', 'versionCheck = false'),
+  watcher: setting(
+    'Disables File Watcher. Used to automatically update config if its file has been modified.',
+    'disableConfigWatcher = false',
+  ),
+  threads: setting(
+    'Max threads for early initialization parallelism,  -1 is based on processor count',
+    'maxThreads = -1',
+  ),
+  debugOpenGl: setting('Enable synchronous OpenGL debug output and object labeling', 'debugOpenGl = false'),
+  configPath: setting('Default config path for servers', 'defaultConfigPath = "defaultconfigs"'),
+  dfu: setting('Disables Optimized DFU client-side - already disabled on servers', 'disableOptimizedDFU = true'),
+  provider: setting('Early window provider', 'earlyWindowProvider = "fmlearlywindow"'),
+  width: setting('Early window width', 'earlyWindowWidth = 854'),
+  height: setting('Early window height', 'earlyWindowHeight = 480'),
+  scale: setting('Early window framebuffer scale', 'earlyWindowFBScale = 1'),
+  maximized: setting('Early window starts maximized', 'earlyWindowMaximized = false'),
+  skipGl: setting(
+    'Skip specific GL versions, may help with buggy graphics card drivers',
+    'earlyWindowSkipGLVersions = []',
+  ),
+  squir: setting('Squir?', 'earlyWindowSquir = false'),
+  theme: setting('Force a given theme-id to be used for the early loading screen', 'earlyLoadingScreenTheme = ""'),
+  /**
+   * FML 4.0.45 on defines `dependencyOverrides` with a null default, which its writer leaves out: a file
+   * without the table is "not correct" at every load, FML's own copy included (seen in the trial). An
+   * empty table, written as FML saves it, is a value its rule accepts and holds no override (D-231).
+   */
+  overrides: [
+    '#Define dependency overrides below',
+    '#Dependency overrides can be used to forcibly remove a dependency constraint from a mod or to force a mod to load AFTER another mod',
+    '#Using dependency overrides can cause issues. Use at your own risk.',
+    "#Example dependency override for the mod with the id 'targetMod': dependency constraints (incompatibility clauses or restrictive version ranges) against mod 'dep1' are removed, and the mod will now load after the mod 'dep2'",
+    '#dependencyOverrides.targetMod = ["-dep1", "+dep2"]',
+    'dependencyOverrides = {}',
+  ],
+} as const
+const FML_HEAD = [FML.versionCheck, FML.watcher, FML.threads] as const
+const FML_WINDOW = [FML.provider, FML.width, FML.height] as const
+const FML_3_TO_5_SETTINGS = [
+  FML.windowControl,
+  ...FML_HEAD,
+  FML.configPath,
+  FML.dfu,
+  ...FML_WINDOW,
+  FML.scale,
+  FML.maximized,
+  FML.skipGl,
+  FML.squir,
+] as const
+/** fml.toml of FML 3.0.45 and 4.0.23 (NeoForge 20.6 and 21.0): no dependencyOverrides in the spec. */
+const FML_3_TO_4_0_23 = tomlFile(...FML_3_TO_5_SETTINGS)
+/** FML 4.0.45 to 5.0 (NeoForge 21.1 and 21.3). */
+const FML_4_0_45_TO_5 = tomlFile(...FML_3_TO_5_SETTINGS, FML.overrides)
+/** FML 6.0 (NeoForge 21.4): debugOpenGl added. */
+const FML_6 = tomlFile(
+  FML.windowControl,
+  ...FML_HEAD,
+  FML.debugOpenGl,
+  FML.configPath,
+  FML.dfu,
+  ...FML_WINDOW,
+  FML.scale,
+  FML.maximized,
+  FML.skipGl,
+  FML.squir,
+  FML.overrides,
+)
+/** FML 7.0 (NeoForge 21.5): earlyWindowSkipGLVersions gone, earlyWindowControl described anew. */
+const FML_7 = tomlFile(
+  FML.loadingScreen,
+  ...FML_HEAD,
+  FML.debugOpenGl,
+  FML.configPath,
+  FML.dfu,
+  ...FML_WINDOW,
+  FML.scale,
+  FML.maximized,
+  FML.squir,
+  FML.overrides,
+)
+/** FML 9.0 to 12.0 (NeoForge 21.8 to 26.3): the new early window, earlyLoadingScreenTheme. */
+const FML_9_TO_12 = tomlFile(
+  FML.loadingScreen,
+  ...FML_HEAD,
+  FML.debugOpenGl,
+  FML.configPath,
+  FML.dfu,
+  ...FML_WINDOW,
+  FML.maximized,
+  FML.theme,
+  FML.overrides,
+)
+
+const CLIENT = {
+  warnings: setting(
+    'When enabled, NeoForge will show any warnings that occurred during loading.',
+    'showLoadWarnings = false',
+  ),
+  pipeline: setting(
+    'EXPERIMENTAL: Enable the NeoForge block rendering pipeline - fixes the lighting of custom models.',
+    'experimentalForgeLightPipelineEnabled = false',
+  ),
+  combinedDepth: setting(
+    'Set to true to use a combined DEPTH_STENCIL attachment instead of two separate ones.',
+    'useCombinedDepthStencilAttachment = false',
+  ),
+  untranslated: setting(
+    'A config option mainly for developers. Logs out configuration values that do not have translations when running a client in a development environment.',
+    'logUntranslatedConfigurationWarnings = true',
+  ),
+  untranslatedTags: [
+    '#A config option mainly for developers. Logs out modded item tags that do not have translations when running on integrated server. Format desired is tag.item.<namespace>.<path> for the translation key. Defaults to SILENCED.',
+    '#Allowed Values: SILENCED, DEV_SHORT, DEV_VERBOSE, PROD_SHORT, PROD_VERBOSE',
+    'logUntranslatedItemTagWarnings = "SILENCED"',
+  ],
+  reducedDepth: setting(
+    'Configures how many bits are used for the depth buffer when stenciling has been enabled by a mod. Set to true for 24+8 bits and to false for 32+8 bits. Setting to true will slightly reduce VRAM usage, but risks introducing visual artifacts.',
+    'reducedDepthStencilFormat = false',
+  ),
+  lighting: setting(
+    'Enable the enhanced block model lighting pipeline - fixes the lighting of custom models, as well as many vanilla bugs.',
+    'enhancedLighting = true',
+  ),
+  occlusion: setting(
+    "When enabled, AO will be handled per BlockModelPart instead of using the first part's AO setting",
+    'handleAmbientOcclusionPerPart = true',
+  ),
+  validation: setting(
+    'When enabled, all usage of Blaze3D will be validated against allowed usage',
+    'enableB3DValidationLayer = false',
+  ),
+  splashes: setting(
+    'When enabled, modded splashes will not be loaded if the vanilla splash text is modified.',
+    'skipModdedSplashesIfVanillaModified = true',
+  ),
+} as const
+const indented = (lines: readonly string[]) => lines.map((line) => `\t${line}`)
+/** NeoForge 20.6 defines its client settings in a `[client]` table: a top-level key there is dropped. */
+const CLIENT_20_6 = tomlFile(
+  setting('Client only settings, mostly things related to rendering', '[client]'),
+  indented(CLIENT.pipeline),
+  indented(CLIENT.warnings),
+  indented(CLIENT.combinedDepth),
+)
+const CLIENT_21_0 = tomlFile(CLIENT.warnings, CLIENT.pipeline, CLIENT.combinedDepth, CLIENT.untranslated)
+const CLIENT_21_3 = tomlFile(CLIENT.warnings, CLIENT.pipeline, CLIENT.untranslated)
+const CLIENT_21_4 = tomlFile(CLIENT.warnings, CLIENT.pipeline, CLIENT.untranslated, CLIENT.reducedDepth)
+const CLIENT_21_5 = [CLIENT.warnings, CLIENT.lighting, CLIENT.untranslated, CLIENT.reducedDepth, CLIENT.occlusion]
+const CLIENT_21_8 = [...CLIENT_21_5, CLIENT.validation]
+const CLIENT_26 = [
+  ...CLIENT_21_8.slice(0, 3),
+  CLIENT.untranslatedTags,
+  ...CLIENT_21_8.slice(3),
+  CLIENT.splashes,
+] as const
+
+const configFiles = (fml: string, client: string) => ({ 'fml.toml': fml, 'neoforge-client.toml': client })
+
+/**
+ * config/fml.toml and config/neoforge-client.toml for each Minecraft version NeoForge is offered on, with
+ * the NeoForge release D-228 pins (its FML version in brackets). A new pinned release is checked again:
+ * its spec classes, and a launch whose log has no "Correcting".
+ */
+export const NEOFORGE_CONFIG_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  '1.20.6': configFiles(FML_3_TO_4_0_23, CLIENT_20_6), // 20.6.144 (FML 3.0.45)
+  '1.21': configFiles(FML_3_TO_4_0_23, CLIENT_21_0), // 21.0.167 (4.0.23)
+  '1.21.1': configFiles(FML_4_0_45_TO_5, CLIENT_21_0), // 21.1.268 (4.0.45)
+  '1.21.3': configFiles(FML_4_0_45_TO_5, CLIENT_21_3), // 21.3.100 (5.0.8)
+  '1.21.4': configFiles(FML_6, CLIENT_21_4), // 21.4.161 (6.0.18)
+  '1.21.5': configFiles(FML_7, tomlFile(...CLIENT_21_5)), // 21.5.101 (7.0.13)
+  '1.21.8': configFiles(FML_9_TO_12, tomlFile(...CLIENT_21_8)), // 21.8.57 (9.0.18)
+  '1.21.10': configFiles(FML_9_TO_12, tomlFile(...CLIENT_21_8)), // 21.10.64 (10.0.32)
+  '1.21.11': configFiles(FML_9_TO_12, tomlFile(...CLIENT_21_8)), // 21.11.48 (10.0.36)
+  '26.2': configFiles(FML_9_TO_12, tomlFile(...CLIENT_26)), // 26.2.0.95 (11.0.16)
+  '26.3': configFiles(FML_9_TO_12, tomlFile(...CLIENT_26)), // 26.3.0.119 (12.0.17)
+}
+
+/** The settings files of a NeoForge instance of this version; InstanceError for a version not listed. */
+export function neoforgeConfigFiles(gameVersion: string): Readonly<Record<string, string>> {
+  const files = Object.hasOwn(NEOFORGE_CONFIG_FILES, gameVersion) ? NEOFORGE_CONFIG_FILES[gameVersion] : undefined
+  if (files === undefined) {
+    throw new InstanceError(
+      `no known FML and NeoForge settings for Minecraft ${gameVersion}: NeoForge is offered on ${Object.keys(NEOFORGE_CONFIG_FILES).join(', ')} (D-228)`,
+    )
+  }
+  return files
+}
+
 /** A copy cut short by atomicWriteFile (`.<name>.<12 hex>.tmp`) of a jar Cubefolio writes into mods/. */
 const JAR_WRITE_LEFTOVER = /^\..+\.jar\.[0-9a-f]{12}\.tmp$/
 
@@ -450,9 +732,9 @@ async function copyKept(file: KeptFile, target: string): Promise<void> {
 interface ModsLayout {
   readonly copied: number
   readonly kept: number
-  /** Entries removed: what Fabric would have loaded besides the set, and copies cut short. */
+  /** Entries removed: what the loader would have loaded besides the set, and copies cut short. */
   readonly removed: readonly string[]
-  /** Entries Fabric never loads (folders, other names), left where they are. */
+  /** Entries the loader never loads (folders, other names), left where they are. */
   readonly left: readonly string[]
 }
 
@@ -462,13 +744,15 @@ interface ModsLayout {
  * SHA-256 is right is kept; anything else Fabric Loader would load goes, with a copy cut short and an
  * entry taking a copy's name in other letter cases (one file on Windows' disks, which Fabric would not
  * load as such); what Fabric never loads is left and reported. Without mods, mods/ ends with the agent
- * alone as before wave U6B (D-215).
+ * alone as before wave U6B (D-215). A NeoForge instance applies FancyModLoader's rule instead (`loader`,
+ * wave U6C, D-233).
  */
 async function layOutMods(
   modsDir: string,
   agentJar: string,
   jarName: string,
   copies: readonly ModCopy[],
+  loader: ModsLoader,
 ): Promise<ModsLayout> {
   const wanted = new Map<string, KeptFile>([[jarName, await keptAgent(agentJar)]])
   for (const { mod, fileName } of copies) {
@@ -487,7 +771,7 @@ async function layOutMods(
       // A folder or a link of that name is removed as such, never followed.
       await rm(path, { recursive: true, force: true })
       removed.push(entry)
-    } else if (await fabricLoads(modsDir, entry)) {
+    } else if (await loader.loads(modsDir, entry)) {
       // A regular file or a link to one: the link goes, never the file it points to.
       await rm(path, { force: true })
       removed.push(entry)
@@ -578,19 +862,27 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
       // does an environment of mods only (D-223): no pack line, the game keeps what it chose itself.
       const copies = environment === undefined ? { packs: [], mods: [] } : copiesOf(environment)
       const packCopies = copies.packs
-      const wanted: OptionsPreset =
+      // Wave U6C: the loader says what mods/ must hold; a NeoForge agent belongs to a neoforge-* family.
+      const neoforge = spec.loader === 'neoforge'
+      const packOptions =
         packCopies.length === 0
-          ? preset
-          : {
-              ...preset,
-              ...resourcePackOptions(
-                spec.gameVersion,
-                packCopies.map(({ pack, fileName }) => ({ fileName, acceptIncompatible: pack.acceptIncompatible })),
-              ),
-            }
+          ? null
+          : resourcePackOptions(
+              spec.gameVersion,
+              packCopies.map(({ pack, fileName }) => ({ fileName, acceptIncompatible: pack.acceptIncompatible })),
+            )
+      const wanted: OptionsPreset =
+        packOptions === null ? preset : { ...preset, ...(neoforge ? withModResources(packOptions) : packOptions) }
+      if (neoforge !== spec.family.startsWith('neoforge-')) {
+        throw new InstanceError(
+          `family ${spec.family} cannot run with the loader ${spec.loader ?? 'of its agent'}: NeoForge agents are the neoforge-* families`,
+        )
+      }
+      const configFilesToWrite = neoforge ? neoforgeConfigFiles(spec.gameVersion) : null
+      const modsLoader = neoforge ? NEOFORGE_LOADER : FABRIC_LOADER
       const jarName = basename(spec.agentJar)
-      if (!isFabricModFileName(jarName))
-        throw new InstanceError(`the agent file is not a jar Fabric Loader loads from mods/: ${spec.agentJar}`)
+      if (!modsLoader.takesName(jarName))
+        throw new InstanceError(`the agent file is not a jar ${modsLoader.name} loads from mods/: ${spec.agentJar}`)
 
       const dir = safeJoin(instancesDir, instanceFolderName(spec))
       const gameDir = safeJoin(dir, 'game')
@@ -625,12 +917,21 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
         ]) {
           await mkdir(folder, { recursive: true })
         }
-        const mods = await layOutMods(modsDir, spec.agentJar, jarName, copies.mods)
+        const mods = await layOutMods(modsDir, spec.agentJar, jarName, copies.mods, modsLoader)
         if (mods.left.length > 0) {
-          logger?.warn('mods/ holds entries Fabric Loader never loads: left in place', {
+          logger?.warn(`mods/ holds entries ${modsLoader.name} never loads: left in place`, {
             instance: dir,
             entries: mods.left,
           })
+        }
+        if (configFilesToWrite !== null) {
+          const configDir = safeJoin(gameDir, 'config')
+          await mkdir(configDir, { recursive: true })
+          for (const [name, text] of Object.entries(configFilesToWrite)) {
+            const file = safeJoin(configDir, name)
+            const current = await readFile(file, 'utf8').catch(() => null)
+            if (current?.replaceAll('\r\n', '\n') !== text) await atomicWriteFile(file, text)
+          }
         }
         const packs =
           environment === undefined ? null : await layOutResourcePacks(safeJoin(gameDir, 'resourcepacks'), packCopies)

@@ -4,7 +4,8 @@
 // pack accepted ahead for a later version (its confirmation and banner: nothing rendered again), a pack
 // imported and a folder refused; the conflicts and the view of one element beside its vanilla twin
 // (D-218); the limits of 1.6.4 (one pack) and 1.5.2 (texture packs) and the locks (frozen, staged)
-// and an unknown pack format. Each state is checked at five window widths and at 100 % and 150 %
+// and an unknown pack format. Wave U6C: a NeoForge collection (its loaders, badges, dependencies, the
+// `wrong-loader` check and the NeoForge checks) and the Forge and two-loader refusals. Each state is checked at five window widths and at 100 % and 150 %
 // text: no internal scroll, no broken word, no missing key; and no focus outline after click and Tab.
 import { expect, test, type Page } from '@playwright/test'
 import { collectLayout, expectNoViolations, focusViolations, missingKeys, type Violation } from './checks.ts'
@@ -149,10 +150,15 @@ for (const text of ['100', '150'] as const) {
       await expect(page.getByText('The list is saved', { exact: true })).toBeVisible()
       await check(page, 'mods: saved', violations)
 
-      // An import with a NeoForge jar refused (D-220).
+      // An import (D-220, D-229): a NeoForge jar is kept but not added to this Fabric list, a Forge jar and a
+      // jar of two loaders are refused.
       await mods.getByRole('button', { name: 'Import mods (.jar)' }).click()
       await expect(mods.locator('[data-refusal="loader-not-supported"]')).toBeVisible({ timeout: 10_000 })
-      await expect(mods.getByText('is a NeoForge mod (backpacks)', { exact: false })).toBeVisible()
+      await expect(mods.getByText('is a Forge mod (ironchests)', { exact: false })).toBeVisible()
+      await expect(mods.locator('[data-refusal="several-loaders"]')).toBeVisible()
+      await expect(
+        mods.locator('[data-mod-import-result]').getByText('NeoForge mod', { exact: false }).first(),
+      ).toBeVisible()
       await check(page, 'mods: import with refusals', violations)
 
       // Files dropped on the part: the jar is imported, the text file is refused with a message.
@@ -188,6 +194,48 @@ for (const text of ['100', '150'] as const) {
       expectNoViolations(
         `environment-mods-${String(width)}-${text}`,
         `environment mods, window ${String(width)} px, text ${text} %`,
+        violations,
+      )
+    })
+
+    test(`environment: NeoForge mods at ${String(width)} px, text ${text} %`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page, text)
+      const violations: Violation[] = []
+
+      // A NeoForge collection (D-228, D-230): both loaders offered, its loader, badges, the NeoForge launch.
+      await openEnvironment(page, 'Golems 1.21.11')
+      const mods = page.locator('[data-mod-drop]')
+      await expect(mods.locator('[data-mod-loader-offer]')).toHaveCount(2)
+      await expect(page.getByText('NeoForge 21.11.48, with the NeoForge mods of this collection')).toBeVisible()
+      await expect(mods.locator('[data-mod] [data-mod-loader]').first()).toHaveText('NeoForge')
+      await expect(mods.getByText('No problem found', { exact: false })).toBeVisible()
+      await check(page, 'neoforge: list', violations)
+      // The details of Copper Golems: its dependencies and its Jar-in-Jar mod.
+      await mods.locator('[data-mod]', { hasText: 'Copper Golems' }).locator('.mas-env-details__summary').click()
+      await expect(mods.getByText('golemcore', { exact: false }).first()).toBeVisible()
+      await check(page, 'neoforge: details and dependencies', violations)
+
+      // A kept Fabric mod says it is of the other loader; added, it gives wrong-loader and blocks the save.
+      await expect(mods.locator('[data-kept-mod-note]').first()).toBeVisible()
+      await mods.getByRole('button', { name: 'Add Ruby Tools to the list' }).click()
+      await expect(mods.locator('[data-check="wrong-loader"]')).toBeVisible()
+      await expect(mods.getByText('The list holds Fabric mods and NeoForge mods', { exact: false })).toBeVisible()
+      await check(page, 'neoforge: wrong loader', violations)
+      await mods.getByRole('button', { name: 'Undo the changes to the mods' }).click()
+
+      // Quarrel Tweaks: the NeoForge checks at each level.
+      await mods.getByRole('button', { name: 'Add Quarrel Tweaks to the list' }).click()
+      await expect(mods.locator('[data-check="incompatible"]')).toBeVisible()
+      await expect(mods.locator('[data-check="dependency-cycle"]')).toBeVisible()
+      await expect(mods.locator('[data-check="discouraged"]')).toBeVisible()
+      await expect(mods.locator('[data-check="loader-version"]').first()).toBeVisible()
+      await check(page, 'neoforge: checks', violations)
+
+      violations.push(...missingKeys(await missing(page)))
+      expectNoViolations(
+        `environment-neoforge-${String(width)}-${text}`,
+        `environment NeoForge mods, window ${String(width)} px, text ${text} %`,
         violations,
       )
     })

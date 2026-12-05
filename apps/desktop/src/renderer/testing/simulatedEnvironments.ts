@@ -5,6 +5,9 @@
 // (D-212 to D-218) closely enough to show every state of the Environment screen without a game.
 // Wave U6B: the Fabric mods kept (simulatedMods.ts), their import (`mod-import`), their checks, the
 // classes of the elements (D-226) and the text of "Copy diagnostics" (D-227).
+// Wave U6C: NeoForge mods too (D-228 to D-234): the collection's loader (`profile.modLoader`, written only
+// with NeoForge mods), one loader per collection (a list of both is refused `wrong-loader`), and every
+// NeoForge mod a layer of the resources (NeoForge always loads the mods' assets, D-234).
 import {
   type AssetSource,
   type AssetSourcesView,
@@ -14,13 +17,17 @@ import {
   type EnvironmentElements,
   type EnvironmentOverrides,
   type EnvironmentView,
+  collectionFolderName,
+  collectionModLoader,
   GAME_SOURCE_ID,
   MAX_RESOURCE_PACKS,
   MOD_RESOURCE_LOADER_IDS,
+  modIdOf,
   type ModImport,
   type ModRecord,
   type ModRef,
   modSourceId,
+  modVersionOf,
   type PackCompatibility,
   type PackFormat,
   type PackFormatRange,
@@ -37,7 +44,19 @@ import { PRODUCT } from '../../shared/product.ts'
 import { fakeSha256, fnv } from './simulatedCatalog.ts'
 import { SimError } from './simulatedErrors.ts'
 import { makeIndex } from './simulatedIndex.ts'
-import { CHOSEN_MODS, DEMO_MODS, importOf, MOD_ELEMENTS, modChecksOf, modSupportOf } from './simulatedMods.ts'
+import {
+  CHOSEN_MODS,
+  COPPER_GOLEMS,
+  DEMO_MODS,
+  GLOW_LIB,
+  importOf,
+  listLoaderOf,
+  MOD_ELEMENTS,
+  modChecksOf,
+  modRefOf,
+  modSupportOf,
+  neoforgeFamilyOf,
+} from './simulatedMods.ts'
 import { progressSteps, type OperationSpec } from './simulatedWorkflows.ts'
 import {
   catalogEntryOf,
@@ -48,6 +67,7 @@ import {
   isoSecond,
   join,
   lazy,
+  libraryDirOf,
   type SimCollection,
   type SimLibrary,
   type SimWorld,
@@ -58,6 +78,8 @@ import {
 
 const format = (major: number, minor = 0): PackFormat => ({ major, minor })
 const range = (min: PackFormat, max: PackFormat): PackFormatRange => ({ min, max })
+/** A Maven range as core's diagnostics show it (neoforgeChecks `shownRange`): `''` matches none, blank any. */
+const shownRange = (spec: string) => (spec === '' ? '""' : spec.trim() === '' ? '*' : spec)
 
 const metadata = (patch: Partial<PackMetadata>): PackMetadata => ({
   description: '',
@@ -283,12 +305,21 @@ const renderedModsOf = (collection: SimCollection): readonly ModRef[] =>
 const sameModSet = (a: readonly ModRef[], b: readonly ModRef[]): boolean =>
   a.length === b.length && sortModRefs(a).every((ref, index) => ref.sha256 === sortModRefs(b)[index]?.sha256)
 
-/** The ids a mod gives the game: its own, those it provides, its nested mods'. */
-const idsOf = (record: ModRecord): string[] => [
-  record.fabric.id,
-  ...record.fabric.provides,
-  ...record.nested.flatMap((nested) => (nested.fabric === null ? [] : [nested.fabric.id])),
-]
+/**
+ * The ids a mod gives the game: its own, those it provides, its nested mods'; for a NeoForge mod (wave
+ * U6C), its `[[mods]]` entries and those of its Jar-in-Jar mods.
+ */
+const idsOf = (record: ModRecord): string[] =>
+  record.loader === 'fabric'
+    ? [
+        record.fabric.id,
+        ...record.fabric.provides,
+        ...record.nested.flatMap((nested) => (nested.fabric === null ? [] : [nested.fabric.id])),
+      ]
+    : [
+        ...record.neoforge.mods.map((item) => item.modId),
+        ...record.nested.flatMap((nested) => (nested.neoforge?.mods ?? []).map((item) => item.modId)),
+      ]
 
 /**
  * The namespaces whose elements are a mod's (EnvironmentView.mods[].namespaces): its asset folders and
@@ -298,7 +329,7 @@ const namespacesOf = (record: ModRecord): string[] =>
   [
     ...new Set([
       ...record.assetNamespaces,
-      ...(MOD_ELEMENTS[record.fabric.id] ?? []).map((element) => namespaceOfKey(element.key)),
+      ...(MOD_ELEMENTS[modIdOf(record)] ?? []).map((element) => namespaceOfKey(element.key)),
     ]),
   ].sort()
 
@@ -363,6 +394,50 @@ export function withPackImages(collection: SimCollection): void {
       return { ...record, sha256, pixelHash: `sha256:${fakeSha256(`pixels|${sha256}`)}` }
     })
     return makeIndex(records, index.specs, index.archived)
+  })
+}
+
+/** Wave U6C: the id of the NeoForge collection of the populated world. */
+export const NEOFORGE_DEMO_COLLECTION = 'golems-1.21.11'
+
+/**
+ * Wave U6C (D-231): in a library that holds the empty collection `icons-26.3`, a NeoForge collection of
+ * 1.21.11 (a version that offers both loaders, D-228) with two accepted NeoForge mods and no image yet:
+ * collection.json 1.3, `modLoader` neoforge. Built from that collection (same profile, no generation), so
+ * the scenario files stay as they are.
+ */
+export function addNeoForgeDemo(world: SimWorld): void {
+  const library = world.folders.get(libraryDirOf(world))
+  const template = library?.collections.find((item) => item.id === 'icons-26.3')
+  if (library === undefined || library === null || template === undefined || template.revision !== 0) return
+  if (library.collections.some((item) => item.id === NEOFORGE_DEMO_COLLECTION)) return
+  const createdAt = '2026-12-04T10:00:00Z'
+  const name = 'Golems 1.21.11'
+  library.collections.splice(library.collections.indexOf(template) + 1, 0, {
+    ...template,
+    id: NEOFORGE_DEMO_COLLECTION,
+    name,
+    minecraftVersion: '1.21.11',
+    createdAt,
+    profile: {
+      ...template.profile,
+      resourcePacks: [],
+      mods: sortModRefs([modRefOf(GLOW_LIB), modRefOf(COPPER_GOLEMS)]),
+      modLoader: 'neoforge',
+    },
+    missing: new Set(),
+    reports: [],
+    history: [
+      {
+        at: createdAt,
+        operation: 'create',
+        revision: 0,
+        minecraftVersion: '1.21.11',
+        report: null,
+        summary: `Created the custom collection "${NEOFORGE_DEMO_COLLECTION}".`,
+      },
+    ],
+    folder: collectionFolderName(name),
   })
 }
 
@@ -437,14 +512,19 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
   const mods = new Map<string, ModRecord>(DEMO_MODS.map((record) => [record.sha256, record]))
   const keptMods = (): ModRecord[] => [...mods.values()].sort((a, b) => b.importedAt.localeCompare(a.importedAt))
 
-  /** The mod sources of the integrated images: every mod, once a resource loader is among them (D-224). */
+  /**
+   * The mod sources of the integrated images: every mod, once a resource loader is among them (D-224);
+   * NeoForge mods always (NeoForge loads the mods' assets itself, D-234).
+   */
   function modSourcesOf(refs: readonly ModRef[]): AssetSource[] {
     const records = refs.flatMap((ref) => {
       const record = mods.get(ref.sha256)
       return record === undefined ? [] : [record]
     })
-    const loads = records.some((record) =>
-      idsOf(record).some((id) => (MOD_RESOURCE_LOADER_IDS as readonly string[]).includes(id)),
+    const loads = records.some(
+      (record) =>
+        record.loader === 'neoforge' ||
+        idsOf(record).some((id) => (MOD_RESOURCE_LOADER_IDS as readonly string[]).includes(id)),
     )
     if (!loads) return []
     return sortModRefs(refs).map((ref) => ({
@@ -458,7 +538,11 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
   /** The instance of an environment: its id follows the packs and the mods (D-215). */
   function instanceIdOf(collection: SimCollection): string {
     const version = collection.minecraftVersion
-    const family = catalogEntryOf(version)?.family ?? 'unknown'
+    // A NeoForge collection launches the version's NeoForge agent (D-228, D-233).
+    const family =
+      collection.profile.modLoader === 'neoforge'
+        ? neoforgeFamilyOf(version)
+        : (catalogEntryOf(version)?.family ?? 'unknown')
     const parts = [
       ...collection.profile.resourcePacks.map((ref) => ref.sha256),
       ...sortModRefs(collection.profile.mods ?? []).map((ref) => `mod:${ref.sha256}`),
@@ -525,10 +609,12 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     collection: SimCollection,
   ): Pick<EnvironmentView, 'modSupport' | 'mods' | 'availableMods' | 'modChecks'> {
     const version = collection.minecraftVersion
-    const modSupport = modSupportOf(world, version)
+    // Wave U6C: what `supported`, `family` and `loader` describe is the collection's loader (D-231).
+    const modSupport = modSupportOf(world, version, collectionModLoader(collection.profile))
     const refs = collection.profile.mods ?? []
     const used = new Set(refs.map((ref) => ref.sha256))
-    const idOf = (item: { ref: ModRef; record: ModRecord | null }): string => item.record?.fabric.id ?? item.ref.name
+    const idOf = (item: { ref: ModRef; record: ModRecord | null }): string =>
+      item.record === null ? item.ref.name : modIdOf(item.record)
     return {
       modSupport,
       mods: refs
@@ -631,7 +717,7 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     const firstPack = sources.find((source) => source.kind === 'resource-pack')?.id ?? null
     const own: ElementItem[] = renderedModsOf(collection).flatMap((ref) => {
       const record = mods.get(ref.sha256)
-      const elements = record === undefined ? undefined : MOD_ELEMENTS[record.fabric.id]
+      const elements = record === undefined ? undefined : MOD_ELEMENTS[modIdOf(record)]
       if (record === undefined || elements === undefined) return []
       const modSource = modSourceId(record.sha256)
       return elements.map((element) => {
@@ -676,11 +762,17 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
       ...view.mods.flatMap((mod) => {
         const record = mod.record
         if (record === null) return [`  - ${mod.ref.name}  sha256 ${mod.ref.sha256}  NO LONGER KEPT`]
-        const depends = Object.entries(record.fabric.depends).map(
-          ([id, predicates]) => `${id} ${predicates.join(' || ')}`,
-        )
+        const depends =
+          record.loader === 'fabric'
+            ? Object.entries(record.fabric.depends).map(([id, predicates]) => `${id} ${predicates.join(' || ')}`)
+            : record.neoforge.mods.flatMap((item) =>
+                item.dependencies.map(
+                  (dependency) =>
+                    `${dependency.modId} ${shownRange(dependency.versionRange)} ${dependency.type} ${dependency.side}`,
+                ),
+              )
         return [
-          `  - ${record.name} ${record.fabric.version} (${record.fabric.id})  file ${record.fileName}`,
+          `  - ${record.name} ${modVersionOf(record)} (${modIdOf(record)}, ${record.loader})  file ${record.fileName}`,
           `      sha256 ${record.sha256}, ${String(record.nested.length)} nested jars, accepted ${record.approvedAt ?? 'never'}`,
           `      depends: ${depends.length === 0 ? 'nothing' : depends.join('; ')}`,
         ]
@@ -698,7 +790,7 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
       ...(view.instance === null
         ? ['  (none: the game was never launched in this environment)']
         : [
-            `  [10:40:02] [main/INFO]: Loading Minecraft ${collection.minecraftVersion} with Fabric Loader ${support.loader?.version ?? '?'}`,
+            `  [10:40:02] [main/INFO]: Loading Minecraft ${collection.minecraftVersion} with ${support.modLoader === 'neoforge' ? 'NeoForge' : 'Fabric Loader'} ${support.loader?.version ?? '?'}`,
             `  [10:40:02] [main/INFO]: Loading ${String(view.mods.length + 3)} mods`,
             '  [10:40:09] [Render thread/INFO]: Reloading ResourceManager: vanilla, fabric',
             '  [10:40:31] [Render thread/INFO]: [mas-agent] hello sent, render revision 3',
@@ -801,18 +893,30 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
   }
 
   /**
-   * What `environment.set` refuses in a list of mods (D-222): a version without Fabric Loader, a mod no
-   * longer kept. The other checks are errors at the launch only: the list is saved with them.
+   * What `environment.set` refuses in a list of mods (D-222): a version without the mods' loader, a mod no
+   * longer kept, and (wave U6C, D-231) mods of both loaders: collection.json names one loader. The other
+   * checks are errors at the launch only: the list is saved with them. Gives the list's loader.
    */
-  function refuseMods(collection: SimCollection, refs: readonly ModRef[]): void {
-    if (refs.length === 0) return
+  function refuseMods(collection: SimCollection, refs: readonly ModRef[]): 'fabric' | 'neoforge' {
+    const saved = collectionModLoader(collection.profile)
+    if (refs.length === 0) return saved
     const version = collection.minecraftVersion
-    if (!modSupportOf(world, version).supported) {
-      throw new SimError('mods-not-supported', `Minecraft ${version} does not run Fabric Loader: it takes no mod.`)
+    const loaders = new Set(refs.flatMap((ref) => mods.get(ref.sha256)?.loader ?? []))
+    if (loaders.size > 1) {
+      throw new SimError('wrong-loader', 'The list holds Fabric mods and NeoForge mods: a collection takes one loader.')
+    }
+    const loader = listLoaderOf(refs, mods, saved)
+    if (!modSupportOf(world, version, loader).supported) {
+      const name = loader === 'neoforge' ? 'NeoForge' : 'Fabric Loader'
+      throw new SimError(
+        'mods-not-supported',
+        `Minecraft ${version} has no agent that runs ${name}: it takes no such mod.`,
+      )
     }
     for (const ref of refs) {
       if (!mods.has(ref.sha256)) throw new SimError('mod-missing', `The mod "${ref.name}" is not kept.`, ref.sha256)
     }
+    return loader
   }
 
   function importMods(paths: readonly string[]): { operationId: string } {
@@ -886,7 +990,7 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     'environment.set': ({ collectionId, resourcePacks, mods: nextMods }) => {
       const collection = context.open(collectionId)
       refuse(collection, resourcePacks)
-      if (nextMods !== undefined) refuseMods(collection, nextMods)
+      const loader = nextMods === undefined ? collectionModLoader(collection.profile) : refuseMods(collection, nextMods)
       // The mods of the new list never accepted are accepted by this command (D-225): the window sends
       // it after a confirmation that gave the warning.
       let approved = 0
@@ -928,6 +1032,9 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
       const profile = { ...collection.profile, resourcePacks: resourcePacks.map((ref) => ({ ...ref })) }
       if (finalMods.length === 0) delete profile.mods
       else profile.mods = finalMods
+      // collection.json 1.3 names NeoForge mods; never without mods, and never for Fabric ones (D-231).
+      if (finalMods.length > 0 && loader === 'neoforge') profile.modLoader = 'neoforge'
+      else delete profile.modLoader
       collection.profile = profile
       const summaries: string[] = []
       if (!samePacks) {
@@ -960,7 +1067,8 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     'environment.modChecks': ({ collectionId, mods: refs }) => {
       const collection = context.open(collectionId)
       const version = collection.minecraftVersion
-      return modChecksOf(modSupportOf(world, version), version, refs, mods)
+      const loader = listLoaderOf(refs, mods, collectionModLoader(collection.profile))
+      return modChecksOf(modSupportOf(world, version, loader), version, refs, mods)
     },
     'environment.elements': ({ collectionId, namespace, origin, offset, limit }) => {
       const all = elementsOf(context.open(collectionId))

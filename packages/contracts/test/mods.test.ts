@@ -71,7 +71,8 @@ const record = {
 
 describe('collection.json 1.2: mods', () => {
   it('writes 1.2 only with mods, and keeps 1.0 and 1.1 otherwise', () => {
-    expect(FILE_FORMATS.collection.version).toBe('1.2')
+    // 1.3 since wave U6C (NeoForge mods, D-231); Fabric mods still write 1.2.
+    expect(FILE_FORMATS.collection.version).toBe('1.3')
     expect(collectionFormatVersion(DEFAULT_COLLECTION_PROFILE)).toBe('1.0')
     expect(collectionFormatVersion({ ...DEFAULT_COLLECTION_PROFILE, resourcePacks: [pack(SHA_A)] })).toBe('1.1')
     expect(collectionFormatVersion({ ...DEFAULT_COLLECTION_PROFILE, mods: [] })).toBe('1.0')
@@ -102,7 +103,8 @@ describe('collection.json 1.2: mods', () => {
 
 describe('the mod record (mas.mod 1.0)', () => {
   it('parses a record and refuses an id Fabric Loader would refuse', () => {
-    expect(FILE_FORMATS.mod).toEqual({ format: 'mas.mod', version: '1.0' })
+    // 1.1 since wave U6C (NeoForge records, D-230); a Fabric record is still written 1.0.
+    expect(FILE_FORMATS.mod).toEqual({ format: 'mas.mod', version: '1.1' })
     expect(ModRecordSchema.safeParse(record).success).toBe(true)
     expect(ModRecordSchema.safeParse({ ...record, fabric: { ...fabric, id: 'Example' } }).success).toBe(false)
     expect(ModRecordSchema.safeParse({ ...record, fabric: { ...fabric, id: 'a' } }).success).toBe(false)

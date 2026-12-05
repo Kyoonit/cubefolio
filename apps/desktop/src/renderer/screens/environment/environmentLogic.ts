@@ -26,8 +26,10 @@ import { formatNumber, formatPercent } from '../collections/format.ts'
 import {
   type EnvironmentMod,
   isolated,
+  loadersOf,
   modRefsOf,
   modsRequest,
+  offerOf,
   refusingErrors,
   sameModSet,
   unapprovedMods,
@@ -308,8 +310,18 @@ function modConfirmation(
   const accepted = unapprovedMods(list)
   const errors = refusingErrors(mods.checks ?? [])
   const names = accepted.map((mod) => mod.ref.name)
+  // Wave U6C (D-231): the loader the game starts with, when the save gives the collection its first mods
+  // or mods of another loader (collection.json then names `modLoader` neoforge, or no longer names it).
+  const loaders = loadersOf(list)
+  const loader = loaders.length === 1 ? loaders[0] : undefined
+  const offer = loader === undefined ? undefined : offerOf(view.modSupport, loader)
+  const loaderChanged =
+    sent.length > 0 && offer !== undefined && (view.mods.length === 0 || offer.kind !== view.modSupport.modLoader)
   return {
     affects: [
+      ...(loaderChanged && offer !== undefined
+        ? [line(`confirm.modLoader.${offer.kind}`, { version: offer.version })]
+        : []),
       ...list
         .filter((mod) => !before.has(mod.ref.sha256))
         .map((mod) => line('confirm.modAdded', { name: isolated(mod.ref.name) })),

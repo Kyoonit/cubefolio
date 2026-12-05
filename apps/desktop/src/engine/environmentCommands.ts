@@ -14,10 +14,21 @@
 // confirmation, D-225), the class of each element (D-226) and the diagnostics (D-227). The engine adds
 // what the game gives mods (ModGame, from the agent and the installed version), the instance named by
 // the environment of the packs and the mods, its logs/ folder and the Fabric lines of its latest.log.
+//
+// Wave U6C (D-228, D-231, D-233): a collection of NeoForge mods (profile.modLoader) is checked against
+// the version's NeoForge agent (`neoforgeModGame`), its instance is the one of that agent's family, and
+// its diagnostics read NeoForge's lines of latest.log (neoforgeLogTail). Other collections: as before.
 import { lstat, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import type { CollectionProfile, ModRef, ResourcePackRef } from '@mas/contracts'
 import {
+  collectionModLoader,
+  type CollectionProfile,
+  type KeptModLoader,
+  type ModRef,
+  type ResourcePackRef,
+} from '@mas/contracts'
+import {
+  collectionAgentLoader,
   createLogger,
   dataFolders,
   environmentAsset,
@@ -30,6 +41,9 @@ import {
   errorCode,
   fabricLogTail,
   instanceFolderName,
+  modLoaderOfRecords,
+  neoforgeLogTail,
+  noModGame,
   readCollectionManifest,
   readLogTail,
   resolveEnvironment,
@@ -39,10 +53,10 @@ import {
   type EnvironmentInstance,
   type Logger,
 } from '@mas/core'
-import { agentFor, gameEnvironment, modStoreOf, noModGame, packStoreOf } from './backend.ts'
+import { agentOfLoader, gameEnvironment, modStoreOf, packStoreOf } from './backend.ts'
 import { runningOn } from './collectionCommands.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
-import { EngineError } from './errors.ts'
+import { EngineError, withModLoader } from './errors.ts'
 import { collectionDir, openReadyLibrary, readyLibraryRoot, summaryOf } from './libraryAccess.ts'
 
 /** The records of core (the pack store, the search for a vanilla image) in the engine's log. */
@@ -121,7 +135,7 @@ async function instanceOf(
   return bytes === null ? null : { id, bytes }
 }
 
-/** Fabric and error lines of the game log kept for the diagnostics (D-227), the last ones. */
+/** Loader and error lines of the game log kept for the diagnostics (D-227), the last ones. */
 export const DIAGNOSTICS_LOG_LINES = 200
 
 /** A folder, links not followed; false when absent or anything else. */
@@ -135,15 +149,17 @@ async function isFolder(folder: string): Promise<boolean> {
 /**
  * The game's logs/ folder of the instance the collection's environment launches in (the shared
  * instance for the game alone), where Fabric Loader writes latest.log; null when no agent is built
- * for the version or the game never ran there (the folder is made by the first launch, D-227).
+ * for the version or the game never ran there (the folder is made by the first launch, D-227). Wave
+ * U6C: a collection of NeoForge mods launches in the instance of the version's NeoForge agent family.
  */
 async function logFolderOf(
   ctx: EngineContext,
   dataDir: string,
-  profile: Pick<CollectionProfile, 'resourcePacks' | 'mods'>,
+  profile: Pick<CollectionProfile, 'resourcePacks' | 'mods' | 'modLoader'>,
   version: string,
 ): Promise<string | null> {
-  const family = agentFor((await ctx.backend.services(dataDir)).agents, version)?.family ?? null
+  const agents = (await ctx.backend.services(dataDir)).agents
+  const family = agentOfLoader(agents, version, collectionAgentLoader(profile) ?? 'fabric')?.family ?? null
   if (family === null) return null
   const id = instanceIdOf(version, family, profile.resourcePacks, profile.mods ?? [])
   const folder = safeJoin(dataFolders(dataDir).instances, id, 'game', 'logs')
@@ -153,9 +169,10 @@ async function logFolderOf(
 /**
  * The tail of `<logs>/latest.log` the diagnostics show (D-227): the end of the file (at most
  * FABRIC_LOG_TAIL_BYTES, readLogTail), filtered to Fabric Loader's and the error lines (fabricLogTail),
- * the last DIAGNOSTICS_LOG_LINES; null without log.
+ * the last DIAGNOSTICS_LOG_LINES; null without log. Wave U6C (D-233): NeoForge's lines (neoforgeLogTail)
+ * for a collection of NeoForge mods.
  */
-async function logTailOf(logFolder: string | null): Promise<string | null> {
+async function logTailOf(logFolder: string | null, loader: KeptModLoader): Promise<string | null> {
   if (logFolder === null) return null
   let text: string
   try {
@@ -164,7 +181,8 @@ async function logTailOf(logFolder: string | null): Promise<string | null> {
     if (errorCode(error) === 'ENOENT') return null
     throw error
   }
-  const tail = fabricLogTail(text, DIAGNOSTICS_LOG_LINES)
+  const tail =
+    loader === 'neoforge' ? neoforgeLogTail(text, DIAGNOSTICS_LOG_LINES) : fabricLogTail(text, DIAGNOSTICS_LOG_LINES)
   return tail === '' ? null : tail
 }
 
@@ -172,16 +190,20 @@ async function logTailOf(logFolder: string | null): Promise<string | null> {
 async function accessFor(ctx: EngineContext, dataDir: string, version: string): Promise<EnvironmentAccess> {
   const logger = engineLogger(ctx)
   const services = await ctx.backend.services(dataDir)
-  // No agent for the version: no instance can exist for it.
-  const family = agentFor(services.agents, version)?.family ?? null
+  // No agent of the loader for the version: no instance can exist for it (wave U6C: a NeoForge list
+  // launches in the instance of the version's NeoForge agent family).
+  const familyOf = (loader: KeptModLoader) => agentOfLoader(services.agents, version, loader)?.family ?? null
   return {
     store: packStoreOf(dataDir, logger),
     clientJar: await ctx.backend.installedClientJar(dataDir, version),
-    instance: (resourcePacks, mods) =>
-      family === null ? Promise.resolve(null) : instanceOf(dataDir, version, family, resourcePacks, mods),
+    instance: (resourcePacks, mods, loader) => {
+      const family = familyOf(mods.length === 0 ? 'fabric' : loader)
+      return family === null ? Promise.resolve(null) : instanceOf(dataDir, version, family, resourcePacks, mods)
+    },
     logger,
     modStore: modStoreOf(dataDir, logger),
     modGame: await ctx.backend.modGame(dataDir, version),
+    neoforgeModGame: await ctx.backend.modGame(dataDir, version, 'neoforge'),
   }
 }
 
@@ -214,19 +236,21 @@ async function collectionOf(ctx: EngineContext, collectionId: string) {
  * the version is installed already. Otherwise the same check runs once the version is prepared,
  * before any launch (backend.ts, gameEnvironment). Wave U6B (D-222): the mods are checked now even
  * when the version is not installed (their checks need no game file; the Java checks then wait for
- * the launch), so that a list that cannot launch never starts a download.
+ * the launch), so that a list that cannot launch never starts a download. Wave U6C (D-231): a list of
+ * NeoForge mods is checked with FancyModLoader's rules against the version's NeoForge agent.
  */
 export async function assertEnvironmentReady(
   ctx: EngineContext,
   dataDir: string,
-  profile: Pick<CollectionProfile, 'resourcePacks' | 'mods'>,
+  profile: Pick<CollectionProfile, 'resourcePacks' | 'mods' | 'modLoader'>,
   version: string,
 ): Promise<void> {
   const mods = profile.mods ?? []
   if (profile.resourcePacks.length === 0 && mods.length === 0) return
   const clientJar = await ctx.backend.installedClientJar(dataDir, version)
   if (clientJar === null && mods.length === 0) return
-  const modGame = mods.length === 0 ? null : await ctx.backend.modGame(dataDir, version)
+  const loader = collectionAgentLoader(profile)
+  const modGame = mods.length === 0 ? null : await ctx.backend.modGame(dataDir, version, loader ?? 'fabric')
   const logger = engineLogger(ctx)
   if (clientJar === null) {
     // The packs wait for the version's files; the mods are checked alone.
@@ -234,10 +258,13 @@ export async function assertEnvironmentReady(
       store: modStoreOf(dataDir, logger),
       refs: mods,
       game: modGame ?? noModGame(version),
+      ...(loader === undefined ? {} : { loader }),
+    }).catch((error: unknown) => {
+      throw withModLoader(error, loader ?? 'fabric')
     })
     return
   }
-  await gameEnvironment(dataDir, profile.resourcePacks, mods, version, clientJar, modGame, logger)
+  await gameEnvironment(dataDir, profile.resourcePacks, mods, version, clientJar, modGame, logger, loader)
 }
 
 export const environmentCommands = {
@@ -289,6 +316,13 @@ export const environmentCommands = {
     let view
     try {
       view = await setEnvironment(root, collectionId, request, { ...access, busy }, options)
+    } catch (error) {
+      // D-231: a refused list is told in the words of the loader it was checked with, as core chose it:
+      // its records' loader, else (none kept, or both) the collection's.
+      const wanted = mods ?? manifest.profile.mods ?? []
+      const records = await Promise.all(wanted.map((ref) => access.modStore.get(ref.sha256).catch(() => null)))
+      const listed = modLoaderOfRecords(records)
+      throw withModLoader(error, listed === null || listed === 'mixed' ? collectionModLoader(manifest.profile) : listed)
     } finally {
       release()
     }
@@ -364,7 +398,7 @@ export const environmentCommands = {
         ...access,
         busy: isBusy(ctx, collectionId),
         logFolder,
-        logTail: () => logTailOf(logFolder),
+        logTail: (loader) => logTailOf(logFolder, loader),
         dataDir,
         homeDir: ctx.pathContext.homeDir,
       },

@@ -18,6 +18,7 @@ import {
   HistorySchema,
   isNewerMinor,
   JOURNALS_DIR,
+  type KeptModLoader,
   LIBRARY_DIR,
   type LibraryManifest,
   METADATA_DIR,
@@ -489,6 +490,12 @@ export interface CollectionEnvironmentInput {
   readonly resourcePacks: readonly ResourcePackRef[]
   /** The mods, a set (written in SHA-256 order); absent: the collection's mods are kept as they are. */
   readonly mods?: readonly ModRef[] | undefined
+  /**
+   * Wave U6C (D-231): the loader of `mods`, read only with `mods`. `neoforge` writes `profile.modLoader`
+   * (collection.json 1.3); absent or `fabric`, no key (Fabric mods, 1.2, as in U6B). Without `mods` the
+   * collection's loader is kept with its mods; without any mod the key is never written.
+   */
+  readonly modLoader?: KeptModLoader | undefined
 }
 
 /** The mods of a profile in the order collection.json writes them, `{sha256, name}` only. */
@@ -503,6 +510,10 @@ const writtenMods = (mods: readonly ModRef[]): ModRef[] =>
  * history line counts the mods (`mods`, `modsAdded`, `modsRemoved`) only when the collection has or
  * had mods: a change of the packs alone of a collection without mods writes exactly what U6A wrote.
  * The same packs, mods and names write nothing.
+ *
+ * Wave U6C (D-231): `modLoader` `neoforge` with mods writes `profile.modLoader` and collection.json 1.3;
+ * the same mods with the same loader write nothing; a 1.3 collection is refused `newer-format` by a
+ * version that writes 1.2 (openCollection), so it never runs NeoForge mods with Fabric.
  */
 export async function setCollectionEnvironment(
   library: LibraryHandle | string,
@@ -527,6 +538,18 @@ export async function setCollectionEnvironment(
     const profile: CollectionProfile = { ...current.profile, resourcePacks: after }
     if (modsAfter.length === 0) delete profile.mods
     else profile.mods = modsAfter
+    // D-231: the loader goes with the mods; a new key comes after them, an empty list takes it away.
+    const loaderBefore = current.profile.modLoader
+    const loaderAfter =
+      modsAfter.length === 0
+        ? undefined
+        : input.mods === undefined
+          ? loaderBefore
+          : input.modLoader === 'neoforge'
+            ? 'neoforge'
+            : undefined
+    if (loaderAfter === undefined) delete profile.modLoader
+    else profile.modLoader = loaderAfter
     const next = validManifest({ ...current, formatVersion: collectionFormatVersion(profile), profile })
     await options.check?.(collection)
     const samePacks =
@@ -540,7 +563,8 @@ export async function setCollectionEnvironment(
     const sameMods =
       modsBefore.length === modsAfter.length &&
       modsBefore.every((mod, index) => mod.sha256 === modsAfter[index]?.sha256 && mod.name === modsAfter[index]?.name)
-    if (samePacks && sameMods) return { manifest: current, changed: false, journal: null }
+    if (samePacks && sameMods && loaderBefore === loaderAfter)
+      return { manifest: current, changed: false, journal: null }
     const line = environmentHistoryEntry({
       at: now(),
       revision: current.revision,

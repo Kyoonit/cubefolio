@@ -87,7 +87,7 @@ The tree above is the target. What really exists (state of wave 05 for the rende
 | Folder | Actual content |
 |---|---|
 | `packages/contracts` | `agentProtocol` (envelope and fourteen messages: `hello`, `welcome`, `ready`, `heartbeat`, `log`, `error`, `shutdown`, `bye`, then `enumerate`, `inventory`, `render`, `rendered`, `failed`, `cancel`), `agentsManifest` (manifest of the built agents), `cliOutput` (`--json` outputs of the command line), `renderSettings`, `sessionManifest`, `visualExpectations`, `assetNaming`, `assetFormat` (format version number; contract 1.0 frozen in wave 09, D-97), `exportProfile`, `spriteSheets`, `exportManifest` and `exportCliOutput` (wave 09: export profiles, `sprites.json`, `export.json`, outputs of `mas export`), `doctor`, `settings` (including the licence attestation), `jsonSchemas`; JSON schemas generated in `schemas/` |
-| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP), since wave U6A `src/environments/` (resource packs of collection environments, and since wave U6B their Fabric mods); `minecraft`, `session` and `environments` each have their own `README.md` |
+| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP), since wave U6A `src/environments/` (resource packs of collection environments, since wave U6B their Fabric mods, since wave U6C their NeoForge mods); `minecraft`, `session` and `environments` each have their own `README.md` |
 | `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status` (and `diff\|scan`, wave U4), `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
 | `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0 (1.2.0 since wave U6A, 1.3.0 since wave U6B), read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
 | `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`) |
@@ -147,6 +147,12 @@ export).
   their levels and effects (`MOD_CHECK_RULES`), the ids Cubefolio treats specially (renderers it
   refuses, resource loaders, Fabric Loader's own mods) and the classes of elements; the views of
   mods, elements and diagnostics are in `environmentViews`, the source kind `mod` in `assetSources`.
+  Wave U6C (D-228 to D-234): `neoforge.mods.toml` as read (`NeoForgeModMetadataSchema`, Jar-in-Jar
+  entries), the record a union on `loader` (`FabricModRecordSchema` 1.0, `NeoForgeModRecordSchema`
+  1.1, `modIdOf`, `modVersionOf`), `KEPT_MOD_LOADERS`, `NEOFORGE_BUILTIN_MOD_IDS`, the refusal
+  `several-loaders`, the checks `wrong-loader`, `incompatible`, `discouraged` and `dependency-cycle`;
+  `collection` gains `profile.modLoader` (`collection.json` 1.3, `collectionModLoader`),
+  `agentsManifest` the loader `neoforge`, `environmentViews` `ModSupport.modLoader` and `.loaders`.
 - `updatePlan`, `report`, `journal`.
 - `ipc`: commands and events between window and engine.
 
@@ -159,10 +165,10 @@ engine process of the application.
 
 | Folder | Role | Main interfaces |
 |---|---|---|
-| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process; version series, support status of a version and the files a comparison of assets needs (wave U4); families from 1.0, language code per version, the legacy asset indexes laid out by name before a launch (`legacyAssets.ts`) and the ASM 4.1 of old versions left off the classpath (`legacyClasspath.ts`), Ornithe's id of Mojang 1.0 (`loaderInstaller.ts`) (wave U5); an environment's mods in the instance's `mods/` and Fabric Loader's lines and launch errors read from the game's log (`fabricLog.ts`) (wave U6B) | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices`; `versionSeries`, `supportOf`, `canRender`, `fetchVersionAssets` (wave U4); `readFabricLog`, `fabricLogTail` (wave U6B) |
+| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process; version series, support status of a version and the files a comparison of assets needs (wave U4); families from 1.0, language code per version, the legacy asset indexes laid out by name before a launch (`legacyAssets.ts`) and the ASM 4.1 of old versions left off the classpath (`legacyClasspath.ts`), Ornithe's id of Mojang 1.0 (`loaderInstaller.ts`) (wave U5); an environment's mods in the instance's `mods/` and Fabric Loader's lines and launch errors read from the game's log (`fabricLog.ts`) (wave U6B); NeoForge's installer, its processors run in the store (`neoforgeInstaller.ts`), NeoForge instances and FancyModLoader's refusals read while the game starts (`neoforgeLog.ts`) (wave U6C) | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices`; `versionSeries`, `supportOf`, `canRender`, `fetchVersionAssets` (wave U4); `readFabricLog`, `fabricLogTail` (wave U6B); `installNeoForgeProfile`, `readNeoForgeLog`, `neoforgeLogTail`, `AgentCatalog.choose(v, 'neoforge')`, `agentsOf` (wave U6C) |
 | `session/` | Protocol server, handshake, session life cycle, launching the game with the agent, session logs (wave 02); render plan, job queue with back-pressure, quality checks, session manifest, resume and quarantine, visual expectations (wave 03) | `RenderSession`, `SessionLauncher`, `AgentLink`, `startAgentServer`, `createGameLauncher`; `planRender`, `runRender`, `checkRenderedFile`, `createManifestWriter`, `readSessionManifest`, `evaluateExpectations` (wave 03) |
 | `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06); comparison of the assets of two versions (`assetDiff.ts`, wave U4); layered resource sources, the jar at the bottom and the packs above it, read like a jar by the graph and the fingerprints (`layeredSource.ts`, wave U6A, D-217) | `openResourceReader`, `openVersionResources`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint`; `visualPlaceOf`, `readAssetInventory`, `compareAssetInventories` (wave U4); `layerResources` (wave U6A) |
-| `environments/` | The resource packs of collection environments (wave U6A, D-210 to D-217): the pack store under `<data>/environments/packs/` (import of a ZIP or a folder as untrusted input, by SHA-256, never deleted), `pack.mcmeta`, the pack format of a version and the compatibility of a pack with it by that version's own rule, the environment of a collection, its packs opened as layers (overlays, filter). Their Fabric mods (wave U6B, D-219 to D-224): the mod store under `<data>/environments/mods/` (a jar imported as untrusted input, its nested jars extracted, never deleted), `fabric.mod.json`, Fabric Loader's versions and predicates, the Java of a jar's classes, the checks before a launch, the mods opened as layers when a resource loader is there; detail in its `README.md` | `createPackStore`, `PackImportError`, `parsePackMetadata`, `versionPackFormat`, `packLimitFor`, `packCompatibility`, `environmentId`, `resolveEnvironment`, `environmentSources`, `EnvironmentError`, `openEnvironmentLayers`; `createModStore`, `ModImportError`, `parseFabricModJson`, `matchesPredicate`, `fabricMinecraftVersion`, `classFileMajor`, `checkMods`, `describeModCheck`, `agentModIdOf`, `openModLayers`, `stripInvisible`, `showInvisible` (`displayText.ts`: the invisible and bidirectional characters of a jar's text) (wave U6B) |
+| `environments/` | The resource packs of collection environments (wave U6A, D-210 to D-217): the pack store under `<data>/environments/packs/` (import of a ZIP or a folder as untrusted input, by SHA-256, never deleted), `pack.mcmeta`, the pack format of a version and the compatibility of a pack with it by that version's own rule, the environment of a collection, its packs opened as layers (overlays, filter). Their Fabric mods (wave U6B, D-219 to D-224): the mod store under `<data>/environments/mods/` (a jar imported as untrusted input, its nested jars extracted, never deleted), `fabric.mod.json`, Fabric Loader's versions and predicates, the Java of a jar's classes, the checks before a launch, the mods opened as layers when a resource loader is there. Their NeoForge mods (wave U6C, D-230, D-231, D-234): the same store, `neoforge.mods.toml` and Jar-in-Jar read by FancyModLoader's rules, Maven versions and ranges, the checks of FancyModLoader, every NeoForge mod a layer in FancyModLoader's load order; detail in its `README.md` | `createPackStore`, `PackImportError`, `parsePackMetadata`, `versionPackFormat`, `packLimitFor`, `packCompatibility`, `environmentId`, `resolveEnvironment`, `environmentSources`, `EnvironmentError`, `openEnvironmentLayers`; `createModStore`, `ModImportError`, `parseFabricModJson`, `matchesPredicate`, `fabricMinecraftVersion`, `classFileMajor`, `checkMods`, `describeModCheck`, `agentModIdOf`, `openModLayers`, `stripInvisible`, `showInvisible` (`displayText.ts`: the invisible and bidirectional characters of a jar's text) (wave U6B); `parseNeoForgeModsToml`, `parseVersionRange`, `checkNeoForgeMods`, `describeNeoForgeModCheck`, `javaFmlVersionOf`, `neoforgeLoadOrder`, `modLayerOrder` (wave U6C) |
 | `imaging/` | PNG reading and writing, pixel hash, image measurements, comparison of two images (pure functions); comparison of two PNG files and difference image (wave 06); reduction of an image to a maximum size, by area average in premultiplied alpha, without native dependency (`resize.ts`, wave 08, D-82); writing of a PNG in bands of rows for large sprite sheets (`pngStream.ts`, wave 09, D-91, Node only) | `decodePng`, `encodePng`, `pixelHash`, `imageStats`, `compareImages`, `silhouetteIoU`; `compareImageBuffers`, `differenceImage`; `resizeToFit`, `fittedSize`; `createPngStreamEncoder` |
 | `library/` | Library, collections, profiles, index, staging area, journal, verification (wave 06); search index of the explorer, in memory, one simple typo tolerated (`search.ts`, wave 08, D-83) | `initLibrary`, `openLibrary`, `createCollection`, `openCollection`, `runTransaction`, `recoverCollection`, `buildAssetIndex`, `verifyCollection`; `buildSearchIndex` |
 | `diff/` | Comparison of an enumeration with a collection, update plan, integration plan, reports (wave 06) | `planUpdate`, `applyRenderResults`, `applyDecisions`, `planIntegration`, `buildReport`, `renderReportHtml` |
@@ -299,6 +305,19 @@ and the engine build the same `GameAccess` and launch the instance named by the 
 `environmentModChecks` gives the checks of a draft list, and `environmentElements` takes an optional
 `{ modStore, logger }`, without which no namespace has a mod owner.
 
+Wave U6C (D-228 to D-234): the loader of a collection's mods is `collectionModLoader(profile)`, and
+every workflow passes it on (`resolveEnvironment`, `checkMods`, `openModLayers`). `ModGame` is built
+by one function shared by the engine and the command line (`modGameOf`, `noModGame`,
+`workflows/environment.ts`). A collection with NeoForge mods is prepared with the version's NeoForge
+agent (`collectionAgentLoader`, then `prepareVersion(services, v, { loader: 'neoforge' })`), and a
+preview refuses a game whose agent family is not `neoforge-*` for it (`assertLoader`); every other
+collection keeps its agent. `EnvironmentAccess` gains `neoforgeModGame` (what the version's NeoForge
+agent gives mods), `instance(resourcePacks, mods, loader)` and `logTail(loader)`; `GameAccess` gains
+`modOrder` (the agent's mod id and file name in `mods/`, which take part in FancyModLoader's order,
+D-234). `setEnvironment` takes the loader from the records of the new list and refuses a list of two
+loaders (D-231); the view's `modSupport` describes the collection's loader and lists every loader the
+version takes (`environmentModSupport`).
+
 #### `minecraft/` and `session/` as wave 02 built them
 
 File-by-file detail: `packages/core/src/minecraft/README.md` and
@@ -332,7 +351,13 @@ File-by-file detail: `packages/core/src/minecraft/README.md` and
   `loaderJvmArgs`), read by Fabric Loader only to skip its error window on a refused launch (D-227).
   `fabricLog.ts` reads what Fabric Loader writes into the game's `logs/latest.log`: its launch errors
   (`readFabricLog`, the kinds of `FABRIC_LOG_ERROR_KINDS`, `mixin-config` included) and a tail of its
-  lines and the errors for the diagnostics (`fabricLogTail`). `gameProcess.ts` turns such an error
+  lines and the errors for the diagnostics (`fabricLogTail`). Wave U6C (D-233): an instance asked
+  with `loader: 'neoforge'` (a `neoforge-*` family) follows FancyModLoader's rule for `mods/` (any
+  name ending `.jar` without regard to case, hidden files included), and gets `config/fml.toml` and
+  `config/neoforge-client.toml` as NeoForge saves them for the version (`neoforgeConfigFiles`),
+  rewritten before a launch only when they differ, and `mod_resources` in `options.txt` below the
+  packs; `gameProcess.ts` reads the logs of a NeoForge launch as they grow and stops the game once
+  FancyModLoader has refused (`neoforgeLog.ts`), evidence `neoforge-loader`. `gameProcess.ts` turns such an error
   into the crash evidence `fabric-loader`, only when the game ended on its own.
 
 
@@ -599,8 +624,8 @@ instance of a collection's environment). Before a generation, an update or a reg
 checked with its mods as with its packs, and a launch refused by the checks or failed in Fabric
 Loader names the mod and the rule. The error codes add, for mods, the `EnvironmentError` problems
 `mods-not-supported`, `mod-missing`, `mod-not-approved` and `mod-checks` (with the failing checks)
-and the `ModImportError` codes of D-220 (`loader-not-supported` for a NeoForge or Forge jar among
-them), with `mod-unreadable` (`ModLayerError`), `mod-record-unreadable` (`ModRecordError`),
+and the `ModImportError` codes of D-220 (`loader-not-supported` for a Forge jar among them since
+wave U6C, D-229, and `several-loaders`, D-230), with `mod-unreadable` (`ModLayerError`), `mod-record-unreadable` (`ModRecordError`),
 `fabric-launch-refused` (a launch Fabric Loader refused: its sentence, the log in the detail),
 `environment-not-launched` and `too-many-files`. The engine answers in
 `src/engine/environmentCommands.ts` (`mods.import` refuses a relative path, `invalid-path`) and
@@ -608,6 +633,17 @@ them), with `mod-unreadable` (`ModLayerError`), `mod-record-unreadable` (`ModRec
 instance's mods, and `errors.ts` explains each code. The window takes a dropped file's path through
 `IpcClient.pathForFile` (empty when the file is not on disk). A studio tile of a run with mods keeps
 the sources of `IMAGE_SOURCES` (`vanilla`, `resource-packs`): there is no value of its own for mods.
+
+**NeoForge mods (wave U6C, D-228 to D-234).** No new command: `mods.import` keeps NeoForge jars,
+`environment.set` writes `profile.modLoader` with NeoForge mods and refuses a list of two loaders
+(`wrong-loader`), and the views carry `ModSupport.modLoader`, `ModSupport.loaders` and
+`profile.modLoader`. The error codes add `wrong-loader`, `several-loaders`, `neoforge-launch-refused`
+(FML's sentence), `neoforge-install-failed` and `neoforge-download-failed` (`errors.ts`).
+`backend.ts` uses core's `modGameOf` and `noModGame`; `prepareGame` takes the collection's
+`modLoader` and prepares a NeoForge collection with its NeoForge agent (`agentLoaderOf`, the version's
+own agent otherwise), with `GameAccess.modOrder` naming the agent's mod id and file. The picker of
+`dialog.chooseMods` names its filter "Mods". `versions.install` still installs the version's own
+agent only: NeoForge is installed at the first generation of a NeoForge collection.
 
 **Window routes** (`src/renderer/navigation/navigation.ts`, D-86): a union of seventeen
 screens (`environment` and `environment-asset` since wave U6A); a route may carry what the screen opens (explorer filter, collection of the updates,
@@ -667,10 +703,14 @@ Three distinct locations, never mixed.
                                              cubefolio-<16 hex>.zip, checked at every launch)
                                              and, with mods (wave U6B, D-223), game\mods\ holding
                                              the agent and copies of its mods,
-                                             cubefolio-mod-<16 hex>.jar
+                                             cubefolio-mod-<16 hex>.jar; with NeoForge mods
+                                             (wave U6C) the family is a neoforge-* one and
+                                             game\config\ holds fml.toml and
+                                             neoforge-client.toml (D-233)
   environments\ packs\<sha256>.zip, .json    Resource packs imported (wave U6A, D-210): kept by
                                              SHA-256, never deleted, not downloadable again
-               mods\<sha256>.jar, .json      Fabric mods imported (wave U6B, D-220): kept the same
+               mods\<sha256>.jar, .json      Fabric and NeoForge mods imported (waves U6B and
+                                             U6C, D-220, D-230): kept the same
                mods\nested\<sha256>.jar      way; the jars nested in them, by their own SHA-256
   sessions\    <id>\                         session.log, game.log; session.json (manifest
                                              mas-session/1), images\, rejected\,
@@ -722,6 +762,10 @@ Three distinct locations, never mixed.
                     With Fabric mods (wave U6B): the mods are checked against the
                     version, its Fabric Loader and its Java (D-222) and must be approved
                     (D-225); the instance's mods\ receives the agent and the mods.
+                    With NeoForge mods (wave U6C): the version's NeoForge agent is chosen,
+                    NeoForge installed in the store (its installer's processors run with
+                    the version's Java, D-233), and the mods checked by FancyModLoader's
+                    rules (D-231).
 3. Launch           session/ opens the local server (127.0.0.1, single-use token), launches the
                     client with the -Dmas.* properties, waits for hello and answers welcome.
 4. Studio           The agent enters the studio world and sends ready; its capabilities are
@@ -759,7 +803,7 @@ explicit step (I-6).
 | Download cut or file damaged | The partial `.part` file is kept and resumed (`Range`); a wrong fingerprint deletes it; three attempts per URL, then the next URL; in the end, `DownloadError` with the list of attempts. Nothing is installed without a verified fingerprint. |
 | Offline | The version catalogue falls back to its dated copy, with a warning; loader profiles and Java runtimes already installed are read back from disk. Open point: a loader library without SHA-1 in its profile makes the `.sha1` file be requested at each installation, even if already present; an offline restart is therefore not guaranteed. |
 | Instance already in use | `InstanceLockedError`; a lock left by a dead process on the same machine is taken over, with a warning. |
-| Mods refused or failed (wave U6B) | Before any launch, a mod no longer kept, not approved or failing a check of level error refuses the render with the mod and the rule (`EnvironmentError`, D-222, D-225). A launch Fabric Loader stops is read from the game's log (`readFabricLog`) and named; nothing is rendered and the collection is unchanged. "Copy diagnostics" gives the whole state (D-227). |
+| Mods refused or failed (wave U6B) | Before any launch, a mod no longer kept, not approved or failing a check of level error refuses the render with the mod and the rule (`EnvironmentError`, D-222, D-225). A launch Fabric Loader stops is read from the game's log (`readFabricLog`) and named; nothing is rendered and the collection is unchanged. "Copy diagnostics" gives the whole state (D-227). A launch FancyModLoader refuses (wave U6C) is seen in the log while the game starts, the game stopped and FML's sentence named (D-233). |
 | The engine dies during a session | On the engine side, the exit hooks kill the game's tree; if the engine is killed without being able to react, the agent's watchdog closes the game, then `Runtime.halt(70)` after 15 s. No orphan Java. |
 | Disk full | Space checked per volume before any download (`InsufficientSpaceError`, margin of 256 MiB); check before generation (later); clear error during, without corruption (atomic writes). |
 
@@ -811,7 +855,8 @@ Summary; the detail is in [SECURITY.md](../SECURITY.md).
 |---|---|
 | Resource packs | Done in wave U6A (D-210 to D-218): the profile lists the packs, the environment's own instance loads them, the fingerprints read the winning file of each dependency. |
 | Fabric mods | Done in wave U6B (D-219 to D-227): the profile lists the mods beside the packs, the mods' layers sit between the packs and the jar when a mod loads mod resources (`layerResources`), `mods/` of the environment instance is synchronised instead of emptied, the index has a source kind `mod`. |
-| NeoForge and Forge mods (U6C) | The store already names those jars (`loader-not-supported`), and the source kind `mod` and the element classes do not depend on the loader. What is missing: a reader of `neoforge.mods.toml` and `mods.toml`, the checks of those loaders, and capture agents for them (none exists). |
+| NeoForge mods | Done in wave U6C (D-228 to D-234): one loader per collection (`profile.modLoader`), NeoForge agents sharing the Fabric families' code, NeoForge installed by Cubefolio from its installer, FancyModLoader's rules for the checks and the layers. |
+| Forge mods | Not supported (D-229): a Forge jar is recognised and refused at import. Adding Forge would take its own installer, hosts, agents and checks, as NeoForge did. |
 | Equipment, saddles, held items, poses | The entity render job carries a `staging` field (equipment, pose) ignored in version 1. |
 | Several viewing angles | The camera is a named preset of the job; adding one does not change the protocol. |
 | Animations | The job carries a frozen `tick`; a sequence is a list of jobs. |

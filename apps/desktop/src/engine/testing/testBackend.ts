@@ -20,7 +20,10 @@
 // 0.20.1 as every real Fabric family does, its versions give Java 21 once installed and its mod id is
 // the one of the 26.x agent (`testModGame`); a collection with mods has them checked and resolved by
 // the same code as the production backend, and its instance lists them (`preparations`). The fake game
-// does not load mods: it draws the same squares.
+// does not load mods: it draws the same squares. Wave U6C: with `neoforge`, 26.3 also has a NeoForge
+// agent (TEST_NEOFORGE_AGENT, family neoforge-26); a collection of NeoForge mods is prepared with it as
+// the production backend does (its ModGame, its mod order), and `neoforgeRefusal` makes FancyModLoader
+// refuse the launch with the crash evidence `neoforge-loader`.
 import { createHash } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -36,6 +39,7 @@ import {
 import {
   agentModIdOf,
   cleanCache,
+  modGameOf,
   createRenderSession,
   dataFolders,
   installStateOf,
@@ -66,10 +70,13 @@ import {
 } from '@mas/core/testing'
 import {
   agentFor,
+  agentLoaderOf,
   agentSummary,
   eventsOption,
   gameEnvironment,
   instanceEnvironmentOf,
+  modOrderOf,
+  neoforgeAgentFor,
   openWatchedSession,
   withLaunchRefusal,
   type EngineBackend,
@@ -167,6 +174,20 @@ export const TEST_AGENT: AgentEntry = {
 }
 
 /**
+ * Wave U6C (D-228): the NeoForge agent of 26.3 (TestBackendOptions.neoforge), in the real family of
+ * the 26.x NeoForge agents so that its mod id is the real one; its jar does not exist either.
+ */
+export const TEST_NEOFORGE_AGENT: AgentEntry = {
+  family: 'neoforge-26',
+  agentVersion: '0.0.0-test',
+  renderRevision: 0,
+  protocol: [1],
+  gameVersions: ['26.3'],
+  loader: { kind: 'neoforge', version: '26.3.0.119' },
+  jar: { file: 'mas-agent-neoforge-26.jar', sha256: sha('sha256', 'mas-agent-neoforge-26'), size: 1 },
+}
+
+/**
  * What the fake agent's game gives mods (D-222): its family, loader 0.20.1, Java 21 once the version
  * is "installed" (null before, as for a real version not installed) and the mod id of the 26.x
  * agent it stands for (the `fake` family has no agent of its own, agentModIdOf would refuse it).
@@ -211,6 +232,13 @@ export interface TestBackendOptions {
    * before its agent connects, with the crash evidence `fabric-loader` a real refusal gives (D-227).
    */
   readonly fabricRefusal?: string
+  /** Wave U6C: 26.3 also has a NeoForge agent (TEST_NEOFORGE_AGENT). */
+  readonly neoforge?: boolean
+  /**
+   * Wave U6C: a game prepared with NeoForge mods is refused by "FancyModLoader" with this sentence: it
+   * exits before its agent connects, with the crash evidence `neoforge-loader` (D-233).
+   */
+  readonly neoforgeRefusal?: string
 }
 
 /** One preparation of the game (wave U6A): what the workflows got, and the instance a real game would use. */
@@ -219,6 +247,8 @@ export interface TestPreparation {
   readonly access: GameAccess
   /** What the production backend gives createGameLauncher; null for the game alone (shared instance). */
   readonly instance: InstanceEnvironment | null
+  /** Wave U6C: `neoforge` when the game was prepared with the NeoForge agent; undefined otherwise. */
+  readonly loader: 'neoforge' | undefined
 }
 
 export interface TestBackend extends EngineBackend {
@@ -243,8 +273,16 @@ async function exists(file: string): Promise<boolean> {
   )
 }
 
-/** The session, its hello carrying the GPU and the game of a real client instead of `fake`. */
-function withRealisticHello(session: ManagedRenderSession, version: string): ManagedRenderSession {
+/**
+ * The session, its hello carrying the GPU and the game of a real client instead of `fake`. Wave U6C:
+ * `agent`, the agent the game was prepared with (the fake agent always says `fake`, so the NeoForge
+ * agent's family and loader are put in its hello as a real NeoForge agent would say them).
+ */
+function withRealisticHello(
+  session: ManagedRenderSession,
+  version: string,
+  agent: AgentEntry = TEST_AGENT,
+): ManagedRenderSession {
   return {
     get id() {
       return session.id
@@ -267,7 +305,8 @@ function withRealisticHello(session: ManagedRenderSession, version: string): Man
         ...ready,
         hello: {
           ...ready.hello,
-          game: { version, loader: `fabric ${TEST_AGENT.loader.version}`, javaVersion: TEST_JAVA.version },
+          ...(agent === TEST_AGENT ? {} : { agent: { ...ready.hello.agent, family: agent.family } }),
+          game: { version, loader: `${agent.loader.kind} ${agent.loader.version}`, javaVersion: TEST_JAVA.version },
           gpu: { ...TEST_GPU },
         },
       }
@@ -303,8 +342,10 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
   })
 
   const catalog: EngineServices['catalog'] = { load: () => Promise.resolve(testCatalogSnapshot()) }
+  const listed = options.neoforge === true ? [TEST_AGENT, TEST_NEOFORGE_AGENT] : [TEST_AGENT]
   const agents: EngineServices['agents'] = {
-    agents: [TEST_AGENT],
+    agents: listed,
+    agentsOf: (version) => listed.filter((entry) => entry.gameVersions.includes(version)),
     notice: null,
     supportedVersions: () => [...TEST_VERSIONS.supported].sort(),
     problemOf: () => Promise.resolve(null),
@@ -389,13 +430,27 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
       return (await exists(clientJar)) ? clientJar : null
     },
 
-    async modGame(dataDir, version) {
+    async modGame(dataDir, version, loader = 'fabric') {
+      const installed = await exists(syntheticJarPath(dataDir, version))
+      if (loader === 'neoforge') {
+        return modGameOf(version, neoforgeAgentFor(agents, version), installed ? TEST_JAVA_MAJOR : null)
+      }
       if (agentFor(agents, version) === null) return null
-      return testModGame(version, await exists(syntheticJarPath(dataDir, version)))
+      return testModGame(version, installed)
     },
 
     async prepareGame(request): Promise<GameAccess> {
+      // Wave U6C: NeoForge mods need the version's NeoForge agent, refused before any download.
+      const loader = agentLoaderOf(request)
+      const neoforgeAgent = loader === 'neoforge' ? neoforgeAgentFor(agents, request.version) : null
+      if (loader === 'neoforge' && neoforgeAgent === null) {
+        throw new Error(`no NeoForge agent for Minecraft ${request.version}`)
+      }
       const { clientJar } = await download(request.dataDir, request.version, request.signal, request.onProgress)
+      const modGame =
+        neoforgeAgent === null
+          ? testModGame(request.version, true)
+          : modGameOf(request.version, neoforgeAgent, TEST_JAVA_MAJOR)
       // The same check as the production backend, once the jar is here (D-216); wave U6B: the mods too.
       const environment = await gameEnvironment(
         request.dataDir,
@@ -403,16 +458,20 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
         request.mods,
         request.version,
         clientJar,
-        testModGame(request.version, true),
+        modGame,
+        undefined,
+        loader,
       )
       const redrawn = REDRAWN_IN.get(request.version)
+      const withMods = (environment?.mods ?? []).length > 0
+      const sentence = loader === 'neoforge' ? options.neoforgeRefusal : options.fabricRefusal
       const refusal: CrashEvidence | null =
-        options.fabricRefusal === undefined || (environment?.mods ?? []).length === 0
+        sentence === undefined || !withMods
           ? null
           : {
-              kind: 'fabric-loader',
+              kind: loader === 'neoforge' ? 'neoforge-loader' : 'fabric-loader',
               file: path.join(dataFolders(request.dataDir).instances, 'fake', 'game', 'logs', 'latest.log'),
-              summary: options.fabricRefusal,
+              summary: sentence,
             }
       const game = createFakeGame({
         ...(refusal === null ? {} : { connect: false }),
@@ -434,9 +493,13 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
       const access: GameAccess = {
         version: request.version,
         clientJar,
-        agent: { family: TEST_AGENT.family, renderRevision: TEST_AGENT.renderRevision },
+        agent: {
+          family: (neoforgeAgent ?? TEST_AGENT).family,
+          renderRevision: (neoforgeAgent ?? TEST_AGENT).renderRevision,
+        },
         sessionsDir: dataFolders(request.dataDir).sessions,
         ...(environment === null ? {} : { environment }),
+        ...(neoforgeAgent === null ? {} : { modOrder: modOrderOf(modGame, neoforgeAgent.jar.file) }),
         openSession: (attempt, sessionDir, sessionId) =>
           openWatchedSession(request.watcher, attempt, sessionDir, sessionId, (events) =>
             withRealisticHello(
@@ -449,6 +512,7 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
                 ...eventsOption(withLaunchRefusal(events, request.onLaunchRefused)),
               }),
               request.version,
+              neoforgeAgent ?? TEST_AGENT,
             ),
           ),
         run: { manifestIntervalMs: 20, abortDrainMs: 2000 },
@@ -457,6 +521,7 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
         version: request.version,
         access,
         instance: environment === null ? null : instanceEnvironmentOf(environment),
+        loader,
       })
       return access
     },

@@ -13,6 +13,8 @@ import {
   ModImportSchema,
   ModsListSchema,
   UpdatePreviewSchema,
+  modIdOf,
+  modVersionOf,
   type ModRecord,
 } from '@mas/contracts'
 import {
@@ -86,7 +88,7 @@ async function importAll(fixture: CliFixture, ...files: string[]): Promise<Recor
   const output = ModImportSchema.parse(JSON.parse(result.stdout))
   expect(output.refused).toEqual([])
   expect(result.code).toBe(0)
-  return Object.fromEntries(output.imported.map(({ mod }) => [mod.fabric.id, mod]))
+  return Object.fromEntries(output.imported.map(({ mod }) => [modIdOf(mod), mod]))
 }
 
 async function manifestOf(fixture: CliFixture, id: string) {
@@ -106,7 +108,7 @@ describe('mas mods', () => {
     const fixture = await cliFixture()
     const text = await fixture.mas('mods', 'list')
     expect(text.code).toBe(0)
-    expect(text.stdout).toContain('No Fabric mod is kept yet')
+    expect(text.stdout).toContain('No mod is kept yet')
     expect(await listed(fixture)).toEqual([])
   })
 
@@ -119,7 +121,7 @@ describe('mas mods', () => {
     const json = await fixture.mas('mods', 'import', gems, forge, loader, notJar, '--json')
     expect(json.code).toBe(1)
     const output = ModImportSchema.parse(JSON.parse(json.stdout))
-    expect(output.imported.map(({ mod, alreadyPresent }) => [mod.fabric.id, alreadyPresent])).toEqual([
+    expect(output.imported.map(({ mod, alreadyPresent }) => [modIdOf(mod), alreadyPresent])).toEqual([
       ['gems', false],
       ['fabric-resource-loader-v0', false],
     ])
@@ -129,9 +131,12 @@ describe('mas mods', () => {
     ])
     expect(output.refused[0]?.modId).toBe('forgey')
     expect(json.stderr).toContain('[loader-not-supported]')
-    expect(json.stderr).toContain('only Fabric mods are supported for now; use the Fabric build of the mod')
+    // Wave U6C (D-229): the store names Forge as not supported, the advice the builds that are.
+    expect(json.stderr).toContain(
+      'Forge is not supported, only Fabric and NeoForge mods; use the NeoForge or Fabric build of the mod',
+    )
     // Said once (U6B R wording).
-    expect(json.stderr.split('for now')).toHaveLength(2)
+    expect(json.stderr.split('not supported')).toHaveLength(2)
     expect(json.stderr).toContain('[not-a-jar]')
 
     const gemsRecord = output.imported[0]?.mod
@@ -151,7 +156,7 @@ describe('mas mods', () => {
     expect(text.stdout).toContain('gems 1.0.0')
     expect(text.stdout).toContain('need Java 21')
     expect(text.stdout).toContain('not yet: approved by mas environment set --yes')
-    expect((await listed(fixture)).map((mod) => mod.fabric.id).sort()).toEqual(['fabric-resource-loader-v0', 'gems'])
+    expect((await listed(fixture)).map((mod) => modIdOf(mod)).sort()).toEqual(['fabric-resource-loader-v0', 'gems'])
 
     expect((await fixture.mas('mods', 'import')).code).toBe(2)
     expect((await fixture.mas('mods', 'remove')).code).toBe(2)
@@ -186,7 +191,7 @@ describe('mas mods', () => {
     const list = await fixture.mas('mods', 'list')
     expect(list.stdout).not.toContain(rlo)
     // The JSON keeps the version as the jar gives it: it is data, read by Fabric Loader's rules.
-    expect((await listed(fixture))[0]?.fabric.version).toBe(`1.0${rlo}`)
+    expect(modVersionOf((await listed(fixture))[0] as ModRecord)).toBe(`1.0${rlo}`)
   })
 })
 
@@ -224,6 +229,9 @@ describe('mas environment with mods', () => {
       family: AGENT_FAMILY,
       loader: { kind: 'fabric', version: LOADER_VERSION },
       java: JAVA_MAJOR,
+      // Wave U6C (D-231): the collection's loader and the loaders of the version.
+      modLoader: 'fabric',
+      loaders: [{ kind: 'fabric', family: AGENT_FAMILY, version: LOADER_VERSION }],
     })
     expect(view.mods.map((mod) => mod.ref.sha256).sort()).toEqual([gemsSha, loaderSha].sort())
     expect(view.modChecks).toEqual({ launchable: true, checks: [] })

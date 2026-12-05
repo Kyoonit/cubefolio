@@ -935,7 +935,7 @@ export function previewSettingsFingerprint(
 }
 
 /** What the resource graph and the fingerprints of a plan read; close it when done. */
-interface PlanResources {
+export interface PlanResources {
   readonly source: LayerSource
   /** The environment's layers above the jar, or null when the jar is read alone (no environment). */
   readonly layered: LayeredResources | null
@@ -948,11 +948,14 @@ interface PlanResources {
  * when a mod of the environment loads mod resources (`modResourcesLoaded`, D-224), the mods' layers
  * (openModLayers: the greatest mod id first). Without such a mod the game never reads a mod's assets/,
  * so neither does the plan: a mod's element then has no file and is code-driven, and the render shows
- * what the game draws (its missing-texture checkerboard, refused by the quality checks). A pack or a mod
- * that cannot be opened (PackLayerError, ModLayerError) stops the plan: nothing is written yet, and what
+ * what the game draws (its missing-texture checkerboard, refused by the quality checks). NeoForge mods
+ * (wave U6C, D-234) always load their resources: every mod file is a layer, the last in FancyModLoader's
+ * load order first; the packs stay above them, as for Fabric. That is what the game does only when the
+ * instance's options.txt lists `mod_resources` below the user's packs (minecraft/instanceManager.ts):
+ * without that entry NeoForge puts the mods above the packs (u6c-N0 Q6). A pack or a mod that cannot be opened (PackLayerError, ModLayerError) stops the plan: nothing is written yet, and what
  * was opened is closed again.
  */
-async function openPlanResources(game: GameAccess): Promise<PlanResources> {
+export async function openPlanResources(game: GameAccess): Promise<PlanResources> {
   const jar = await openVersionResources(game.clientJar, game.version)
   const environment = game.environment ?? null
   if (environment === null) return { source: jar, layered: null, close: () => jar.close() }
@@ -966,7 +969,15 @@ async function openPlanResources(game: GameAccess): Promise<PlanResources> {
   try {
     opened.push(await openEnvironmentLayers(environment))
     const mods = environment.mods ?? []
-    if (environment.modResourcesLoaded === true && mods.length > 0) opened.push(await openModLayers(mods))
+    if (environment.modResourcesLoaded === true && mods.length > 0) {
+      // D-234: NeoForge's mods in FancyModLoader's order, which the agent's jar in mods/ takes part in
+      // (game.modOrder); Fabric mods exactly as in U6B (no loader, no context).
+      opened.push(
+        environment.modLoader === 'neoforge'
+          ? await openModLayers(mods, 'neoforge', game.modOrder ?? {})
+          : await openModLayers(mods),
+      )
+    }
   } catch (error) {
     await closeOpened().catch(() => undefined)
     throw error
@@ -1005,10 +1016,13 @@ export function renderFailureMessage(
   failure: RenderRunFailure,
   dir: string,
 ): string {
-  if (failure.code === 'game_crashed' && failure.crash === 'fabric-loader') {
+  // Wave U6C (D-233): NeoForge's FancyModLoader refusing the launch is the same case.
+  const refusedBy =
+    failure.crash === 'fabric-loader' ? 'Fabric Loader' : failure.crash === 'neoforge-loader' ? 'NeoForge' : null
+  if (failure.code === 'game_crashed' && refusedBy !== null) {
     const said = failure.message.startsWith(CRASHED) ? failure.message.slice(CRASHED.length) : failure.message
     return (
-      `the session ${sessionId} of "${collectionId}" failed: Fabric Loader refused to start the game: ${said}. ` +
+      `the session ${sessionId} of "${collectionId}" failed: ${refusedBy} refused to start the game: ${said}. ` +
       'Running it again changes nothing: fix the mods of the environment (remove or replace the mod the loader names, ' +
       `or import what it needs yourself), then run it again. The whole report: mas environment diagnostics --collection ${collectionId} ` +
       `(Copy diagnostics in the window); the session's files are kept in ${dir}`

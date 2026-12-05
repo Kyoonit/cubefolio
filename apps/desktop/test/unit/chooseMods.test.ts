@@ -42,7 +42,8 @@ describe('dialog.chooseMods', () => {
   it('picks several files at once, filtered on .jar, and never a folder', () => {
     const options = modsDialogOptions()
     expect(options.properties).toEqual(['openFile', 'multiSelections'])
-    expect(options.filters).toEqual([{ name: 'Fabric mod', extensions: ['jar'] }])
+    // Wave U6C: loader-neutral, Fabric and NeoForge jars alike.
+    expect(options.filters).toEqual([{ name: 'Mods', extensions: ['jar'] }])
   })
 
   it('takes its texts from the main process’s native strings, as the other pickers (U6B review)', () => {

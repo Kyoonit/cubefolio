@@ -139,6 +139,42 @@ async function extractNatives(storeDir: string, version: ResolvedVersion, native
   return count
 }
 
+/** The main class of NeoForge 20.6 to 21.8 (ModLauncher era): it builds its module layer from the classpath. */
+const BOOTSTRAP_LAUNCHER = 'cpw.mods.bootstraplauncher.BootstrapLauncher'
+
+/**
+ * Wave U6C (D-233). NeoForge 20.6 to 21.8 start with BootstrapLauncher, which turns every classpath entry
+ * into a module unless its file name starts with an entry of `-DignoreList` (BootstrapLauncher.main,
+ * `Path.getFileName().toString().startsWith`); the vanilla client jar must be ignored, its packages are
+ * those of the patched game FML loads from libraries/. The official launcher puts a copy of it at
+ * versions/<profile>/<profile>.jar and the profile ignores `${version_name}.jar`. xmcl (2.16.3
+ * generateArguments) puts versions/<mc>/<mc>.jar on the classpath and gives `${version_name}` in the JVM
+ * arguments the value <mc>: the same jar, ignored under its own name, and no copy in the store. From 21.10
+ * FML's GameLocator claims an unmodified client jar on the classpath whatever its name
+ * (preventLoadingOfObfuscatedClientJar). This check keeps that agreement true if xmcl ever changes: a
+ * client jar on the classpath that the ignore list does not name refuses the launch.
+ */
+export function checkIgnoredGameJar(mainClass: string, args: readonly string[]): void {
+  if (mainClass !== BOOTSTRAP_LAUNCHER) return
+  const ignore = args.find((arg) => arg.startsWith('-DignoreList='))
+  const cp = args[args.indexOf('-cp') + 1]
+  if (ignore === undefined || args.indexOf('-cp') < 0 || cp === undefined) {
+    throw new Error('a BootstrapLauncher profile needs -DignoreList and -cp: the NeoForge profile is not as expected')
+  }
+  const prefixes = ignore.slice('-DignoreList='.length).split(',')
+  for (const entry of cp.split(path.delimiter)) {
+    const parts = entry.split(/[\\/]/)
+    const name = parts[parts.length - 1] ?? ''
+    const isGameJar =
+      parts.length >= 3 && parts[parts.length - 3] === 'versions' && name === `${parts[parts.length - 2] ?? ''}.jar`
+    if (isGameJar && !prefixes.some((prefix) => prefix !== '' && name.startsWith(prefix))) {
+      throw new Error(
+        `the client jar ${entry} is on the classpath but not in -DignoreList: BootstrapLauncher would load it`,
+      )
+    }
+  }
+}
+
 export function createMinecraftRuntime(deps: MinecraftRuntimeDeps): MinecraftRuntime {
   const storeDir = path.resolve(deps.storeDir)
   const installerDeps: InstallerDeps = {
@@ -204,6 +240,7 @@ export function createMinecraftRuntime(deps: MinecraftRuntimeDeps): MinecraftRun
       })
       const [command, ...args] = argv
       if (command === undefined) throw new Error('xmcl built an empty command line')
+      checkIgnoredGameJar(version.mainClass, args)
       return { command, args, cwd: path.resolve(request.gameDir) }
     },
   }

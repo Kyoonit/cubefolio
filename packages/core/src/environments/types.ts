@@ -19,6 +19,7 @@
 import type {
   AgentLoader,
   AssetSource,
+  KeptModLoader,
   ModChecks,
   ModImport,
   ModRecord,
@@ -79,13 +80,13 @@ export interface PackStoreOptions {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Fabric mods (wave U6B, D-219 to D-227). Modules and their exports:
+// Mods: Fabric (wave U6B, D-219 to D-227) and NeoForge (wave U6C, D-228 to D-234). Modules:
 //   fabricModJson.ts parseFabricModJson(bytes): FabricModMetadata; FabricModJsonError (code, field)
 //   modVersions.ts   parseFabricVersion, matchesPredicate(version, predicate), fabricMinecraftVersion(id)
 //   classVersion.ts  classFileMajor(bytes): number | null
 //   modStore.ts      createModStore(options): ModStore; ModImportError (code, loader, modId, detail)
 //   modChecks.ts     checkMods(mods, game): ModChecks
-//   modLayers.ts     openModLayers(mods: readonly ResolvedMod[]): Promise<OpenedLayers>
+//   modLayers.ts     openModLayers(mods, loader?, context?): Promise<OpenedLayers> (NeoForge order: U6C)
 //   environment.ts   environmentId(packs, mods?); resolveEnvironment(store, refs, version, clientJar, mods?)
 
 /** Mods: <data>/environments/mods/<sha256>.jar and <sha256>.json; nested jars in nested/<sha256>.jar. */
@@ -124,7 +125,7 @@ export interface ModStore {
   nestedJarPath(sha256: string): string
   /**
    * Checks one jar as untrusted input and keeps it byte for byte, with its nested jars extracted.
-   * ModImportError when refused (a NeoForge or Forge jar: `loader-not-supported`).
+   * ModImportError when refused (a Forge jar: `loader-not-supported`; NeoForge jars are kept since U6C).
    */
   importJar(path: string, options?: ModImportOptions): Promise<ModImportOne>
   /**
@@ -174,11 +175,21 @@ export interface ModGame {
   readonly loader: { readonly kind: AgentLoader; readonly version: string } | null
   readonly javaMajor: number | null
   readonly agentModId: string | null
+  /**
+   * Wave U6C (D-231): for a NeoForge agent, the FancyModLoader version of its NeoForge release (the
+   * version `javafml` reports to `loaderVersion`); null or absent otherwise.
+   */
+  readonly fmlVersion?: string | null | undefined
 }
 
 /** What resolveEnvironment needs to add the mods of a collection (wave U6B). */
 export interface ModEnvironmentInput {
   readonly store: ModStore
+  /**
+   * Wave U6C (D-231): the loader of the collection's mods (collectionModLoader); `game` describes the
+   * version's agent of that loader. Absent: `fabric`, as in U6B.
+   */
+  readonly loader?: KeptModLoader | undefined
   /** The collection's mods (a set). */
   readonly refs: readonly ModRef[]
   readonly game: ModGame
@@ -221,6 +232,11 @@ export interface ResolvedEnvironment {
    * so the game reads the mods' assets/ as resources and the mods are layers of the resource source.
    */
   readonly modResourcesLoaded?: boolean | undefined
+  /**
+   * Wave U6C (D-231): the loader of the mods (`neoforge` launches the version's NeoForge agent).
+   * Absent: `fabric`, or no mod.
+   */
+  readonly modLoader?: KeptModLoader | undefined
 }
 
 /** Pack layers opened for reading; close them when done (they hold the ZIP files open). */
@@ -244,7 +260,7 @@ export const ENVIRONMENT_PROBLEMS = [
   'too-many-packs',
   /** The pack format of the version cannot be read (its game files are not installed). */
   'version-format-unknown',
-  /** Wave U6B: the version's agent family does not run Fabric Loader. */
+  /** Wave U6B: the version has no agent of the mods' loader (no Fabric family, no NeoForge agent: U6C). */
   'mods-not-supported',
   /** Wave U6B: a mod of the collection is no longer kept under <data>/environments/mods/. */
   'mod-missing',

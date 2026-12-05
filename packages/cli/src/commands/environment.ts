@@ -1,12 +1,12 @@
 // `mas environment show|set|checks|overrides|asset|elements|diagnostics` (wave U6A, D-210, D-216,
-// D-218; wave U6B, D-219 to D-227): the resource packs and the Fabric mods a collection renders with,
-// over the engine's workflows (workflows/environment.ts). `set` changes the collection only with --yes
-// (I-6) and says first what would change: when the packs, their order or the mods change, the next
-// generation or update renders every element again; an acceptance alone (a standing permission, D-216)
-// renders nothing again. Before a mod's first launch it prints the warning of D-225, and --yes approves
-// the mods of the new list. A refusal (frozen, staged, a pack missing, refused by the version or not
-// accepted, mods on a version whose agent does not run Fabric Loader, a mod not kept) is printed with
-// its code and what to do; nothing is written then.
+// D-218; wave U6B, D-219 to D-227; wave U6C, D-228 to D-234): the resource packs and the Fabric or
+// NeoForge mods a collection renders with, over the engine's workflows (workflows/environment.ts). `set`
+// changes the collection only with --yes (I-6) and says first what would change: when the packs, their
+// order or the mods change, the next generation or update renders every element again; an acceptance
+// alone (a standing permission, D-216) renders nothing again. Before a mod's first launch it prints the
+// warning of D-225, and --yes approves the mods of the new list. A refusal (frozen, staged, a pack
+// missing, refused by the version or not accepted, mods on a version without an agent of their loader,
+// mods of two loaders, a mod not kept) is printed with its code and what to do; nothing is written then.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -15,6 +15,7 @@ import {
   AssetSourceIdSchema,
   AssetSourcesViewSchema,
   CollectionIdSchema,
+  collectionModLoader,
   ELEMENT_ORIGINS,
   EnvironmentDiagnosticsSchema,
   EnvironmentElementsSchema,
@@ -25,6 +26,8 @@ import {
   isAssetKey,
   MAX_RESOURCE_PACKS,
   ModChecksSchema,
+  modIdOf,
+  modVersionOf,
   packFormatText,
   sortModRefs,
   type AssetSource,
@@ -35,10 +38,10 @@ import {
   type EnvironmentElements,
   type EnvironmentOverrides,
   type EnvironmentView,
+  type KeptModLoader,
   type ModChecks,
   type ModRecord,
   type ModRef,
-  type ModSupport,
   type ResourcePackRef,
 } from '@mas/contracts'
 import {
@@ -48,11 +51,15 @@ import {
   environmentAsset,
   environmentDiagnostics,
   environmentElements,
+  EnvironmentError,
   environmentHistoryParams,
   environmentModChecks,
+  environmentModSupport,
   environmentOverrides,
   environmentView,
   fabricLogTail,
+  modLoaderOfRecords,
+  neoforgeLogTail,
   openLibrary,
   readCollectionManifest,
   readLogTail,
@@ -61,7 +68,6 @@ import {
   setEnvironment,
   showInvisible,
   type EnvironmentAccess,
-  type ModGame,
   type ModStore,
   type PackStore,
 } from '@mas/core'
@@ -70,13 +76,16 @@ import {
   environmentInstance,
   explainEnvironmentError,
   installedClientJar,
+  loaderName,
   modChecksSummary,
   modChecksText,
+  modLoadersText,
   modStoreOf,
   modSupportText,
+  orderingLoaderName,
   packStoreOf,
   shortSha,
-  versionModGame,
+  versionModGames,
 } from './environmentShared.ts'
 import { clock, LIBRARY_OPTION, libraryFolder, numberOption, openLibraryFolder } from './libraryShared.ts'
 import {
@@ -101,33 +110,34 @@ export const ENVIRONMENT_USAGE = `Usage: mas environment <show|set|checks|overri
       The environment of a collection: the pack format of its version, its resource packs top first
       (the first wins) with their compatibility, the packs kept that it does not use, whether it can
       change now, the instance its game runs in, what the integrated images were drawn with, and per
-      source the elements it wins and the files it holds. With Fabric mods: whether the version takes
-      them, the collection's mods with their elements by class, the mods kept, and their checks.
+      source the elements it wins and the files it holds. With mods (Fabric or NeoForge): whether the
+      version takes them and the loaders it offers, the collection's mods with their elements by class,
+      the mods kept, and their checks.
   mas environment set --collection <id> [--packs <sha256>[:accept],...] [--mod <mod> ... | --no-mods]
                       [--yes] [--library <folder>] [--json]
-      Sets the resource packs of the collection, top first, and its Fabric mods. A pack is named by its
+      Sets the resource packs of the collection, top first, and its mods. A pack is named by its
       SHA-256 or its first digits (8 at least; "pack-<12 hex>" too, as mas packs list shows). ":accept"
       loads a pack that a version's game says was made for another version (partial): required for such
       a pack, and allowed on any pack, for a later version (an update) that would call it partial.
       "--packs none" leaves the game alone; without --packs the packs stay as they are.
       --mod (repeated) gives the whole set of mods: a mod kept, by its SHA-256 or its first digits (8 at
       least; "mod-<12 hex>" too), or its jar file once imported (mas mods import). --no-mods removes
-      them all; without either the mods stay as they are. Fabric Loader orders the mods: their order
-      means nothing.
+      them all; without either the mods stay as they are. All Fabric mods or all NeoForge mods (both
+      together are refused, wrong-loader); their loader orders them: their order means nothing.
       Without --yes, says what would change, the checks of the mods and, for a mod never launched, the
       warning that it runs its own code on this computer; changes nothing and exits with 1. With --yes
       the warning is printed again and the mods of the new list are approved to run. Refused on a frozen
       collection, while images wait in its staging area, for a pack not kept, one the version cannot
       use, a partial one not accepted, beyond the version's limit (one pack in 1.6.x, none before 1.6.1,
-      ${MAX_RESOURCE_PACKS} at most), for mods on a version whose capture agent does not run Fabric Loader, and for a
+      ${MAX_RESOURCE_PACKS} at most), for mods on a version without a capture agent of their loader, and for a
       mod not kept. Other problems of the mods (a dependency still to import...) are saved and shown: a
       generation refuses them until they are solved. When the packs, their order or the mods change, the
       next generation or update renders every element again, then compares each image; an acceptance
       alone renders nothing again.
   mas environment checks --collection <id> [--mod <mod> ... | --no-mods] [--library <folder>] [--json]
       The checks a generation runs before launching the game with the collection's mods (or the mods
-      given), as Fabric Loader checks them: each with its level, the file, what is expected and found,
-      what it does to the images and what to do. Changes nothing. Exits with 1 when a check is an error
+      given), as Fabric Loader or NeoForge (FancyModLoader) checks them: each with its level, the file,
+      what is expected and found, what it does to the images and what to do. Changes nothing. Exits with 1 when a check is an error
       (a generation would be refused).
   mas environment overrides --collection <id> [--source <source id>] [--offset 0] [--limit 50]
                             [--library <folder>] [--json]
@@ -145,7 +155,8 @@ export const ENVIRONMENT_USAGE = `Usage: mas environment <show|set|checks|overri
   mas environment diagnostics --collection <id> [--library <folder>] [--json]
       A plain-text report of the environment for a bug report or a forum: versions, family, loader,
       Java, packs, mods with their file, SHA-256 and dependencies, the checks, the instance and the end
-      of the game's log (Fabric and error lines). Your home folder is written ~, the data folder <data>.
+      of the game's log (its loader's lines and the errors). Your home folder is written ~, the data
+      folder <data>.
 
   The packs kept: mas packs list; a new one: mas packs import <zip or folder>.
   The mods kept: mas mods list; new ones: mas mods import <jar>...
@@ -232,11 +243,12 @@ async function openTarget(ctx: CommandContext, libraryOption: string | undefined
   const store = packStoreOf(dataDir, logger)
   const modStore = modStoreOf(dataDir, logger)
   const version = manifest.minecraftVersion
-  const modGame = await versionModGame((await openServices(ctx)).agents, dataDir, version)
-  const instance = (refs: readonly ResourcePackRef[], mods: readonly ModRef[]) =>
-    environmentInstance(dataDir, version, refs, mods)
+  // Wave U6C (D-228): the version's own agent and its NeoForge agent, as the engine builds them.
+  const { modGame, neoforgeModGame } = await versionModGames((await openServices(ctx)).agents, dataDir, version)
+  const instance = (refs: readonly ResourcePackRef[], mods: readonly ModRef[], loader: KeptModLoader = 'fabric') =>
+    environmentInstance(dataDir, version, refs, mods, loader)
   const profileMods = manifest.profile.mods ?? []
-  const prepared = await instance(manifest.profile.resourcePacks, profileMods)
+  const prepared = await instance(manifest.profile.resourcePacks, profileMods, collectionModLoader(manifest.profile))
   const logs = prepared === null ? null : instanceLogsFolder(dataDir, prepared.id)
   const logFolder = logs !== null && (await isDirectory(logs)) ? logs : null
   const access: EnvironmentAccess = {
@@ -247,11 +259,16 @@ async function openTarget(ctx: CommandContext, libraryOption: string | undefined
     logger,
     modStore,
     modGame,
+    neoforgeModGame,
     logFolder,
-    logTail: async () => {
+    // The lines of the collection's loader: FancyModLoader's for NeoForge (D-233), Fabric Loader's otherwise.
+    logTail: async (loader) => {
       if (logFolder === null) return null
       const text = await readLogTail(safeJoin(logFolder, 'latest.log')).catch(() => null)
-      return text === null ? null : fabricLogTail(text, DIAGNOSTICS_LOG_LINES)
+      if (text === null) return null
+      return loader === 'neoforge'
+        ? neoforgeLogTail(text, DIAGNOSTICS_LOG_LINES)
+        : fabricLogTail(text, DIAGNOSTICS_LOG_LINES)
     },
     dataDir,
     homeDir: ctx.deps.pathContext().homeDir,
@@ -354,7 +371,8 @@ function printView(ctx: CommandContext, view: EnvironmentView, head: string): vo
       [
         'next render',
         view.revision === 0
-          ? 'the first generation, with the packs below'
+          ? // U6B R-5: the sources the first generation renders with; packs alone stay the U6A text.
+            `the first generation, with the ${view.mods.length === 0 ? 'packs' : view.packs.length === 0 ? 'mods' : 'packs and mods'} below`
           : view.changedSinceRender
             ? 'other packs than the integrated images: every element is rendered again, then compared'
             : 'the same packs as the integrated images',
@@ -397,20 +415,31 @@ export function originCountsText(counts: ElementOriginCounts): string {
   return parts.length === 0 ? 'none' : parts.join(', ')
 }
 
-/** `id version`, `(servers only)`, and `not approved yet` for one mod record. */
+/**
+ * `id version`, `(servers only)`, and `not approved yet` for one mod record. Wave U6C: a NeoForge
+ * mod by its first `[[mods]]` entry (modIdOf, modVersionOf) and its loader, in a list of both loaders.
+ */
 function modState(record: ModRecord): string {
   return (
-    `${record.fabric.id} ${showInvisible(record.fabric.version)}` +
-    `${record.fabric.environment === 'server' ? ', servers only' : ''}` +
+    `${modIdOf(record)} ${showInvisible(modVersionOf(record))}` +
+    `${record.loader === 'fabric' && record.fabric.environment === 'server' ? ', servers only' : ''}` +
+    `${record.loader === 'neoforge' ? ', NeoForge' : ''}` +
     `${record.approvedAt === null ? ', not approved yet (never launched)' : ''}`
   )
 }
 
-/** The mods part of the view (wave U6B): support, the collection's mods, the mods kept, the checks. */
+/**
+ * The mods part of the view (wave U6B): support, the collection's mods, the mods kept, the checks. Wave
+ * U6C (D-228, D-231): named by the collection's loader (`modSupport.modLoader`), with the loaders the
+ * version takes when NeoForge is one of them; a Fabric collection on a Fabric-only version prints as in U6B.
+ */
 function modsText(view: EnvironmentView): string {
   if (!showsMods(view)) return ''
-  let text = `Fabric mods: ${modSupportText(view.modSupport, view.minecraftVersion)}\n`
-  text += 'Mods of the collection (a set; Fabric Loader orders them):\n'
+  const loader = view.modSupport.modLoader
+  let text = `${loaderName(loader)} mods: ${modSupportText(view.modSupport, view.minecraftVersion)}\n`
+  const loaders = modLoadersText(view.modSupport)
+  if (loaders !== null) text += `Mod loaders of ${view.minecraftVersion}: ${loaders}\n`
+  text += `Mods of the collection (a set; ${orderingLoaderName(loader)} orders them):\n`
   if (view.mods.length === 0) text += '  none\n'
   for (const mod of view.mods) {
     const state =
@@ -428,7 +457,7 @@ function modsText(view: EnvironmentView): string {
     }
   }
   if (view.mods.length > 0) {
-    text += `Checks of the mods: ${modChecksSummary(view.modChecks)}\n${modChecksText(view.modChecks)}`
+    text += `Checks of the mods: ${modChecksSummary(view.modChecks)}\n${modChecksText(view.modChecks, '  ', loader)}`
   }
   return text
 }
@@ -669,10 +698,13 @@ async function unapprovedMods(store: ModStore, mods: readonly ModRef[]): Promise
  * command line's words. Printed by `set` without --yes, and again with --yes, which approves.
  */
 export function firstLaunchWarning(records: readonly ModRecord[], approving: boolean): string {
+  // Wave U6C: a NeoForge mod runs its own code just the same; the loader named when all share one.
+  const loader = modLoaderOfRecords(records)
+  const kind = loader === 'neoforge' ? 'A NeoForge mod' : loader === 'mixed' ? 'A mod' : 'A Fabric mod'
   return (
     `Warning: ${records.length === 1 ? 'this mod has' : 'these mods have'} never been launched by Cubefolio: ` +
-    `${records.map((record) => `${showInvisible(record.name)} (${record.fabric.id} ${showInvisible(record.fabric.version)}, mod-${shortSha(record.sha256)})`).join(', ')}.\n` +
-    '  A Fabric mod runs its own code on this computer, with your rights, each time the game is launched for\n' +
+    `${records.map((record) => `${showInvisible(record.name)} (${modIdOf(record)} ${showInvisible(modVersionOf(record))}, mod-${shortSha(record.sha256)})`).join(', ')}.\n` +
+    `  ${kind} runs its own code on this computer, with your rights, each time the game is launched for\n` +
     '  this collection. The game runs in a separate folder, but that folder is not a sandbox: a mod can read\n' +
     '  and change your files. Use only mods whose authors you trust.\n' +
     (approving
@@ -703,10 +735,29 @@ function plannedModLines(mods: readonly ModRef[], view: EnvironmentView): string
     .join('')
 }
 
-/** What a version's game gives mods (EnvironmentView `modSupport`), from a ModGame, as the workflow says it. */
-function modSupportOf(game: ModGame | null): ModSupport {
-  if (game === null) return { supported: false, family: null, loader: null, java: null }
-  return { supported: game.loader?.kind === 'fabric', family: game.family, loader: game.loader, java: game.javaMajor }
+/**
+ * The loader the checks of `mods` run with, as the workflow chooses it (D-231): the records' when they
+ * agree; for a list of both loaders, or of none kept, the collection's own (the mods of the other
+ * loader are then `wrong-loader`). `mixed`: for a list of both loaders, the sentence that names each side.
+ */
+async function checkedLoaderOf(
+  store: ModStore,
+  mods: readonly ModRef[],
+  manifest: CollectionManifest,
+): Promise<{ readonly loader: KeptModLoader; readonly mixed: string | null }> {
+  const records: (ModRecord | null)[] = []
+  for (const ref of mods) records.push(await store.get(ref.sha256).catch(() => null))
+  const listed = modLoaderOfRecords(records)
+  const named = (kind: KeptModLoader) =>
+    mods.flatMap((ref, index) => (records[index]?.loader === kind ? [showInvisible(ref.name)] : [])).join(', ')
+  return {
+    loader: listed === null || listed === 'mixed' ? collectionModLoader(manifest.profile) : listed,
+    mixed:
+      listed === 'mixed'
+        ? `the list mixes Fabric mods (${named('fabric')}) and NeoForge mods (${named('neoforge')}): ` +
+          'the mods of one collection are all Fabric mods or all NeoForge mods; keep the mods of one loader'
+        : null,
+  }
 }
 
 const RENDERED_AGAIN =
@@ -738,6 +789,11 @@ async function setCommand(ctx: CommandContext, args: readonly string[]): Promise
       const mods = given ?? beforeMods
       const modsChanged = given !== undefined && !sameModSet(beforeMods, given)
       const unapproved = await unapprovedMods(modStore, mods)
+      // Wave U6C (D-231): the loader of the new list (its checks' sentences); both loaders are refused.
+      const { loader, mixed } = await checkedLoaderOf(modStore, mods, manifest)
+      // U6C R-4: a collection without mods has no loader yet (its checks run with Fabric's), so a list
+      // of both loaders is said as such, blaming neither side.
+      const mixedOnEmpty = mixed !== null && beforeMods.length === 0 ? mixed : null
       const packsChanged = !samePacks(before, refs)
       const command =
         `mas environment set --collection ${id}` +
@@ -775,7 +831,8 @@ async function setCommand(ctx: CommandContext, args: readonly string[]): Promise
           const added = mods.filter((ref) => !beforeMods.some((other) => other.sha256 === ref.sha256)).length
           const removed = beforeMods.filter((ref) => !mods.some((other) => other.sha256 === ref.sha256)).length
           text +=
-            `Would set the Fabric mods of ${id} (${manifest.minecraftVersion}) to (a set; Fabric Loader orders them):\n` +
+            `Would set the ${mixed ? '' : `${loaderName(loader)} `}mods of ${id} (${manifest.minecraftVersion}) to ` +
+            `(a set; ${orderingLoaderName(loader)} orders them):\n` +
             plannedModLines(mods, view) +
             fields([
               ['now', beforeMods.length === 0 ? 'none' : beforeMods.map((ref) => showInvisible(ref.name)).join(', ')],
@@ -799,12 +856,26 @@ async function setCommand(ctx: CommandContext, args: readonly string[]): Promise
         if (mods.length > 0) {
           const all = await environmentModChecks(root, { collectionId: id, mods }, access)
           const checks = plannedChecks(all, new Set(mods.map((ref) => ref.sha256)))
-          // The two checks that refuse the change itself (D-222); the others refuse a generation only.
+          // The checks that refuse the change itself (D-222; wave U6C, D-231: mods of two loaders); the
+          // others refuse a generation only.
           const blocking = checks.checks.find(
-            (check) => check.code === 'mods-not-supported' || check.code === 'mod-missing',
+            (check) =>
+              check.code === 'mods-not-supported' ||
+              check.code === 'mod-missing' ||
+              (mixed !== null && check.code === 'wrong-loader'),
           )
-          if (refusal === null && blocking !== undefined) refusal = `[${blocking.code}] ${describeModCheck(blocking)}`
-          text += `Checks of the mods: ${modChecksSummary(checks)}\n${modChecksText(checks)}`
+          if (refusal === null && blocking !== undefined) {
+            refusal =
+              mixedOnEmpty !== null && blocking.code === 'wrong-loader'
+                ? `[${blocking.code}] ${mixedOnEmpty}`
+                : `[${blocking.code}] ${describeModCheck(blocking, loader)}`
+          }
+          // The wrong-loader checks of a list on a collection without mods name Fabric's side: left out.
+          const shown =
+            mixedOnEmpty === null
+              ? checks
+              : { ...checks, checks: checks.checks.filter((check) => check.code !== 'wrong-loader') }
+          text += `Checks of the mods: ${modChecksSummary(shown)}\n${modChecksText(shown, '  ', loader)}`
           if (!checks.launchable && blocking === undefined) {
             text += '  The mods may be saved: a generation is refused until the errors above are solved.\n'
           }
@@ -818,20 +889,45 @@ async function setCommand(ctx: CommandContext, args: readonly string[]): Promise
         return EXIT_FAILURE
       }
 
-      if (unapproved.length > 0) {
+      // Mods of two loaders approve nothing (refused below): no warning for them.
+      if (unapproved.length > 0 && !mixed) {
         const warning = firstLaunchWarning(unapproved, true)
         if (json) ctx.io.stderr(warning)
         else ctx.io.stdout(warning)
       }
       // `mods` is sent only when they change or are approved: otherwise the request is the U6A one.
       const sendMods = modsChanged || unapproved.length > 0 || (given !== undefined && given.length > 0)
-      const view = await setEnvironment(
-        root,
-        id,
-        { resourcePacks: refs, ...(sendMods ? { mods } : {}), confirm: true },
-        access,
-        { now: clock(ctx) },
-      )
+      let view: EnvironmentView
+      try {
+        view = await setEnvironment(
+          root,
+          id,
+          { resourcePacks: refs, ...(sendMods ? { mods } : {}), confirm: true },
+          access,
+          { now: clock(ctx) },
+        )
+      } catch (error) {
+        // D-231: a list of Fabric and NeoForge mods is refused (mod-checks), nothing written: each mod of
+        // the other loader is said with its wrong-loader sentence.
+        const wrong =
+          error instanceof EnvironmentError && error.problem === 'mod-checks'
+            ? (error.modChecks?.checks ?? []).filter((check) => check.code === 'wrong-loader')
+            : []
+        if (wrong.length === 0) throw error
+        if (mixedOnEmpty !== null) {
+          ctx.io.stderr(
+            `mas environment set: [wrong-loader] ${mixedOnEmpty}\nmas environment set: nothing was changed\n`,
+          )
+          return EXIT_FAILURE
+        }
+        for (const check of wrong) {
+          ctx.io.stderr(`mas environment set: [${check.code}] ${describeModCheck(check, loader)}\n`)
+        }
+        ctx.io.stderr(
+          `mas environment set: nothing was changed: the mods of one collection are all Fabric mods or all NeoForge mods\n`,
+        )
+        return EXIT_FAILURE
+      }
       if (json) {
         printJson(ctx.io, EnvironmentViewSchema, view)
         return EXIT_OK
@@ -947,14 +1043,18 @@ async function checksCommand(ctx: CommandContext, args: readonly string[]): Prom
       if (ctx.json || values.json) {
         printJson(ctx.io, ModChecksSchema, checks)
       } else if (mods.length === 0) {
-        ctx.io.stdout(`No mod to check: ${id} renders without Fabric mods.\n`)
+        ctx.io.stdout(`No mod to check: ${id} renders without mods.\n`)
       } else {
         const version = manifest.minecraftVersion
+        // Wave U6C (D-231): what the agent of the checked loader gives, and that loader's sentences; a
+        // Fabric list prints as in U6B.
+        const { loader } = await checkedLoaderOf(modStore, mods, manifest)
         ctx.io.stdout(
-          `Checks of ${mods.length} mod${mods.length === 1 ? '' : 's'} ${modOption === undefined ? `of ${id}` : `given for ${id}`} ` +
-            `(Minecraft ${version}; ${modSupportText(modSupportOf(access.modGame), version)}):\n` +
+          `Checks of ${mods.length} ${loader === 'neoforge' ? 'NeoForge ' : ''}mod${mods.length === 1 ? '' : 's'} ` +
+            `${modOption === undefined ? `of ${id}` : `given for ${id}`} ` +
+            `(Minecraft ${version}; ${modSupportText(environmentModSupport(access, loader), version)}):\n` +
             `  ${modChecksSummary(checks)}\n` +
-            modChecksText(checks),
+            modChecksText(checks, '  ', loader),
         )
       }
       return checks.launchable ? EXIT_OK : EXIT_FAILURE

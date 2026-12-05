@@ -15,12 +15,17 @@ const nonEmpty = z.string().min(1)
 // Loaders and identifiers
 
 /**
- * Loaders a mod jar is made for. Only `fabric` jars are kept (wave U6B, on the versions whose agent
- * family runs Fabric Loader); a NeoForge or Forge jar is recognised by its `META-INF/neoforge.mods.toml`
- * or `META-INF/mods.toml` only to say that its loader is not supported yet (wave U6C).
+ * Loaders a mod jar is made for. `fabric` jars are kept since wave U6B (versions whose agent family runs
+ * Fabric Loader), `neoforge` jars (`META-INF/neoforge.mods.toml`) since wave U6C (versions that have a
+ * NeoForge agent, D-228). A Forge jar (`META-INF/mods.toml`) is recognised only to say that its loader
+ * is not supported (D-229).
  */
 export const MOD_LOADERS = ['fabric', 'neoforge', 'forge'] as const
 export type ModLoader = (typeof MOD_LOADERS)[number]
+
+/** The loaders whose mods Cubefolio keeps and launches (wave U6C): a collection's mods all have one. */
+export const KEPT_MOD_LOADERS = ['fabric', 'neoforge'] as const
+export type KeptModLoader = (typeof KEPT_MOD_LOADERS)[number]
 
 /** A Fabric mod id, as Fabric Loader requires it (`ModMetadataParser`: `[a-z][a-z0-9-_]{1,63}`). */
 export const FabricModIdSchema = z.string().regex(/^[a-z][a-z0-9_-]{1,63}$/)
@@ -63,7 +68,18 @@ export const RENDERER_REPLACING_MOD_IDS = [
   'rubidium',
   'magnesium',
   'oculus',
+  // Wave U6C (D-232): the NeoForge forks of Embeddium (Sodium for NeoForge and Iris for NeoForge use
+  // the ids `sodium` and `iris` above).
+  'xenon',
+  'celeritas',
 ] as const
+
+/**
+ * Ids present in every NeoForge client launch without a jar of the collection (wave U6C, D-231): the
+ * game and NeoForge itself. Their versions are the Minecraft version and the NeoForge version of the
+ * version's NeoForge agent.
+ */
+export const NEOFORGE_BUILTIN_MOD_IDS = ['minecraft', 'neoforge'] as const
 
 /**
  * Ids of the Fabric API module that adds every mod's `assets/` to the game's resources
@@ -125,6 +141,95 @@ export const FabricModMetadataSchema = z.object({
 export type FabricModMetadata = z.infer<typeof FabricModMetadataSchema>
 
 // ---------------------------------------------------------------------------------------------
+// neoforge.mods.toml, as Cubefolio reads it (wave U6C, D-230)
+
+/**
+ * A NeoForge mod id, as FancyModLoader 5 and later require it (`[[mods]] modId`, `ModInfo`): 2 to 64
+ * characters, dot-separated parts of `[a-z][a-z0-9_]*`. FML 3 and 4 (NeoForge 20.6 to 21.1) refuse the
+ * dots; such a mod is refused by the game at launch (D-231, a limit).
+ */
+export const NeoForgeModIdSchema = z.string().regex(/^(?=.{2,64}$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/)
+
+/** `type` of a `[[dependencies.<modId>]]` entry; FancyModLoader ignores the old `mandatory` key (default required). */
+export const NEOFORGE_DEPENDENCY_TYPES = ['required', 'optional', 'incompatible', 'discouraged'] as const
+export type NeoForgeDependencyType = (typeof NEOFORGE_DEPENDENCY_TYPES)[number]
+
+/** `side` of a dependency: where FancyModLoader checks it. A client launch skips `SERVER`. */
+export const NEOFORGE_SIDES = ['BOTH', 'CLIENT', 'SERVER'] as const
+export type NeoForgeSide = (typeof NEOFORGE_SIDES)[number]
+
+/** `ordering` of a dependency: this mod loads before or after the other one (NONE: no constraint). */
+export const NEOFORGE_ORDERINGS = ['NONE', 'BEFORE', 'AFTER'] as const
+export type NeoForgeOrdering = (typeof NEOFORGE_ORDERINGS)[number]
+
+/** Most dependency entries one `[[mods]]` entry lists. */
+export const MAX_NEOFORGE_DEPENDENCIES = 256
+/** Most `[[mods]]` entries one jar declares. */
+export const MAX_NEOFORGE_MODS_PER_JAR = 64
+
+/** One `[[dependencies.<modId>]]` entry, with FancyModLoader's defaults applied. */
+export const NeoForgeDependencySchema = z.object({
+  /** The other mod (`minecraft`, `neoforge`, a mod id); kept as written so a check can name it. */
+  modId: ModIdRefSchema,
+  type: z.enum(NEOFORGE_DEPENDENCY_TYPES),
+  /**
+   * A Maven version range as written (`[1.21.1,1.21.2)`, `[21.1,)`). Absent in the file: FancyModLoader's
+   * default ` ` (any version) is kept; `''` written in the file matches no version.
+   */
+  versionRange: z.string().max(256),
+  ordering: z.enum(NEOFORGE_ORDERINGS),
+  side: z.enum(NEOFORGE_SIDES),
+  /** `reason`, plain text, at most 1000 characters; null when absent. */
+  reason: z.string().max(1000).nullable(),
+})
+export type NeoForgeDependency = z.infer<typeof NeoForgeDependencySchema>
+
+/** One `[[mods]]` entry of neoforge.mods.toml. */
+export const NeoForgeModEntrySchema = z.object({
+  modId: NeoForgeModIdSchema,
+  /**
+   * The version as FancyModLoader sees it: `version`, with `${file.jarVersion}` replaced by the jar
+   * manifest's `Implementation-Version` as the loader does (D-230); default `1`.
+   */
+  version: z.string().min(1).max(256),
+  /** `displayName`, control characters replaced; null when absent. */
+  name: z.string().min(1).max(200).nullable(),
+  /** `description` as plain text, at most 1000 characters ('' when absent). */
+  description: z.string().max(1000),
+  dependencies: z.array(NeoForgeDependencySchema).max(MAX_NEOFORGE_DEPENDENCIES),
+})
+export type NeoForgeModEntry = z.infer<typeof NeoForgeModEntrySchema>
+
+/** What META-INF/neoforge.mods.toml declares, read once at import (D-230). */
+export const NeoForgeModMetadataSchema = z.object({
+  /** `modLoader` (`javafml`, `lowcodefml`…). */
+  modLoader: z.string().min(1).max(64),
+  /** `loaderVersion`, a Maven version range of the language loader, as written. */
+  loaderVersion: z.string().max(256),
+  /** `license`, plain text; null when absent. */
+  license: z.string().max(1000).nullable(),
+  /** Every `[[mods]]` entry, in file order; the first names the jar. */
+  mods: z.array(NeoForgeModEntrySchema).min(1).max(MAX_NEOFORGE_MODS_PER_JAR),
+  /** How many `[[mixins]]` configurations it declares. */
+  mixins: count,
+  /** How many `[[accessTransformers]]` it declares. */
+  accessTransformers: count,
+})
+export type NeoForgeModMetadata = z.infer<typeof NeoForgeModMetadataSchema>
+
+/** One entry of META-INF/jarjar/metadata.json: a jar nested by NeoForge's Jar-in-Jar (D-230). */
+export const JarJarEntrySchema = z.object({
+  /** Maven group and artifact: the identity the loader selects one version of. */
+  group: z.string().min(1).max(256),
+  artifact: z.string().min(1).max(256),
+  /** `version.artifactVersion`, as written. */
+  version: z.string().min(1).max(256),
+  /** `version.range`, a Maven version range, as written. */
+  range: z.string().max(256),
+})
+export type JarJarEntry = z.infer<typeof JarJarEntrySchema>
+
+// ---------------------------------------------------------------------------------------------
 // The mods kept by Cubefolio: <data>/environments/mods/<sha256>.jar and <sha256>.json
 
 /** How deep nested jars are read: a jar inside a jar inside a jar… (Fabric API nests one level). */
@@ -132,7 +237,10 @@ export const MAX_NESTED_DEPTH = 4
 /** Most nested jars one imported jar holds, all levels counted. */
 export const MAX_NESTED_JARS = 512
 
-/** A jar inside an imported jar (`jars` of fabric.mod.json), kept extracted under mods/nested/<sha256>.jar. */
+/**
+ * A jar inside an imported jar, kept extracted under mods/nested/<sha256>.jar: `jars` of fabric.mod.json
+ * (Fabric), or META-INF/jarjar/metadata.json (NeoForge, wave U6C).
+ */
 export const NestedModSchema = z.object({
   /** The jar paths from the imported jar down to this one: `["META-INF/jars/a.jar"]`, one per level. */
   path: z.array(JarPathSchema).min(1).max(MAX_NESTED_DEPTH),
@@ -140,9 +248,16 @@ export const NestedModSchema = z.object({
   bytes: count,
   /**
    * null: a nested jar without fabric.mod.json. Fabric Loader 0.20.1 skips it (only a mod is loaded from
-   * a nested jar); it is kept so the record says what the jar holds.
+   * a nested jar); it is kept so the record says what the jar holds. Always null in a NeoForge record.
    */
   fabric: FabricModMetadataSchema.nullable(),
+  /**
+   * Wave U6C, NeoForge records only (absent in a Fabric record, whose bytes stay as U6B wrote them): its
+   * neoforge.mods.toml, null for a plain library (which NeoForge loads as a library, not a mod).
+   */
+  neoforge: NeoForgeModMetadataSchema.nullable().optional(),
+  /** Wave U6C, NeoForge records only: its entry in the outer jar's META-INF/jarjar/metadata.json. */
+  jarJar: JarJarEntrySchema.optional(),
 })
 export type NestedMod = z.infer<typeof NestedModSchema>
 
@@ -165,37 +280,71 @@ export function javaOfClassMajor(classMajor: number): number {
 /** A namespace of `assets/<namespace>/`, as the game reads it. */
 export const AssetNamespaceSchema = z.string().regex(/^[a-z0-9_.-]{1,64}$/)
 
-/** <data>/environments/mods/<sha256>.json (mas.mod 1.0): one imported Fabric mod. */
+const modRecordFields = {
+  format: z.literal(FILE_FORMATS.mod.format),
+  formatVersion: formatVersionSchema(1),
+  /** SHA-256 of `<sha256>.jar`, the jar byte for byte as it was imported: its identity. */
+  sha256: Sha256Schema,
+  /** The file name it was imported from. */
+  fileName: SourceNameSchema,
+  /** The name shown: fabric.mod.json `name` (else its `id`); the first `[[mods]]` `displayName` (else its `modId`). */
+  name: SourceNameSchema,
+  importedAt: IsoDateSchema,
+  bytes: count,
+  /** File entries of the jar (folders not counted). */
+  files: count,
+  /** Every nested jar, all levels, in the order the jar's metadata lists them (depth first). */
+  nested: z.array(NestedModSchema).max(MAX_NESTED_JARS),
+  /** null when the jar and its nested jars hold no class. */
+  classVersion: ClassVersionSchema.nullable(),
+  /** Namespaces under `assets/` of the jar and of the nested jars its loader reads, sorted. */
+  assetNamespaces: z.array(AssetNamespaceSchema).max(256),
+  /**
+   * When the user accepted that this mod runs its own code on this computer (the warning before its
+   * first launch, D-225); null until then. A mod is never launched before.
+   */
+  approvedAt: IsoDateSchema.nullable(),
+}
+
+/** A Fabric mod's record (wave U6B): written mas.mod 1.0, byte for byte as U6B wrote it. */
+export const FabricModRecordSchema = z.object({
+  ...modRecordFields,
+  loader: z.literal('fabric'),
+  fabric: FabricModMetadataSchema,
+})
+export type FabricModRecord = z.infer<typeof FabricModRecordSchema>
+
+/**
+ * A NeoForge mod's record (wave U6C, D-230): written mas.mod 1.1, so that an application of wave U6B,
+ * which reads `loader: "fabric"` only, names it unreadable instead of launching it with Fabric.
+ */
+export const NeoForgeModRecordSchema = z.object({
+  ...modRecordFields,
+  loader: z.literal('neoforge'),
+  neoforge: NeoForgeModMetadataSchema,
+})
+export type NeoForgeModRecord = z.infer<typeof NeoForgeModRecordSchema>
+
+/** <data>/environments/mods/<sha256>.json (mas.mod 1.x): one imported mod, Fabric or NeoForge. */
 export const ModRecordSchema = z
-  .object({
-    format: z.literal(FILE_FORMATS.mod.format),
-    formatVersion: formatVersionSchema(1),
-    /** SHA-256 of `<sha256>.jar`, the jar byte for byte as it was imported: its identity. */
-    sha256: Sha256Schema,
-    /** The file name it was imported from. */
-    fileName: SourceNameSchema,
-    /** The name shown: fabric.mod.json `name`, else its `id`. */
-    name: SourceNameSchema,
-    importedAt: IsoDateSchema,
-    bytes: count,
-    /** File entries of the jar (folders not counted). */
-    files: count,
-    loader: z.literal('fabric'),
-    fabric: FabricModMetadataSchema,
-    /** Every nested jar, all levels, in the order fabric.mod.json lists them (depth first). */
-    nested: z.array(NestedModSchema).max(MAX_NESTED_JARS),
-    /** null when the jar and its nested jars hold no class. */
-    classVersion: ClassVersionSchema.nullable(),
-    /** Namespaces under `assets/` of the jar and of its nested jars, sorted. */
-    assetNamespaces: z.array(AssetNamespaceSchema).max(256),
-    /**
-     * When the user accepted that this mod runs its own code on this computer (the warning before its
-     * first launch, D-225); null until then. A mod is never launched before.
-     */
-    approvedAt: IsoDateSchema.nullable(),
-  })
+  .discriminatedUnion('loader', [FabricModRecordSchema, NeoForgeModRecordSchema])
   .meta({ title: 'Cubefolio mod', description: '<data>/environments/mods/<sha256>.json (mas.mod 1.x).' })
 export type ModRecord = z.infer<typeof ModRecordSchema>
+
+/** The `formatVersion` a mod record is written with: 1.0 for Fabric (as in U6B), 1.1 for NeoForge (D-230). */
+export function modRecordFormatVersion(loader: KeptModLoader): '1.0' | '1.1' {
+  return loader === 'fabric' ? '1.0' : '1.1'
+}
+
+/** The mod id a record is known by: fabric.mod.json `id`, or the first `[[mods]]` `modId`. */
+export function modIdOf(record: ModRecord): string {
+  return record.loader === 'fabric' ? record.fabric.id : record.neoforge.mods[0]!.modId
+}
+
+/** The version shown for a record: fabric.mod.json `version`, or the first `[[mods]]` `version`. */
+export function modVersionOf(record: ModRecord): string {
+  return record.loader === 'fabric' ? record.fabric.version : record.neoforge.mods[0]!.version
+}
 
 /** The most mods one collection renders with. */
 export const MAX_MODS = 256
@@ -243,13 +392,18 @@ export const MOD_IMPORT_REFUSALS = [
   'corrupt',
   /** Neither fabric.mod.json nor a NeoForge or Forge descriptor at the root. */
   'no-mod-metadata',
-  /** fabric.mod.json cannot be read (`detail` names the field). */
+  /** fabric.mod.json or neoforge.mods.toml cannot be read (`detail` names the field or the line). */
   'invalid-mod-metadata',
-  /** A NeoForge or Forge mod (`loader`, `modId`): not supported yet (wave U6C). */
+  /** A Forge mod (META-INF/mods.toml, `loader` forge, `modId`): Forge is not supported (D-229). */
   'loader-not-supported',
-  /** A nested jar fabric.mod.json lists is missing or cannot be read (`detail` names it). */
+  /** A nested jar the jar's metadata lists is missing or cannot be read (`detail` names it). */
   'nested-jar',
   'cancelled',
+  /**
+   * Wave U6C: the jar holds the descriptors of two loaders (fabric.mod.json and neoforge.mods.toml,
+   * `detail` names both): which one Cubefolio would launch it with is not the user's choice (D-230).
+   */
+  'several-loaders',
 ] as const
 export type ModImportRefusalCode = (typeof MOD_IMPORT_REFUSALS)[number]
 
@@ -310,7 +464,10 @@ export type ModCheckEffect = (typeof MOD_CHECK_EFFECTS)[number]
  * carry the versions where there are some.
  */
 export const MOD_CHECK_CODES = [
-  /** The version's agent family does not run Fabric Loader (or the version has no agent). */
+  /**
+   * The version has no agent of the mods' loader (no family running Fabric Loader, or no NeoForge agent,
+   * wave U6C), or no agent at all.
+   */
   'mods-not-supported',
   /** A mod of the collection is no longer kept under <data>/environments/mods/. */
   'mod-missing',
@@ -326,7 +483,11 @@ export const MOD_CHECK_CODES = [
   'dependency-version',
   /** `depends.minecraft` refuses the collection's version (`expected`, `found`). */
   'minecraft-version',
-  /** `depends.fabricloader` refuses the loader of the version's agent family (`expected`, `found`). */
+  /**
+   * `depends.fabricloader` refuses the loader of the version's agent family; for NeoForge (wave U6C), the
+   * `neoforge` dependency refuses the NeoForge version, or `loaderVersion` the language loader's version
+   * (`subject`: `neoforge` or the `modLoader`; `expected`, `found`).
+   */
   'loader-version',
   /** `depends.java` refuses the version's Java runtime (`expected`, `found`). */
   'java-version',
@@ -350,6 +511,20 @@ export const MOD_CHECK_CODES = [
   'version-not-checked',
   /** `suggests` names a mod the environment lacks. */
   'missing-suggested',
+  /**
+   * Wave U6C (D-231): the mod is for another loader than the collection's (a Fabric mod with NeoForge
+   * mods, or the reverse; `subject`: its loader, `expected`: the collection's loader).
+   */
+  'wrong-loader',
+  /** Wave U6C: a NeoForge `incompatible` dependency names a mod of the environment at a version in range. */
+  'incompatible',
+  /**
+   * Wave U6C: a NeoForge `discouraged` dependency names a mod of the environment at a version in range:
+   * FancyModLoader loads both and warns.
+   */
+  'discouraged',
+  /** Wave U6C: the NeoForge `ordering` constraints form a cycle: FancyModLoader refuses to sort the mods. */
+  'dependency-cycle',
 ] as const
 export type ModCheckCode = (typeof MOD_CHECK_CODES)[number]
 
@@ -375,6 +550,10 @@ export const MOD_CHECK_RULES: {
   'no-resource-loader': { level: 'warning', effect: 'missing-files' },
   'version-not-checked': { level: 'info', effect: 'none' },
   'missing-suggested': { level: 'info', effect: 'none' },
+  'wrong-loader': { level: 'error', effect: 'no-launch' },
+  incompatible: { level: 'error', effect: 'no-launch' },
+  discouraged: { level: 'warning', effect: 'may-differ' },
+  'dependency-cycle': { level: 'error', effect: 'no-launch' },
 }
 
 export const ModCheckSchema = z

@@ -3,7 +3,7 @@
 // report's failures, before anything else), environment (a file won by a pack or by another mod than
 // the element's own), registered (drawn by code because a file is missing), generated (drawn by code),
 // in-files; each namespace's mod (`minecraft` the game, a nested mod's namespace its parent's).
-import { GAME_SOURCE_ID, packSourceId } from '@mas/contracts'
+import { GAME_SOURCE_ID, modIdOf, packSourceId } from '@mas/contracts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   environmentElements,
@@ -262,7 +262,7 @@ describe('the elements of a modded generation', () => {
       modStore: mods.store,
       modGame: MOD_GAME,
     })
-    expect(view.mods.map((mod) => [mod.record?.fabric.id, mod.elements])).toEqual([
+    expect(view.mods.map((mod) => [mod.record && modIdOf(mod.record), mod.elements])).toEqual([
       ['u6b_gems', { 'in-files': 2, registered: 2, generated: 1, environment: 2, 'not-renderable': 1 }],
       ['u6b_resource_loader', { 'in-files': 0, registered: 0, generated: 0, environment: 0, 'not-renderable': 0 }],
     ])

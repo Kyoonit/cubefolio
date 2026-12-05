@@ -35,15 +35,34 @@ export const AGENT_FAMILY_RANGES: readonly AgentFamilyRange[] = [
 ]
 
 /**
+ * Wave U6C (D-228): the NeoForge family of each Fabric family compiled against Mojang's names (1.20.5
+ * and later). Same version bounds, so a version's NeoForge agent shares the render code of its Fabric
+ * agent; before 1.20.5 NeoForge is not offered (no family).
+ */
+export const NEOFORGE_FAMILIES: ReadonlyMap<string, string> = new Map([
+  ['fabric-1.20.5-1.21.1', 'neoforge-1.20.5-1.21.1'],
+  ['fabric-1.21.2-1.21.4', 'neoforge-1.21.2-1.21.4'],
+  ['fabric-1.21.5-1.21.11', 'neoforge-1.21.5-1.21.11'],
+  ['fabric-26', 'neoforge-26'],
+])
+
+/**
  * The family whose release-date interval contains the version. A version released between two
  * families (typically a snapshot) goes to the family whose first version comes out right after. Null
  * before 1.0, or when the version is not in the catalog. This is a naming aid based on dates: a
  * pre-release follows its date, so it is named by its own release, and so does a weekly snapshot in
  * most periods. Limit: the catalog does not say which release a weekly snapshot leads to, so one
  * released while the previous line was still patched (14w02a, during 1.7.5 to 1.7.10) is named by
- * that line's family (D-158).
+ * that line's family (D-158). With `loader` `neoforge` (wave U6C, D-228): the NeoForge family of the
+ * same versions (NEOFORGE_FAMILIES), null where NeoForge is not offered.
  */
-export function expectedFamily(versionId: string, snapshot: CatalogSnapshot): string | null {
+export function expectedFamily(versionId: string, snapshot: CatalogSnapshot, loader?: 'neoforge'): string | null {
+  const family = defaultFamily(versionId, snapshot)
+  if (loader !== 'neoforge' || family === null) return family
+  return NEOFORGE_FAMILIES.get(family) ?? null
+}
+
+function defaultFamily(versionId: string, snapshot: CatalogSnapshot): string | null {
   const version = findVersion(snapshot, versionId)
   if (version === undefined) return null
   const time = Date.parse(version.releaseTime)

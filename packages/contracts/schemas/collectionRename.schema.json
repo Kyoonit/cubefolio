@@ -295,6 +295,10 @@
                   "name"
                 ]
               }
+            },
+            "modLoader": {
+              "type": "string",
+              "const": "neoforge"
             }
           },
           "required": [

@@ -3,7 +3,7 @@
 // the mods by id and a later pack wins); a mod's nested Fabric jars merged into its layer by the same
 // rule; only assets/; one container per id, as Fabric Loader keeps one; a damaged jar named.
 import { rm, writeFile } from 'node:fs/promises'
-import { modSourceId, type ModRecord } from '@mas/contracts'
+import { modIdOf, modSourceId, type ModRecord } from '@mas/contracts'
 import { describe, expect, it } from 'vitest'
 import { clientModContainers, ModLayerError, modLayerOrder, openModLayers } from '../../src/environments/modLayers.ts'
 import { createModStore } from '../../src/environments/modStore.ts'
@@ -53,7 +53,7 @@ describe('mod layers', () => {
       fabricJar({ id: 'codeonly' }),
     ])
     const [alpha, beta] = mods as [ResolvedMod, ResolvedMod, ResolvedMod]
-    expect(modLayerOrder(mods).map((mod) => mod.record.fabric.id)).toEqual(['codeonly', 'beta', 'alpha'])
+    expect(modLayerOrder(mods).map((mod) => modIdOf(mod.record))).toEqual(['codeonly', 'beta', 'alpha'])
     const opened = await openModLayers(mods)
     try {
       // A mod without assets/ has no layer.
@@ -209,6 +209,7 @@ describe('the containers Fabric Loader loads on the client', () => {
       mixins: 0,
     })
     const record = {
+      loader: 'fabric',
       fabric: fabric('top'),
       nested: [
         { path: ['a.jar'], sha256: 'a'.repeat(64), bytes: 1, fabric: fabric('a', 'server') },
@@ -217,7 +218,7 @@ describe('the containers Fabric Loader loads on the client', () => {
         { path: ['d.jar'], sha256: 'd'.repeat(64), bytes: 1, fabric: fabric('d', 'client') },
         { path: ['e.jar'], sha256: 'd'.repeat(64), bytes: 1, fabric: fabric('d', 'client') },
       ],
-    } as unknown as ModRecord
+    } as unknown as Extract<ModRecord, { loader: 'fabric' }>
     expect(clientModContainers(record).map((container) => [container.metadata.id, container.depth])).toEqual([
       ['top', 0],
       ['d', 1],

@@ -88,7 +88,8 @@ timeout.
   rely on Loom. Wave 01 tries Ornithe on 1.8; if compilation or launch fails, it tries Legacy
   Fabric and records the result.
 - **Forge: rejected.** ForgeGradle 2 is no longer supported, compiling a 1.8.9 or 1.12.2 mod is
-  uncertain.
+  uncertain. (This choice is about the loader of the capture agents. Wave U6C adds NeoForge for
+  the mods of a collection from 1.20.6 on, D-228, and keeps Forge out, D-229.)
 
 **Point to settle in wave 01.** Support for **exactly 1.8** (and not only 1.8.9) is not confirmed
 by the documentation of the two projects. If exact 1.8 cannot be loaded, the reference historical
@@ -847,6 +848,10 @@ Fabric and Maven Central are removed from it.
 (`DisallowedHostError`): the installation fails clearly instead of contacting an unexpected host.
 Trying Legacy Fabric (second choice of D-02) or a new family hosted elsewhere will require adding
 its hosts through a reviewed change, with this decision updated.
+
+**Amended in wave U6C (D-233, 5 December 2026).** An eleventh host, `maven.neoforged.net`, holds the
+NeoForge installers and the libraries their profiles list; it is the only one added. Forge's hosts are
+not on the list (D-229).
 
 ### D-38 — Frozen render messages: glint, reserved fields, failure codes, cancellation
 
@@ -6075,6 +6080,530 @@ of U6B.
   without an environment.
 - **Reversible**: a view; nothing is written.
 
+### D-228 — NeoForge versions, families and agents
+
+**Status: Accepted (wave U6C, 5 December 2026).** The "new agents built for NeoForge per version
+family" of U6C (`docs/MAJOR_UPDATE_PLAN.md`, section 6).
+
+- **Context.** A NeoForge mod runs only in a game started by NeoForge, so a collection with NeoForge
+  mods needs a capture agent that NeoForge loads. The agents of 1.20.5 and later are written in
+  Mojang's names (`loom.officialMojangMappings()`, or the unobfuscated 26.x game). NeoForge runs the
+  game in Mojang's names from 1.20.5 on: its installer renames the client with Mojang's mappings up
+  to 21.8, and the 26.x game ships unobfuscated; NeoForge's own compiled classes of 20.6.144 and
+  21.1.268 call the game in those names (read with `javap`), and its own mixin configuration declares
+  no refmap. Before 1.20.5 NeoForge runs the game in other names, which no Cubefolio agent is written
+  in. NeoForge's `maven-metadata.xml` (read on 5 December 2026, last updated 2 December 2026) lists
+  stable releases for 1.20.2, 1.20.4, 1.20.6, 1.21, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.10,
+  1.21.11, 26.1.2, 26.2 and 26.3, and only beta releases for 1.20.3, 1.20.5, 1.21.2, 1.21.6, 1.21.7,
+  1.21.9, 26.1 and 26.1.1.
+- **Decision.**
+  - **Versions.** NeoForge is offered on a version that has both a Fabric agent of a family compiled
+    against Mojang's names (1.20.5 and later) and a stable NeoForge release, each pinned to the latest
+    stable release published by 2 December 2026:
+
+    | Minecraft | NeoForge | FancyModLoader | NeoForge family |
+    |---|---|---|---|
+    | 1.20.6 | 20.6.144 | 3.0.45 | `neoforge-1.20.5-1.21.1` |
+    | 1.21 | 21.0.167 | 4.0.23 | `neoforge-1.20.5-1.21.1` |
+    | 1.21.1 | 21.1.268 | 4.0.45 | `neoforge-1.20.5-1.21.1` |
+    | 1.21.3 | 21.3.100 | 5.0.8 | `neoforge-1.21.2-1.21.4` |
+    | 1.21.4 | 21.4.161 | 6.0.18 | `neoforge-1.21.2-1.21.4` |
+    | 1.21.5 | 21.5.101 | 7.0.13 | `neoforge-1.21.5-1.21.11` |
+    | 1.21.8 | 21.8.57 | 9.0.18 | `neoforge-1.21.5-1.21.11` |
+    | 1.21.10 | 21.10.64 | 10.0.32 | `neoforge-1.21.5-1.21.11` |
+    | 1.21.11 | 21.11.48 | 10.0.36 | `neoforge-1.21.5-1.21.11` |
+    | 26.2 | 26.2.0.95 | 11.0.16 | `neoforge-26` |
+    | 26.3 | 26.3.0.119 | 12.0.17 | `neoforge-26` |
+
+    The FancyModLoader (FML) column is the loader each installer's `version.json` lists. Not offered:
+    NeoForge before 1.20.5 (1.20.2, 1.20.4), the versions with only beta releases (1.20.5, 1.21.2,
+    1.21.6, 1.21.7, 1.21.9), 26.1.2 (Cubefolio has no 26.1 agent: `fabric-26` starts at 26.2) and
+    the 26.4 snapshots (no NeoForge release).
+  - **Families.** `neoforge-1.20.5-1.21.1`, `neoforge-1.21.2-1.21.4`, `neoforge-1.21.5-1.21.11` and
+    `neoforge-26` (`NEOFORGE_FAMILIES`, `minecraft/families.ts`), one standalone Gradle build each under
+    `agents/adapters/`, with the version bounds of the Fabric family of the same name. Each compiles the
+    Fabric family's own source folders (`src/main`, the variants, the layers): only the loader entry
+    differs. The Fabric client entry, its bridge, `fabric.mod.json` and `mas_agent.properties` are
+    excluded by path; the NeoForge build adds `NeoForgeClient` (`@Mod(value = "mas_agent", dist =
+    Dist.CLIENT)`, inert without `mas.port` and `mas.token`, as the Fabric entry),
+    `META-INF/neoforge.mods.toml` and its own properties. The bridge is **generated** from the Fabric
+    family's by the `neoforgeBridge` task, three lines changed (NeoForge's mod list gives the loader
+    version, `game.loader` is `neoforge <version>`); a change of those lines in the Fabric file fails
+    the build instead of drifting. `render_revision` must equal the Fabric family's (checked by the
+    build): same code, same images. Build: ModDevGradle 2.0.149 (`net.neoforged.moddev`, from
+    `maven.neoforged.net`), the Fabric builds' Gradle 9.9.3 wrapper, JDK 25 for the compiler and
+    ModDevGradle's NeoForm tasks, `options.release` the game's Java. The jar is not remapped and the
+    mixins need no refmap: ModDevGradle has no reobfuscation task, and the game names the mixins
+    target are the runtime names. Details: `agents/README.md`, "NeoForge agents".
+  - **One NeoForge-only mixin.** NeoForge 20.6 to 21.5 patch `ChestRenderer.render` to call a new
+    `getMaterial(T, ChestType)` that holds the call the Fabric `ChristmasChestMixin` modifies; the
+    first 1.21.1 launch stopped at the title screen (`InvalidInjectionException … expected 1
+    invocation(s) but 0 succeeded`). `neoforge-1.20.5-1.21.1` and `neoforge-1.21.2-1.21.4` carry their
+    own `ChristmasChestMixin` of the same name, the same `@ModifyArg` on `getMaterial`; the Fabric file
+    is excluded there, the mixins list is unchanged. The 1.21.5 and later families apply the Fabric
+    mixin unchanged.
+  - **Manifest.** An agent entry has `loader.kind` `neoforge` and `loader.version` the pinned release
+    (`AGENT_LOADERS` gains `neoforge`). A version has at most one agent per loader: its own (Fabric or
+    Ornithe) and at most one NeoForge agent; `scripts/build-agents.mjs` (`checkClaims`) and
+    `loadAgentCatalog` both refuse two. `AgentCatalog.choose(v)` keeps choosing the version's own
+    agent; `choose(v, 'neoforge')` chooses the NeoForge agent, only for a collection whose mods are
+    NeoForge mods (`profile.modLoader`, D-231), and refuses a version without one before any download,
+    naming the NeoForge family; it never falls back to the Fabric agent. `agentsOf(v)` lists both, for
+    the views (`ModSupport.loaders`). The instance presets of `options.txt` give each NeoForge family
+    the options of its Fabric family.
+  - **Listed after a real trial**, as every agent: a version is in `agents.json` only once a real
+    trial proved its NeoForge agent.
+  - **Scripts started through a junction run.** A script compared `process.argv[1]` with
+    `import.meta.url`, which Node resolves through links and junctions: started through a junction,
+    `build-agents.mjs` did nothing and exited 0, a hidden failure
+    (I-8). `scripts/isScript.mjs` compares both real paths; `build-agents.mjs`, `check-product.mjs`,
+    `release/generateNotices`, `inspect`, `makeIcon`, `stageAgents` and the release scripts' shared
+    `runAsScript` (`release/lib/common.mjs`) use it (`buildAgents.test.ts`, through a real junction).
+- **Proof.** `npm run agents:build` (JDK 25.0.5): 105 builds successful (`common` and 104 jars),
+  "Agents manifest: 104 agent(s)"; the 93 Fabric and Ornithe entries are identical to the manifest
+  before the wave, SHA-256 and size included: no Fabric source changed. A development launch of each
+  of the 11 versions (`runClient`, the game's Java) reached the title screen with `mas_agent` loaded,
+  the agent inactive (no session properties), and no mixin error; the transformed classes were
+  exported (`-Dmixin.debug.export`) to see which mixins applied. The 11 jars add 3,072,929 bytes to
+  the installer (271 to 288 KB each). Real captures of the 11 versions (5 December 2026, `mas update
+  preview`, a test mod of the wave's own source overriding `diamond_block` and adding an item): on
+  every version the mod's texture shows and its item renders, every other image is byte-identical to
+  the same collection drawn with an asset-less mod, and no version was withdrawn. 2,461 to 2,910
+  elements per version at 64 px, generated in 40 to 62 s (vanilla 42 to 61 s). Images that differ
+  from vanilla: D-234.
+- **Alternatives refused.**
+  - *One NeoForge agent per version from a separate code base*: the images of a NeoForge collection
+    would come from other render code than the Fabric collection's of the same version.
+  - *NeoForge before 1.20.5*: a new family per range in another naming, for an older ecosystem;
+    left out, as Ornithe mods were in U6B (D-219).
+  - *Beta releases*: a beta can change before its stable release, and a collection would depend on
+    it.
+- **Limits.** Two mixins could not be seen applying at the title screen because their target class
+  loads later: `NeedleRestMixin` (1.20.6 to 1.21.3: `ItemProperties.getProperty`, present unchanged in
+  the patched game jar of 20.6.144, 21.0.167, 21.1.268 and 21.3.100, read with `javap`) and
+  `LevelLightMixin` (26.2, 26.3: `LightCoordsUtil.getLightCoords`, whose body NeoForge patches, its
+  signature unchanged). Both are `required` with `defaultRequire 1`: a failure stops the game at the
+  class's first load. The real captures show them applied: on every version the compass, clock,
+  recovery compass, chests, glowstone and sea lantern images are byte-identical to vanilla, and up to
+  1.21.8 FML's `debug.log` names each mixin applied (`NeedleRestMixin`, `LevelLightMixin`,
+  `ChristmasChestMixin`); FML 10 and later (1.21.10 onwards) writes no `debug.log`, so there the proof
+  is the required mixins on classes that were drawn and the identical pixels. The captures ran on 5
+  December, outside the Christmas dates, so the chest pixels prove that the mixin applied, not its
+  effect on those dates. The shared `Draw.java`
+  (1.21.9 and later) calls `ItemBlockRenderTypes.getRenderType(BlockState)`, which NeoForge deprecates
+  because it ignores a render type a mod declares in its block model (`render_type` in the model
+  JSON): vanilla blocks are unchanged, but a NeoForge mod block whose model alone asks for
+  `translucent` is drawn with the cutout sheet in a block view (read in the code, not tried: no
+  translucent mod block was captured). The pinned releases are not updated by themselves:
+  `docs/MAINTENANCE.md`, section 11.
+- **Reversible**: yes; a family removed from `agents.json` makes its versions refuse NeoForge mods
+  (`mods-not-supported`), and nothing else changes.
+
+### D-229 — Forge is not supported
+
+**Status: Accepted (wave U6C, 5 December 2026).** Answers "then Forge only if needed" of U6C
+(`docs/MAJOR_UPDATE_PLAN.md`, section 6).
+
+- **Context.** The plan put Forge after NeoForge and only if needed, recalling that D-02 rejected old
+  Forge for the capture agents (ForgeGradle 2 abandoned, 1.8.9 and 1.12.2 mods uncertain to compile).
+  Forge (MinecraftForge) and NeoForge are two loaders since NeoForge was forked from it: a Forge mod
+  declares itself in `META-INF/mods.toml`, which NeoForge has not read since it moved to
+  `META-INF/neoforge.mods.toml`. In every FancyModLoader read (3.0.45 to 12.0.17) a jar with only
+  `mods.toml` is skipped with the warning "File … is for Minecraft Forge or an older version of
+  NeoForge, and cannot be loaded" (seen in a development launch of NeoForge 21.1.268). Rendering Forge
+  mods would take, for Forge itself, everything this wave built for NeoForge: an installer with its
+  own processors, hosts outside the allow-list to review (D-37), one agent family per version range
+  built with Forge's tooling and proved in the real game, a reader of `mods.toml` and its rules, and
+  the checks of its loader.
+- **Decision.**
+  - **Done.** A jar whose descriptor is `META-INF/mods.toml` alone is recognised and refused at
+    import: `loader-not-supported`, loader `forge`, with the mod id read from the file, so that the
+    screen and `mas` say "a Forge mod, not supported" with its name rather than "not a mod" (D-220).
+    Nothing of it is kept. A jar with both `mods.toml` and `neoforge.mods.toml` is a NeoForge mod (the
+    file NeoForge reads). The refusal says that Cubefolio loads Fabric and NeoForge mods, not Forge
+    mods (the store's message, and the window's `errors.json` `loader-not-supported`).
+  - **Not done.** No Forge installer, no Forge host, no Forge agent, no reading of `mods.toml`
+    dependencies, no Forge checks: no collection renders with Forge mods, on any version.
+  - Forge comes back only by a new decision, when the owner needs a Forge-only mod: it would follow
+    this wave's path (hosts reviewed, installer read from its sources, agents per family, real
+    trials).
+- **Alternatives refused.**
+  - *Loading Forge mods with NeoForge*: NeoForge refuses them itself (above).
+  - *Forge for 1.8 to 1.12.2*: the case D-02 rejected; Ornithe already renders those versions, and
+    their mods are another ecosystem (D-219).
+- **Limits.** A mod made for a NeoForge release before 1.20.5, whose mods still declared themselves
+  in `mods.toml`, is named "Forge" too: from its file alone it cannot be told from a Forge mod, and the
+  NeoForge releases Cubefolio runs (20.6 and later) refuse it as well.
+- **Reversible**: yes, by a decision that adds the loader.
+
+### D-230 — NeoForge mod import
+
+**Status: Accepted (wave U6C, 5 December 2026).** Extends the store of D-220 to NeoForge jars.
+
+- **Context.** A NeoForge mod declares itself in `META-INF/neoforge.mods.toml`, a TOML file
+  FancyModLoader reads with NightConfig, and nests other jars through Jar-in-Jar
+  (`META-INF/jarjar/metadata.json`), mods and plain libraries alike. As for Fabric (D-220), the jar is
+  untrusted input that runs code once launched, and Cubefolio must read what it declares, as the
+  loader reads it, before any launch.
+- **Decision.**
+  - **Same store.** `<data>/environments/mods/<sha256>.jar` and `.json`, nested jars under `nested/`
+    by SHA-256, the same import (copy, hash, check, rename), the same limits (`MOD_IMPORT_LIMITS`,
+    `MAX_NESTED_DEPTH` 4, `MAX_NESTED_JARS` 512) and refusals; archives only through `openArchive`,
+    paths through `safeJoin`, writes atomic.
+  - **Record `mas.mod` 1.1** (`NeoForgeModRecordSchema`): `loader: "neoforge"` and `neoforge` (the
+    language loader and its range, the license, every `[[mods]]` entry with its dependencies, the
+    number of mixin configurations and access transformers); each nested jar with its `jarJar` entry
+    and its own `neoforge` metadata, or null for a plain library. A Fabric record is still written
+    1.0, byte for byte as U6B wrote it (`modRecordText` keeps U6B's key order): the version 1.1 makes a
+    U6B application call a NeoForge record unreadable instead of launching it with Fabric. Format:
+    `docs/ASSET_FORMAT.md`, A.8.
+  - **Descriptor.** `META-INF/neoforge.mods.toml` only, as every FML from 3 to 12
+    (`JarModsDotTomlModFileReader`). Its reader (`environments/neoforgeModsToml.ts`) is Cubefolio's
+    own strict reader of TOML 1.0 (no TOML library), with FML's rules on top (`ModFileInfo`,
+    `ModInfo`, `ModInfo.ModVersion`): `modLoader`, `loaderVersion` and a non-blank `license` required,
+    `[[mods]]` non-empty, the mod id pattern, a version that starts with a digit, `type`
+    case-insensitive with `required` by default, the old `mandatory` key ignored (FML reads it
+    nowhere), `ordering` and `side` exact, an absent range kept as FML's `" "` (any version). A TOML
+    error is `invalid-mod-metadata` with the field or the line.
+  - **`${file.jarVersion}`** is replaced by the manifest's main attribute `Implementation-Version`,
+    or `0.0NONE` without one (`ModFile`); another `${file.<key>}` by the file's `properties`;
+    `${global.*}` is refused (only the game fills it in).
+  - **Jar-in-Jar.** `META-INF/jarjar/metadata.json` is read at every level, within U6B's limits; each
+    entry is checked (identifier, version, a range Maven reads, a jar path that `safeJoin` accepts). A
+    listed jar that is absent, unreadable or has an unsafe path, or an unreadable metadata file,
+    refuses the whole jar (`nested-jar`). `FMLModType` in a manifest must be `MOD`, `LIBRARY` or
+    `GAMELIBRARY`.
+  - **Two loaders in one jar.** A jar with both `fabric.mod.json` and `neoforge.mods.toml` is refused
+    `several-loaders`: which loader would launch it is not the user's choice to guess, and a list must
+    hold mods of one loader (D-231).
+  - **Java.** `classVersion` as D-221, over the jar and every nested jar, libraries included (their
+    classes load).
+  - **Text from the jar**: names and descriptions lose their bidirectional and invisible characters,
+    as D-222.
+- **Proof.** The reader was compared with FML's own classes (3.0.45, 4.0.45, 6.0.18 and 12.0.17,
+    NightConfig 3.6.4 to 3.9.0) on 189 test files: 84 accepted by both, every field equal except three
+    expected differences; 78 refused by both; 18 refused by Cubefolio and by at least one FML era; 9
+    refused by Cubefolio although every FML accepts them (Limits); **none accepted by Cubefolio that an
+    FML refuses**. NeoForge's own 11 universal jars: 10 read alike in every field, 20.6.144 refused
+    by both (`${global.neoForgeVersion}`). The wave's 28 test jars (built from Cubefolio's own
+    sources, `mods/README.md` of the trial) gave the expected results, including the Forge jar
+    (`loader-not-supported`), the two-loader jar (`several-loaders`) and a jar whose metadata names
+    `../evil.jar` (`nested-jar`): FML 4.0.45 itself loads that path, resolved inside the jar's file
+    system to its root, so the refusal is Cubefolio's own protection.
+- **Alternatives refused.**
+  - *A TOML library*: one more dependency reading untrusted text, and its edge cases would be its
+    own, not NightConfig's; the comparison above decides instead.
+  - *Skipping a missing nested jar, as FML does*: the store would keep a mod that cannot be checked.
+- **Limits.** Cubefolio refuses nine forms every FML accepts: a lone CR (two cases), CR CR LF, an
+  integer beyond 64 bits, a dotted key extending a `[header]` table, `mods=[]` followed by `[[mods]]`,
+  an `ftp:` update URL, a dependency id outside the contract, `${global.*}`. It requires `modLoader`
+  and `loaderVersion` for every era, where FML 7 and later default them. A mod id with dots is
+  refused at import (`neoforgeModsToml.ts`): FML 5 and later accept it, FML 3 and 4 (NeoForge 20.6 to
+  21.1) refuse it at launch. The store keeps one record per jar, whatever the version, so the import
+  takes the strictest reading; accepting these forms would need a check against the FML of each
+  collection's version. Real mods write `modLoader` and `loaderVersion`, and NeoForge's own
+  `neoforge.mods.toml` (`${global.neoForgeVersion}`) is never imported.
+- **Reversible**: yes; a kept jar no collection uses costs only its disk space.
+
+### D-231 — Checks with NeoForge's rules, one loader per collection
+
+**Status: Accepted (wave U6C, 5 December 2026).** The checks of D-222, for NeoForge mods.
+
+- **Context.** FancyModLoader resolves the mods when the game starts. Read in its sources (3.0.45 to
+  12.0.17): `UniqueModListBuilder` keeps one file per mod id; `ModSorter.verifyDependencyVersions`
+  checks every dependency whose `side` matches the client (`SERVER` is skipped): a required one absent
+  or out of range is an error, an optional one present out of range is an error, an incompatible one
+  present in range is an error, a discouraged one present in range is a warning; `ModSorter.sort`
+  refuses an ordering cycle; `LanguageProviderLoader` refuses a `loaderVersion` the language loader
+  does not meet. Any error leaves only `minecraft` and `neoforge` loaded, and the game shows an error
+  screen (D-233). Versions are Maven versions and ranges (`maven-artifact` 3.8.5 up to FML 5, 3.9.x
+  and 3.10.0 after).
+- **Decision.**
+  - **One loader per collection.** `collection.json` 1.3 adds `profile.modLoader: "neoforge"`, written
+    only with mods (`collectionFormatVersion`); a collection with Fabric mods stays 1.2, byte for
+    byte, and one without mods never has the key (`collectionModLoader(profile)` reads `fabric` then).
+    `environment.set` takes the loader from the records of the new list: all NeoForge gives
+    `neoforge` and 1.3; all Fabric, no key and 1.2; both is refused (`EnvironmentError` `mod-checks`,
+    the mods of the other loader reported `wrong-loader`), nothing written or approved. A change of
+    the packs alone keeps the loader. A U6B application refuses to change a 1.3 collection
+    (`newer-format`), so it never launches NeoForge mods with Fabric.
+  - **The agent follows the loader.** A collection with NeoForge mods is prepared with the version's
+    NeoForge agent (`prepareVersion(services, v, { loader: 'neoforge' })`); the workflow refuses a
+    game whose agent family is not `neoforge-*` for such a collection (`assertLoader`), and any other
+    collection keeps its agent exactly as before.
+  - **`checkMods(entries, game, 'neoforge')`** (`environments/neoforgeChecks.ts`) reproduces FML's
+    rules: Maven versions and ranges ported from `maven-artifact` (`environments/mavenVersions.ts`, the
+    3.8 and 3.9 dialects, chosen by the FML version); the version support matrix (on 1.21.1 with FML 4
+    to 7, `minecraft` also counts as 1.21 and `neoforge` as 21.0.166; on 1.21.8 with FML 9 to 12, as
+    1.21.7 and 21.7.26-beta); `0.0NONE` meeting every range, as in FML; the built-in mods `minecraft`
+    (the version) and `neoforge` (the pinned release) (`NEOFORGE_BUILTIN_MOD_IDS`) and the agent's
+    `mas_agent`; Jar-in-Jar selection (candidates from every depth and NeoForge's own nested jars,
+    grouped by Maven group and artifact, ranges intersected: no common version is a
+    `dependency-version` error); `loaderVersion` against the `javafml` version FML reports (the full
+    FML version, `4.0.45`, up to FML 9; `<major>.0` from FML 10); class version against the version's
+    Java (D-221); ordering edges between mods (not between files: two mods of one jar can be
+    ordered, and only a mod's constraint on itself is skipped, as `ModSorter` builds its graph of
+    `ModInfo`) and their cycles.
+  - **Codes.** The checks of D-222 keep their meaning; four are new (`MOD_CHECK_RULES`):
+
+    | Code | Level | Effect | When |
+    |---|---|---|---|
+    | `wrong-loader` | error | no launch | A mod is for another loader than the collection's (a Fabric mod with NeoForge mods, or the reverse) |
+    | `incompatible` | error | no launch | An `incompatible` dependency names a mod of the environment at a version in its range |
+    | `discouraged` | warning | may differ | A `discouraged` dependency names a mod of the environment at a version in its range: FML loads both and warns |
+    | `dependency-cycle` | error | no launch | The `ordering` constraints form a cycle: FML refuses to sort the mods |
+
+    For NeoForge, `loader-version` covers the `neoforge` dependency and `loaderVersion`;
+    `minecraft-version` the `minecraft` dependency; `dependency-version` a dependency present out of
+    range (an optional one included) or a Jar-in-Jar conflict; `mods-not-supported` a version without
+    a NeoForge agent. The check sentences name the loader (`describeModCheck(check, loader)`).
+- **Proof.** The Maven port was run against `maven-artifact` 3.8.5 and 3.9.9 (3.9.16 and 3.10.0
+    give the same output as 3.9.9): 94 versions compared pairwise, 67 range specifications against
+    every version, 15 range intersections, every cell equal. The checks of the wave's 28 test jars
+    matched the FML 4.0.45 log of a development launch of each (`Missing or unsupported mandatory
+    dependencies`, `Incompatibilities between mods`, `Conflicts between mods`, `Mod Sorting failed`,
+    `Missing language javafml version [99,) … found 4.0.45`), with two deliberate differences (Limits).
+    Real refusals through `mas` on 1.21.1 (5 December 2026): a Fabric mod with a NeoForge mod
+    (`wrong-loader`, nothing written), a renderer replacement at the top level and nested in
+    Jar-in-Jar (`renderer-replaced`) and a missing dependency (`missing-dependency`) were refused
+    before any launch, no instance created. In the application (1.21.1, 5 December 2026), a Fabric mod
+    imported into a NeoForge list was kept but not added, and added by hand it was a `wrong-loader`
+    error with Save disabled; a refused generation was tried through `mas` only.
+- **Alternatives refused.**
+  - *Running FML's sorter in the engine*: Java and the game are needed; the rules are few, read from
+    its code and reproduced, as U6B did for Fabric Loader.
+  - *Mixing loaders in one collection*: one game runs one loader.
+- **Limits.**
+  - Two top-level jars with the same first mod id are a `duplicate-mod` error; FML keeps the newest
+    silently (and errs only when the id is a second `[[mods]]` entry of another file).
+  - Among several Jar-in-Jar candidates in range, Cubefolio takes the newest; FML the first of a
+    `HashMultimap`, an order Cubefolio cannot reproduce.
+  - A class for a later Java is a `class-version` error; FML 4 only logs a scan error for it and never
+    constructs the mod, which then fails later in the game.
+  - `[features]` (`javaVersion`, `openGLVersion`) are read but not checked against the game. The
+    agent's own version is not checked (a `version-not-checked` note when a range names it).
+  - What the declarations do not say is seen only at launch (D-233): a mixin whose target method is
+    missing stopped the test game with exit code 1 in about 3 s; one whose target class is missing is
+    only a warning in FML's log.
+- **Reversible**: yes.
+
+### D-232 — Renderer-replacing mods on NeoForge
+
+**Status: Accepted (wave U6C, 5 December 2026).** Extends D-223.
+
+- **Context.** NeoForge has its own mods that replace the game's renderer: Embeddium and its forks,
+  and the NeoForge builds of Sodium and Iris. What they draw is not the version's own rendering (I-1).
+- **Decision.** `RENDERER_REPLACING_MOD_IDS` gains `xenon` and `celeritas`; `embeddium`, `rubidium`,
+  `magnesium` and `oculus` were already listed, and Sodium and Iris for NeoForge use the ids `sodium`
+  and `iris`. A NeoForge mod with one of these ids, as a top-level `[[mods]]` entry or inside a nested
+  jar at any depth (selected by Jar-in-Jar or not), gives `renderer-replaced`, an error before any
+  launch.
+- **Proof.** The test jars `embeddium-like.jar` (id `embeddium`) and `nests-embeddium.jar` (the same id
+  only through Jar-in-Jar) are both refused `renderer-replaced`, the second with its nested path. In a
+  development launch FML loads both: the refusal is Cubefolio's.
+- **Limits.** As D-223: the list is by id, and a renderer published under another id is not caught.
+- **Reversible**: yes.
+
+### D-233 — NeoForge installation and launch
+
+**Status: Accepted (wave U6C, 5 December 2026).** The "new loader installer" and "new hosts
+reviewed" of U6C.
+
+- **Context.** Unlike Fabric, NeoForge is not a profile to download: its installer jar
+  (`net.neoforged:neoforge:<v>:installer`; `legacyinstaller` 3.0.48 in the 21.1 and 26.3 ones) carries
+  an `install_profile.json` whose **processors** build the patched game at installation, and a
+  `version.json`, the launcher profile. Three eras of client processors: (a) 20.6 to 21.8: MCP_DATA,
+  DOWNLOAD_MOJMAPS, MERGE_MAPPING, jarsplitter, AutoRenamingTool, binarypatcher; (b) 21.10 and
+  21.11: DOWNLOAD_MOJMAPS and PROCESS_MINECRAFT_JAR; (c) 26.x: PROCESS_MINECRAFT_JAR only. Of their
+  code, only `DownloadMojmaps` opens a URL, and it copies Mojang's mappings without checking any
+  SHA-1. No profile declares `outputs`, so the official installer verifies none of what the processors
+  write. And a launch FML refuses never ends by itself: up to 21.8 the game shows NeoForge's error
+  screen and waits for a click, FML 10 and 11 open an error window that waits until closed, and only
+  FML 12 with the environment variable `CI` prints the error and exits (`FatalErrorReporting`).
+- **Decision.**
+  - **Host.** `maven.neoforged.net` joins `OFFICIAL_HOSTS` (eleven hosts, D-37 amended): the installer
+    jar, verified by the SHA-1 of the `.sha1` file next to it on the same host (D-31), and the
+    libraries the profiles list, each with its SHA-1 and size (every entry of the 11 profiles has
+    them; the others are on `libraries.minecraft.net`). Every file goes through the `Downloader`.
+  - **Installation** (`minecraft/neoforgeInstaller.ts`, `installNeoForgeProfile`, step 2 of
+    `installGame`), into the store only, never a Minecraft installation (I-3): the installer jar; its
+    two JSON files read through `openArchive` and validated (the profile's `inheritsFrom` the game
+    version, a safe id `neoforge-<v>`); the vanilla client jar and every install-profile library;
+    **DOWNLOAD_MOJMAPS replaced**: Cubefolio downloads the version's `client_mappings` from Mojang's
+    version file with its SHA-1 and size and writes it where the processors expect it; the other client
+    processors planned exactly as `PostProcessors.process` does (data values, tokens, sides; ported
+    from its sources) and run one by one with the version's Mojang Java (`java -cp <jar;classpath>
+    <Main-Class of the jar> <args>`, no shell, 20 minutes at most each, its output appended to
+    `mas-neoforge-processors.log`). Only known tools and tasks run (installertools MCP_DATA,
+    MERGE_MAPPING, PROCESS_MINECRAFT_JAR; jarsplitter; AutoRenamingTool; binarypatcher); anything else
+    is refused (`NeoForgeInstallError`); Java's proxies point at `127.0.0.1:9` as a second guard; an
+    argument outside the store, or an output outside `libraries/`, is refused. Each output is recorded
+    with its size and SHA-256 in `versions/neoforge-<v>/mas-neoforge-install.json`, and
+    `mas-loader-profiles.json` gains `neoforge/<mc>/<v>` **last**: an entry means a complete install.
+    An install whose record matches (same processors, every output at its size and SHA-256) runs
+    nothing again; the install status (no network, no hashing) requires the record and every recorded
+    file at its size.
+  - **Instances.** A NeoForge instance (the `neoforge-*` family in its folder name) follows
+    FancyModLoader's rule for `mods/` (`ModsFolderLocator`: the names whose lower-cased form ends with
+    `.jar`, hidden files included, not recursive): the agent and the environment's mods are synchronised
+    as in D-223, and only what FML would load is removed. `config/fml.toml` (`earlyWindowControl =
+    false`: no early loading window, whose error display waits; `versionCheck = false`: NeoForge's
+    update check would contact every mod's update URL) and `config/neoforge-client.toml`
+    (`showLoadWarnings = false`: warnings are logged, not shown on a screen that waits) are written
+    whole before each launch, per Minecraft version (`neoforgeConfigFiles`, the 11 versions of D-228;
+    any other version is an `InstanceError` before the folder is made), as the text NeoForge itself
+    saves for that release, comments included (FML compares them and "corrects" a file without them,
+    keeping a `.bak` copy from FML 4). They are rewritten only when their text differs (line ends
+    aside), atomically. NeoForge 20.6 reads `showLoadWarnings` in a `[client]` table, where it is
+    written. From FML 4.0.45 `fml.toml` holds `dependencyOverrides = {}`, as FML saves it (left out,
+    FML finds its own file incorrect at every load); an override another hand wrote is replaced, so
+    FML never loads another set than the one checked. `options.txt` lists `mod_resources` (D-234).
+  - **Launch.** Up to 21.8 NeoForge starts with BootstrapLauncher, which makes a module of every
+    classpath entry not named by `-DignoreList`: the vanilla client jar xmcl puts on the classpath is
+    named there by the profile's `${version_name}.jar` (xmcl gives it the game version), and
+    `checkIgnoredGameJar` refuses the launch if that agreement ever breaks. From 21.10 FML's own
+    `GameLocator` sets an unmodified client jar on the classpath aside.
+  - **A refusal ends the launch in seconds.** `startGame` with `loader: 'neoforge'` reads
+    `logs/latest.log` and the game's output as they grow (every 500 ms); once a line FML writes only
+    when it refuses appears (`minecraft/neoforgeLog.ts`, `readNeoForgeLog`, from FML's own formats:
+    the sorter's lines, duplicate mods, the language loader, "Error during pre-loading phase",
+    "Failed to start FML", mod construction and mixin failures, NeoForge's crash report line), FML is
+    given 1 s to finish writing, then the game is stopped and the session ends with crash evidence of
+    kind `neoforge-loader` and FML's own sentence (at most 500 characters). From NeoForge 26.3 (FML 12,
+    checked in its code) `CI=true` is also set, so FML prints and exits by itself; it is not set for
+    older releases, whose code was checked not to read it. A stop for any other reason is never read
+    as a refusal. The diagnostics of a NeoForge collection name NeoForge and FancyModLoader and keep
+    FML's lines of the log (`neoforgeLogTail`).
+- **Proof.** Real installation with the official hosts (game caches copied, the game not launched):
+  1.21.1 with 21.1.268, 42.7 s the first time, 57 requests, 55 files and 35,880,289 bytes downloaded,
+  5 processors run, 102,257,971 bytes added to the store; the second time 2.1 s, no request, no
+  processor. 1.21.11 with 21.11.48: 9.9 s, 33 requests, one processor, 62,799,422 bytes added.
+  Only `piston-meta.mojang.com`, `maven.neoforged.net`, `libraries.minecraft.net` and
+  `piston-data.mojang.com` were contacted; `maven.neoforged.net` answered without redirect. The
+  installer's SHA-1 (`616fbe33…` for 21.1.268) equals the published `.sha1`. Real launches of
+  1.21.1 with NeoForge 21.1.268 and the `neoforge-1.20.5-1.21.1` agent, outside the application:
+  without mods the agent said hello in 13.7 s and the session was ready in 48 s; a missing
+  dependency, a Minecraft range not met, an ordering cycle, two incompatible mods and a language
+  loader too new were each refused with FML's sentence and the game stopped 3.7 to 4.8 s after the
+  start; a mixin that fails makes the game exit by itself (8.8 s) and the refusal is read after the
+  exit; two discouraged mods and a `mods.toml`-only jar started without any waiting screen
+  (`showLoadWarnings = false`). Unit tests cover the 26.3 path (`CI`) and the 21.10+ sentence
+  "Failed to start FML" on texts from FML, not launched. The 11 releases installed with the real
+  hosts (5 December 2026, game files already present, so the figures are NeoForge's part; shared
+  libraries are downloaded once, 1.20.6 first): era a (20.6 to 21.8) 11.5 to 30.2 s, 9 to 83
+  requests, 5 processors, 90 to 114 MB added; era b (21.10, 21.11) 11.6 and 6.2 s, one processor,
+  about 60 MB; era c (26.2, 26.3) 4.2 and 4.5 s, one processor, about 55 MB. A second install took
+  0.9 to 1.3 s with no request. Only `maven.neoforged.net`, `piston-data.mojang.com` and
+  `libraries.minecraft.net` were contacted. A NeoForge instance takes 8.2 MB (1.20.6 to 1.21.8) to
+  34 MB (26.3, whose natives add about 17 MB), with no remapped copy of the game. Four launches of
+  1.21.1 in a row: no "Correcting" in the log, no `.bak`, and the files as NeoForge saved them equal
+  Cubefolio's text. One launch each of 1.20.6 and 26.3 with a mod that discourages another: the
+  1.20.6 `neoforge-client.toml` holds `[client]` / `showLoadWarnings = false`, the 26.3 `fml.toml`
+  `dependencyOverrides = {}`; the warning was logged and the generation went on without waiting; no
+  `.bak`, and no "Correcting" for the two files Cubefolio writes (on 1.20.6, only for NeoForge's own
+  `neoforge-common.toml` and `neoforge-server.toml`, created at that first launch). The application
+  (1.21.1) installed NeoForge itself in about 21 s and generated 2,541 new images, 17 failed, as
+  `mas` did; its instance had no `.bak` and no "Correcting". A refused launch in `mas update preview`
+  (a failing mixin) ended by itself 7.5 s after the start with FML's sentence; a refused launch was
+  not tried in the window.
+- **Alternatives refused.**
+  - *Running the official installer*: it downloads Mojang's mappings unchecked and writes a launcher
+    layout of its own; Cubefolio needs every file verified and the store's layout.
+  - *Waiting for the session's timeout on a refused launch*: two minutes for an error FML wrote in
+    the first seconds.
+  - *`CI` on every release*: no FML before 12 reads it; set where it was checked only.
+- **Limits.** During the first installation trials two processors ended with exit code −1 and no Java
+  error; run again alone, and in two later full installs, they ended normally. Another trial's script
+  of the same day stopped `java` processes at that time, which is the likely cause; it is not proved,
+  and no automatic retry was added: the install fails naming the processor and its log, records
+  nothing, and the next install runs again. The install status checks the outputs' sizes, not their
+  SHA-256 (an install checks the SHA-256). Removing a version from the cache removes
+  `versions/neoforge-<v>/` with its record, so the next install runs the processors again.
+  installertools 3.0.13 and AutoRenamingTool 2.0.11 (21.8) were allowed by name without their sources
+  being read. `ModGame.fmlVersion` is never given by the engine or `mas`: the `javafml` checks use
+  the pinned FML of each NeoForge release (`FML_OF_NEOFORGE`). `versions.install` installs the
+  version's own agent only; NeoForge is installed at the first generation of a NeoForge collection,
+  in the operation's `preparing` stage. A latest.log that the game does not roll over at the launch is
+  not handled (its date must be at or after the start). A new pinned release needs its config texts
+  checked again. `versions.list` warns in the engine's log when a NeoForge agent jar is missing or
+  modified (`problemOf(v, 'neoforge')`), and `mas versions list` names the versions that take NeoForge
+  mods in its text; `VersionsList` has no NeoForge field, so the window's list and `--json` do not
+  show either. FML 10 and later write no `debug.log`.
+- **Errors.** The window's engine gives `neoforge-launch-refused` ("NeoForge refused to start
+  Minecraft X with the mods of the collection: " and FML's sentence; the detail says to fix the mods,
+  never to run again), `neoforge-install-failed` and `neoforge-download-failed` (every attempt on
+  `maven.neoforged.net`); `mas` writes "NeoForge refused to start the game:" and FML's sentence
+  (`renderFailureMessage`). **Copy diagnostics** and `mas environment diagnostics` of a NeoForge
+  collection read its NeoForge instance's log (`neoforgeLogTail`).
+- **Reversible**: yes; the host and the files are additive, and a store without NeoForge is unchanged.
+
+### D-234 — Mod resources on NeoForge
+
+**Status: Accepted (wave U6C, 5 December 2026).** D-224 for NeoForge.
+
+- **Context.** NeoForge loads every mod's `assets/` itself, no resource loader mod needed
+  (`ResourcePackLoader`, 20.6 to 26.3): one pack per mod file, `mod/<ids>`, each a hidden child of the
+  required pack `mod_resources`, in the order FML loads the mods; a later pack wins. Without ordering
+  constraints that order is the iteration order of a Java `HashMap` keyed by mod id
+  (`UniqueModListBuilder`), neither the ids' alphabetical order nor the files'. `mod_resources` is not
+  fixed: absent from `options.txt`, it is inserted at the top, above the user's packs; listed, it keeps
+  its place.
+- **Decision.**
+  - **Every NeoForge mod is a layer.** `resolveEnvironment` with the loader `neoforge` sets
+    `modResourcesLoaded: true`; `openModLayers(mods, 'neoforge', context)` gives one layer per mod file
+    FML loads (an imported jar, a nested mod selected by Jar-in-Jar) that holds `assets/`, named after
+    the imported mod, top first in reverse load order. A plain nested library gives no layer.
+  - **The load order reproduced.** `neoforgeLoadOrder` follows FML 4.0.45 step by step (discovery,
+    `buildUniqueList`, Jar-in-Jar selection, `ModSorter` with its topological sort) and
+    `javaHashMapOrder` emulates `HashMap.computeIfAbsent` and `merge` of the JDK 25 source
+    (`String.hashCode`, the spread, a new key at the head of its bin, resizes). The agent's file and
+    mod id take part (`GameAccess.modOrder`).
+  - **Packs above the mods, as with Fabric.** The instance's `options.txt` lists `mod_resources` just
+    above `vanilla`, below the environment's packs (`withModResources`), so a pack still wins over the
+    mods. The sources of the index list NeoForge mods in layer order (D-224).
+- **Proof.** The HashMap emulation matched Java 25 on 410 generated key lists (repeats and
+  collisions included). Development launches of NeoForge 21.1.268 with four test mods that each
+  replace `minecraft:textures/block/stone.png`: `u6c_order_b` loads before `u6c_order_a` (HashMap
+  buckets 3 and 4) and `u6c_order_a` wins; the same with the files renamed (file names do not count);
+  an `ordering = "AFTER"` constraint overrides the HashMap order (`u6c_order_d` over `u6c_order_c`).
+  The agent's development launch listed `vanilla, mod_resources, mod/mas_agent, mod/neoforge`. A real
+  launch of 1.21.1 with the agent, a pack and a mod loaded `vanilla, mod_resources, mod/…,
+  file/<pack>`: the pack above the mods, and the pack kept with the agent jar as built for delivery.
+  Real captures through `mas update preview` on 1.21.1: with `u6c_order_a` and `u6c_order_b` the
+  game loaded `…, mod/u6c_order_b, mod/u6c_order_a, mod/neoforge` and `blocks/stone.png` is order-a's
+  red; with a purple stone pack added, the pack came last and the stone is purple. The
+  order was proved through `mas`, not in the window.
+- **Vanilla images on NeoForge.** NeoForge's engine draws some of the game's own elements differently,
+  and a NeoForge collection is drawn by it (I-1). The real captures of the 11 versions, compared with
+  the vanilla collection of each (drawn by the Fabric agent), differ on 11 to 24 images per version:
+  - NeoForge's `FaceBakery` patch calls `ClientHooks.fillNormal`, which gives a tilted face its true
+    normal where vanilla writes the face's axis, and the agent's item and entity lighting uses those
+    normals: fire, soul fire, sunflower, redstone wall torch, pitcher crop, small dripleaf, spore blossom,
+    sculk sensors, lectern, mooshroom; each face uniformly lighter or darker, no alpha change; plus
+    differences of 1 to 16 values on a few doors, stairs, buttons and item frames.
+  - On NeoForge 21.6 to 21.11 (1.21.8, 1.21.10, 1.21.11) the blaze's rods are 1 rad apart instead of
+    90°: from 21.6 NeoForge ships the game recompiled from its decompiled source, where
+    `BlazeModel.setupAnim` steps the angle by 1 (`f++`). NeoForge 21.5 (binary patches only) and 26.2
+    match vanilla.
+  - Not traced to a patch: `entities/experience_bottle.png` (up to 1.21.10) and `sculk_shrieker`
+    (1.21.11, 26.3).
+
+  These images are stable: two separate NeoForge launches agree byte for byte on all of them. So a
+  collection that changes between no mods or Fabric mods and NeoForge mods changes some vanilla
+  images too.
+- **Alternatives refused.** *Alphabetical or file order*: neither is FML's, as the trial showed.
+- **Limits.** A tree bin (8 keys in one bin of a table of 64 or more) is not reproduced; two
+  Jar-in-Jar jars in one bucket of JarSelector's set follow the record order; among several in-range
+  versions of a nested jar the newest is taken; the agent is taken to have no ordering constraint;
+  NeoForge's own jar has no layer (its pack `mod/neoforge` is loaded by the game, but no source of the
+  graph describes it); the engine and `mas` do not give `FmlOrderContext.neoforgeJarJarIdentifications`
+  (neither reads NeoForge's own jar), so the layer order leaves the jars NeoForge itself carries out of
+  the Jar-in-Jar selection, and reads ranges in the 3.9 dialect (`selectJarJar`). NeoForge nests only
+  libraries, with no resources, so the only possible effect is on the HashMap order of the selected
+  keys; a selection that fails is refused by the checks (D-231) before any launch. When the order differs from the game's, `source`, conflicts and classes
+  may name the wrong mod; the images stay the game's (I-1).
+- **Reversible**: yes.
+
 ---
 
 ## Part 3 — Tool versions at design time
@@ -6106,6 +6635,7 @@ versions: `package.json` and `package-lock.json` (pinned versions, no `^`).
 | JUnit | 5 | 5.14.5 (JUnit 6 requires Java 17 to compile the tests, here with `--release 8`) | Wave 00 |
 | Gson | | API 2.2.4 (`compileOnly`); tests also with 2.15.0 (D-23) | Minecraft 1.8 |
 | Fabric Loom / Gradle (26.x) | 1.15 / 9.4 | 1.19.6 (`net.fabricmc.fabric-loom`) / 9.9.3 — wave 01, **1.19.7** in wave U4 (D-162); 1.19.6 (`fabric-loom`, remapped) for 1.21.11, 1.20.1 and 1.16.5 — wave 05 | Fabric documentation |
+| ModDevGradle (NeoForge agents) | | 2.0.149 (`net.neoforged.moddev`), Gradle 9.9.3, NeoForge 20.6.144 to 26.3.0.119 pinned per version (D-228) — wave U6C | `maven.neoforged.net` |
 | Fabric Loader | 0.19 | 0.20.1 for the six families (26.x and 1.8 from wave 01; 1.21.11, 1.20.1, 1.16.5 and 1.12.2 in wave 05) | Owner's mods |
 | Ornithe (1.8 and 1.12.2): Loom / Ploceus / Feather | | `1.18.4` / `1.18.5` (pinned in wave 05; `1.18-SNAPSHOT` before) / Feather build 2 for each version, Gradle 9.9.3 | Ornithe repository |
 | Reference Minecraft | 26.x and 1.8 | 26.3 (latest stable), 26.4-pre-2 (Vulkan trial), exact 1.8 — wave 01 | Official manifest |

@@ -62,7 +62,9 @@ export interface PreparedGame {
 
 /**
  * The attestation (an explicit refusal returns null), the engine over the data folder, then the
- * version, its loader, its agent and its Java runtime, with the download progress on stderr.
+ * version, its loader, its agent and its Java runtime, with the download progress on stderr. Wave U6C
+ * (D-228, D-233): `loader` `neoforge` (collectionAgentLoader of a collection of NeoForge mods) prepares
+ * the version with its NeoForge agent and installs NeoForge; absent, the version's own agent, as before.
  */
 export async function prepareGame(
   ctx: CommandContext,
@@ -70,16 +72,18 @@ export async function prepareGame(
   version: string,
   accept: boolean,
   signal: AbortSignal,
+  loader?: 'neoforge',
 ): Promise<PreparedGame | null> {
   const { io, deps } = ctx
   if (!(await ensureLicenseOwnership(ctx, command, accept))) return null
   const where = await locations(deps)
   const logger = cliLogger(io)
   const services = await deps.createServices({ dataDir: where.dataDir, env: where.env, logger })
-  io.stderr(`Preparing Minecraft ${version}...\n`)
+  io.stderr(`Preparing Minecraft ${version}${loader === 'neoforge' ? ' with NeoForge' : ''}...\n`)
   const prepared = await (deps.prepareVersion ?? prepareVersion)(services, version, {
     signal,
     onProgress: progressPrinter(io, () => deps.now()),
+    ...(loader === undefined ? {} : { loader }),
   })
   io.stderr(
     `Prepared in ${formatDuration(prepared.durationMs)}: agent ${prepared.agent.entry.family} ${prepared.agent.entry.agentVersion}, ` +

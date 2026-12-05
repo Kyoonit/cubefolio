@@ -39,9 +39,10 @@ Two words come up often in the window:
 - **Resource packs**: from Minecraft 1.6.1 (one pack at a time in 1.6.x); the texture packs of 1.0 to
   1.5.2 are not loaded, and features only OptiFine draws are not drawn (section 5, "Render with
   resource packs").
-- **Mods**: Fabric mods only, on the versions whose capture agent runs Fabric Loader (Minecraft 1.15
-  and later); mods that replace the game's renderer are refused, and NeoForge and Forge mods come in
-  a later update (section 5, "Render with Fabric mods").
+- **Mods**: Fabric mods on the versions whose capture agent runs Fabric Loader (Minecraft 1.15 and
+  later), NeoForge mods on eleven versions from 1.20.6, one loader per collection; mods that replace
+  the game's renderer are refused, and Forge mods are not supported (section 5, "Render with Fabric
+  mods" and "Render with NeoForge mods").
 
 ### Owning the game
 
@@ -401,9 +402,10 @@ result lists each mod kept and each jar refused with the reason, for example not
 damaged, encrypted, an entry whose name could leave its folder, too large (at most 1 GiB, 100,000
 entries, 256 MiB a file and 4 GiB in all with the jars inside it), no `fabric.mod.json` at its root
 (a Quilt mod's `quilt.mod.json` is not read either, as Fabric Loader does not read it), a
-`fabric.mod.json` Fabric Loader would not read, or a jar inside it missing. A NeoForge or Forge mod
-is recognised and named, then refused: Cubefolio loads Fabric mods only for now, and NeoForge and
-Forge mods come in a later update.
+`fabric.mod.json` Fabric Loader would not read, or a jar inside it missing. NeoForge mods are kept
+too (next section). A Forge mod is recognised and named, then refused: Cubefolio does not load Forge
+mods. A jar that describes itself for both Fabric and NeoForge is refused: import the jar made for one
+loader.
 
 **The list.** The game loads the mods as a set, and Fabric Loader decides their order: the screen
 shows them by mod id. Each mod gives its name, version, mod id, file, the jars inside it, the Java its
@@ -476,8 +478,8 @@ The mods live in the application's data folder, not in the library (section 3). 
 
 Limits:
 
-- **Fabric only, from Minecraft 1.15.** NeoForge and Forge mods come in a later update; the versions
-  whose capture agent runs on Ornithe take no mod.
+- **Fabric from Minecraft 1.15, NeoForge on eleven versions from 1.20.6 (next section), no Forge.**
+  The versions whose capture agent runs on Ornithe take no mod.
 - **Mods that replace the renderer are refused** (Sodium, Iris, Canvas, VulkanMod, Nvidium,
   OptiFabric, and ports such as Embeddium, Rubidium, Magnesium and Oculus): with them the images
   would no longer be drawn by the game's own engine.
@@ -492,6 +494,62 @@ Limits:
   environment of packs.
 - An earlier version of Cubefolio refuses to change or render a collection that has mods: its file
   format is newer.
+
+### Render with NeoForge mods
+
+A collection can be rendered with **NeoForge mods** on the versions that have a NeoForge capture
+agent: Minecraft 1.20.6, 1.21, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.2 and
+26.3. Each runs one NeoForge version, chosen by Cubefolio (for example NeoForge 21.1.268 for
+Minecraft 1.21.1; [`VERSION_COMPATIBILITY.md`](VERSION_COMPATIBILITY.md), section 2, lists them).
+Everything of the previous section applies: import, the list, the checks, the warning and the
+acceptance, the classes, the diagnostics. What differs:
+
+- **One loader per collection.** A collection takes Fabric mods or NeoForge mods, never both: the
+  first mod added decides. The **Mods** part lists the **Loaders** the version takes, each with its
+  version and capture agent, and says which one the collection's mods use; each mod carries a
+  **Fabric** or **NeoForge** badge. A mod of the other loader is not added from **Mods kept** (it stays
+  kept for another collection), and a list of both cannot be saved. The **Game version** part has a
+  **Starts with** line: the game alone, Fabric Loader, or NeoForge with its version.
+- **NeoForge is installed by Cubefolio**, in its own data folder, the first time a collection with
+  NeoForge mods of that version is rendered: its installer, from NeoForge's official server, and the
+  files it needs, each checked, then the steps its installer runs to prepare the game, run with the
+  version's Java. With the game itself already installed, in trials the first time: about 5 s and
+  55 MB for 26.2 and 26.3, 6 to 12 s and 60 MB for 1.21.10 and 1.21.11, 12 to 45 s and 90 to 115 MB
+  for 1.20.6 to 1.21.8 (longer when no NeoForge was installed before); about 1 s the next time. Your own Minecraft and its launcher are never
+  touched.
+- **The checks follow NeoForge's rules**: each dependency is required, optional, incompatible or
+  discouraged, with a version range; a dependency for the server side only is not checked, as the
+  client skips it. The errors add: a mod made for the other loader; a mod declared incompatible with
+  another of the list; mods whose load order goes round in a circle; a mod that needs another NeoForge
+  version, or another version of its language loader. The warnings add a mod that advises against
+  another of the list (NeoForge loads both). **Details** of a NeoForge mod give its language loader,
+  license, the mods in the jar, their dependencies (type, range, side, order) and the jars inside it
+  (Jar-in-Jar), mods and libraries.
+- **No resource loader is needed**: NeoForge always loads the mods' models and textures. Which mod
+  wins a file two mods provide follows the order NeoForge loads them; a resource pack still wins over
+  every mod.
+- **When NeoForge refuses to start the game**, Cubefolio sees it in the game's log within seconds,
+  stops the game and gives NeoForge's own sentence ("NeoForge refused to start Minecraft … with the
+  mods of the collection: …"); nothing is changed in the collection. NeoForge refuses the same list
+  every time: fix the mods first. In trials on 1.21.1 the game was stopped 4 to 5 s after its start;
+  a mod whose mixin fails makes the game close by itself a few seconds later (these refusals were
+  tried from the command line, not yet in the window).
+- Renderer replacements for NeoForge are refused as for Fabric: Embeddium, Rubidium, Magnesium,
+  Oculus, Xenon, Celeritas, and Sodium and Iris for NeoForge, also when a mod carries one inside it.
+
+Limits:
+
+- **NeoForge before 1.20.6 is not offered**, nor the versions NeoForge has only test (beta) releases
+  for (1.20.5, 1.21.2, 1.21.6, 1.21.7, 1.21.9), nor the 26.4 snapshots.
+- **Forge mods are not supported.** A mod made for NeoForge before 1.20.5 describes itself as Forge
+  mods do and is refused the same way.
+- **Two jars giving the same mod id are an error**, where NeoForge would keep the newest one silently.
+- **Some of the game's own images differ with NeoForge** (11 to 24 per version: faces that are not
+  square to the axes lit lighter or darker, and the blaze's rods on 1.21.8 to 1.21.11), because
+  NeoForge itself draws them so. Moving a collection to or from NeoForge mods changes those images.
+- **A mod id with dots is refused at import**, although recent NeoForge releases accept it.
+- An earlier version of Cubefolio, which knows Fabric mods only, refuses to change or render a
+  collection with NeoForge mods: its file format is newer.
 
 ## 6. Update a collection
 
@@ -782,9 +840,13 @@ in the collection", for example). An error never leaves a collection half change
 | **A resource pack of the list cannot be used with this version of Minecraft** | The game would not load it at all. Nothing was rendered. | Remove the pack from the list. |
 | **A resource pack of the collection cannot be read** or **A kept resource pack is damaged** | Cubefolio's copy of a pack was damaged or changed after its import, or (from Minecraft 1.19) its filter cannot be read. The details name the pack. | Import the same pack again; for a filter, remove the pack from the list. |
 | **This is not a resource pack: there is no pack.mcmeta file at its root** or **The pack.mcmeta file is inside a folder of the pack** | The ZIP or folder holds no pack, or the pack sits one folder deeper. Nothing was kept. | Import the folder that holds `pack.mcmeta`, or a ZIP of its contents. |
-| **The capture agent of this version of Minecraft does not run Fabric Loader, so it cannot load mods**, **A mod of the list, or a jar it holds, is no longer kept by Cubefolio**, **A mod of the list was never approved to run on this computer** or **The mods of the environment cannot be launched together** | The checks of the list failed before the game started; the details name the mod and every problem. Nothing was rendered. | Use a version from Minecraft 1.15 on; import the same jar again or remove it; confirm the environment again (**Review and accept…**) to see the warning and approve the mod; or follow the **Solution** of each error under **Checks before a launch**. |
+| **This version of Minecraft has no capture agent for the loader of these mods**, **A mod of the list, or a jar it holds, is no longer kept by Cubefolio**, **A mod of the list was never approved to run on this computer** or **The mods of the environment cannot be launched together** | The checks of the list failed before the game started; the details name the mod and every problem. Nothing was rendered. | Use a version that takes the mods' loader (Fabric from Minecraft 1.15, NeoForge on the versions of section 5); import the same jar again or remove it; confirm the environment again (**Review and accept…**) to see the warning and approve the mod; or follow the **Solution** of each error under **Checks before a launch**. |
+| **The list holds mods of two loaders** | Fabric mods and NeoForge mods were saved in one list. Nothing was changed. | Remove the mods of one loader, or put them in another collection of the same version. |
 | **Fabric Loader refused to start the game with the mods of the collection** | The game started, and Fabric Loader refused the mods (a dependency, a mixin, a crash on startup); the message gives its reason, the details the game's log. Nothing was changed in the collection. | Fix the mod it names (running it again changes nothing before); **Copy diagnostics** and **Open logs** on the **Environment** screen give the whole log for a bug report. |
-| **This is a NeoForge or Forge mod**, **This jar is not a mod** (at import) | The result names each refused jar and its reason: not a mod, a NeoForge or Forge mod (not supported yet), damaged, unsafe or too large. Nothing was kept for that jar. | Import the Fabric version of the mod, from its own page; Cubefolio never downloads it. |
+| **NeoForge (FancyModLoader) refused to start the game with the mods of the collection** | The game started, and FancyModLoader refused the mods (a dependency, a version range, an ordering cycle, a mixin); the message gives its reason, the details the game's log. Nothing was changed in the collection. | Fix the mod it names: NeoForge refuses the same list every time. **Copy diagnostics** and **Open logs** on the **Environment** screen give the whole log. |
+| **NeoForge could not be installed for this version** | A step of NeoForge's installer failed at the first generation of a NeoForge collection; the details name the step and its log. Nothing was launched. | Try again; if it fails the same way, send the step's log with a bug report. |
+| **A file of NeoForge could not be downloaded from maven.neoforged.net** | NeoForge's official host refused the file or could not be reached. | Check the connection, then try again later. |
+| **This is a Forge mod**, **The jar describes a mod for two loaders at once**, **This jar is not a mod** (at import) | The result names each refused jar and its reason: not a mod, a Forge mod (not supported), a jar for two loaders, damaged, unsafe or too large. Nothing was kept for that jar. | Import the Fabric or NeoForge version of the mod, from its own page; Cubefolio never downloads it. |
 | **The disk is full** or **There is not enough free space on the disk** | No room left for images or downloads. | Free some space, for example **Settings → Cache → Clean the selection**: your collections are not touched. |
 | **Some images are missing from the disk** (Explorer) | Files were moved or deleted outside the application. | **Verify the library**, then follow the suggested actions (section 9). |
 | **This folder cannot hold the library** | Root of a drive, network path, Minecraft folder or application folder. | Choose a folder of your own on a local drive. |

@@ -9,6 +9,7 @@ import { stat } from 'node:fs/promises'
 import {
   type AssetSource,
   GAME_SOURCE_ID,
+  type KeptModLoader,
   MAX_RESOURCE_PACKS,
   MOD_RESOURCE_LOADER_IDS,
   type ModCheck,
@@ -150,7 +151,9 @@ async function resolvePacks(
  * True when a mod the game loads on the client (top-level or nested, not `server`) is, or provides,
  * a module that adds every mod's assets/ to the game's resources (MOD_RESOURCE_LOADER_IDS, D-224).
  */
-function loadsModResources(records: readonly ModRecord[]): boolean {
+function loadsModResources(records: readonly ModRecord[], loader: KeptModLoader): boolean {
+  // D-234: NeoForge itself adds every mod file's assets/ to the game's resources (ResourcePackLoader).
+  if (loader === 'neoforge') return true
   const loaders: ReadonlySet<string> = new Set(MOD_RESOURCE_LOADER_IDS)
   return records.some((record) =>
     clientModContainers(record).some(
@@ -180,9 +183,11 @@ async function resolveMods(
   version: string,
 ): Promise<{ mods: ResolvedMod[]; modChecks: ModChecks; modResourcesLoaded: boolean }> {
   const refs = sortModRefs(input.refs)
+  const loader: KeptModLoader = input.loader ?? 'fabric'
   const entries: ModCheckEntry[] = []
   for (const ref of refs) entries.push({ ref, record: await input.store.get(ref.sha256) })
-  const modChecks = checkMods(entries, input.game)
+  // D-231: the checks of the collection's loader; a mod of the other loader is `wrong-loader`.
+  const modChecks = checkMods(entries, input.game, loader)
   const fail = (problem: EnvironmentProblem, message: string, mod: ModRef | null): never => {
     throw new EnvironmentError(problem, version, message, null, null, { mod, modChecks })
   }
@@ -190,7 +195,14 @@ async function resolveMods(
 
   const unsupported = errors.find((check) => check.code === 'mods-not-supported')
   if (unsupported !== undefined) {
-    fail('mods-not-supported', describeModCheck(unsupported), null)
+    fail('mods-not-supported', describeModCheck(unsupported, loader), null)
+  }
+  // D-228: NeoForge mods launch only with the version's NeoForge agent, whatever the checks said.
+  if (loader === 'neoforge' && input.game.loader?.kind !== 'neoforge') {
+    fail('mods-not-supported', `${version} has no NeoForge agent: NeoForge mods cannot be used with it`, null)
+  }
+  if (loader === 'fabric' && input.game.loader?.kind === 'neoforge') {
+    fail('mods-not-supported', `Fabric mods cannot be used with the NeoForge agent of ${version}`, null)
   }
   const missing = entries.find((entry) => entry.record === null)
   if (missing !== undefined) {
@@ -248,14 +260,21 @@ async function resolveMods(
     const count = errors.length
     // The sentence keeps its full stop at its end, after the count of the other errors; a caller that
     // adds advice after it drops that stop (never ".;", U6B R wording).
-    const sentence = describeModCheck(other).replace(/\.$/, '')
+    const sentence = describeModCheck(other, loader).replace(/\.$/, '')
     fail(
       'mod-checks',
       `${sentence}${count > 1 ? ` (and ${count - 1} other error${count > 2 ? 's' : ''} in the checks of the mods)` : ''}.`,
       refOfCheck(refs, other),
     )
   }
-  return { mods, modChecks, modResourcesLoaded: loadsModResources(mods.map((mod) => mod.record)) }
+  return {
+    mods,
+    modChecks,
+    modResourcesLoaded: loadsModResources(
+      mods.map((mod) => mod.record),
+      loader,
+    ),
+  }
 }
 
 /**
@@ -285,6 +304,8 @@ export async function resolveEnvironment(
     mods: resolved.mods,
     modChecks: resolved.modChecks,
     modResourcesLoaded: resolved.modResourcesLoaded,
+    // D-231: present for NeoForge only, so that a Fabric environment stays the U6B object.
+    ...(mods.loader === 'neoforge' ? { modLoader: 'neoforge' as const } : {}),
   }
 }
 
@@ -301,7 +322,7 @@ export function environmentSources(environment: ResolvedEnvironment): AssetSourc
       name: pack.record.name,
       sha256: pack.record.sha256,
     })),
-    ...modLayerOrder(environment.mods ?? []).map((mod) => ({
+    ...modLayerOrder(environment.mods ?? [], environment.modLoader ?? 'fabric').map((mod) => ({
       id: mod.sourceId,
       kind: 'mod',
       name: mod.record.name,

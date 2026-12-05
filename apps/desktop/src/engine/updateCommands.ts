@@ -9,6 +9,7 @@
 // checked for the version rendered (D-215, D-216).
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
+  collectionModLoader,
   type AssetCategory,
   type CollectionManifest,
   type RenderType,
@@ -192,6 +193,7 @@ async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ op
             version,
             resourcePacks: profile.resourcePacks,
             mods: profile.mods ?? [],
+            modLoader: collectionModLoader(profile),
             memoryMb: gameMemoryMb(settings),
             signal: op.signal,
             onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),
@@ -200,7 +202,8 @@ async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ op
           })
           op.signal.throwIfAborted()
           const env = studio.env(workflowEnv(ctx, op, true))
-          // Wave U6B (D-227): a launch Fabric Loader refused ends with the loader's own sentence.
+          // Wave U6B (D-227): a launch Fabric Loader refused ends with the loader's own sentence; wave U6C
+          // (D-233): FancyModLoader's too. The game of NeoForge mods runs the version's NeoForge agent.
           const preview = await plan.render(game, env, op.signal).catch((error: unknown) => {
             throw refusals.explain(error)
           })

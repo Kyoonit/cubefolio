@@ -8,6 +8,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   type CollectionManifest,
+  collectionModLoader,
   type Fingerprints,
   FingerprintsSchema,
   type History,
@@ -165,6 +166,9 @@ function packsText(packs: readonly { name: string; sha256: string; allowIncompat
  * Wave U6B (D-219, D-223): the mods of `game.environment` must be exactly `profile.mods`, as a set of
  * SHA-256 (Fabric Loader orders them), besides the packs; a collection without mods takes a game without
  * any. The message names the packs and, when either side has mods, the mods of both.
+ *
+ * Wave U6C (D-228, D-231): then the loader (assertLoader): a NeoForge collection's game prepared with
+ * its NeoForge agent and an environment resolved for NeoForge, any other collection's without either.
  */
 export function assertEnvironment(manifest: CollectionManifest, game: GameAccess): void {
   const wanted = manifest.profile.resourcePacks
@@ -184,7 +188,10 @@ export function assertEnvironment(manifest: CollectionManifest, game: GameAccess
             ref.sha256 === given[position]?.sha256 && ref.allowIncompatible === given[position]?.allowIncompatible,
         ) &&
         modSet(givenMods) === modSet(wantedMods)
-  if (same) return
+  if (same) {
+    assertLoader(manifest, game)
+    return
+  }
   const withMods = wantedMods.length > 0 || givenMods.length > 0
   const describe = (packs: Parameters<typeof packsText>[0], mods: readonly { name: string; sha256: string }[]) =>
     withMods ? `${packsText(packs)} and ${modsText(mods)}` : packsText(packs)
@@ -196,6 +203,31 @@ export function assertEnvironment(manifest: CollectionManifest, game: GameAccess
     'invalid-input',
     `the collection "${manifest.id}" renders with ${describe(wanted, wantedMods)} and the game ${game.version} was prepared ` +
       `with ${prepared}: its environment changed, prepare the game again`,
+    [game.version],
+  )
+}
+
+/** The agent families of NeoForge (minecraft/families.ts NEOFORGE_FAMILIES: `neoforge-*`, D-228). */
+const NEOFORGE_FAMILY_PREFIX = 'neoforge-'
+
+/**
+ * Wave U6C (D-228, D-231): the same environment must also run on the collection's loader. The mods of a
+ * NeoForge collection (`profile.modLoader`) need an environment resolved for NeoForge and the version's
+ * NeoForge agent; any other collection (Fabric mods, packs only, the game alone) an environment without
+ * that loader and the version's own agent, so that its images and fingerprints stay those of U6B.
+ */
+function assertLoader(manifest: CollectionManifest, game: GameAccess): void {
+  const hasMods = (manifest.profile.mods?.length ?? 0) > 0
+  const wanted = hasMods ? collectionModLoader(manifest.profile) : null
+  const environmentLoader = (game.environment?.mods?.length ?? 0) > 0 ? (game.environment?.modLoader ?? 'fabric') : null
+  const agentLoader = game.agent.family.startsWith(NEOFORGE_FAMILY_PREFIX) ? 'neoforge' : 'own'
+  if (environmentLoader === wanted && agentLoader === (wanted === 'neoforge' ? 'neoforge' : 'own')) return
+  const name = (loader: string | null) => (loader === 'neoforge' ? 'NeoForge' : loader === 'fabric' ? 'Fabric' : 'no')
+  throw new WorkflowError(
+    'invalid-input',
+    `the collection "${manifest.id}" renders with ${name(wanted)} mods and the game ${game.version} was prepared ` +
+      `with ${name(environmentLoader)} mods and the agent family ${game.agent.family}: prepare the game again` +
+      (wanted === 'neoforge' ? " with the version's NeoForge agent" : " with the version's own agent"),
     [game.version],
   )
 }

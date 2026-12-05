@@ -142,10 +142,12 @@
       "packsNone": "None: the game alone",
       "packsList_one": "{{count, number}} pack: {{names}}",
       "packsList_other": "{{count, number}} packs, top first: {{names}}",
-      "mods": "Fabric mods",
+      "mods": "Mods",
       "modsNone": "None",
-      "modsList_one": "{{count, number}} mod: {{names}}",
-      "modsList_other": "{{count, number}} mods: {{names}}"
+      "modsList_one": "{{count, number}} Fabric mod: {{names}}",
+      "modsList_other": "{{count, number}} Fabric mods: {{names}}",
+      "modsListNeoforge_one": "{{count, number}} NeoForge mod: {{names}}",
+      "modsListNeoforge_other": "{{count, number}} NeoForge mods: {{names}}"
     },
     "history": {
       "title": "History",
@@ -276,7 +278,9 @@
     "packs_one": "The game loads {{count, number}} resource pack: {{names}}",
     "packs_other": "The game loads {{count, number}} resource packs, top first: {{names}}",
     "mods_one": "The game starts with {{count, number}} Fabric mod, which runs its own code on this computer: {{names}}",
-    "mods_other": "The game starts with {{count, number}} Fabric mods, which run their own code on this computer: {{names}}"
+    "mods_other": "The game starts with {{count, number}} Fabric mods, which run their own code on this computer: {{names}}",
+    "modsNeoforge_one": "The game starts with NeoForge and {{count, number}} NeoForge mod, which runs its own code on this computer: {{names}}",
+    "modsNeoforge_other": "The game starts with NeoForge and {{count, number}} NeoForge mods, which run their own code on this computer: {{names}}"
   },
   "unavailable": {
     "running": "An operation is running on this collection.",

@@ -5,14 +5,22 @@
 // (workflows may not read minecraft/, docs/ARCHITECTURE.md 3.2). Nothing personal is left: the data
 // folder is written `<data>`, the user's home `~`, and the text is bounded to the contract's limit.
 // Nothing is written.
+//
+// Wave U6C (D-231): the loader of the collection's mods named (NeoForge and its version for NeoForge
+// mods), each NeoForge mod with its language loader, entries, dependencies and Jar-in-Jar jars, the check
+// sentences of that loader, and the log tail filtered by the caller with that loader's reader.
 import {
+  type AgentLoader,
   type EnvironmentDiagnostics,
   EnvironmentDiagnosticsSchema,
   type EnvironmentView,
+  type FabricModMetadata,
   MOD_DEPENDENCY_KINDS,
-  type ModRecord,
+  type NeoForgeModMetadata,
+  type NeoForgeModRecord,
 } from '@mas/contracts'
 import { describeModCheck } from '../environments/modChecks.ts'
+import { shownRange } from '../environments/neoforgeChecks.ts'
 import { type EnvironmentAccess, environmentView } from './environment.ts'
 import type { LibraryRef } from './types.ts'
 
@@ -53,7 +61,7 @@ export function anonymizePaths(
 }
 
 /** The dependency lines of a fabric.mod.json, one per kind that names an id. */
-function dependencyLines(metadata: ModRecord['fabric']): string[] {
+function dependencyLines(metadata: FabricModMetadata): string[] {
   return MOD_DEPENDENCY_KINDS.flatMap((kind) => {
     const entries = Object.entries(metadata[kind])
     if (entries.length === 0) return []
@@ -62,9 +70,57 @@ function dependencyLines(metadata: ModRecord['fabric']): string[] {
   })
 }
 
+/**
+ * The lines of a neoforge.mods.toml (wave U6C, D-230): each `[[mods]]` entry after the first (the first
+ * names the jar), then its dependencies, one line per entry: `<id> <type> <range>`, the ordering and the
+ * side when they are not the defaults (NONE, BOTH).
+ */
+function neoforgeEntryLines(metadata: NeoForgeModMetadata, indent: string): string[] {
+  const lines: string[] = []
+  metadata.mods.forEach((entry, position) => {
+    if (position > 0) lines.push(`${indent}also: ${entry.modId} ${entry.version}`)
+    if (entry.dependencies.length === 0) return
+    const items = entry.dependencies.map(
+      (dependency) =>
+        `${dependency.modId} ${dependency.type} ${shownRange(dependency.versionRange)}` +
+        (dependency.ordering === 'NONE' ? '' : `, ordering ${dependency.ordering}`) +
+        (dependency.side === 'BOTH' ? '' : `, side ${dependency.side}`),
+    )
+    lines.push(`${indent}dependencies of ${entry.modId}: ${items.join('; ')}`)
+  })
+  return lines
+}
+
+/** A NeoForge mod (wave U6C): its language loader, license, mixins, every entry and nested jar. */
+function neoforgeModLines(record: NeoForgeModRecord): string[] {
+  const { neoforge } = record
+  const first = neoforge.mods[0] as NeoForgeModMetadata['mods'][number]
+  const lines = [
+    `- ${record.name} (${first.modId} ${first.version}), file ${record.fileName}, NeoForge`,
+    `  SHA-256: ${record.sha256}`,
+    `  Language loader: ${neoforge.modLoader} ${shownRange(neoforge.loaderVersion)}; license: ${neoforge.license ?? 'none'}; approved: ${record.approvedAt ?? 'not yet'}`,
+    `  Classes: ${record.classVersion === null ? 'none' : `Java ${record.classVersion.java} (class file ${record.classVersion.classMajor})`}`,
+    `  Mixin configurations: ${neoforge.mixins}; access transformers: ${neoforge.accessTransformers}`,
+    ...neoforgeEntryLines(neoforge, '  '),
+  ]
+  if (record.assetNamespaces.length > 0) lines.push(`  assets: ${record.assetNamespaces.join(', ')}`)
+  for (const nested of record.nested) {
+    const meta = nested.neoforge ?? null
+    const what = meta === null ? 'library' : `${meta.mods.map((entry) => `${entry.modId} ${entry.version}`).join(', ')}`
+    const jarJar =
+      nested.jarJar === undefined
+        ? ''
+        : `, Jar-in-Jar ${nested.jarJar.group}:${nested.jarJar.artifact} ${nested.jarJar.version} in ${shownRange(nested.jarJar.range)}`
+    lines.push(`  nested: ${nested.path.join(' › ')}: ${what}${jarJar}, SHA-256 ${nested.sha256}`)
+    if (meta !== null) lines.push(...neoforgeEntryLines(meta, '    '))
+  }
+  return lines
+}
+
 function modLines(mod: EnvironmentView['mods'][number]): string[] {
   const { ref, record } = mod
   if (record === null) return [`- ${ref.name}: no longer kept`, `  SHA-256: ${ref.sha256}`]
+  if (record.loader === 'neoforge') return neoforgeModLines(record)
   const fabric = record.fabric
   const lines = [
     `- ${record.name} (${fabric.id} ${fabric.version}), file ${record.fileName}`,
@@ -83,11 +139,18 @@ function modLines(mod: EnvironmentView['mods'][number]): string[] {
   return lines
 }
 
+/** How the report names each loader (the Ornithe families' loader by its id, as in U6B). */
+const LOADER_NAMES: Readonly<Record<AgentLoader, string>> = {
+  fabric: 'Fabric Loader',
+  ornithe: 'ornithe',
+  neoforge: 'NeoForge',
+}
+
 function loaderLine(view: EnvironmentView): string {
   const { modSupport } = view
   if (modSupport.family === null) return 'Loader: none (no capture agent for this version: mods are not supported)'
   if (modSupport.loader === null) return 'Loader: none (mods are not supported)'
-  const name = modSupport.loader.kind === 'fabric' ? 'Fabric Loader' : modSupport.loader.kind
+  const name = LOADER_NAMES[modSupport.loader.kind]
   return `Loader: ${name} ${modSupport.loader.version}${modSupport.supported ? '' : ' (mods are not supported)'}`
 }
 
@@ -127,7 +190,10 @@ export function diagnosticsText(view: EnvironmentView, logFolder: string | null,
     '',
     `Checks: ${view.modChecks.checks.length === 0 ? 'none' : view.modChecks.launchable ? 'a generation may launch the game' : `a generation is refused (${errors} error${errors === 1 ? '' : 's'})`}`,
   )
-  for (const check of view.modChecks.checks) lines.push(`- [${check.level}] ${check.code}: ${describeModCheck(check)}`)
+  const loader = view.modSupport.modLoader
+  for (const check of view.modChecks.checks) {
+    lines.push(`- [${check.level}] ${check.code}: ${describeModCheck(check, loader)}`)
+  }
   lines.push(
     '',
     `Instance: ${view.instance === null ? 'never prepared' : `${view.instance.id}, ${view.instance.bytes} bytes`}`,
@@ -137,7 +203,8 @@ export function diagnosticsText(view: EnvironmentView, logFolder: string | null,
   if (logTail === null || logTail.trim() === '') {
     lines.push('Game log: nothing to show')
   } else {
-    lines.push('Game log (last lines of logs/latest.log about Fabric, Mixin and errors):', logTail.replace(/\s+$/, ''))
+    const about = loader === 'neoforge' ? 'NeoForge, FancyModLoader, Mixin and errors' : 'Fabric, Mixin and errors'
+    lines.push(`Game log (last lines of logs/latest.log about ${about}):`, logTail.replace(/\s+$/, ''))
   }
   return `${lines.join('\n')}\n`
 }
@@ -171,7 +238,8 @@ export async function environmentDiagnostics(
 ): Promise<EnvironmentDiagnostics> {
   const view = await environmentView(library, request.collectionId, access)
   const logFolder = access.logFolder ?? null
-  const tail = access.logTail === undefined ? null : await access.logTail()
+  // Wave U6C: the caller filters the log with its loader's reader (fabricLogTail, neoforgeLogTail).
+  const tail = access.logTail === undefined ? null : await access.logTail(view.modSupport.modLoader)
   const text = diagnosticsText(view, logFolder, tail === null ? null : logEnd(tail, DIAGNOSTICS_LOG_MAX_CHARS))
   const folders = { dataDir: access.dataDir, homeDir: access.homeDir }
   return EnvironmentDiagnosticsSchema.parse({

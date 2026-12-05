@@ -13,7 +13,8 @@ rendered: a version without an agent is refused before any download (invariant I
 
 Last updated: 5 December 2026 (wave U5A: every family from 1.8 to 1.21.11, 5.7; wave U5B: 1.0 to
 1.7.10 and the engine before 1.8, 5.8; wave U6A: resource packs per version, 5.9, not yet tried
-with the real game on every era; wave U6B: Fabric mods on the Fabric families, section 2).
+with the real game on every era; wave U6B: Fabric mods on the Fabric families, section 2; wave U6C:
+NeoForge mods on eleven versions from 1.20.6, section 2).
 
 ## 1. General rule
 
@@ -50,12 +51,45 @@ family is a Fabric one: the rows "Fabric" above, Minecraft 1.15 and later. The O
 (1.0 to 1.14.4) start Fabric Loader on Ornithe's own intermediary names, which Fabric mods do not
 use: those versions take no mod, and the Environment screen says so. Every Fabric family runs
 Fabric Loader 0.20.1, the version the checks of the mods compare with; the Java a mod's classes
-need is checked against the Java of the version (this table's column). NeoForge and Forge mods are
-refused at import until wave U6C.
+need is checked against the Java of the version (this table's column). Forge mods are refused at
+import (D-229).
 Tried with the real game (5 December 2026): Minecraft 1.21.4 (`fabric-1.21.2-1.21.4`) only, with
 test mods built for the wave (no third-party mod, no Fabric API): a generation with mods, refusals
 before launch, and two launches Fabric Loader refused; 1.12.2 refused `mods-not-supported`. The other
 Fabric families are covered by the same code and its tests, not by a real trial with mods.
+
+**NeoForge mods (wave U6C, D-228 to D-234).** A collection takes NeoForge mods only on a version that
+has a NeoForge agent: eleven versions, each with one pinned stable NeoForge release (the latest
+published by 2 December 2026). A collection's mods are all of one loader: a version listed here takes
+Fabric mods or NeoForge mods, never both in one collection.
+
+| Minecraft | NeoForge | FancyModLoader | Java | NeoForge family (shares the code of) |
+|---|---|---|---|---|
+| 1.20.6 | 20.6.144 | 3.0.45 | 21 | `neoforge-1.20.5-1.21.1` (`fabric-1.20.5-1.21.1`) |
+| 1.21 | 21.0.167 | 4.0.23 | 21 | `neoforge-1.20.5-1.21.1` |
+| 1.21.1 | 21.1.268 | 4.0.45 | 21 | `neoforge-1.20.5-1.21.1` |
+| 1.21.3 | 21.3.100 | 5.0.8 | 21 | `neoforge-1.21.2-1.21.4` (`fabric-1.21.2-1.21.4`) |
+| 1.21.4 | 21.4.161 | 6.0.18 | 21 | `neoforge-1.21.2-1.21.4` |
+| 1.21.5 | 21.5.101 | 7.0.13 | 21 | `neoforge-1.21.5-1.21.11` (`fabric-1.21.5-1.21.11`) |
+| 1.21.8 | 21.8.57 | 9.0.18 | 21 | `neoforge-1.21.5-1.21.11` |
+| 1.21.10 | 21.10.64 | 10.0.32 | 21 | `neoforge-1.21.5-1.21.11` |
+| 1.21.11 | 21.11.48 | 10.0.36 | 21 | `neoforge-1.21.5-1.21.11` |
+| 26.2 | 26.2.0.95 | 11.0.16 | 25 | `neoforge-26` (`fabric-26`) |
+| 26.3 | 26.3.0.119 | 12.0.17 | 25 | `neoforge-26` |
+
+No NeoForge: every version before 1.20.5 (NeoForge runs those games in other names than Mojang's,
+which the agents are written in), the versions NeoForge has only beta releases for (1.20.5, 1.21.2,
+1.21.6, 1.21.7, 1.21.9), 26.1.x (no Cubefolio agent) and the 26.4 snapshots (no NeoForge release).
+Each NeoForge agent shares the render code and the render revision of the Fabric agent of the same
+version; the NeoForge-only difference is one mixin of 1.20.6 to 1.21.4 (`ChristmasChestMixin`,
+D-228). Tried: a development launch of each of the eleven agents up to the title screen with no mixin
+error (5 December 2026); the real NeoForge installation of 1.21.1 and 1.21.11 (D-233); test mods on
+NeoForge 21.1.268 and 26.3.0.119 in development launches (D-231, D-234); then, on 5 December 2026,
+a real capture of every one of the eleven versions through `mas update preview` with a test mod of
+the wave's own source (its texture and item drawn), after NeoForge was installed from the real hosts
+(D-233). On NeoForge, 11 to 24 images per version differ from the vanilla collection (tilted faces,
+and the blaze on 1.21.8 to 1.21.11): NeoForge's own render (D-234). In the application, 1.21.1 with a
+NeoForge mod generated 2,541 new images, 17 failed, as with `mas`.
 
 ## 3. Agent families
 
@@ -78,6 +112,10 @@ builds a family confirms or moves them, and corrects this table.
 | `fabric-1.21.2-1.21.4` | 1.21.2 – 1.21.4 | Entity render states, item model definitions (1.21.4) | 3 | U5A | Agent 0.5.0: the three releases declared, render revision 1 (copied from `fabric-1.21.5-1.21.11`, D-180; 5.7) |
 | `fabric-1.21.5-1.21.11` | 1.21.5 – 1.21.11 | GPU abstraction, deferred UI (1.21.6) | 2 | 05, U5A | Agent 0.5.0: complete generation on exact 1.21.11 (wave 05, 5.5); wave U5A: the seven releases declared, render revision 2 (5.7) |
 | `fabric-26` | 26.1 and later | Unobfuscated game, Vulkan | **1** | 01, 02, 03, 04, 05, U4 | Prototype proved on 26.3 and 26.4-pre-2 (wave 01); agent 0.2.0: real session up to `ready` on 26.3 (wave 02); agent 0.3.0: icons and block views, complete generation on 26.3 (wave 03); agent 0.4.0: entity portraits under four cameras, complete generation on 26.3 (wave 04, 5.4); agent 0.5.0: 26.2 and 26.3 proved, one jar per version (wave 05, 5.5); 26.1.2 not supported; wave U4: eleven 26.4 snapshots proved and declared, variants `mc263`, `mc264s2` and `mc264`, render revision 2 (5.6) |
+| `neoforge-1.20.5-1.21.1` | 1.20.6, 1.21, 1.21.1 | NeoForge loader entry (only for NeoForge mods, D-228) | — | U6C | Agent 0.1.0 (ModDevGradle 2.0.149), the code of `fabric-1.20.5-1.21.1`, render revision 0; development launch to the title screen, then a real capture of each version (5 December 2026, D-228) |
+| `neoforge-1.21.2-1.21.4` | 1.21.3, 1.21.4 | NeoForge loader entry | — | U6C | Agent 0.1.0, the code of `fabric-1.21.2-1.21.4`, render revision 1; development launch and a real capture of each version |
+| `neoforge-1.21.5-1.21.11` | 1.21.5, 1.21.8, 1.21.10, 1.21.11 | NeoForge loader entry | — | U6C | Agent 0.1.0, the code of `fabric-1.21.5-1.21.11`, render revision 2; development launch and a real capture of each version |
+| `neoforge-26` | 26.2, 26.3 | NeoForge loader entry | — | U6C | Agent 0.1.0, the code of `fabric-26`, render revision 2; development launch and a real capture of each version |
 
 **Rank 1**: the two reference families, required to validate waves 01, 03 and 04.
 **Rank 2**: required to validate wave 05 (versions 1.12.2, 1.16.5, 1.20.1, 1.21.11). Wave 05 also

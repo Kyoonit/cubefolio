@@ -35,9 +35,10 @@ suffix:
 | Mojang | `piston-meta.mojang.com`, `piston-data.mojang.com`, `launchermeta.mojang.com`, `launcher.mojang.com`, `libraries.minecraft.net`, `resources.download.minecraft.net` |
 | Fabric | `meta.fabricmc.net`, `maven.fabricmc.net` |
 | Ornithe (loader for 1.8, chosen in wave 01) | `meta.ornithemc.net`, `maven.ornithemc.net` |
+| NeoForge (loader for NeoForge mods, wave U6C, D-233) | `maven.neoforged.net` |
 
-These ten hosts and no others (D-37): they are exactly the ones that real installations of 26.3 and
-1.8 contact. A new host (another loader, another repository) is added only through a reviewed change
+These eleven hosts and no others (D-37): the first ten are exactly the ones that real installations
+of 26.3 and 1.8 contact, and `maven.neoforged.net` is the one host a real NeoForge installation adds. A new host (another loader, another repository) is added only through a reviewed change
 to `officialHosts.ts`, never at run time.
 
 **Rules applied to every request** (`assertOfficialUrl`):

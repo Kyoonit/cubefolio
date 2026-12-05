@@ -2,6 +2,8 @@
 // Fabric Loader and its Java, or why it takes none), the set of mods of the collection with their checks,
 // the mods kept, and their import by the button or by dropping .jar files on the part. The list is edited
 // here and saved by the screen's confirmation, which also gives the warning before a mod's first launch.
+// Wave U6C (D-228, D-231): the loaders the version offers (Fabric Loader and/or NeoForge) and the loader of
+// the list, one per collection; a kept mod of the other loader says so beside its Add button.
 import {
   type EnvironmentLock,
   type EnvironmentView,
@@ -24,9 +26,15 @@ import { KeptMods, ModList } from './ModList.tsx'
 import {
   availableModsOf,
   type EnvironmentMod,
+  keptModAddable,
+  keptModNote,
+  listLoader,
   modAddBlock,
   modSaveProblems,
   modSupportLines,
+  type SupportLines,
+  takesMods,
+  type ImportOutcome,
   unapprovedMods,
 } from './modsLogic.ts'
 import './environment.css'
@@ -51,27 +59,66 @@ export interface ModsSectionProps {
   readonly onAdd: (record: ModRecord) => void
   readonly onUndo: () => void
   readonly onSave: () => void
-  /** An import ended: the screen reads the environment again, and answers whether the mods were added. */
-  readonly onImported: (result: ModImport) => boolean
+  /** An import ended: the screen reads the environment again, and answers what it added to the list. */
+  readonly onImported: (result: ModImport) => ImportOutcome
   /** The path of a dropped file (tests and specimens); the preload bridge by default. */
   readonly pathOf?: (file: File) => string
   /** The refusal of a save asked from this part; null when none. */
   readonly saveError?: ReactNode
 }
 
+/**
+ * Wave U6C (D-228, D-231): the loaders a version launches mods with (Fabric Loader and/or NeoForge, each
+ * with its version and agent family), the loader of the list, and the Java.
+ */
+export function ModSupportList({ lines }: { readonly lines: SupportLines }) {
+  const { t } = useTranslation('environment')
+  return (
+    <PropertyList
+      items={[
+        {
+          id: 'loaders',
+          label: t('mods.support.loadersLabel'),
+          value: (
+            <span className="mas-env-lines">
+              {lines.loaders.map((offer) => (
+                <span key={offer.key} data-mod-loader-offer="">
+                  {envText(t, offer)}
+                </span>
+              ))}
+            </span>
+          ),
+        },
+        {
+          id: 'modLoader',
+          label: t('mods.support.modLoaderLabel'),
+          value: lines.modLoader === null ? '' : envText(t, lines.modLoader),
+        },
+        {
+          id: 'java',
+          label: t('mods.support.javaLabel'),
+          value: lines.java === null ? '' : envText(t, lines.java),
+        },
+      ]}
+    />
+  )
+}
+
 export function ModsSection(props: ModsSectionProps) {
   const { view, mods, changed, lock, checks, blockedByPacks, onRemove, onAdd, onUndo, onSave, onImported } = props
   const { t } = useTranslation('environment')
   const importer = useModImport(onImported)
-  const support = modSupportLines(view)
-  const supported = view.modSupport.supported
+  const support = modSupportLines(view, mods)
+  // Wave U6C: the version launches mods with at least one loader (Fabric Loader, NeoForge).
+  const supported = takesMods(view)
   const problems = modSaveProblems(view, mods)
   const available = availableModsOf(view, mods)
   const block = modAddBlock(view, mods, lock)
   const waiting = unapprovedMods(view.mods)
+  const loader = listLoader(view, mods)
 
   if (!supported && mods.length === 0 && !changed) {
-    // A version without Fabric Loader: why, and nothing else to offer.
+    // A version without a mod loader: why, and nothing else to offer.
     return (
       <Section heading={t('mods.title')} sub={t('mods.sub')}>
         <Banner tone="info" heading={t('mods.support.title')}>
@@ -89,23 +136,7 @@ export function ModsSection(props: ModsSectionProps) {
         {...(props.pathOf === undefined ? {} : { pathOf: props.pathOf })}
       >
         {support.reason === null ? (
-          <PropertyList
-            items={[
-              {
-                id: 'loader',
-                label: t('mods.support.loaderLabel'),
-                value: support.loader === null ? '' : envText(t, support.loader),
-              },
-              {
-                id: 'java',
-                label: t('mods.support.javaLabel'),
-                value: support.java === null ? '' : envText(t, support.java),
-              },
-              ...(view.modSupport.family === null
-                ? []
-                : [{ id: 'family', label: t('mods.support.familyLabel'), value: view.modSupport.family, mono: true }]),
-            ]}
-          />
+          <ModSupportList lines={support} />
         ) : (
           <Banner tone="warning" heading={t('mods.support.title')}>
             <p>{envText(t, support.reason)}</p>
@@ -162,6 +193,7 @@ export function ModsSection(props: ModsSectionProps) {
         {mods.length === 0 && !changed ? null : (
           <ModChecks
             view={view}
+            loader={loader}
             checks={checks.value}
             draft={changed}
             checking={checks.checking}
@@ -176,7 +208,15 @@ export function ModsSection(props: ModsSectionProps) {
             {available.length === 0 ? (
               <p className="mas-page__muted">{t('mods.kept.empty')}</p>
             ) : (
-              <KeptMods mods={available} version={view.minecraftVersion} block={block} max={MAX_MODS} onAdd={onAdd} />
+              <KeptMods
+                mods={available}
+                version={view.minecraftVersion}
+                block={block}
+                max={MAX_MODS}
+                onAdd={onAdd}
+                noteOf={(record) => keptModNote(view, mods, record)}
+                addable={(record) => keptModAddable(view, record)}
+              />
             )}
             <ModImportPanel importer={importer} />
           </>

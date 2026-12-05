@@ -16,9 +16,14 @@ import {
   watchCheckOutput,
   watchLibrary,
 } from '@mas/core'
-import { agentFor, type EngineServices } from './backend.ts'
+import { agentFor, type EngineServices, neoforgeAgentFor } from './backend.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { openReadyLibrary } from './libraryAccess.ts'
+
+/** Wave U6C: what a NeoForge agent jar that cannot be used means, for the engine's log (the CLI keeps its own copy). */
+export function neoforgeAgentWarning(version: string, problem: string): string {
+  return `the NeoForge agent of Minecraft ${version} cannot be used, so NeoForge mods cannot be rendered on it: ${problem}`
+}
 
 /**
  * The releases and snapshots of the catalog and every version an agent is built for, newest first.
@@ -45,6 +50,12 @@ export async function versionsList(
     const family = agent?.family ?? expectedFamily(version.id, snapshot)
     const problem = agent === null ? null : await services.agents.problemOf(version.id)
     const support = supportOf({ entry: agent, problem, family })
+    // Wave U6C (D-228): the version's NeoForge agent jar is checked too (missing, modified); the row has
+    // no NeoForge field (VersionsList), so its problem is told as a warning, the vanilla row unchanged.
+    if (neoforgeAgentFor(services.agents, version.id) !== null) {
+      const neoforgeProblem = await services.agents.problemOf(version.id, 'neoforge')
+      if (neoforgeProblem !== null) warn(neoforgeAgentWarning(version.id, neoforgeProblem))
+    }
     const previous = series.previousOf(version.id)
     versions.push({
       id: version.id,

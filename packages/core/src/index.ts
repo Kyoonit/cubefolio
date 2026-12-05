@@ -32,6 +32,8 @@ export * from './minecraft/versionAssets.ts'
 export * from './minecraft/versionSetup.ts'
 export * from './minecraft/cache.ts'
 export * from './minecraft/fabricLog.ts'
+export * from './minecraft/neoforgeLog.ts'
+export * from './minecraft/neoforgeInstaller.ts'
 
 export * from './imaging/index.ts'
 
@@ -97,6 +99,9 @@ export * from './environments/modStore.ts'
 export * from './environments/modChecks.ts'
 export * from './environments/modLayers.ts'
 export * from './environments/displayText.ts'
+export * from './environments/neoforgeModsToml.ts'
+export * from './environments/mavenVersions.ts'
+export * from './environments/neoforgeChecks.ts'
 
 export * from './diff/controlSample.ts'
 export * from './diff/updatePlanner.ts'

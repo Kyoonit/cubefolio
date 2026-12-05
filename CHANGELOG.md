@@ -69,14 +69,36 @@ project's archived private repository.
   its effect on the images and a solution. A mod runs only after you accept it, behind a warning
   that it runs its own code with your rights and that the separate game folder is not a sandbox.
   The page also gives the class of each element (in the files, registered, generated, depending on
-  the environment, not renderable), a **Copy diagnostics** text and the game's logs. NeoForge and
-  Forge mods are recognised and refused for now. A collection with mods is written in format 1.2,
+  the environment, not renderable), a **Copy diagnostics** text and the game's logs. Forge mods are
+  recognised and refused. A collection with mods is written in format 1.2,
   which earlier versions of Cubefolio refuse to change; one without mods keeps its files as they
   were. The SDK (1.3.0) knows the source kind `mod`.
   `mas mods list|import` and `mas environment set --mod`, `checks`, `elements` and `diagnostics` do
   the same from the command line. A launch Fabric Loader refuses ends within seconds with the
   loader's own sentence; every Fabric launch now sets `fabric.noGui`, which changes nothing for a
   launch that works.
+- **Render with NeoForge mods.** On eleven versions (1.20.6, 1.21, 1.21.1, 1.21.3, 1.21.4, 1.21.5,
+  1.21.8, 1.21.10, 1.21.11, 26.2, 26.3), the **Environment** page takes NeoForge mods: one loader
+  per collection, chosen by the mods it holds. Cubefolio installs the pinned NeoForge release itself
+  from NeoForge's official Maven (with the game already installed, from about 5 s and 55 MB on 26.x to
+  45 s and 115 MB on the oldest),
+  running only the installer tools it knows, and four new capture agent families draw the game with
+  it. Each jar is read as untrusted input (`neoforge.mods.toml`, Jar-in-Jar) and the list is checked
+  with NeoForge's own rules before any launch (dependencies and their Maven ranges, Minecraft,
+  NeoForge, language loader and Java versions, incompatible and discouraged mods, ordering cycles).
+  Every mod's files take part in the images in FancyModLoader's load order, without any resource
+  loader mod; the packs stay above the mods. A Forge jar is refused, and so is a jar made for two
+  loaders. A collection with NeoForge mods is written in format 1.3 (`profile.modLoader`); the others
+  keep their files as they were. Renderer replacements Xenon and Celeritas join the refused list.
+  A launch NeoForge refuses ends within seconds with FancyModLoader's own sentence. `mas mods`,
+  `mas environment set|show|checks|diagnostics` and `mas update preview` do the same from the command line;
+  `mas versions list` names the versions that take NeoForge mods (in its text only, not in `--json`).
+  On NeoForge some of the game's own images differ from vanilla (11 to 24 per version: tilted
+  faces lit by their true normal, and the blaze on 1.21.8 to 1.21.11), as NeoForge itself draws them,
+  so moving a collection to or from NeoForge mods changes them. Each of the eleven versions was
+  captured with the real game, and 1.21.1 in the application. A vanilla collection, one with resource
+  packs and one with Fabric mods, updated again after the wave, kept their images and fingerprints byte for byte; the other
+  differing files are those the run itself writes.
 
 ### Changed
 

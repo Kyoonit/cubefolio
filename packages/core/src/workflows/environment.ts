@@ -11,8 +11,14 @@
 // collection's mods with their namespaces and their elements by class, the mods kept, and the checks
 // of the saved list; a change may carry the mods (a set), approves the new ones after the warning of
 // their first launch and writes collection.json 1.2. A change of the packs alone writes as in U6A.
+//
+// Wave U6C (D-228, D-231): the mods of a collection run on one loader, `collectionModLoader(profile)`.
+// The view describes the version's agent of that loader and lists every loader the version offers; the
+// checks are that loader's; a change computes the loader from the records of the new list (all NeoForge:
+// `neoforge`, collection.json 1.3; all Fabric: none, 1.2), and refuses a list of both (`wrong-loader`).
 import { readFile, stat } from 'node:fs/promises'
 import {
+  type AgentLoader,
   type AssetIndex,
   type AssetRecord,
   type AssetSource,
@@ -20,16 +26,20 @@ import {
   AssetSourcesViewSchema,
   type CollectionKind,
   type CollectionManifest,
+  collectionModLoader,
+  type CollectionProfile,
   type EnvironmentLock,
   type EnvironmentOverrides,
   EnvironmentOverridesSchema,
   type EnvironmentView,
   EnvironmentViewSchema,
   GAME_SOURCE_ID,
+  type KeptModLoader,
   LIBRARY_DIR,
   metadataFilePath,
   type ModChecks,
   ModChecksSchema,
+  modIdOf,
   ModListSchema,
   type ModRecord,
   type ModRef,
@@ -45,7 +55,7 @@ import {
 import { z } from 'zod'
 import { packCompatibility } from '../environments/compatibility.ts'
 import { EnvironmentError, resolveEnvironment } from '../environments/environment.ts'
-import { checkMods, describeModCheck, type ModCheckEntry } from '../environments/modChecks.ts'
+import { agentModIdOf, checkMods, describeModCheck, type ModCheckEntry } from '../environments/modChecks.ts'
 import { isTexturePackEra, packLimitFor, versionPackFormat } from '../environments/packFormats.ts'
 import type { ModGame, ModStore, PackStore } from '../environments/types.ts'
 import { compareImages } from '../imaging/compare.ts'
@@ -76,10 +86,15 @@ export interface EnvironmentAccess {
    * The instance of the environment of these packs (top first) and mods (a set; [] for a packs-only
    * environment, whose instance keeps its U6A name) and its disk use, null when never prepared.
    * Absent: null. Workflows may not read minecraft/ (docs/ARCHITECTURE.md, 3.2): the caller names the
-   * folder (`instanceFolderName`) and measures it.
+   * folder (`instanceFolderName`) and measures it. Wave U6C: `loader`, the collection's mod loader
+   * (collectionModLoader): a NeoForge instance is the one of the version's NeoForge agent family.
    */
   readonly instance?:
-    | ((resourcePacks: readonly ResourcePackRef[], mods: readonly ModRef[]) => Promise<EnvironmentInstance | null>)
+    | ((
+        resourcePacks: readonly ResourcePackRef[],
+        mods: readonly ModRef[],
+        loader: KeptModLoader,
+      ) => Promise<EnvironmentInstance | null>)
     | undefined
   /** Collections that could not be read while looking for a vanilla image are logged here. */
   readonly logger?: Logger | undefined
@@ -91,15 +106,22 @@ export interface EnvironmentAccess {
    */
   readonly modGame: ModGame | null
   /**
+   * Wave U6C (D-228): what the version's NeoForge agent gives NeoForge mods (modGameOf of its entry in
+   * agents.json, `agents.agentsOf(version)`); null or absent when the version has no NeoForge agent.
+   */
+  readonly neoforgeModGame?: ModGame | null | undefined
+  /**
    * Wave U6B (D-227), for the diagnostics: the `logs/` folder of the environment's instance, null
-   * before its first launch (absent: null).
+   * before its first launch (absent: null). Wave U6C: the instance of the collection's loader.
    */
   readonly logFolder?: string | null | undefined
   /**
    * Wave U6B (D-227): the tail of the instance's `logs/latest.log`, already filtered and bounded by the
-   * caller (minecraft/fabricLog.ts fabricLogTail); null when there is no log. Absent: no log.
+   * caller; null when there is no log. Absent: no log. Wave U6C: `loader`, the collection's mod loader,
+   * says which filter: minecraft/fabricLog.ts fabricLogTail for `fabric`, minecraft/neoforgeLog.ts
+   * neoforgeLogTail for `neoforge`.
    */
-  readonly logTail?: (() => Promise<string | null>) | undefined
+  readonly logTail?: ((loader: KeptModLoader) => Promise<string | null>) | undefined
   /** Wave U6B (D-227): the engine data folder, written `<data>` in the diagnostics. */
   readonly dataDir?: string | undefined
   /** Wave U6B (D-227): the user's home folder, written `~` in the diagnostics. */
@@ -210,20 +232,119 @@ function conflictsOf(index: AssetIndex | null, graph: ResourceGraph | null): Env
 
 // ---- Mods (wave U6B) ------------------------------------------------------------------------------------
 
-/** What the version gives mods (D-219): supported when its agent family runs Fabric Loader. */
-function modSupportOf(game: ModGame | null): ModSupport {
-  if (game === null) return { supported: false, family: null, loader: null, java: null }
+/** What ModGame needs of an agent entry of agents/dist/agents.json. */
+export interface ModGameAgent {
+  readonly family: string
+  readonly loader: { readonly kind: AgentLoader; readonly version: string }
+}
+
+/**
+ * What the game of `version` gives mods with this agent (D-222; wave U6C, D-228): its family, its loader
+ * (Fabric Loader, Ornithe, or NeoForge), the major of the version's Java runtime (null while the version
+ * file is not installed) and the agent's own mod id (it is in mods/ next to the user's mods). Null without
+ * agent, or for a family Cubefolio has no capture agent of (agentModIdOf throws): such a version takes no
+ * mod. `fmlVersion`, for a NeoForge agent, the FancyModLoader version when the caller read it from the
+ * installed profile; absent, the checks take the one of the pinned NeoForge release (neoforgeChecks.ts).
+ * Shared by the engine and the command line (each built its own copy in U6B).
+ */
+export function modGameOf(
+  version: string,
+  agent: ModGameAgent | null,
+  javaMajor: number | null,
+  fmlVersion?: string | null,
+): ModGame | null {
+  if (agent === null) return null
+  let agentModId: string
+  try {
+    agentModId = agentModIdOf(agent.family)
+  } catch {
+    return null
+  }
   return {
-    supported: game.loader?.kind === 'fabric',
+    version,
+    family: agent.family,
+    loader: { kind: agent.loader.kind, version: agent.loader.version },
+    javaMajor,
+    agentModId,
+    ...(agent.loader.kind === 'neoforge' && fmlVersion !== undefined && fmlVersion !== null ? { fmlVersion } : {}),
+  }
+}
+
+/** The game of a version that takes no mod (no agent): the checks say `mods-not-supported` (D-222). */
+export function noModGame(version: string): ModGame {
+  return { version, family: null, loader: null, javaMajor: null, agentModId: null }
+}
+
+/**
+ * The argument of prepareVersion (`{ loader }`) and of `agents.choose(version, loader)` for a
+ * collection (wave U6C, D-228): `neoforge` when its mods are NeoForge mods, so the game is prepared
+ * with the version's NeoForge agent; undefined otherwise (no mod, Fabric mods: the version's own agent,
+ * as before).
+ */
+export function collectionAgentLoader(profile: Pick<CollectionProfile, 'mods' | 'modLoader'>): 'neoforge' | undefined {
+  return (profile.mods?.length ?? 0) > 0 && collectionModLoader(profile) === 'neoforge' ? 'neoforge' : undefined
+}
+
+/** The ModGame of the version's agent of `loader`: the NeoForge agent's, or the version's own (Fabric). */
+export function modGameFor(
+  access: Pick<EnvironmentAccess, 'modGame' | 'neoforgeModGame'>,
+  loader: KeptModLoader,
+): ModGame | null {
+  return loader === 'neoforge' ? (access.neoforgeModGame ?? null) : access.modGame
+}
+
+/**
+ * The loader of a list of mods from their records (D-231): `fabric` or `neoforge` when every record kept
+ * is of that loader, `mixed` when both are there, null when no record is kept (none, or all missing).
+ */
+export function modLoaderOfRecords(records: readonly (ModRecord | null)[]): KeptModLoader | 'mixed' | null {
+  const loaders = new Set(records.flatMap((record) => (record === null ? [] : [record.loader])))
+  if (loaders.size > 1) return 'mixed'
+  return [...loaders][0] ?? null
+}
+
+/**
+ * What the version gives the collection's mods (D-219; wave U6C, D-228, D-231): `supported`, `family`,
+ * `loader`, `java` describe the version's agent of `loader` (supported when it runs that loader);
+ * `loaders`, every loader the version launches mods with: its own agent when it runs Fabric Loader, its
+ * NeoForge agent when it has one.
+ */
+export function environmentModSupport(
+  access: Pick<EnvironmentAccess, 'modGame' | 'neoforgeModGame'>,
+  loader: KeptModLoader,
+): ModSupport {
+  const loaders: ModSupport['loaders'] = []
+  for (const game of [access.modGame, access.neoforgeModGame ?? null]) {
+    const kind = game?.loader?.kind
+    if (game === null || game.family === null || game.loader === null || (kind !== 'fabric' && kind !== 'neoforge'))
+      continue
+    loaders.push({ kind, family: game.family, version: game.loader.version })
+  }
+  const game = modGameFor(access, loader)
+  if (game === null) return { supported: false, family: null, loader: null, java: null, modLoader: loader, loaders }
+  return {
+    supported: game.loader?.kind === loader,
     family: game.family,
     loader: game.loader === null ? null : { kind: game.loader.kind, version: game.loader.version },
     java: game.javaMajor,
+    modLoader: loader,
+    loaders,
   }
 }
 
 /** The game the checks read: the caller's, or a version without agent (every mod `mods-not-supported`). */
 function checkedGame(version: string, game: ModGame | null): ModGame {
-  return game ?? { version, family: null, loader: null, javaMajor: null, agentModId: null }
+  return game ?? noModGame(version)
+}
+
+/**
+ * The loader the checks of a list run with (D-231): the records' when they agree; for a list of both
+ * loaders (or of none kept), the collection's own, so that the mods of the other loader are named
+ * `wrong-loader`.
+ */
+function checkedLoader(entries: readonly ModCheckEntry[], collection: KeptModLoader): KeptModLoader {
+  const loader = modLoaderOfRecords(entries.map((entry) => entry.record))
+  return loader === null || loader === 'mixed' ? collection : loader
 }
 
 /** Each mod of `refs` (sorted by SHA-256) with its record, null when the store no longer keeps it. */
@@ -275,8 +396,11 @@ export async function environmentView(
   const modBySha = new Map(keptMods.map((record) => [record.sha256, record]))
   const usedMods = new Set(profileMods.map((ref) => ref.sha256))
   const entries = await modEntries(access.modStore, profileMods)
+  const loader = collectionModLoader(manifest.profile)
   const modChecks: ModChecks =
-    entries.length === 0 ? { launchable: true, checks: [] } : checkMods(entries, checkedGame(version, access.modGame))
+    entries.length === 0
+      ? { launchable: true, checks: [] }
+      : checkMods(entries, checkedGame(version, modGameFor(access, loader)), loader)
   // Elements by class only when the last integrated images were drawn with mods (D-226).
   const classified =
     drawnMods.length === 0
@@ -300,8 +424,10 @@ export async function environmentView(
     }))
     .sort(
       (a, b) =>
-        byText(a.record?.fabric.id ?? a.ref.name, b.record?.fabric.id ?? b.ref.name) ||
-        byText(a.ref.sha256, b.ref.sha256),
+        byText(
+          a.record === null ? a.ref.name : modIdOf(a.record),
+          b.record === null ? b.ref.name : modIdOf(b.record),
+        ) || byText(a.ref.sha256, b.ref.sha256),
     )
   const view: EnvironmentView = {
     collectionId: manifest.id,
@@ -326,9 +452,9 @@ export async function environmentView(
       (drawnWith.join(',') !== profilePacks.map((ref) => ref.sha256).join(',') ||
         drawnMods.join(',') !== [...usedMods].sort().join(',')),
     rendering: { render: manifest.profile.render, sizes: manifest.profile.sizes ?? null },
-    instance: (await access.instance?.(profilePacks, profileMods)) ?? null,
+    instance: (await access.instance?.(profilePacks, profileMods, loader)) ?? null,
     conflicts: conflictsOf(index, graph),
-    modSupport: modSupportOf(access.modGame),
+    modSupport: environmentModSupport(access, loader),
     mods,
     availableMods: keptMods.filter((record) => !usedMods.has(record.sha256)),
     modChecks,
@@ -350,7 +476,7 @@ export interface ModChecksRequest {
 export async function environmentModChecks(
   library: LibraryRef,
   request: ModChecksRequest,
-  access: Pick<EnvironmentAccess, 'modStore' | 'modGame'>,
+  access: Pick<EnvironmentAccess, 'modStore' | 'modGame' | 'neoforgeModGame'>,
 ): Promise<ModChecks> {
   const parsed = ModListSchema.safeParse(request.mods)
   if (!parsed.success)
@@ -358,7 +484,11 @@ export async function environmentModChecks(
   const { manifest } = await readCollection(library, request.collectionId)
   if (parsed.data.length === 0) return { launchable: true, checks: [] }
   const entries = await modEntries(access.modStore, parsed.data)
-  return ModChecksSchema.parse(checkMods(entries, checkedGame(manifest.minecraftVersion, access.modGame)))
+  // D-231: the loader the list would be saved with (a list of both: the collection's, wrong-loader).
+  const loader = checkedLoader(entries, collectionModLoader(manifest.profile))
+  return ModChecksSchema.parse(
+    checkMods(entries, checkedGame(manifest.minecraftVersion, modGameFor(access, loader)), loader),
+  )
 }
 
 // ---- Changing ----------------------------------------------------------------------------------------
@@ -431,6 +561,11 @@ const RefListSchema = z.array(ResourcePackRefSchema)
  * keeps its date), then the transaction writes collection.json 1.2 (mods in SHA-256 order) and the
  * history line with its mod counts. A change of the packs alone on a collection without mods writes
  * exactly what U6A wrote: no `mods` key, 1.1 or 1.0.
+ *
+ * Wave U6C (D-228, D-231): the loader of a new list is its records': NeoForge mods write
+ * `profile.modLoader` `neoforge` and collection.json 1.3, Fabric mods no key and 1.2 as before; a list of
+ * both is refused (`mod-checks`, with the `wrong-loader` checks), and NeoForge mods on a version without
+ * NeoForge agent `mods-not-supported`, writing nothing. A change of the packs alone keeps the loader.
  */
 export async function setEnvironment(
   library: LibraryRef,
@@ -482,7 +617,13 @@ export async function setEnvironment(
   }))
   const wantedMods = requestedMods ?? profileModsOf(manifest)
   const modsChosenAs = new Map(profileModsOf(manifest).map((ref) => [ref.sha256, ref.name]))
-  const modRecords = await refuseMods(wantedMods, manifest.minecraftVersion, access)
+  const collectionLoader = collectionModLoader(manifest.profile)
+  const { records: modRecords, loader: modLoader } = await refuseMods(
+    wantedMods,
+    manifest.minecraftVersion,
+    collectionLoader,
+    access,
+  )
   const namedMods = sortModRefs(
     wantedMods.map((ref) => ({
       sha256: ref.sha256,
@@ -494,7 +635,11 @@ export async function setEnvironment(
     library,
     collectionId,
     // Absent `mods`: the collection's own, untouched (a packs-only collection stays without the key).
-    requestedMods === null ? { resourcePacks: named } : { resourcePacks: named, mods: namedMods },
+    // D-231: the loader the new list's records give (`neoforge` writes 1.3); absent `mods`, the
+    // collection's own loader is kept with its mods.
+    requestedMods === null
+      ? { resourcePacks: named }
+      : { resourcePacks: named, mods: namedMods, ...(modLoader === 'neoforge' ? { modLoader } : {}) },
     {
       now,
       ...(options.disk === undefined ? {} : { disk: options.disk }),
@@ -503,7 +648,7 @@ export async function setEnvironment(
         await refuseLocked(collection.manifest, collection.dir, busy)
         if (collection.manifest.minecraftVersion !== manifest.minecraftVersion) {
           await resolveEnvironment(access.store, refs, collection.manifest.minecraftVersion, access.clientJar)
-          await refuseMods(wantedMods, collection.manifest.minecraftVersion, access)
+          await refuseMods(wantedMods, collection.manifest.minecraftVersion, collectionLoader, access)
         }
         // D-225: the confirmation gave the warning; approve() keeps the date of a mod approved before.
         if (requestedMods !== null && requestedMods.length > 0) {
@@ -519,24 +664,61 @@ export async function setEnvironment(
 }
 
 /**
- * The records of `mods`, once the two checks that refuse a change have passed (D-222): EnvironmentError
- * `mods-not-supported` when the version's agent family does not run Fabric Loader, `mod-missing` for a
- * mod no longer kept, with every check attached. Other errors are left to the generation.
+ * The records of `mods` and their loader, once the checks that refuse a change have passed (D-222,
+ * D-231): EnvironmentError `mod-checks` with the `wrong-loader` checks for a list of Fabric and NeoForge
+ * mods (the checks run with the collection's loader, `collectionLoader`, so the mods of the other one
+ * are named); `mods-not-supported` when the version has no agent of the mods' loader (no Fabric family,
+ * no NeoForge agent); `mod-missing` for a mod no longer kept; every check attached. Other errors are
+ * left to the generation. The loader is the records' (`collectionLoader` when no record is kept).
  */
 async function refuseMods(
   mods: readonly ModRef[],
   version: string,
-  access: Pick<EnvironmentAccess, 'modStore' | 'modGame'>,
-): Promise<Map<string, ModRecord>> {
-  if (mods.length === 0) return new Map()
+  collectionLoader: KeptModLoader,
+  access: Pick<EnvironmentAccess, 'modStore' | 'modGame' | 'neoforgeModGame'>,
+): Promise<{ records: Map<string, ModRecord>; loader: KeptModLoader }> {
+  if (mods.length === 0) return { records: new Map(), loader: collectionLoader }
   const entries = await modEntries(access.modStore, mods)
-  const modChecks = checkMods(entries, checkedGame(version, access.modGame))
+  const mixed = modLoaderOfRecords(entries.map((entry) => entry.record)) === 'mixed'
+  const loader = checkedLoader(entries, collectionLoader)
+  const game = checkedGame(version, modGameFor(access, loader))
+  const modChecks = checkMods(entries, game, loader)
+  if (mixed) {
+    const wrong = modChecks.checks.find((check) => check.code === 'wrong-loader')
+    // U6C R-4: the list mixes the two loaders; the checks run with one of them, so the message names
+    // each side rather than a check's sentence, which would blame the mods of the other loader.
+    const named = (kind: KeptModLoader) =>
+      entries.flatMap((entry) => (entry.record?.loader === kind ? [entry.ref.name] : [])).join(', ')
+    throw new EnvironmentError(
+      'mod-checks',
+      version,
+      `the list mixes Fabric mods (${named('fabric')}) and NeoForge mods (${named('neoforge')}): ` +
+        'the mods of one collection are all Fabric mods or all NeoForge mods; keep the mods of one loader',
+      null,
+      null,
+      { mod: wrong?.mod === null || wrong?.mod === undefined ? null : refOf(mods, wrong.mod.sha256), modChecks },
+    )
+  }
   const unsupported = modChecks.checks.find((check) => check.code === 'mods-not-supported')
   if (unsupported !== undefined) {
-    throw new EnvironmentError('mods-not-supported', version, describeModCheck(unsupported), null, null, {
+    throw new EnvironmentError('mods-not-supported', version, describeModCheck(unsupported, loader), null, null, {
       mod: null,
       modChecks,
     })
+  }
+  // D-228: NeoForge mods only with the version's NeoForge agent, Fabric mods never with it, whatever the
+  // checks said (resolveEnvironment refuses the same at launch).
+  if ((game.loader?.kind === 'neoforge') !== (loader === 'neoforge')) {
+    throw new EnvironmentError(
+      'mods-not-supported',
+      version,
+      loader === 'neoforge'
+        ? `Minecraft ${version} has no NeoForge agent: NeoForge mods cannot be used with it`
+        : `Minecraft ${version} has no agent that runs Fabric Loader: Fabric mods cannot be used with it`,
+      null,
+      null,
+      { mod: null, modChecks },
+    )
   }
   const missing = entries.find((entry) => entry.record === null)
   if (missing !== undefined) {
@@ -549,8 +731,15 @@ async function refuseMods(
       { mod: missing.ref, modChecks },
     )
   }
-  return new Map(entries.flatMap((entry) => (entry.record === null ? [] : [[entry.ref.sha256, entry.record]])))
+  return {
+    records: new Map(entries.flatMap((entry) => (entry.record === null ? [] : [[entry.ref.sha256, entry.record]]))),
+    loader,
+  }
 }
+
+/** The ref of `mods` with this SHA-256, or null. */
+const refOf = (mods: readonly ModRef[], sha256: string): ModRef | null =>
+  mods.find((ref) => ref.sha256 === sha256) ?? null
 
 // ---- The elements a pack touches ----------------------------------------------------------------------
 

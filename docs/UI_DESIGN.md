@@ -297,7 +297,7 @@ the sources of one element.
   `EnvironmentSpecimen` from 280 to 900 px. The simulated engine serves the screen
   (`testing/simulatedEnvironments.ts`; its pack formats of the 26.x versions are invented).
 
-### Mods of a collection (wave U6B)
+### Mods of a collection (waves U6B and U6C)
 
 The Mods section of the `environment` route (D-219 to D-227), with the same rules as the packs; what
 differs:
@@ -359,6 +359,39 @@ differs:
   `ElementClasses`, `DiagnosticsSection`; pure logic in `modsLogic.ts` and `environmentLogic.ts`.
   The simulated engine's mods are synthetic (`testing/simulatedMods.ts`): its checks are a subset of
   Fabric Loader's predicates, and it reads no real jar.
+
+**NeoForge mods (wave U6C, D-228 to D-234).** The same section serves both loaders, one per
+collection; what it adds:
+
+- **Loaders, then the collection's.** The support block lists every loader the version takes
+  (`ModSupport.loaders`: Fabric Loader or NeoForge, each with its version and capture agent family,
+  `ModSupportList`), then the loader of the collection's mods (`modLoader`), or, for an empty list,
+  that the first mod added decides. A version that takes no mod keeps the U6B text (rule 5). The Game
+  version part gains a **Starts with** row (`launchLine`): the game alone, Fabric Loader, or NeoForge,
+  with its version; a list whose loader the version does not take says that the next generation is
+  refused.
+- **A badge per mod** (`data-mod-loader`: Fabric, NeoForge); the mod id and version come from
+  `modIdOf` and `modVersionOf`. The `<details>` of a NeoForge mod give its language loader and range,
+  license, the `[[mods]]` entries, each dependency (type, range, side, ordering, in words), the
+  Jar-in-Jar mods and libraries, mixins and access transformers.
+- **One loader per list.** A kept mod of the other loader carries a note (`data-kept-mod-note`) and
+  is not added by an import; added from **Mods kept**, it is the error `wrong-loader` and the list
+  cannot be saved (`severalLoaders`, `modsLogic.ts`), nor a list whose loader the version does not
+  take (`loaderNotOffered`). Import refusals have their sentences: Forge (`loader-not-supported`),
+  `several-loaders`.
+- **Checks.** Sentences for `wrong-loader`, `incompatible`, `discouraged`, `dependency-cycle`,
+  `loader-version` (NeoForge, or the language loader) and `duplicate-mod` for NeoForge
+  (`mods.check.<code>.<variant>`). The confirmation adds a line naming the loader the game starts
+  with when it starts or changes; the D-225 warning is the same for both loaders; the collection's
+  profile lines and Generate confirmations say Fabric or NeoForge (`profileText.ts`).
+- **Checks of the layout.** `environment.spec.ts`, test "environment: NeoForge mods", at the five
+  widths and 100 and 150 % text: the NeoForge collection "Golems 1.21.11" of the simulated engine
+  (both loaders offered), its details and dependencies, a Fabric mod added (`wrong-loader`), and the
+  NeoForge checks at each level; the "mods" test adds a NeoForge jar kept but not added to a Fabric
+  list and the Forge and two-loader refusals. `dev/ModsSpecimen.tsx` shows the NeoForge support,
+  list, checks and notes in the 280 to 900 px sweep. The simulated engine offers NeoForge per D-228
+  and checks Maven ranges itself (`testing/simulatedMods.ts`); it has no 1.21.1, so the demonstration
+  is on 1.21.11.
 
 ### History of an element
 

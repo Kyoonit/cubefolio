@@ -79,9 +79,35 @@ export const VERSIONS_USAGE = `Usage: mas versions <list|install|status|diff|sca
       Exit code 1 when a version could not be compared; the others are still compared and kept.
 `
 
-/** The agent built for exactly this version, from agents/dist/agents.json (not verified yet). */
+/**
+ * The agent built for exactly this version, from agents/dist/agents.json (not verified yet). Wave U6C
+ * (D-228): the version's own agent, never its NeoForge agent (chosen only for NeoForge mods).
+ */
 function agentFor(services: MinecraftServices, version: string): AgentEntry | null {
-  return services.agents.agents.find((entry) => entry.gameVersions.includes(version)) ?? null
+  return (
+    services.agents.agents.find((entry) => entry.gameVersions.includes(version) && entry.loader.kind !== 'neoforge') ??
+    null
+  )
+}
+
+/**
+ * Where NeoForge mods can be rendered (D-228): each version with a NeoForge agent in agents.json and its
+ * NeoForge release, one line; '' without a NeoForge agent, so that the list prints as before. `unusable`:
+ * the versions whose NeoForge agent jar is missing or modified (problemOf with `neoforge`), said so.
+ */
+export function neoforgeOffersText(
+  agents: readonly {
+    readonly gameVersions: readonly string[]
+    readonly loader: { readonly kind: string; readonly version: string }
+  }[],
+  unusable: ReadonlySet<string> = new Set(),
+): string {
+  const offers = agents
+    .filter((entry) => entry.loader.kind === 'neoforge')
+    .flatMap((entry) => entry.gameVersions.map((version) => ({ version, neoforge: entry.loader.version })))
+    .sort((a, b) => a.version.localeCompare(b.version, 'en', { numeric: true }))
+  if (offers.length === 0) return ''
+  return `NeoForge mods can be rendered on: ${offers.map((offer) => `${offer.version} (NeoForge ${offer.neoforge}${unusable.has(offer.version) ? ', agent unusable' : ''})`).join(', ')}.\n`
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -187,6 +213,19 @@ async function list(ctx: CommandContext, args: readonly string[]): Promise<numbe
       install: installStateOf(status),
     })
   }
+  // Wave U6C (D-228): each NeoForge agent jar is checked too (missing, modified). The rows have no
+  // NeoForge field (VersionsList): its problem is a warning, and the offers line marks the version.
+  const unusable = new Set<string>()
+  for (const entry of services.agents.agents.filter((agent) => agent.loader.kind === 'neoforge')) {
+    for (const version of entry.gameVersions) {
+      const neoforgeProblem = await services.agents.problemOf(version, 'neoforge')
+      if (neoforgeProblem === null) continue
+      unusable.add(version)
+      warn(
+        `the NeoForge agent of Minecraft ${version} cannot be used, so NeoForge mods cannot be rendered on it: ${neoforgeProblem}`,
+      )
+    }
+  }
   const catalog = {
     source: snapshot.source,
     fetchedAt: snapshot.fetchedAt.toISOString(),
@@ -223,7 +262,8 @@ async function list(ctx: CommandContext, args: readonly string[]): Promise<numbe
   ctx.io.stdout(
     `\n${supported.length === 0 ? 'No capture agent is built yet.' : `Capture agents are built for: ${supported.join(', ')}.`} ` +
       'Only a supported or partial version can be installed and rendered. CHANGES is the last comparison ' +
-      'of its assets with the version before it (mas versions scan).\n',
+      'of its assets with the version before it (mas versions scan).\n' +
+      neoforgeOffersText(services.agents.agents, unusable),
   )
   return EXIT_OK
 }

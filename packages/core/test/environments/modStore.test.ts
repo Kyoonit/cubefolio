@@ -1,19 +1,13 @@
 // The mod store (wave U6B, D-220): a jar chosen by the user is untrusted input. It is kept byte for
-// byte once its copy is checked, its nested jars extracted by their own SHA-256; a NeoForge or Forge
-// jar is recognised and refused; every refusal has a code the window explains and leaves nothing in the
+// byte once its copy is checked, its nested jars extracted by their own SHA-256; a Forge jar is
+// recognised and refused (NeoForge jars: neoforgeStore.test.ts); every refusal has a code the window explains and leaves nothing in the
 // store. Every jar here is written by the test, hostile ones byte by byte.
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
-import { ModImportRefusalSchema, ModImportSchema, ModRecordSchema } from '@mas/contracts'
+import { modIdOf, ModImportRefusalSchema, ModImportSchema, ModRecordSchema } from '@mas/contracts'
 import { describe, expect, it } from 'vitest'
-import {
-  createModStore,
-  forgeModId,
-  MOD_IMPORT_LIMITS,
-  ModImportError,
-  ModRecordError,
-} from '../../src/environments/modStore.ts'
+import { createModStore, MOD_IMPORT_LIMITS, ModImportError, ModRecordError } from '../../src/environments/modStore.ts'
 import {
   classFile,
   fabricJar,
@@ -87,6 +81,7 @@ describe('a Fabric jar import', () => {
       assetNamespaces: ['example', 'minecraft'],
       approvedAt: null,
     })
+    if (result.mod.loader !== 'fabric') throw new Error('not a Fabric record')
     expect(result.mod.fabric).toMatchObject({ id: 'example', version: '2.1.0', name: 'Example Mod' })
     expect(await listed(mods.dir)).toEqual([`${sha256(bytes)}.jar`, `${sha256(bytes)}.json`])
     expect((await readFile(mods.jarPath(sha256(bytes)))).equals(bytes)).toBe(true)
@@ -366,28 +361,14 @@ describe('jars of other loaders', () => {
       'modId="minecraft"',
     ].join('\r\n')
 
-  it('recognises a NeoForge or a Forge mod and names it', async () => {
-    const neo = jar({ 'META-INF/neoforge.mods.toml': toml('neomod'), 'META-INF/mods.toml': toml('ignored') })
-    expect(await refusalOf(neo)).toMatchObject({
-      code: 'loader-not-supported',
-      loader: 'neoforge',
-      modId: 'neomod',
-      left: [],
-    })
+  // Wave U6C: a NeoForge jar is kept (neoforgeStore.test.ts); a Forge jar stays refused with its id
+  // (D-229), which lot M1's forgeModsTomlModId reads.
+  it('recognises a Forge mod and names it', async () => {
     const forge = await refusalOf(jar({ 'META-INF/mods.toml': toml('forgemod') }))
     expect(forge).toMatchObject({ code: 'loader-not-supported', loader: 'forge', modId: 'forgemod', left: [] })
     expect(forge.message).toMatch(/Forge/)
     const unnamed = await refusalOf(jar({ 'META-INF/mods.toml': 'garbage' }))
     expect(unnamed).toMatchObject({ code: 'loader-not-supported', loader: 'forge', modId: null })
-  })
-
-  it('reads the modId of the first [[mods]] table only, line by line', () => {
-    expect(forgeModId(toml('first'))).toBe('first')
-    expect(forgeModId("\uFEFF[[mods]]\nmodId='single'")).toBe('single')
-    expect(forgeModId('modId="outside"\n[[mods]]\nversion="1"')).toBeNull()
-    expect(forgeModId('[[mods]]\nversion="1"\n[[mods]]\nmodId="second"')).toBeNull()
-    expect(forgeModId('[[mods]]\nmodId="not an id!"')).toBeNull()
-    expect(forgeModId('[[mods]]\nmodId = """multi"""')).toBeNull()
   })
 
   it('says a Quilt mod is one, and refuses a jar with no mod descriptor', async () => {
@@ -410,7 +391,7 @@ describe('several jars', () => {
   it('imports each jar on its own, refusals listed, progress per file', async () => {
     const dir = await tempDir('jars')
     const good = await writeIn(dir, 'good.jar', fabricJar({ id: 'good' }))
-    const forge = await writeIn(dir, 'forge.jar', jar({ 'META-INF/mods.toml': '[[mods]]\nmodId="f"' }))
+    const forge = await writeIn(dir, 'forge.jar', jar({ 'META-INF/mods.toml': '[[mods]]\nmodId="forgemod"' }))
     const other = await writeIn(dir, 'other.jar', fabricJar({ id: 'other' }))
     const mods = await store()
     const progress: string[] = []
@@ -418,7 +399,7 @@ describe('several jars', () => {
       onProgress: ({ doneFiles, totalFiles }) => progress.push(`${doneFiles}/${totalFiles}`),
     })
     expect(ModImportSchema.parse(result)).toEqual(result)
-    expect(result.imported.map((one) => [one.mod.fabric.id, one.alreadyPresent])).toEqual([
+    expect(result.imported.map((one) => [modIdOf(one.mod), one.alreadyPresent])).toEqual([
       ['good', false],
       ['other', false],
       ['good', true],
@@ -429,7 +410,7 @@ describe('several jars', () => {
         code: 'loader-not-supported',
         message: result.refused[0]?.message,
         loader: 'forge',
-        modId: 'f',
+        modId: 'forgemod',
         detail: 'META-INF/mods.toml',
       }),
     ])
@@ -546,6 +527,7 @@ describe('text a mod gives (U6B review P3: bidirectional and invisible character
     const mods = await store()
     const { mod } = await mods.importJar(await jarFile(bytes, `trap${rlo}raj.jar`))
     expect(mod.name).toBe('Gemsgpj.exe')
+    if (mod.loader !== 'fabric') throw new Error('not a Fabric record')
     expect(mod.fabric.name).toBe('Gemsgpj.exe')
     expect(mod.fileName).toBe('trapraj.jar')
     expect(mod.fabric.description).toBe('Line one\nline  two')

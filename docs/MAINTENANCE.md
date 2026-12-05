@@ -3,7 +3,8 @@
 This guide is for the developer who maintains Cubefolio after version 1.0. It says **when** to run
 each check and **how** to handle the five events in the life of the project: a new Minecraft
 version, an Electron or Node.js upgrade, a broken agent family, the update signing key, and library
-verification. It is written from the code of commit `c55c6cd`.
+verification. Sections 9 to 11 cover the environments of the collections: asset sources, Fabric mods
+and NeoForge. It is written from the code of commit `c55c6cd`.
 
 Before any change: read `CONTRIBUTING.md` (invariants I-1 to I-10, Git rules). Every fix is made on
 its own branch, never on `main`, with `npm run check` before each commit.
@@ -25,7 +26,7 @@ rendered images.
 | Each useful snapshot or pre-release | Trial on a separate branch, no stable release | Section 2, special cases |
 | **Every Monday** | Review the Dependabot pull requests (npm, Gradle, GitHub Actions) | Section 3.1 |
 | **Every month** | `npm ci` then `npm run check` on `main`; `npm run mas -- doctor`; `npm run mas -- versions list` (new version? agent present?); read Electron's security fixes; verify a real library (section 6) | Sections 3, 6 |
-| **Every quarter** | Real-game regression trial on the reference version of each family, and 26.2 (section 7); `npm run dist` then `npm run release:inspect` on the package; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
+| **Every quarter** | Real-game regression trial on the reference version of each family, and 26.2 (section 7); `npm run dist` then `npm run release:inspect` on the package; review of tool versions (JDK, Gradle, Loom, Fabric Loader, Ornithe, ModDevGradle and the pinned NeoForge releases, gitleaks); review of the official hosts; end-of-support schedule of Node.js and Electron; restore test of a library backup | Sections 3, 4, 6, 7 |
 | **Every year** | Check the offline copies of the signing key; decide on a key rotation; review decision D-17 (code signing); reread the Minecraft EULA and Mojang's usage guidelines; build the project from a fresh clone on a new machine (`README.md`) | Section 5 |
 
 Every check that finds a defect opens a fix branch. A decision that changes goes into
@@ -127,6 +128,7 @@ the **Dashboard** and the **Updates** section announce it too.
 | Pre-release or snapshot | Section 2.5. Work on a separate branch; declared only after its real trial (D-158); a snapshot alone does not justify a stable release |
 | An entity or item no longer renders | A defect to fix; no silent exclusion |
 | Images of unchanged elements differ slightly | Find the cause (lighting, rounding, backend); if the game changed, it is a real change; if the agent changed, increment `renderRevision` |
+| NeoForge mods on the new version (1.20.5 and later) | Once the Fabric agent is listed, section 11.1, only when NeoForge has a stable release for the version (D-228) |
 
 ### 2.4 Shipping to users
 
@@ -317,8 +319,10 @@ schedule published by Node.js.
 | Tool | Version (wave U5, 5 December 2026) | Where to change it |
 |---|---|---|
 | JDK to build the agents | 25 | Machine (no CI since D-132) |
-| Gradle | 9.9.3, in all 15 builds (`agents/common` and the 14 adapters) | `gradle/wrapper/gradle-wrapper.properties` of each build |
+| Gradle | 9.9.3, in all 19 builds (`agents/common`, the 14 adapters and the 4 NeoForge adapters of wave U6C) | `gradle/wrapper/gradle-wrapper.properties` of each build |
 | Fabric Loader | 0.20.1 in every family | `gradle.properties` of each family (`loader_version`) |
+| NeoForge (wave U6C) | One pinned release per version, 20.6.144 to 26.3.0.119 (D-228) | `gradle.properties` of each NeoForge family (`neoforge_version_<mc>`); section 11.2 |
+| ModDevGradle (wave U6C) | `net.neoforged.moddev` 2.0.149 in the four NeoForge families | `plugins` block of each NeoForge family's `build.gradle.kts` |
 | Build plugins | `net.fabricmc.fabric-loom` 1.19.7 (`fabric-26`); `fabric-loom` 1.19.6 (the six Fabric families from 1.15 to 1.21.11); `fabric-loom` 1.18.4 and `ploceus` 1.18.5 (the seven Ornithe families, 1.0 to 1.14.4) | `plugins` block of each family's `build.gradle.kts` |
 | Feather (Ornithe names) | Build 2 for every Ornithe family | `gradle.properties` of each family (`feather_build`) |
 | gitleaks | 8.30.1 ran in the CI, removed with D-132; locally `npm run hygiene:check` looks for secret patterns | — |
@@ -329,7 +333,8 @@ Mojang declares for each version.
 Since wave U6B, Fabric Loader's version is also what the checks of a collection's mods compare
 with (`depends.fabricloader`), and the checks copy its rules (how it reads `fabric.mod.json`, its
 version predicates, the mods it provides itself). Changing `loader_version` in a family is therefore
-a mods change too: follow section 10.3 before shipping it.
+a mods change too: follow section 10.3 before shipping it. The same holds for a NeoForge release
+(section 11.2).
 
 ## 4. A broken agent family
 
@@ -632,7 +637,119 @@ The checks read what Fabric Loader 0.20.1 reads. Before raising `loader_version`
 Also re-read `DirectoryModCandidateFinder.isValidFile` (what `mods/` loads, which `layOutMods`
 follows, D-223) and `FabricGuiEntry.displayError` (where `fabric.noGui` is read, D-227).
 
-## 11. Reference documents
+## 11. NeoForge: adding a Minecraft version, a new NeoForge release, the installer eras
+
+A collection's NeoForge mods run on the version's NeoForge agent, with one pinned NeoForge release
+per version (D-228), installed by Cubefolio's own reading of NeoForge's installer (D-233), and checked
+by rules copied from FancyModLoader (FML, D-231). Every value below is read from NeoForge's own files
+on `maven.neoforged.net` (the only NeoForge host, D-37), never guessed; no third-party mod is
+downloaded for a test: the test mods are built from Cubefolio's own sources. The lists of section 10
+(`RENDERER_REPLACING_MOD_IDS`) are shared: a NeoForge renderer id is added as in 10.1, read from its
+`META-INF/neoforge.mods.toml` (D-232).
+
+### 11.1 Adding a Minecraft version
+
+NeoForge is offered on a version only when both hold:
+
+- the version has a Fabric agent in a family compiled against Mojang's names (1.20.5 and later):
+  first add the version to the Fabric family (section 2);
+- NeoForge has a **stable** release for it: `maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml`
+  lists the releases; a version whose releases all end with `-beta` is not offered (D-228).
+
+Then:
+
+1. **The release.** Take the latest stable release of the version. Its installer
+   (`neoforge-<v>-installer.jar`) gives, in `version.json`, the FML version
+   (`net.neoforged.fancymodloader:loader`) and the main class, and in `install_profile.json` the
+   processors (11.3).
+2. **The family.** In the NeoForge family of the same name (`NEOFORGE_FAMILIES`,
+   `packages/core/src/minecraft/families.ts`), `gradle.properties`: add the version to
+   `minecraft_versions` and a line `neoforge_version_<mc>=<release>`. `build.gradle.kts` repeats the
+   Fabric family's table of source variants for the versions it builds: add the version's variant if
+   the Fabric family gave it one. Regenerate the dependency verification
+   (`gradlew --write-verification-metadata sha256 build -Pminecraft_version=<mc>`, D-130) and read
+   what it added.
+3. **Development launch** (`agents/README.md`, "NeoForge agents"): `runClient` on the game's Java up to
+   the title screen, with `-Dmixin.debug.export=true`; every mixin of the list must apply or be shown,
+   with `javap` on the patched game jar, to target a class loaded later. NeoForge patches some of the
+   game's classes: a mixin that fails because of a patch gets a NeoForge-only copy of the same name in
+   the NeoForge build (as `ChristmasChestMixin` up to 1.21.4, D-228), never a change of the Fabric
+   code.
+4. **The checks' tables** (`packages/core/src/environments/neoforgeChecks.ts`): `FML_OF_NEOFORGE`
+   gains the release and its FML version; `neoforgeJarJar` gains the MixinExtras version that
+   NeoForge's universal jar nests (its `META-INF/jarjar/metadata.json`). Without them the checks use no
+   FML version (the 3.9 Maven dialect) and a mod nesting another MixinExtras range is not compared with
+   NeoForge's own.
+5. **Build and trial.** `npm run agents:build` (the version's NeoForge entry appears in
+   `agents/dist/agents.json`), then a real trial in the application: the NeoForge installation with the
+   real hosts (11.3), a generation with a test mod built from our sources, and one collection refused
+   before launch. Only then the version stays listed (D-228); otherwise remove it from
+   `minecraft_versions`.
+6. **Documents.** The tables of D-228 and of `docs/VERSION_COMPATIBILITY.md` (section 2), and
+   `agents/README.md`.
+
+A **new family** (a new Fabric family of Mojang-named versions): a new
+`agents/adapters/neoforge-<range>` copied from the closest NeoForge family, `fabric_adapter` and
+`render_revision` set to the Fabric family's; then `NEOFORGE_FAMILIES` (`families.ts`), the preset of
+`OPTIONS_PRESETS` (`minecraft/instanceManager.ts`, the Fabric family's), the agent's mod id in
+`AGENT_MOD_IDS` (`environments/modChecks.ts`), the folder in `.github/dependabot.yml`, and the steps
+above.
+
+### 11.2 A new NeoForge release for a version already offered
+
+The pinned release changes only by a decision (D-228 amended), never by itself: a collection's checks
+compare with that release, and its mods may require it.
+
+1. Read the new installer's `version.json` and `install_profile.json` and compare them with the
+   current release's: FML version, main class, libraries, processors (11.3).
+2. Read what changed in FML between the two FML versions where the checks copy it (D-231): how
+   `neoforge.mods.toml` is read (`ModFileInfo`, `ModInfo`: `environments/neoforgeModsToml.ts`), the
+   Maven version of `maven-artifact` it uses (`environments/mavenVersions.ts`: the 3.8 and 3.9
+   dialects), `ModSorter` and `UniqueModListBuilder` (`neoforgeChecks.ts`), the version support matrix
+   (`VersionSupportMatrix`), the `javafml` version it reports (`javaFmlVersionOf`), `ModsFolderLocator`
+   (`isNeoForgeModFileName`, `minecraft/instanceManager.ts`), `ResourcePackLoader` (the layer order,
+   `environments/modLayers.ts`, D-234) and the log lines `minecraft/neoforgeLog.ts` reads (D-233). Any
+   difference is a decision with its tests, in the same commit.
+3. Change `neoforge_version_<mc>` (the agent's `neoforge.mods.toml` requires that release or later),
+   the two tables of 11.1 step 4, regenerate the dependency verification, `npm run agents:build`, and
+   the real trial of 11.1 step 5. The agent's `renderRevision` is the Fabric family's: a release
+   alone does not change it.
+4. The variable `CI`: from NeoForge 26.3 (FML 12) the launch sets `CI=true`, which makes FML print a
+   refusal and exit (`loaderStartOptions`, `NEOFORGE_CI_FROM`, `session/gameLauncher.ts`). A release
+   whose FML changes `FatalErrorReporting` or `DisplayWindow.isSupportedEnvironment` is checked there.
+
+### 11.3 The installer eras
+
+`neoforgeInstaller.ts` (D-233) runs the client processors of `install_profile.json` itself, with the
+version's Mojang Java, and only the tools and tasks it knows (`KNOWN_PROCESSORS`): installertools
+`MCP_DATA`, `MERGE_MAPPING` and `PROCESS_MINECRAFT_JAR`, jarsplitter, AutoRenamingTool,
+binarypatcher. `DOWNLOAD_MOJMAPS` is never run: the engine downloads the version's `client_mappings`
+with the SHA-1 of Mojang's version file and writes it at the path the profile gives.
+
+| Era | NeoForge | Client processors | Main class |
+|---|---|---|---|
+| a | 20.6 to 21.8 | MCP_DATA, DOWNLOAD_MOJMAPS (replaced), MERGE_MAPPING, jarsplitter, AutoRenamingTool, binarypatcher (installertools 2.1.2, 3.0.13 for 21.8) | `cpw.mods.bootstraplauncher.BootstrapLauncher` (module path; `checkIgnoredGameJar`, `minecraft/minecraftRuntime.ts`) |
+| b | 21.10, 21.11 | DOWNLOAD_MOJMAPS (replaced), PROCESS_MINECRAFT_JAR (installertools 4.0.6) | `net.neoforged.fml.startup.Client` (plain classpath) |
+| c | 26.x | PROCESS_MINECRAFT_JAR only (installertools 4.0.17), no mappings | `net.neoforged.fml.startup.Client` |
+
+A release that brings another processor, task or tool is refused at installation
+(`NeoForgeInstallError`, "not one the engine runs"). To accept it:
+
+1. Download its sources jar from `maven.neoforged.net` and read it whole: what it reads, what it
+   writes, whether it opens any URL. A tool that downloads is never run; what it would fetch is
+   downloaded by the engine through the `Downloader`, from an allow-listed host, with a SHA-1 it can
+   check (as `DOWNLOAD_MOJMAPS`).
+2. Add it to `KNOWN_PROCESSORS` with a comment that cites what was read, and a test with the
+   imitation of the official hosts (`packages/core/test/minecraft/neoforgeInstaller.test.ts`).
+3. Real installation with the real hosts on a copy of the data folder (`MAS_DATA_DIR` under
+   `.mas-data/`): the hosts contacted, the time, the files added, a second run that runs no processor;
+   then the trial of 11.1 step 5.
+
+A new main class, or a new way FML refuses a launch, is read in FML's sources before any trial:
+`checkIgnoredGameJar` covers BootstrapLauncher only, and the watch of a refused launch
+(`minecraft/gameProcess.ts`) knows the lines of `neoforgeLog.ts` only.
+
+## 12. Reference documents
 
 | Need | Document |
 |---|---|

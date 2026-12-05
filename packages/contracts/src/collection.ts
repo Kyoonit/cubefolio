@@ -113,8 +113,18 @@ export const CollectionProfileSchema = z
      * an empty list is never written.
      */
     mods: ModListSchema.optional(),
+    /**
+     * mas.collection 1.3 (wave U6C, D-231): `neoforge` when the mods are NeoForge mods, so that the game
+     * is launched with the version's NeoForge agent. Absent: Fabric mods (or no mod), as in 1.2. Written
+     * only with mods; an application that writes 1.2 refuses to change a 1.3 collection (`newer-format`),
+     * so it can never launch NeoForge mods with Fabric.
+     */
+    modLoader: z.literal('neoforge').optional(),
   })
   .superRefine((profile, ctx) => {
+    if (profile.modLoader !== undefined && (profile.mods?.length ?? 0) === 0) {
+      ctx.addIssue({ code: 'custom', message: 'modLoader is written only with mods', path: ['modLoader'] })
+    }
     const { inventory, blockstate, entity } = profile.include
     if (!inventory && !blockstate && !entity) {
       ctx.addIssue({ code: 'custom', message: 'the profile renders nothing', path: ['include'] })
@@ -135,17 +145,29 @@ export function collectionSizes(profile: Pick<CollectionProfile, 'render' | 'siz
 }
 
 /**
- * The `formatVersion` a collection.json is written with (D-153, D-210, D-219): `1.2` when it has mods,
+ * The `formatVersion` a collection.json is written with (D-153, D-210, D-219, D-231): `1.3` when it has
+ * NeoForge mods (`modLoader`), `1.2` when it has Fabric mods,
  * `1.1` when it uses another field of 1.1 (`profile.sizes`, or resource packs), `1.0` otherwise, so that
  * a collection of one size rendered by the game alone stays readable and writable by the versions that
  * write 1.0, and one with packs alone by those that write 1.1. A version that writes 1.1 refuses to
  * change a 1.2 collection (`newer-format`), so it can never drop its mods.
  */
 export function collectionFormatVersion(
-  profile: Pick<CollectionProfile, 'sizes' | 'resourcePacks'> & { readonly mods?: readonly unknown[] | undefined },
-): '1.0' | '1.1' | '1.2' {
-  if ((profile.mods?.length ?? 0) > 0) return '1.2'
+  profile: Pick<CollectionProfile, 'sizes' | 'resourcePacks'> & {
+    readonly mods?: readonly unknown[] | undefined
+    readonly modLoader?: 'neoforge' | undefined
+  },
+): '1.0' | '1.1' | '1.2' | '1.3' {
+  if ((profile.mods?.length ?? 0) > 0) return profile.modLoader === 'neoforge' ? '1.3' : '1.2'
   return profile.sizes === undefined && profile.resourcePacks.length === 0 ? '1.0' : '1.1'
+}
+
+/**
+ * The loader a collection's mods run on (wave U6C, D-231): `neoforge` when `profile.modLoader` says so,
+ * else `fabric` (the mods of a 1.2 collection, and the default of a collection without mods).
+ */
+export function collectionModLoader(profile: { readonly modLoader?: 'neoforge' | undefined }): 'fabric' | 'neoforge' {
+  return profile.modLoader === 'neoforge' ? 'neoforge' : 'fabric'
 }
 
 /** True when the collection renders with resource packs. */

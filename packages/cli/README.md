@@ -388,7 +388,7 @@ only once a mod is kept.
 | Command | What it does | `--json` |
 |---|---|---|
 | `mas mods list` | The mods kept, newest import first: name, id and version, SHA-256, source id (`mod-<12 hex>`), file and size, `depends`/`recommends`/`breaks`/`provides`, nested jars, the Java its classes need (D-221), the namespaces of its textures and models, whether it was approved to run. A record that cannot be read is named on standard error, code `1` | `ModsListSchema` |
-| `mas mods import <jar>...` | Checks each jar (64 at most) as untrusted input and keeps it by its SHA-256, each on its own. Refusals carry their code in brackets and what to do: `not-found`, `not-a-jar`, `unreadable`, `unsafe-entry`, `encrypted`, `too-many-entries`, `too-large`, `corrupt`, `no-mod-metadata`, `invalid-mod-metadata`, `loader-not-supported` (a NeoForge or Forge mod, recognised and refused), `nested-jar`, `cancelled`. Code `1` when a jar is refused | `ModImportSchema` |
+| `mas mods import <jar>...` | Checks each jar (64 at most) as untrusted input and keeps it by its SHA-256, each on its own. Refusals carry their code in brackets and what to do: `not-found`, `not-a-jar`, `unreadable`, `unsafe-entry`, `encrypted`, `too-many-entries`, `too-large`, `corrupt`, `no-mod-metadata`, `invalid-mod-metadata`, `loader-not-supported` (a Forge mod, recognised and refused; NeoForge mods are kept since U6C, below), `several-loaders`, `nested-jar`, `cancelled`. Code `1` when a jar is refused | `ModImportSchema` |
 | `mas environment set --collection <id> [--packs ...] [--mod <mod>... \| --no-mods] [--yes]` | `--mod` (repeated) gives the whole set: a mod kept by its SHA-256 or its first digits (8 at least, `mod-<12 hex>` too), or its jar file once imported. `--no-mods` removes them; without either they stay, and without `--packs` the packs stay. Without `--yes`: the change, the checks of the new list and, for a mod never launched, the warning that it runs its own code with your rights (a separate folder is not a sandbox; D-225); code `1`. With `--yes` the warning is printed again (on standard error with `--json`) and the mods are approved to run. `set --collection <id> --yes` alone approves the collection's mods without changing them | `EnvironmentViewSchema` |
 | `mas environment checks --collection <id> [--mod <mod>... \| --no-mods]` | The checks before any launch (D-222) of the collection's mods or of the ones given, each with its level, code and a sentence: the problem, the file, what is expected and found, the effect on the images, what to do. Code `1` when one is an error | `ModChecksSchema` |
 | `mas environment elements --collection <id> [--namespace <ns>] [--origin <origin>] [--offset 0] [--limit 50]` | The elements of the last integrated generation with their class (D-226): `in-files`, `registered`, `generated`, `environment`, `not-renderable`; the counts by class of the namespace kept, then one page | `EnvironmentElementsSchema` |
@@ -413,6 +413,48 @@ and `mas environment checks`), and `mod-unreadable` for a kept jar whose texture
 Otherwise standard error says `renders with … Minecraft 1.21.4 and 2 Fabric mods (…)`, and the game
 runs in the environment's instance, its mods copied into `mods/` beside the agent and checked by
 SHA-256 (D-223).
+
+## NeoForge mods (wave U6C)
+
+A collection may render with NeoForge mods instead (D-228 to D-234): `profile.modLoader: "neoforge"` of
+`collection.json` 1.3, written only with mods; a Fabric-mods collection stays 1.2 and keeps its bytes.
+NeoForge is offered only on the versions that have a NeoForge capture agent in `agents.json` (the
+`neoforge-*` families, 1.20.6 to 26.3, each pinned to one NeoForge release); `mas versions list` ends
+with the line `NeoForge mods can be rendered on: …` when there is one. The mods of one collection are
+all Fabric mods or all NeoForge mods. Forge is not supported (D-229).
+
+- `mas mods import` keeps a NeoForge jar (`META-INF/neoforge.mods.toml`) in the same store, record
+  `mas.mod` 1.1 with its `neoforge` metadata (D-230). It refuses a jar with both `fabric.mod.json` and
+  `neoforge.mods.toml` (`several-loaders`: ask the author for the jar of one loader) and a Forge mod
+  (`loader-not-supported`, its mod id named). `mas mods list` and `import` print each mod's `loader`
+  line (`Fabric (fabric.mod.json)` or `NeoForge (neoforge.mods.toml, javafml [1,), license …)`), its id
+  and version (the first `[[mods]]` entry; the others as `also`), its dependencies with their type,
+  ordering and side, its mixins and access transformers, and its Jar-in-Jar mods and libraries.
+- `mas environment set --mod …` with NeoForge mods writes 1.3 (`Would set the NeoForge mods …; NeoForge
+  orders them`). Fabric and NeoForge mods together are refused, nothing written nor approved: each mod of
+  the other loader is said with its `wrong-loader` sentence. NeoForge mods on a version without a
+  NeoForge agent: `mods-not-supported`.
+- `mas environment show` names the collection's loader (`NeoForge mods: NeoForge 21.4.161, family
+  neoforge-1.21.2-1.21.4, Java 21`) and, when the version offers NeoForge, every loader it takes (`Mod
+  loaders of 1.21.4: Fabric Loader 0.20.1 (…), NeoForge 21.4.161 (…)`). `--json` carries
+  `modSupport.modLoader` and `modSupport.loaders`.
+- `mas environment checks` and the checks of `show` and `set` run FancyModLoader's rules and print
+  NeoForge's sentences (`describeModCheck(check, 'neoforge')`): `incompatible`, `discouraged`,
+  `dependency-cycle`, `wrong-loader` besides the codes of U6B. `mas environment diagnostics` names
+  NeoForge and carries FancyModLoader's log lines (`neoforgeLogTail`, 200 lines).
+- `mas collection show` says `NeoForge orders them` on its `Mods` line.
+- `update preview` and `collection regenerate` prepare the version with its NeoForge agent
+  (`prepareVersion(…, { loader: 'neoforge' })`: NeoForge installed in the data folder, `Preparing
+  Minecraft 1.21.4 with NeoForge...`), once per version and loader, and resolve the mods with the loader
+  `neoforge`; the order of their textures follows FancyModLoader's, which places the agent by its jar's
+  name in `mods/`. A launch FancyModLoader refuses ends at once with its own sentence (`NeoForge refused
+  to start the game: …`) and `fix the mods of the environment`: running it again changes nothing.
+
+```powershell
+npm run mas -- mods import "C:\mods\gems-neoforge.jar"
+npm run mas -- environment set --collection neo --mod 0123456789ab --yes
+npm run mas -- update preview --collection neo --accept-license-ownership
+```
 
 ## Export (wave 09)
 

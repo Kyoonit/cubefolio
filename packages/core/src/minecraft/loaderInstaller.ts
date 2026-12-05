@@ -76,10 +76,19 @@ export function loaderProfileUrl(kind: AgentLoader, gameVersion: string, loaderV
       return `https://meta.fabricmc.net/v2/versions/loader/${mc}/${lv}/profile/json`
     case 'ornithe':
       return `https://meta.ornithemc.net/v3/versions/fabric-loader/${mc}/${lv}/profile/json`
+    case 'neoforge':
+      // Wave U6C (D-233): NeoForge publishes no profile server; its profile comes out of its installer
+      // jar (neoforgeInstaller.ts).
+      throw new LoaderProfileError(
+        kind,
+        gameVersion,
+        'the NeoForge profile comes from its installer, not a meta server',
+      )
   }
 }
 
-function checkSpec(gameVersion: string, loader: LoaderSpec): void {
+/** Refuses an unknown loader and a version string that could not be a path segment. */
+export function checkLoaderSpec(gameVersion: string, loader: LoaderSpec): void {
   if (!AGENT_LOADERS.includes(loader.kind)) {
     throw new LoaderProfileError(
       loader.kind,
@@ -241,7 +250,7 @@ export async function installLoaderProfile(options: {
   readonly logger?: Logger
 }): Promise<InstalledLoaderProfile> {
   const { storeDir, downloader, gameVersion, loader, logger } = options
-  checkSpec(gameVersion, loader)
+  checkLoaderSpec(gameVersion, loader)
   const existing = await findLoaderProfile(storeDir, gameVersion, loader, logger)
   if (existing !== null) return { ...existing, reused: true }
 
@@ -251,6 +260,22 @@ export async function installLoaderProfile(options: {
   const file = profilePathOf(storeDir, profile.id)
   await mkdir(path.dirname(file), { recursive: true })
   await atomicWriteFile(file, `${JSON.stringify(profile, null, 2)}\n`)
+  await recordLoaderProfile(storeDir, gameVersion, loader, profile.id, logger)
+  return { profileId: profile.id, profile, reused: false }
+}
+
+/**
+ * Writes `profileId` in the store's loader profile index for this loader, once the profile is written:
+ * the entry is what makes an installed profile found again (findLoaderProfile). An unreadable index is
+ * copied aside (and said on `logger`) before it is rewritten.
+ */
+export async function recordLoaderProfile(
+  storeDir: string,
+  gameVersion: string,
+  loader: LoaderSpec,
+  profileId: string,
+  logger?: Logger,
+): Promise<void> {
   const index = await readIndex(storeDir)
   if (index.unreadable !== null) {
     const keptAs = await keepAside(index.file, index.unreadable)
@@ -260,7 +285,6 @@ export async function installLoaderProfile(options: {
       keptAs,
     })
   }
-  const entries: LoaderProfileIndex = { ...index.entries, [loaderIndexKey(loader, gameVersion)]: profile.id }
+  const entries: LoaderProfileIndex = { ...index.entries, [loaderIndexKey(loader, gameVersion)]: profileId }
   await atomicWriteFile(index.file, `${JSON.stringify(entries, null, 2)}\n`)
-  return { profileId: profile.id, profile, reused: false }
 }

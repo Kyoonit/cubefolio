@@ -139,3 +139,117 @@ describe('createGameLauncher and the loader flags', () => {
     expect(run.requests[0]?.extraJvmArgs).toHaveLength(4)
   })
 })
+
+// Wave U6C (D-233): a NeoForge launch asks for a NeoForge instance and is watched for FancyModLoader's
+// refusal; from NeoForge 26.3 (FML 12) the variable CI makes FML print its error and exit by itself.
+describe('createGameLauncher and NeoForge', () => {
+  function neoforgeRun(version: string) {
+    const options: unknown[] = []
+    const specs: InstanceSpec[] = []
+    const requests: LaunchRequest[] = []
+    const launcher = createGameLauncher({
+      runtime: {
+        buildLaunch(request: LaunchRequest) {
+          requests.push(request)
+          return Promise.resolve({ command: 'java', args: [], cwd: request.gameDir })
+        },
+      } as unknown as MinecraftRuntime,
+      instances: {
+        prepare(spec) {
+          specs.push(spec)
+          const dir = 'C:/data/instances/x'
+          return Promise.resolve({
+            dir,
+            gameDir: `${dir}/game`,
+            modsDir: `${dir}/game/mods`,
+            nativesDir: `${dir}/natives`,
+            savesDir: `${dir}/game/saves`,
+            release: () => Promise.resolve(),
+          })
+        },
+      },
+      agent: {
+        entry: { family: 'neoforge-26' },
+        jarPath: 'C:/agents/mas-agent-neoforge.jar',
+      } as unknown as AgentChoice,
+      game: {
+        gameVersion: '26.3',
+        profileId: `neoforge-${version}`,
+        loader: { kind: 'neoforge', version },
+      } as unknown as InstalledGame,
+      java: { component: 'java-runtime-epsilon' } as unknown as JavaRuntime,
+      logDir: 'C:/data/sessions/s1',
+      startGame: (_start, startOptions) => {
+        options.push(startOptions)
+        return Promise.resolve({
+          pid: 1,
+          exited: Promise.resolve(EXIT),
+          isRunning: () => false,
+          kill: () => Promise.resolve(EXIT),
+        })
+      },
+    })
+    return { launcher, options, specs, requests }
+  }
+
+  it('asks for a NeoForge instance, adds no JVM flag and watches the launch with CI from 26.3', async () => {
+    const run = neoforgeRun('26.3.0.119')
+    await run.launcher.start(PROPERTIES)
+    expect(run.specs[0]).toEqual({
+      gameVersion: '26.3',
+      family: 'neoforge-26',
+      loader: 'neoforge',
+      agentJar: 'C:/agents/mas-agent-neoforge.jar',
+    })
+    expect(run.requests[0]?.extraJvmArgs).toHaveLength(4)
+    expect(run.options).toEqual([{ loader: 'neoforge', env: { CI: 'true' } }])
+  })
+
+  it('watches an older NeoForge launch without CI, which its FML never reads', async () => {
+    for (const version of ['21.1.268', '21.11.48', '26.2.0.95']) {
+      const run = neoforgeRun(version)
+      await run.launcher.start(PROPERTIES)
+      expect(run.options).toEqual([{ loader: 'neoforge' }])
+    }
+  })
+
+  it('starts a Fabric launch with no option, as before', async () => {
+    const run = launcherWith(undefined)
+    const seen: unknown[] = []
+    const launcher = createGameLauncher({
+      runtime: {
+        buildLaunch: () => Promise.resolve({ command: 'java', args: [], cwd: 'C:/x' }),
+      } as unknown as MinecraftRuntime,
+      instances: {
+        prepare: () =>
+          Promise.resolve({
+            dir: 'C:/x',
+            gameDir: 'C:/x/game',
+            modsDir: 'C:/x/game/mods',
+            nativesDir: 'C:/x/natives',
+            savesDir: 'C:/x/game/saves',
+            release: () => Promise.resolve(),
+          }),
+      },
+      agent: {
+        entry: { family: 'fabric-1.21.5-1.21.11' },
+        jarPath: 'C:/agents/mas-agent.jar',
+      } as unknown as AgentChoice,
+      game: { gameVersion: '1.21.11', profileId: 'p', loader: FABRIC } as unknown as InstalledGame,
+      java: { component: 'java-runtime-delta' } as unknown as JavaRuntime,
+      logDir: 'C:/data/sessions/s1',
+      startGame: (...args: unknown[]) => {
+        seen.push(args.length)
+        return Promise.resolve({
+          pid: 1,
+          exited: Promise.resolve(EXIT),
+          isRunning: () => false,
+          kill: () => Promise.resolve(EXIT),
+        })
+      },
+    })
+    await launcher.start(PROPERTIES)
+    expect(seen).toEqual([1])
+    expect(run.specs).toEqual([])
+  })
+})

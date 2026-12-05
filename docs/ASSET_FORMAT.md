@@ -5,10 +5,11 @@ launcher, Herald and any other software may read. The executable schemas are in
 `packages/contracts`; if the two disagree, the code or this document is fixed in the same commit.
 
 Format versions described: major **1**; each file states its minor (`library.json` and
-`history.json` 1.1; `collection.json` 1.2 when it holds Fabric mods, 1.1 when it holds several
-sizes or resource packs; `export.json` 1.1 when it holds several sizes; `index.json` and
-`resource-graph.json` 1.1 when the collection renders with resource packs or mods; the others 1.0).
-Built in waves 06 (library) and 09 (exports, SDK), extended in waves U1, U3, U6A and U6B.
+`history.json` 1.1; `collection.json` 1.3 when it holds NeoForge mods, 1.2 when it holds Fabric
+mods, 1.1 when it holds several sizes or resource packs; `export.json` 1.1 when it holds several
+sizes; `index.json` and `resource-graph.json` 1.1 when the collection renders with resource packs or
+mods; the others 1.0). Built in waves 06 (library) and 09 (exports, SDK), extended in waves U1, U3,
+U6A, U6B and U6C.
 
 - Part A: the library on disk
 - Part B: the public index
@@ -287,7 +288,8 @@ Profile fields (the example values are the defaults of a new collection):
 | `compare.controlSamplePercent` | 0 to 100 | Share of fingerprint-unchanged elements rendered and compared anyway |
 | `resourcePacks` | always empty in 1.0; in 1.1, 0 to 32 packs `{ "sha256", "name", "allowIncompatible" }`, top first, each once | Resource packs the game loads to render the collection (D-210) |
 | `sizes` | optional (1.1): 2 to 9 sizes, ascending, the largest equal to `render.size` | Sizes the collection is wanted at (D-153) |
-| `mods` | optional (1.2): at most 256 mods `{ "sha256", "name" }`, in SHA-256 order, each once; absent rather than empty | Fabric mods the game loads to render the collection (D-219) |
+| `mods` | optional (1.2): at most 256 mods `{ "sha256", "name" }`, in SHA-256 order, each once; absent rather than empty | Fabric mods (1.2) or NeoForge mods (1.3) the game loads to render the collection (D-219, D-231) |
+| `modLoader` | optional (1.3): `neoforge`, written only with `mods`; absent for Fabric mods and without mods | The loader the mods run on: the version's NeoForge agent is launched (D-231) |
 
 **Several sizes (format 1.1, D-153).** `profile.sizes` lists the sizes a collection is wanted at,
 for example `[16, 32, 64, 128]`. The game renders each element **once**, at the largest size, which
@@ -351,6 +353,30 @@ mods run their own code (D-225), under the same locks as the packs, with the sam
 `environment` (A.6). **An application that writes 1.1 or 1.0 reads a 1.2 collection without its mods
 but refuses to change it** (`newer-format`, "update Cubefolio"): it can neither generate nor update it,
 so it never renders it without its mods nor writes it back without them; it can still export it.
+
+**NeoForge mods (format 1.3, wave U6C, D-231).** `profile.mods` keeps the same form for NeoForge mods
+(a set by SHA-256; `name` is the first `[[mods]]` `displayName` of the jar's
+`META-INF/neoforge.mods.toml`, else its `modId`), and `profile.modLoader` says which loader they run
+on:
+
+```json
+"mods": [
+  { "sha256": "7b1e0c9d2f4a6385c7e9a1b3d5f7092c4e6a8b0d2f4163a5c7e9b1d3f5a7c9e0", "name": "Example Golems" }
+],
+"modLoader": "neoforge"
+```
+
+- `modLoader` is `neoforge` or absent. Absent means Fabric mods (as in 1.2) or no mod at all; it is
+  never written without mods (the schema refuses it).
+- All the mods of one collection are of one loader: a list that mixes Fabric and NeoForge mods is
+  refused before anything is written (`wrong-loader`, D-231).
+- NeoForge mods are only available on the versions that have a NeoForge agent (D-228: 1.20.6 to
+  26.3, eleven versions, `docs/VERSION_COMPATIBILITY.md`).
+
+A collection.json is written **1.3 exactly when it holds NeoForge mods**; with Fabric mods it is still
+written 1.2, byte for byte as wave U6B wrote it. **An application that writes 1.2 (wave U6B) or older
+reads a 1.3 collection but refuses to change it** (`newer-format`): it can never generate or update it
+with Fabric in place of NeoForge.
 
 ### A.6 Internal files
 
@@ -465,23 +491,26 @@ A.6.
 
 ### A.8 Mods kept by the engine
 
-The Fabric mods a collection renders with (wave U6B, D-220) are kept beside the packs, in the
-engine's data folder, never in a library, in Git or in the installer (I-4), and are never downloaded:
-a collection whose mod is no longer there cannot render (`mod-missing`) until the same jar is
-imported again.
+The mods a collection renders with, Fabric (wave U6B, D-220) and NeoForge (wave U6C, D-230), are kept
+beside the packs, in the engine's data folder, never in a library, in Git or in the installer (I-4),
+and are never downloaded: a collection whose mod is no longer there cannot render (`mod-missing`)
+until the same jar is imported again.
 
 ```text
 <data>\environments\mods\
 ├── <sha256>.jar          The jar as imported, byte for byte
-├── <sha256>.json         Its record (mas.mod 1.0), written after the jar
+├── <sha256>.json         Its record (mas.mod 1.0 for Fabric, 1.1 for NeoForge), written after the jar
 └── nested\
-    └── <sha256>.jar      A jar the imported jar nests (fabric.mod.json "jars"), extracted once
+    └── <sha256>.jar      A jar the imported jar nests (fabric.mod.json "jars", or NeoForge's
+                          META-INF/jarjar/metadata.json), extracted once
 ```
 
 `<sha256>` is the SHA-256 of `<sha256>.jar`: the mod's identity, the one `profile.mods` names. A
 nested jar is kept by its own SHA-256, so two mods that nest the same library share one file. Nothing
-in this folder is ever deleted by the application (I-5). A NeoForge or Forge jar is not kept: its
-import is refused with the loader it was made for (`loader-not-supported`, wave U6C).
+in this folder is ever deleted by the application (I-5). A Forge jar (`META-INF/mods.toml` only) is
+not kept: its import is refused with its loader and its mod id (`loader-not-supported`, D-229); a jar
+that holds both `fabric.mod.json` and `META-INF/neoforge.mods.toml` is refused too
+(`several-loaders`, D-230).
 
 The record (`ModRecordSchema`, `packages/contracts/src/mods.ts`, schema `mod`):
 
@@ -535,12 +564,85 @@ The record (`ModRecordSchema`, `packages/contracts/src/mods.ts`, schema `mod`):
 |---|---|
 | `fileName`, `name` | The file name it was imported from; the name shown (`fabric.name`, else `fabric.id`) |
 | `bytes`, `files` | Size of the jar; its file entries (folders not counted) |
-| `loader` | `fabric`, the only loader kept in 1.0 |
+| `loader` | `fabric` (a 1.0 record); `neoforge` in a 1.1 record (below) |
 | `fabric` | What `fabric.mod.json` (schema version 1) declares, read once at import: `id`, `version` as written, `name` (null when absent), `description` as plain text, `environment` (`*`, `client`, `server`), the dependency maps (`depends`, `recommends`, `suggests`, `breaks`, `conflicts`: mod id to the version predicates as written, any of which may match), `provides`, the nested `jars`, the kinds of `entrypoints` (sorted) and the number of mixin configurations |
 | `nested` | Every nested jar, all levels, in the order the metadata lists them (depth first): the jar paths from the imported jar down to it, its SHA-256 and size, and its own `fabric` metadata, or null for a library without `fabric.mod.json` |
 | `classVersion` | The highest class-file major version among the classes of the jar and of its nested jars, the Java release that reads it (major − 44) and a class that needs it (D-221); null without any class |
 | `assetNamespaces` | The namespaces under `assets/` of the jar and of its nested jars, sorted |
 | `approvedAt` | When the user accepted that this mod runs its own code on this computer (D-225); null until then, and a mod is never launched before |
+
+**NeoForge records (`mas.mod` 1.1, wave U6C, D-230).** A NeoForge mod's record has the same fields,
+with `loader: "neoforge"` and a `neoforge` object in place of `fabric`; a Fabric mod's record is still
+written 1.0, byte for byte as wave U6B wrote it (`modRecordFormatVersion`). The version 1.1 makes an
+application of wave U6B, which reads 1.0 records only, call the record unreadable rather than launch
+the mod with Fabric. Abridged:
+
+```json
+{
+  "format": "mas.mod",
+  "formatVersion": "1.1",
+  "sha256": "7b1e0c9d2f4a6385c7e9a1b3d5f7092c4e6a8b0d2f4163a5c7e9b1d3f5a7c9e0",
+  "fileName": "example-golems-1.0.0.jar",
+  "name": "Example Golems",
+  "importedAt": "2026-12-05T19:00:00Z",
+  "bytes": 11033,
+  "files": 16,
+  "loader": "neoforge",
+  "neoforge": {
+    "modLoader": "javafml",
+    "loaderVersion": "[4,)",
+    "license": "MIT",
+    "mods": [
+      {
+        "modId": "examplegolems",
+        "version": "1.0.0",
+        "name": "Example Golems",
+        "description": "Adds copper golems.",
+        "dependencies": [
+          { "modId": "neoforge", "type": "required", "versionRange": "[21.1.268,)", "ordering": "NONE", "side": "BOTH", "reason": null },
+          { "modId": "minecraft", "type": "required", "versionRange": "[1.21.1,1.21.2)", "ordering": "NONE", "side": "BOTH", "reason": null },
+          { "modId": "examplecore", "type": "required", "versionRange": "[1.0.0,)", "ordering": "AFTER", "side": "BOTH", "reason": null }
+        ]
+      }
+    ],
+    "mixins": 1,
+    "accessTransformers": 0
+  },
+  "nested": [
+    {
+      "path": ["META-INF/jarjar/example-core-1.0.0.jar"],
+      "sha256": "de429e010f578eb5056f7a3ea14927cb6d8ddc1dd050ac9d72662cd8c043000f",
+      "bytes": 1997,
+      "fabric": null,
+      "neoforge": { "modLoader": "javafml", "loaderVersion": "[4,)", "license": "MIT", "mods": ["…"], "mixins": 0, "accessTransformers": 0 },
+      "jarJar": { "group": "com.example", "artifact": "example-core", "version": "1.0.0", "range": "[1.0.0,)" }
+    },
+    {
+      "path": ["META-INF/jarjar/example-lib-1.0.0.jar"],
+      "sha256": "5335843e5d4e4c159eb46d0f30c23d08e80bac6595558aecffcb7fced13ef4df",
+      "bytes": 1342,
+      "fabric": null,
+      "neoforge": null,
+      "jarJar": { "group": "com.example", "artifact": "example-lib", "version": "1.0.0", "range": "[1.0.0,)" }
+    }
+  ],
+  "classVersion": { "classMajor": 65, "java": 21, "file": "META-INF/jarjar/example-core-1.0.0.jar!/com/example/core/ExampleCore.class" },
+  "assetNamespaces": ["examplegolems"],
+  "approvedAt": null
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | The first `[[mods]]` entry's `displayName`, else its `modId` |
+| `neoforge.modLoader`, `.loaderVersion` | The language loader (`javafml`…) and the Maven range of its version, as written; Cubefolio requires both (FancyModLoader 3 to 6 do) |
+| `neoforge.license` | `license`, plain text (FancyModLoader refuses a file without one) |
+| `neoforge.mods` | Every `[[mods]]` entry in file order (the first names the jar): `modId`, `version` with `${file.jarVersion}` replaced by the manifest's `Implementation-Version` (`0.0NONE` without one), as FancyModLoader does; `name` (`displayName`, or null), `description` as plain text, and each `[[dependencies.<modId>]]` entry with FancyModLoader's defaults applied: `type` `required`, `optional`, `incompatible` or `discouraged` (default `required`; the old `mandatory` key is ignored, as the loader ignores it), `versionRange` as written (absent: `" "`, any version; `""` written in the file matches none), `ordering` `NONE`/`BEFORE`/`AFTER`, `side` `BOTH`/`CLIENT`/`SERVER`, `reason` or null |
+| `neoforge.mixins`, `.accessTransformers` | How many `[[mixins]]` and `[[accessTransformers]]` entries it declares |
+| `nested[].neoforge` | The nested jar's own `neoforge.mods.toml`, or null for a plain library (NeoForge loads its classes, not its assets); `fabric` is always null in a NeoForge record |
+| `nested[].jarJar` | Its entry in the outer jar's `META-INF/jarjar/metadata.json`: Maven `group` and `artifact`, `version`, `range` |
+| `classVersion` | As above, over the jar and every nested jar, libraries included (their classes load); a nested class is named `<nested path>!/<class>` |
+| `assetNamespaces` | The namespaces under `assets/` of the jar and of its nested mods (a plain library's assets are not read) |
 
 The file is internal, like those of A.6 and A.7.
 
@@ -579,7 +681,7 @@ included, in the order of B.2 and A.3; a reader accepts a partial list, as in th
 example.
 
 **Sources (format 1.1, wave U6A, D-211; mods since wave U6B, D-224).** The index of a collection
-rendered with resource packs or Fabric mods (A.5) is written `"formatVersion": "1.1"` and lists,
+rendered with resource packs or mods (A.5) is written `"formatVersion": "1.1"` and lists,
 between `render` and `counts`, the sources its images are drawn from, highest priority first: the
 packs, then the mods, then the game:
 
@@ -594,8 +696,8 @@ packs, then the mods, then the game:
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | text | `minecraft` for the game's client jar; `pack-` and the first 12 hexadecimal digits of the pack's SHA-256 for a resource pack; `mod-` and the first 12 hexadecimal digits of the jar's SHA-256 for a mod. Lowercase letters, digits, `-`, `_`, `.`; unique in the list. |
-| `kind` | text | `game`, `resource-pack` or `mod` (wave U6B); an open list: read an unknown kind as a source like the others. |
-| `name` | text | The game: `Minecraft <version>`; a pack: the name it was imported under; a mod: its name (`name` of its `fabric.mod.json`, else its id). |
+| `kind` | text | `game`, `resource-pack` or `mod` (wave U6B; a Fabric or a NeoForge mod alike); an open list: read an unknown kind as a source like the others. |
+| `name` | text | The game: `Minecraft <version>`; a pack: the name it was imported under; a mod: its name (`name` of its `fabric.mod.json`, else its id; for NeoForge the first `displayName` of its `neoforge.mods.toml`, else its `modId`). |
 | `sha256` | text \| null | SHA-256 of the pack file (A.7) or of the mod's jar (A.8) as Cubefolio keeps it; null for the game. |
 
 There is exactly one `game` source, the last one. The list is the collection's packs and mods at the
@@ -605,9 +707,11 @@ that a mod nests is named by the jar the user imported. **An index of a collecti
 game alone is still written 1.0, without `sources`, byte for byte as before the wave**; a collection
 whose packs and mods are all removed goes back to 1.0 once no image comes from them any more.
 
-The mods come after the packs, by descending Fabric mod id. **Every mod of the environment is
-listed, with or without a resource loader** (D-224): without one the game reads no mod's files, so no
-element's `source` names a mod, and a mod source then says only that the game ran with that mod.
+The mods come after the packs: Fabric mods by descending mod id; NeoForge mods in reverse of the
+order NeoForge loads them, the mod whose files win first (D-234). **Every mod of the environment is
+listed, with or without a resource loader** (D-224): without one a Fabric game reads no mod's files,
+so no element's `source` names a mod, and a mod source then says only that the game ran with that
+mod. NeoForge always reads its mods' files (D-234).
 
 ### B.2 One element
 
@@ -676,11 +780,12 @@ what the game draws by code alone; a pack may still change such an image (compar
 collection of the game alone, D-218). An image kept from an earlier integration (a render that
 failed, an element removed from the version) keeps its `source`.
 
-**Elements of mods (wave U6B).** A collection rendered with Fabric mods holds their elements beside
+**Elements of mods (waves U6B and U6C).** A collection rendered with mods holds their elements beside
 the game's: their `id` keeps the mod's namespace (`exampleblocks:marble`), their `key` and `path`
 follow the same rules (a namespace other than `minecraft` is a subfolder, A.2), and their `source`
-follows the rule above: the pack, mod or game whose file wins, a mod's files counting only when the
-game loads the mods' resources (D-224). Nothing else in the record changes.
+follows the rule above: the pack, mod or game whose file wins, a Fabric mod's files counting only when
+the game loads the mods' resources (D-224), a NeoForge mod's always (D-234). Nothing else in the
+record changes.
 
 The order of the `assets` array is deterministic: by `render` in the order `inventory`,
 `blockstate`, `entity`; then by creative order (`creative.order`), elements without one after those
@@ -1086,13 +1191,21 @@ manifest and the sprite sheets are unchanged.
 unchanged. The internal files gain the mod records `mas.mod` 1.0 (A.8). The export manifest and the
 sprite sheets are unchanged.
 
+**Minor 1.3 of collection.json (wave U6C, D-230, D-231).** `collection.json` 1.3 adds the optional
+`profile.modLoader` (A.5), written only for a collection rendered with NeoForge mods; a collection
+with Fabric mods is still written 1.2, and a version that writes 1.2 reads a 1.3 collection and
+refuses to change it (`newer-format`). The internal files gain the NeoForge mod records `mas.mod` 1.1
+(A.8). The index, the resource graph (a NeoForge mod is a source of kind `mod`, as a Fabric one), the
+export manifest and the sprite sheets are unchanged: the schema `asset-index-v1` and the SDK do not
+change.
+
 | File | Versions written | Newer minor when |
 |---|---|---|
-| `collection.json` (A.5) | 1.0, 1.1, 1.2 | 1.1: several sizes (D-153) or resource packs (D-210); 1.2: Fabric mods (D-219) |
+| `collection.json` (A.5) | 1.0, 1.1, 1.2, 1.3 | 1.1: several sizes (D-153) or resource packs (D-210); 1.2: Fabric mods (D-219); 1.3: NeoForge mods (D-231) |
 | `index.json` (B) | 1.0, 1.1 | 1.1: the images come from resource packs or mods (D-211, D-224) |
 | `export.json` (C.2) | 1.0, 1.1 | 1.1: several sizes (D-154) |
 | `sheets/sprites.json` (C.4) | 1.0 | — |
 | `library.json` (A.4), `history.json` (A.6) | 1.1 (a 1.0 file stays 1.0 until its first change) | at every write (D-139, D-121) |
 | `resource-graph.json` (A.6) | 1.0, 1.1 | 1.1: resource packs or mods (D-211, D-224) |
 | `<data>\environments\packs\<sha256>.json` (A.7) | 1.0 | — |
-| `<data>\environments\mods\<sha256>.json` (A.8) | 1.0 | — |
+| `<data>\environments\mods\<sha256>.json` (A.8) | 1.0, 1.1 | 1.1: a NeoForge mod (D-230) |

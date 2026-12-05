@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isScript } from '../isScript.mjs'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const DEFAULT_OUT = path.join(repository, 'apps', 'desktop', 'resources', 'licenses', 'THIRD_PARTY_NOTICES.txt')
@@ -206,7 +207,7 @@ export function writeNotices(out = DEFAULT_OUT, root = repository) {
   return packages
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isScript(import.meta.url)) {
   const index = process.argv.indexOf('--out')
   const out = index === -1 ? DEFAULT_OUT : path.resolve(process.argv[index + 1] ?? '')
   const packages = writeNotices(out)

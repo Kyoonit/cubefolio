@@ -11,13 +11,18 @@
 // without packs the preparation is exactly the one before. Wave U6B (D-222, D-223): the collection's
 // Fabric mods join its environment, checked against what the version's game gives them (ModGame: the
 // agent family's loader, the Java of the version, the agent's own mod id) before any launch, and copied
-// into the instance's mods/; a launch Fabric Loader refuses is told by the loader's own sentence.
+// into the instance's mods/; a launch Fabric Loader refuses is told by the loader's own sentence. Wave
+// U6C (D-228, D-231, D-233): a collection of NeoForge mods prepares the version with its NeoForge agent,
+// has its mods checked and ordered as FancyModLoader does (ModGame of that agent, GameAccess.modOrder),
+// and a launch FML refuses is told by FML's own sentence; anything else is prepared exactly as before.
 import { readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
 import {
   ASSET_CHANGES_FILE_NAME,
   CLI_OUTPUT_SCHEMA_VERSION,
   type AgentEntry,
   type InventoryEntry,
+  type KeptModLoader,
   type ModRef,
   type ResourcePackRef,
   type VersionInstall,
@@ -25,8 +30,8 @@ import {
   type VersionStatus,
 } from '@mas/contracts'
 import {
-  agentModIdOf,
   CatalogUnavailableError,
+  collectionAgentLoader,
   cleanCache,
   createGameLauncher,
   createMinecraftServices,
@@ -39,6 +44,8 @@ import {
   findVersion,
   installStateOf,
   javaRequirementOf,
+  modGameOf,
+  noModGame,
   prepareVersion,
   readCacheReport,
   resolveEnvironment,
@@ -72,11 +79,12 @@ import {
   type VersionCatalog,
   type VersionScanProgress,
 } from '@mas/core'
+import { withModLoader } from './errors.ts'
 
 /** The read-only side of the Minecraft services of one data folder. Nothing here downloads a game file. */
 export interface EngineServices {
   readonly catalog: Pick<VersionCatalog, 'load'>
-  readonly agents: Pick<AgentCatalog, 'agents' | 'notice' | 'supportedVersions' | 'problemOf'>
+  readonly agents: Pick<AgentCatalog, 'agents' | 'agentsOf' | 'notice' | 'supportedVersions' | 'problemOf'>
   /** What the store holds for a version: its vanilla files only when no agent is built for it. */
   installStatus(version: string): Promise<InstallStatus>
 }
@@ -110,6 +118,12 @@ export interface PrepareGameRequest {
    * empty without mods. The workflows refuse a game prepared with other mods than the profile's.
    */
   readonly mods: readonly ModRef[]
+  /**
+   * Wave U6C (D-231): the loader of the collection's mods (collectionModLoader of its profile), read with
+   * them. `neoforge` (with mods) prepares the version with its NeoForge agent; absent or `fabric`, the
+   * version's own agent, exactly as before.
+   */
+  readonly modLoader?: KeptModLoader | undefined
   /** Memory of each game session (settings.json, game.memoryMb). */
   readonly memoryMb: number
   readonly signal: AbortSignal
@@ -119,7 +133,8 @@ export interface PrepareGameRequest {
   /**
    * Wave U6B (D-227): told when a session fails because Fabric Loader refused to start the game (the
    * crash evidence `fabric-loader`, read from the instance's logs/latest.log), so that the operation
-   * says the loader's own sentence rather than a bare crash (launchRefusals).
+   * says the loader's own sentence rather than a bare crash (launchRefusals). Wave U6C (D-233): also
+   * when FancyModLoader refused it (`neoforge-loader`).
    */
   readonly onLaunchRefused?: ((crash: CrashEvidence) => void) | undefined
 }
@@ -162,9 +177,10 @@ export interface EngineBackend {
   /**
    * Wave U6B (D-222): what the game of `version` gives Fabric mods: its agent family and that family's
    * loader, the major of its Java runtime (null while the version file is not installed) and the agent's
-   * own mod id; null when no agent is built for the version (it takes no mod). Downloads nothing.
+   * own mod id; null when no agent is built for the version (it takes no mod). Downloads nothing. Wave
+   * U6C (D-228): `loader` `neoforge`, what its NeoForge agent gives NeoForge mods (null without one).
    */
-  modGame(dataDir: string, version: string): Promise<ModGame | null>
+  modGame(dataDir: string, version: string, loader?: KeptModLoader): Promise<ModGame | null>
   /**
    * Wave 08: downloads and checks a version, its loader, its agent and its Java runtime, as
    * `mas versions install` does (official hosts, verified files). Called only after the attestation.
@@ -182,9 +198,45 @@ export interface EngineBackend {
   cleanCache(dataDir: string, request: CacheCleanRequest, options: CacheCleanOptions): Promise<CacheCleanResult>
 }
 
-/** The agent built for exactly this version (agents/dist/agents.json), not verified yet. */
-export function agentFor(agents: Pick<AgentCatalog, 'agents'>, version: string): AgentEntry | null {
-  return agents.agents.find((entry) => entry.gameVersions.includes(version)) ?? null
+/**
+ * The agent built for exactly this version (agents/dist/agents.json), not verified yet: its own one
+ * (Fabric or Ornithe), never its NeoForge agent (wave U6C, D-228: that one runs NeoForge mods only).
+ */
+export function agentFor(agents: Pick<AgentCatalog, 'agentsOf'>, version: string): AgentEntry | null {
+  return agents.agentsOf(version).find((entry) => entry.loader.kind !== 'neoforge') ?? null
+}
+
+/** Wave U6C (D-228): the NeoForge agent built for exactly this version, null when it has none. */
+export function neoforgeAgentFor(agents: Pick<AgentCatalog, 'agentsOf'>, version: string): AgentEntry | null {
+  return agents.agentsOf(version).find((entry) => entry.loader.kind === 'neoforge') ?? null
+}
+
+/** The agent of the version that runs the mods of `loader` (D-228): its NeoForge one, or its own. */
+export function agentOfLoader(
+  agents: Pick<AgentCatalog, 'agentsOf'>,
+  version: string,
+  loader: KeptModLoader,
+): AgentEntry | null {
+  return loader === 'neoforge' ? neoforgeAgentFor(agents, version) : agentFor(agents, version)
+}
+
+/**
+ * The loader whose agent prepares the game of a request (D-228): `neoforge` for NeoForge mods, undefined
+ * otherwise (no mod, Fabric mods: the version's own agent), as collectionAgentLoader says of a profile.
+ */
+export function agentLoaderOf(request: Pick<PrepareGameRequest, 'mods' | 'modLoader'>): 'neoforge' | undefined {
+  return collectionAgentLoader({
+    mods: [...request.mods],
+    ...(request.modLoader === 'neoforge' ? { modLoader: 'neoforge' as const } : {}),
+  })
+}
+
+/**
+ * The context of FancyModLoader's order for a NeoForge game (D-234, GameAccess.modOrder): the agent's
+ * mod id and its file name in mods/ (instanceManager.ts copies the agent jar there under its own name).
+ */
+export function modOrderOf(modGame: ModGame | null, agentJar: string): NonNullable<GameAccess['modOrder']> {
+  return { agentModId: modGame?.agentModId ?? null, agentFileName: path.basename(agentJar) }
 }
 
 /** Wave U6A (D-210): the resource packs kept under <data>/environments/packs/. */
@@ -198,42 +250,15 @@ export function modStoreOf(dataDir: string, logger?: Logger): ModStore {
 }
 
 /**
- * What the game of `version` gives Fabric mods (D-222), from the agent built for it: its family, that
- * family's loader (an Ornithe family gives `mods-not-supported` in the checks), the major of the
- * version's Java runtime (`javaVersion.majorVersion` of its version file, the runtime Mojang ships for
- * it; null while not installed) and the agent's own mod id, which is in mods/ beside the user's mods
- * (a mod giving that id is a `duplicate-mod`). Null without agent, or for a family without a capture
- * agent of ours (agentModIdOf throws for it): such a version takes no mod.
- */
-export function modGameOf(version: string, entry: AgentEntry | null, javaMajor: number | null): ModGame | null {
-  if (entry === null) return null
-  let agentModId: string
-  try {
-    agentModId = agentModIdOf(entry.family)
-  } catch {
-    return null
-  }
-  return {
-    version,
-    family: entry.family,
-    loader: { kind: entry.loader.kind, version: entry.loader.version },
-    javaMajor,
-    agentModId,
-  }
-}
-
-/** The game of a version that takes no mod (no agent): the checks say `mods-not-supported` (D-222). */
-export function noModGame(version: string): ModGame {
-  return { version, family: null, loader: null, javaMajor: null, agentModId: null }
-}
-
-/**
  * The environment a game of `version` launches with for these packs (top first) and these mods (a
  * set): every pack kept, checked against the version's own rule and accepted where the game would ask
  * (D-212, D-216); every mod kept, accepted to run and its checks without error (D-222, D-225), against
  * `modGame` (null: the version takes no mod). EnvironmentError for the first problem; null without
  * packs or mods. `clientJar` must exist: call it once the version is prepared (its pack format from
- * 1.14 is read there). Without mods, exactly the U6A call: same environment, same id.
+ * 1.14 is read there). Without mods, exactly the U6A call: same environment, same id. The ModGame is
+ * built by core's modGameOf, shared with the command line (wave U6C). Wave U6C (D-231): `loader`
+ * `neoforge` checks the mods with FancyModLoader's rules against the NeoForge agent's `modGame`;
+ * absent, the U6B call. An EnvironmentError keeps the loader for its check sentences (errors.ts).
  */
 export async function gameEnvironment(
   dataDir: string,
@@ -243,6 +268,7 @@ export async function gameEnvironment(
   clientJar: string,
   modGame: ModGame | null,
   logger?: Logger,
+  loader?: KeptModLoader,
 ): Promise<ResolvedEnvironment | null> {
   if (resourcePacks.length === 0 && mods.length === 0) return null
   const packs = packStoreOf(dataDir, logger)
@@ -251,6 +277,10 @@ export async function gameEnvironment(
     store: modStoreOf(dataDir, logger),
     refs: mods,
     game: modGame ?? noModGame(version),
+    // Fabric is resolveEnvironment's default: a Fabric list is asked exactly what U6B asked.
+    ...(loader === 'neoforge' ? { loader } : {}),
+  }).catch((error: unknown) => {
+    throw withModLoader(error, loader ?? 'fabric')
   })
 }
 
@@ -277,7 +307,8 @@ export function instanceEnvironmentOf(environment: ResolvedEnvironment): Instanc
 
 /**
  * The events of a session, with a failure caused by Fabric Loader refusing the launch (the crash
- * evidence `fabric-loader`, D-227) also told to `onRefused`. Unchanged without `onRefused`.
+ * evidence `fabric-loader`, D-227) or FancyModLoader refusing it (`neoforge-loader`, D-233) also told
+ * to `onRefused`. Unchanged without `onRefused`.
  */
 export function withLaunchRefusal(
   events: SessionEvents | undefined,
@@ -287,7 +318,9 @@ export function withLaunchRefusal(
   return {
     ...events,
     onFailed: (error) => {
-      if (error.crash?.kind === 'fabric-loader') onRefused(error.crash)
+      const crash = error.crash
+      if (crash !== undefined && crash !== null && (crash.kind === 'fabric-loader' || crash.kind === 'neoforge-loader'))
+        onRefused(crash)
       events?.onFailed?.(error)
     },
   }
@@ -527,14 +560,19 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
 
     async prepareGame(request) {
       const services = await servicesOf(request.dataDir)
+      // Wave U6C (D-228): NeoForge mods need the version's NeoForge agent (refused before any download
+      // when it has none); otherwise the version's own agent, as before.
+      const loader = agentLoaderOf(request)
       const prepared = await prepareVersion(services, request.version, {
         signal: request.signal,
         onProgress: request.onProgress,
+        ...(loader === undefined ? {} : { loader }),
       })
       const version = prepared.game.gameVersion
       const clientJar = storePaths(services.folders.store).clientJar(version)
       // D-216: the packs are checked once the jar is here, before any session is opened. Wave U6B
       // (D-222): the mods too, against the agent just verified and the Java of the installed version.
+      // Wave U6C: no ModGame.fmlVersion, so the checks take the FML of the pinned NeoForge release.
       const modGame = modGameOf(version, prepared.agent.entry, prepared.game.javaMajor)
       const environment = await gameEnvironment(
         request.dataDir,
@@ -544,6 +582,7 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         clientJar,
         modGame,
         logger,
+        loader,
       )
       const instanceEnvironment = environment === null ? null : instanceEnvironmentOf(environment)
       return {
@@ -553,6 +592,8 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         sessionsDir: services.folders.sessions,
         // Without packs the access has no `environment` key, as before U6A.
         ...(environment === null ? {} : { environment }),
+        // Wave U6C (D-234): the agent's jar sits in mods/ beside the NeoForge mods, under its own name.
+        ...(loader === 'neoforge' ? { modOrder: modOrderOf(modGame, prepared.agent.jarPath) } : {}),
         ...(logger === undefined ? {} : { logger }),
         openSession: (attempt, sessionDir, sessionId) =>
           openWatchedSession(
@@ -594,9 +635,9 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
       return (await isFile(clientJar)) ? clientJar : null
     },
 
-    async modGame(dataDir, version) {
+    async modGame(dataDir, version, loader = 'fabric') {
       const services = await servicesOf(dataDir)
-      const entry = agentFor(services.agents, version)
+      const entry = agentOfLoader(services.agents, version, loader)
       if (entry === null) return null
       return modGameOf(version, entry, await installedJavaMajor(services.folders.store, version))
     },

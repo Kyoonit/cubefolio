@@ -205,8 +205,9 @@ supported versions
 - The installer is not code-signed, hence the SmartScreen warning.
 - Resource packs from Minecraft 1.6.1 only (the texture packs of 1.0 to 1.5.2 are not loaded), and
   what only OptiFine draws is not drawn.
-- Mods: Fabric only, from Minecraft 1.15; mods that replace the game's renderer (Sodium, Iris…) are
-  refused, and NeoForge and Forge mods come in a later update.
+- Mods: Fabric from Minecraft 1.15 and NeoForge on eleven versions from 1.20.6, one loader per
+  collection; mods that replace the game's renderer (Sodium, Iris…) are refused, and Forge mods are
+  not supported.
 - More known limitations are listed in the [changelog](CHANGELOG.md).
 
 ## Contributing and security
