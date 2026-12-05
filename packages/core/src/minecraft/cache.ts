@@ -1,12 +1,22 @@
 // Space used by the data folder and its explicit cleaning (wave 07, moved from the CLI so that the
 // window and `mas cache` share it). Cleaning stays inside the data folder (links are removed as
 // links, never followed), needs `confirm`, and is refused while a session holds an instance lock,
-// or, for the sessions, while a render run holds the lock of its session folder (TEC-13).
-import { lstat, readdir, readFile, rm } from 'node:fs/promises'
+// or, for the sessions, while a render run holds the lock of its session folder (TEC-13). Wave U7
+// (D-235): the part `renders`, the render cache shared across collections (<data>/render-cache/),
+// summarised from its bucket files and cleaned only while no preview holds it (its use locks), never
+// touching a library.
+import { lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { dirname, relative } from 'node:path'
-import { CACHE_PARTS } from '@mas/contracts'
+import {
+  CACHE_PARTS,
+  RENDER_CACHE_BUCKETS_DIR,
+  RENDER_CACHE_IMAGES_DIR,
+  RenderCacheBucketSchema,
+  type RenderCacheSummary,
+} from '@mas/contracts'
 import { errorCode } from '../platform/atomicWrite.ts'
-import { acquireLock, isLockHeld, type FileLock } from '../platform/lock.ts'
+import { acquireLock, evictStaleLock, isLockHeld, LockHeldError, type FileLock } from '../platform/lock.ts'
+import { DATA_SUBFOLDERS, RENDER_CACHE_LOCKS } from '../platform/paths.ts'
 import { safeJoin, safeJoinReal } from '../platform/safePath.ts'
 import { storePaths } from './installer.ts'
 import { dataFolders, type DataFolders } from './services.ts'
@@ -30,6 +40,8 @@ export interface CacheReport {
   readonly runtimes: readonly { component: string; bytes: number }[]
   /** Instance folders; `locked` when a session holds the lock. */
   readonly instances: readonly { id: string; bytes: number; locked: boolean }[]
+  /** Wave U7 (D-235): the render cache; `locked` while a preview uses it (cleaning it is refused then). */
+  readonly renders: RenderCacheSummary & { readonly locked: boolean }
 }
 
 export interface CacheCleanRequest {
@@ -146,6 +158,56 @@ async function isLocked(dir: string): Promise<boolean> {
   return isLockHeld(safeJoin(dir, INSTANCE_LOCK))
 }
 
+/** The folder of a part: the data folders of services.ts, and the render cache (D-235). */
+function partFolder(folders: DataFolders, part: CachePart): string {
+  return part === 'renders' ? safeJoin(folders.dataDir, DATA_SUBFOLDERS.renderCache) : folders[part]
+}
+
+/** Whether a preview holds a use lock of the render cache, or a writer its write lock (read only). */
+async function renderCacheLocked(cacheDir: string): Promise<boolean> {
+  const locks = safeJoin(cacheDir, RENDER_CACHE_LOCKS.dir)
+  for (const name of await names(locks)) {
+    if (name.endsWith(RENDER_CACHE_LOCKS.suffix) && (await isLockHeld(safeJoin(locks, name)))) return true
+  }
+  return false
+}
+
+/**
+ * The render cache as Settings › Cache shows it: its buckets (from their files; one that cannot be read
+ * counts as a bucket with no entry), the refused ones, their entries, the image files, and the bytes of
+ * the whole folder.
+ */
+export async function readRenderCacheSummary(
+  dataDir: string,
+): Promise<RenderCacheSummary & { readonly locked: boolean }> {
+  const cacheDir = partFolder(dataFolders(dataDir), 'renders')
+  const bucketsDir = safeJoin(cacheDir, RENDER_CACHE_BUCKETS_DIR)
+  let buckets = 0
+  let refusedBuckets = 0
+  let entries = 0
+  for (const name of await names(bucketsDir)) {
+    if (!name.endsWith('.json')) continue
+    buckets += 1
+    try {
+      const bucket = RenderCacheBucketSchema.parse(JSON.parse(await readFile(safeJoin(bucketsDir, name), 'utf8')))
+      if (bucket.refused !== null) refusedBuckets += 1
+      entries += Object.keys(bucket.entries).length
+    } catch {
+      // An unreadable bucket is never served (workflows/renderCache.ts): counted, with no entry.
+    }
+  }
+  const images = await measure(safeJoin(cacheDir, RENDER_CACHE_IMAGES_DIR))
+  const whole = await measure(cacheDir)
+  return {
+    buckets,
+    refusedBuckets,
+    entries,
+    images: images.files,
+    bytes: whole.bytes,
+    locked: await renderCacheLocked(cacheDir),
+  }
+}
+
 function versionsFolder(folders: DataFolders): string {
   return dirname(dirname(storePaths(folders.store).versionJson('0')))
 }
@@ -155,7 +217,8 @@ export async function readCacheReport(dataDir: string): Promise<CacheReport> {
   const folders = dataFolders(dataDir)
   const parts = []
   for (const part of CACHE_PARTS) {
-    parts.push({ part, path: folders[part], ...(await measure(folders[part])) })
+    const folder = partFolder(folders, part)
+    parts.push({ part, path: folder, ...(await measure(folder)) })
   }
   const totalBytes = parts.reduce((sum, part) => sum + part.bytes, 0)
 
@@ -173,7 +236,8 @@ export async function readCacheReport(dataDir: string): Promise<CacheReport> {
     const dir = safeJoin(folders.instances, id)
     instances.push({ id, bytes: (await measure(dir)).bytes, locked: await isLocked(dir) })
   }
-  return { dataDir, parts, totalBytes, versions, runtimes, instances }
+  const renders = await readRenderCacheSummary(dataDir)
+  return { dataDir, parts, totalBytes, versions, runtimes, instances, renders }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -215,6 +279,35 @@ async function lockSessions(
     await releaseAll(locks)
     throw error
   }
+}
+
+/**
+ * The write lock of the render cache (D-235), then a check that no preview holds a use lock: throws
+ * LockHeldError (the write lock released) while a preview reads or fills the cache. Nothing is locked
+ * when the cache folder does not exist (nothing to clean).
+ */
+async function lockRenderCache(cacheDir: string, onWarning?: (message: string) => void): Promise<FileLock[]> {
+  if (!(await isRealDirectory(cacheDir))) return []
+  const locksDir = safeJoin(cacheDir, RENDER_CACHE_LOCKS.dir)
+  await mkdir(locksDir, { recursive: true })
+  const write = await acquireLock(
+    safeJoin(locksDir, RENDER_CACHE_LOCKS.write),
+    onWarning === undefined ? {} : { onWarning },
+  )
+  try {
+    for (const name of await names(locksDir)) {
+      if (!name.startsWith(RENDER_CACHE_LOCKS.usePrefix) || !name.endsWith(RENDER_CACHE_LOCKS.suffix)) continue
+      const lock = safeJoin(locksDir, name)
+      // A use lock left by a crashed preview is removed (its name is unique: nobody takes it over).
+      if (!(await evictStaleLock(lock, onWarning === undefined ? {} : { onWarning }))) {
+        throw new LockHeldError(lock, null, null, `the render cache is in use by a preview (${lock})`)
+      }
+    }
+  } catch (error) {
+    await write.release()
+    throw error
+  }
+  return [write]
 }
 
 async function releaseAll(locks: readonly FileLock[]): Promise<void> {
@@ -284,6 +377,9 @@ export async function cleanCache(
   const folders = dataFolders(dataDir)
   const locks = await lockSessions(folders, parts.includes('sessions'), options.onWarning)
   try {
+    if (parts.includes('renders')) {
+      locks.push(...(await lockRenderCache(partFolder(folders, 'renders'), options.onWarning)))
+    }
     options.signal?.throwIfAborted()
     const targets = new Set<string>()
     if (versions.length > 0 && (await cleanablePart(dataDir, folders.store)) !== null) {
@@ -292,8 +388,13 @@ export async function cleanCache(
       }
     }
     for (const part of parts) {
-      const dir = await cleanablePart(dataDir, folders[part])
-      if (dir !== null) for (const name of await names(dir)) targets.add(safeJoin(dir, name))
+      const dir = await cleanablePart(dataDir, partFolder(folders, part))
+      if (dir === null) continue
+      for (const name of await names(dir)) {
+        // The render cache keeps its locks folder: the cleaning holds its write lock there.
+        if (part === 'renders' && name === RENDER_CACHE_LOCKS.dir) continue
+        targets.add(safeJoin(dir, name))
+      }
     }
     const candidates: CacheEntry[] = []
     for (const path of targets) {

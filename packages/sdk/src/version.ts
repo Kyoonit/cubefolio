@@ -4,8 +4,9 @@
 /**
  * Version of this SDK. Its major is the major of the formats it reads (D-95): @mas/sdk 1.x reads 1.x.
  * 1.3.0 (wave U6B, D-224): the source kind `mod` is a known kind.
+ * 1.4.0 (wave U7, D-238): `environment` of export.json 1.2 (resource packs, mods, their loader).
  */
-export const SDK_VERSION = '1.3.0'
+export const SDK_VERSION = '1.4.0'
 
 /**
  * Version of the asset index format this SDK was written for (docs/ASSET_FORMAT.md, B.1): 1.1 adds

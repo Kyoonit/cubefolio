@@ -35,6 +35,7 @@ import {
   createCollection,
   defaultProfile,
   duplicateCollection,
+  isRenderingLine,
   openLibrary,
   profileErrors,
   readCollectionManifest,
@@ -404,7 +405,9 @@ async function show(ctx: CommandContext, args: readonly string[]): Promise<numbe
     return EXIT_OK
   }
   const { collection: manifest, elements, staged, transactionOpen } = output
-  const { total, recent } = output.history
+  const { total, recent, environmentChanges } = output.history
+  // Wave U7 (D-239): under a rendering line, the environment changes since the previous one.
+  const changesOf = new Map(environmentChanges.map((change) => [`${change.at} ${change.revision}`, change.changes]))
   let text = `Collection ${id}\n${describeManifest(manifest, dir)}`
   text += fields([
     ['Elements', elements === null ? 'none yet (no index)' : `${elements.active} active, ${elements.removed} removed`],
@@ -416,6 +419,10 @@ async function show(ctx: CommandContext, args: readonly string[]): Promise<numbe
   if (recent.length === 0) text += '  nothing yet\n'
   for (const entry of recent) {
     text += `  ${entry.at}  ${entry.operation}  r${entry.revision}  ${entry.minecraftVersion}  ${entry.summary}\n`
+    const changes = isRenderingLine(entry) ? changesOf.get(`${entry.at} ${entry.revision}`) : undefined
+    for (const change of changes ?? []) {
+      text += `      environment changed since the previous rendering (${change.at}): ${change.summary}\n`
+    }
   }
   ctx.io.stdout(text)
   return EXIT_OK

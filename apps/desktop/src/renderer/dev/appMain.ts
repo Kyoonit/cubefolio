@@ -13,6 +13,7 @@
 //   ?text=150       text at 150 %
 //   ?update=available | downloaded | failed | rate-limited | stalled | mirror
 //                   the update of the application starts in this state (wave U2)
+//   ?cache=mismatch the check of the images a preview takes from the render cache finds other bytes (U7)
 import '../styles/fonts.ts'
 import '../styles/index.css'
 import { mountApp } from '../shell/mount.ts'
@@ -29,6 +30,7 @@ const step = Number(search.get('step'))
 const engine = createSimulatedEngine({
   scenario: scenarioFromSearch(window.location.search),
   ...(Number.isFinite(step) && step > 0 ? { stepMs: step } : {}),
+  ...(search.get('cache') === 'mismatch' ? { renderCache: 'mismatch' as const } : {}),
 })
 const updatePreset = search.get('update')
 if (isSimUpdatePreset(updatePreset)) engine.appUpdate.preset(updatePreset)

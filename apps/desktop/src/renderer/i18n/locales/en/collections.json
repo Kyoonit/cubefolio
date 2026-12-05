@@ -159,7 +159,9 @@
       "revision": "Revision",
       "version": "Minecraft",
       "summary": "What changed",
-      "engineDetail": "Engine detail"
+      "engineDetail": "Engine detail",
+      "environmentChanges": "Environment changes since the previous generation:",
+      "environmentDate": "{{date}}:"
     },
     "kept": {
       "title": "Exports kept in step",
@@ -328,7 +330,8 @@
     "export": "Export",
     "scan": "Asset change check",
     "pack-import": "Resource pack import",
-    "mod-import": "Mod import"
+    "mod-import": "Mod import",
+    "compare": "Version comparison"
   },
   "stage": {
     "queued": "Waiting to start",

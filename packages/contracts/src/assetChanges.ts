@@ -94,13 +94,64 @@ export const AssetChangeSummarySchema = z
   })
 export type AssetChangeSummary = z.infer<typeof AssetChangeSummarySchema>
 
-/** `mas versions diff <a> <b> --json`: the summary and every visual file that differs. */
+/**
+ * How an image uses transparency (wave U7, D-236), read from its decoded pixels: `opaque`, every pixel
+ * has alpha 255; `cutout`, every alpha is 0 or 255 and some are 0; `translucent`, some alpha lies
+ * strictly between 0 and 255.
+ */
+export const IMAGE_ALPHA_KINDS = ['opaque', 'cutout', 'translucent'] as const
+export type ImageAlphaKind = (typeof IMAGE_ALPHA_KINDS)[number]
+
+export const ImageFactsSchema = z.object({
+  width: z.int().min(1),
+  height: z.int().min(1),
+  alpha: z.enum(IMAGE_ALPHA_KINDS),
+})
+export type ImageFacts = z.infer<typeof ImageFactsSchema>
+
+/**
+ * The comparator's columns for one PNG (wave U7, D-236), from the two versions' own files: `before` and
+ * `after` are null on the side where the file is absent, or when it could not be decoded (`problem`
+ * says why). `dimensions` and `transparency` compare the two sides; null unless both are known.
+ */
+export const FileImageChangeSchema = z
+  .object({
+    before: ImageFactsSchema.nullable(),
+    after: ImageFactsSchema.nullable(),
+    dimensions: z.enum(['same', 'changed']).nullable(),
+    transparency: z.enum(['same', 'changed']).nullable(),
+    /** Why a side present in its version has no facts (not a PNG the decoder reads, too large…). */
+    problem: nonEmpty.nullable(),
+  })
+  .superRefine((image, ctx) => {
+    const both = image.before !== null && image.after !== null
+    if ((image.dimensions !== null) !== both || (image.transparency !== null) !== both) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'dimensions and transparency are given exactly when both sides are known',
+      })
+    }
+  })
+export type FileImageChange = z.infer<typeof FileImageChangeSchema>
+
+export const VersionsDiffFileSchema = z.object({
+  path: nonEmpty,
+  change: z.enum(['added', 'modified', 'removed']),
+  /** Wave U7 (D-236): for a `.png` file only; absent for any other file. */
+  image: FileImageChangeSchema.optional(),
+})
+export type VersionsDiffFile = z.infer<typeof VersionsDiffFileSchema>
+
+/**
+ * `mas versions diff <a> <b> --json`, and the result of the window's `versions.compare` operation (wave
+ * U7, D-236): the summary and every visual file that differs, with image facts for PNG files.
+ */
 export const VersionsDiffSchema = z
   .object({
     schema: z.literal(1),
     summary: AssetChangeSummarySchema,
     /** Visual files, sorted by path; `index/…` paths come from the asset index. */
-    files: z.array(z.object({ path: nonEmpty, change: z.enum(['added', 'modified', 'removed']) })),
+    files: z.array(VersionsDiffFileSchema),
   })
   .meta({ title: 'mas versions diff', description: 'Output of `mas versions diff <a> <b> --json`.' })
 export type VersionsDiff = z.infer<typeof VersionsDiffSchema>

@@ -69,6 +69,11 @@ export type Route =
   /** The images of one element across every collection, in the order of the versions (F-514). */
   | { readonly screen: 'element-history'; readonly id: string; readonly variant: string | null }
   | { readonly screen: 'versions' }
+  /**
+   * The comparator of any two versions or snapshots (wave U7, D-236): it opens on the latest release and
+   * the release before it (nothing starts before the confirmation).
+   */
+  | { readonly screen: 'versions-compare' }
   | { readonly screen: 'studio' }
   /** The full journal of a game session, on its own page; null: the latest session. */
   | { readonly screen: 'studio-log'; readonly sessionId: string | null }
@@ -114,6 +119,7 @@ export function sectionOf(route: Route): SectionId {
     case 'element-history':
       return 'explorer'
     case 'versions':
+    case 'versions-compare':
       return 'versions'
     case 'studio':
     case 'studio-log':

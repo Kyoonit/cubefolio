@@ -93,7 +93,7 @@ async function libraryFolder(text: string): Promise<string> {
 describe('index.json 1.1: sources', () => {
   it('reads the sources, top first, and the source of each element', async () => {
     const lib = await openLibrary(await libraryFolder(indexText(true)))
-    expect(SDK_VERSION).toBe('1.3.0')
+    expect(SDK_VERSION).toBe('1.4.0')
     expect(lib.formatVersion).toBe('1.1')
     expect(lib.sources).toEqual([PACK, GAME])
     expect(lib.index.sources).toBe(lib.sources)

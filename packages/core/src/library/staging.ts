@@ -4,6 +4,7 @@
 // (wave 06, section 7). It never touches LIBRARY/ nor ARCHIVE/: an update preview leaves them as
 // they were, and discarding a preview empties only its staging folders.
 import { createHash } from 'node:crypto'
+import type { Dirent } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -171,23 +172,33 @@ export async function readUpdatePlan(collectionDir: string, minecraftVersion: st
   return parseLibraryFile(UpdatePlanSchema, JSON.parse(text), 'updatePlan')
 }
 
-/** Files under `dir` (relative paths), refusing links: a collection never holds any. */
+/**
+ * Files under `dir` (relative paths, sorted by name at each level), refusing links: a collection
+ * never holds any. Wave U7 (D-241): the kind of each entry comes from the folder listing itself
+ * (one lstat only when the system does not give it) and the sub-folders are read at the same time;
+ * the result and the error thrown (the first one in name order) are those of the one-by-one walk.
+ */
 async function walkFiles(dir: string, relative = ''): Promise<string[]> {
-  let names: string[]
+  let entries: Dirent[]
   try {
-    names = await readdir(path.join(dir, relative))
+    entries = await readdir(path.join(dir, relative), { withFileTypes: true })
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return []
     throw error
   }
-  const files: string[] = []
-  for (const name of names.sort()) {
-    const child = relative === '' ? name : `${relative}/${name}`
-    const info = await lstat(path.join(dir, child))
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  const children = entries.map(async (entry): Promise<string[]> => {
+    const child = relative === '' ? entry.name : `${relative}/${entry.name}`
+    const known = entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()
+    const info = known ? entry : await lstat(path.join(dir, child))
     if (info.isSymbolicLink())
       throw new LibraryError('invalid-step', `${path.join(dir, child)} is a link: a collection holds none`)
-    if (info.isDirectory()) files.push(...(await walkFiles(dir, child)))
-    else files.push(child)
+    return info.isDirectory() ? walkFiles(dir, child) : [child]
+  })
+  const files: string[] = []
+  for (const result of await Promise.allSettled(children)) {
+    if (result.status === 'rejected') throw result.reason
+    files.push(...result.value)
   }
   return files
 }
@@ -227,25 +238,33 @@ export interface StagedVersion {
   readonly planProblem: string | null
 }
 
+type StagedCounts = Pick<StagedVersion, 'areas' | 'newImages' | 'updatedImages' | 'diffImages'>
+
+/** The folders and the images of one staged version (throws on a link or an unreadable folder). */
+async function stagedCounts(dir: string, version: string): Promise<StagedCounts> {
+  const areas: StagingArea[] = []
+  for (const area of STAGING_AREAS) {
+    try {
+      if ((await lstat(safeJoin(dir, area, version))).isDirectory()) areas.push(area)
+    } catch (error) {
+      if (errorCode(error) !== 'ENOENT') throw error
+    }
+  }
+  const newImages = (await walkFiles(safeJoin(dir, NEW_DIR, version))).filter((f) => f.endsWith('.png')).length
+  const updatedFiles = await walkFiles(safeJoin(dir, UPDATED_DIR, version))
+  const diffImages = updatedFiles.filter((f) => f.startsWith(`${DIFF_DIR}/`) && f.endsWith('.png')).length
+  const updatedImages = updatedFiles.filter(
+    (f) => f.endsWith('.png') && !f.startsWith(`${DIFF_DIR}/`) && f !== UPDATE_PLAN_FILE,
+  ).length
+  return { areas, newImages, updatedImages, diffImages }
+}
+
 /** What waits in the staging area, version by version. */
 export async function listStagedVersions(collectionDir: string): Promise<StagedVersion[]> {
   const dir = path.resolve(collectionDir)
   const result: StagedVersion[] = []
   for (const version of await listStagedVersionNames(dir)) {
-    const areas: StagingArea[] = []
-    for (const area of STAGING_AREAS) {
-      try {
-        if ((await lstat(safeJoin(dir, area, version))).isDirectory()) areas.push(area)
-      } catch (error) {
-        if (errorCode(error) !== 'ENOENT') throw error
-      }
-    }
-    const newImages = (await walkFiles(safeJoin(dir, NEW_DIR, version))).filter((f) => f.endsWith('.png')).length
-    const updatedFiles = await walkFiles(safeJoin(dir, UPDATED_DIR, version))
-    const diffImages = updatedFiles.filter((f) => f.startsWith(`${DIFF_DIR}/`) && f.endsWith('.png')).length
-    const updatedImages = updatedFiles.filter(
-      (f) => f.endsWith('.png') && !f.startsWith(`${DIFF_DIR}/`) && f !== UPDATE_PLAN_FILE,
-    ).length
+    const { areas, newImages, updatedImages, diffImages } = await stagedCounts(dir, version)
     let plan: StagedVersion['plan'] = null
     let planProblem: string | null = null
     try {
@@ -265,6 +284,68 @@ export async function listStagedVersions(collectionDir: string): Promise<StagedV
     result.push({ minecraftVersion: version, areas, newImages, updatedImages, diffImages, plan, planProblem })
   }
   return result
+}
+
+/**
+ * The plan of a staged version as the listings need it (wave U7, D-241): `missing` (no plan),
+ * `closed` (a valid plan, integrated or discarded) or `open` (any other plan, readable or not).
+ * Only a plan that says it is closed is validated in full: a plan of another status is open
+ * whether it is valid (planned, rendering, staged) or not (unreadable), as listStagedVersions
+ * would say, without validating thousands of entries.
+ */
+async function planState(dir: string, version: string): Promise<'missing' | 'open' | 'closed'> {
+  let text: string
+  try {
+    text = await readFile(safeJoin(dir, ...updatePlanPath(version).split('/')), 'utf8')
+  } catch (error) {
+    return errorCode(error) === 'ENOENT' ? 'missing' : 'open'
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return 'open'
+  }
+  const status = typeof raw === 'object' && raw !== null ? (raw as { status?: unknown }).status : undefined
+  if (status !== 'integrated' && status !== 'discarded') return 'open'
+  try {
+    parseLibraryFile(UpdatePlanSchema, raw, 'updatePlan')
+    return 'closed'
+  } catch {
+    return 'open'
+  }
+}
+
+/**
+ * Versions of the staging area that still wait for something: a plan that is neither integrated
+ * nor discarded (or unreadable), or images left there. Exactly the versions of listStagedVersions
+ * whose plan is not closed or that still hold images, read faster (wave U7, D-241).
+ */
+export async function listWaitingVersions(collectionDir: string): Promise<string[]> {
+  const dir = path.resolve(collectionDir)
+  const waiting: string[] = []
+  for (const version of await listStagedVersionNames(dir)) {
+    const counts = await stagedCounts(dir, version)
+    const state = await planState(dir, version)
+    if (state !== 'closed' || counts.newImages + counts.updatedImages > 0) waiting.push(version)
+  }
+  return waiting
+}
+
+/**
+ * Whether a preview is not over (`listStagedVersions(dir).some(isPendingStaging)` of
+ * workflows/context.ts): a plan planned, rendering or staged, an unreadable plan, or images
+ * without a plan. Same answer and same errors, read faster (wave U7, D-241).
+ */
+export async function hasPendingStaging(collectionDir: string): Promise<boolean> {
+  const dir = path.resolve(collectionDir)
+  let pending = false
+  for (const version of await listStagedVersionNames(dir)) {
+    const counts = await stagedCounts(dir, version)
+    const state = await planState(dir, version)
+    if (state === 'open' || (state === 'missing' && counts.newImages + counts.updatedImages > 0)) pending = true
+  }
+  return pending
 }
 
 /**

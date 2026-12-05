@@ -100,6 +100,11 @@ export interface VersionsStoreState {
   readonly scans: Readonly<Record<string, ScanAsked>>
   /** The ended check the user put away: the screen no longer shows it. */
   readonly dismissedScan: string | null
+  /**
+   * Wave U7 (D-236): comparisons of two versions started here, by operation id: the pair asked (the
+   * snapshot does not say it); its two versions are in use while it runs.
+   */
+  readonly compares: Readonly<Record<string, { readonly older: string; readonly newer: string }>>
 }
 
 /** A check of asset changes as it was asked and confirmed. */
@@ -129,6 +134,8 @@ export interface VersionsStore extends ReadableStore<VersionsStoreState> {
   scan(asked: ScanAsked): Promise<IpcOutcome<OperationStarted>>
   /** Puts an ended check away from the screen (nothing is deleted: the comparisons stay on their versions). */
   dismissScan(operationId: string): void
+  /** A comparison of two versions started from the comparator: its pair is kept in `compares`. */
+  compareStarted(operationId: string, pair: { readonly older: string; readonly newer: string }): void
   /** Reads again what a screen read (the engine came back). */
   refresh(): Promise<void>
   dispose(): void
@@ -204,7 +211,7 @@ export function buildLatestRelease(watch: WatchCheckOutput | null, catalog: Vers
   }
 }
 
-const FOLLOWED_KINDS: ReadonlySet<string> = new Set(['install', 'cache-clean', 'scan'])
+const FOLLOWED_KINDS: ReadonlySet<string> = new Set(['install', 'cache-clean', 'scan', 'compare'])
 
 export function createVersionsStore(context: StoreContext, sources: VersionsSources): VersionsStore {
   let inputs: readonly unknown[] = []
@@ -237,6 +244,7 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
       installError: null,
       scans: {},
       dismissedScan: null,
+      compares: {},
     }),
   )
   const update = (change: (state: VersionsStoreState) => VersionsStoreState): void =>
@@ -369,6 +377,12 @@ export function createVersionsStore(context: StoreContext, sources: VersionsSour
     },
     dismissScan(operationId) {
       update((state) => ({ ...state, dismissedScan: operationId }))
+    },
+    compareStarted(operationId, pair) {
+      update((state) => ({
+        ...state,
+        compares: { ...state.compares, [operationId]: { older: pair.older, newer: pair.newer } },
+      }))
     },
     async refresh() {
       const state = store.getState()

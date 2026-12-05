@@ -180,6 +180,127 @@
               "modified",
               "removed"
             ]
+          },
+          "image": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "alpha": {
+                        "type": "string",
+                        "enum": [
+                          "opaque",
+                          "cutout",
+                          "translucent"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "alpha"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "alpha": {
+                        "type": "string",
+                        "enum": [
+                          "opaque",
+                          "cutout",
+                          "translucent"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "alpha"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dimensions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "same",
+                      "changed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "transparency": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "same",
+                      "changed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "problem": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "before",
+              "after",
+              "dimensions",
+              "transparency",
+              "problem"
+            ]
           }
         },
         "required": [

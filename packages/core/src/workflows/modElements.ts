@@ -150,6 +150,19 @@ export interface LastGeneration {
   readonly index: AssetIndex | null
   readonly graph: ResourceGraph | null
   readonly failed: LibraryReport['lists']['failed']
+  /**
+   * Wave U7 (D-237): true when the report of the last integration was read (readLastGeneration); false
+   * when collection.json names none or it is missing or cannot be read. Absent: not said.
+   */
+  readonly reportRead?: boolean
+}
+
+/**
+ * METADATA/resource-graph.json of a collection (wave U7: the explorer reads which elements are drawn by
+ * code); null when the collection has none. LibraryError when it cannot be read.
+ */
+export function readLastResourceGraph(dir: string): Promise<ResourceGraph | null> {
+  return readResourceGraphFile(dir, metadataFilePath('resourceGraph'))
 }
 
 /**
@@ -161,10 +174,14 @@ export async function readLastGeneration(
   dir: string,
   manifest: CollectionManifest,
   logger?: Logger,
+  /** Wave U7: what the caller already read (index.json, resource-graph.json), not read again. */
+  known: { readonly index?: AssetIndex | null; readonly graph?: ResourceGraph | null } = {},
 ): Promise<LastGeneration> {
-  const index = await readCollectionIndex(dir)
-  const graph = await readResourceGraphFile(dir, metadataFilePath('resourceGraph'))
+  const index = known.index !== undefined ? known.index : await readCollectionIndex(dir)
+  const graph =
+    known.graph !== undefined ? known.graph : await readResourceGraphFile(dir, metadataFilePath('resourceGraph'))
   let failed: LibraryReport['lists']['failed'] = []
+  let reportRead = false
   const reportPath = manifest.lastGeneration?.report ?? null
   if (reportPath !== null) {
     try {
@@ -176,6 +193,7 @@ export async function readLastGeneration(
         })
       } else {
         failed = parseLibraryFile(LibraryReportSchema, value, 'report').lists.failed
+        reportRead = true
       }
     } catch (error) {
       logger?.warn('the report of the last integration cannot be read: its failures are not shown', {
@@ -185,7 +203,7 @@ export async function readLastGeneration(
       })
     }
   }
-  return { index, graph, failed }
+  return { index, graph, failed, reportRead }
 }
 
 /** One element of the last generation with its class (EnvironmentElements `items`). */
@@ -199,19 +217,42 @@ const clip = (text: string) => (text.length <= MAX_REASON ? text : `${text.slice
  * collection renders with (or was drawn with), to find each namespace's mod.
  */
 export function classifyElements(generation: LastGeneration, mods: readonly ModRecord[]): ClassifiedElement[] {
+  const { keys, classify } = classifierOf(generation, mods)
+  return keys().map((key) => classify(key))
+}
+
+/**
+ * The class of one element at a time (wave U7, D-237: the provenance of the explorer's sheet), exactly
+ * as classifyElements gives it: build once for a generation, then ask each key. Null for a key that is
+ * neither an active record of the index nor a failure of the report (a removed element, an unknown key).
+ */
+export function elementClassifier(
+  generation: LastGeneration,
+  mods: readonly ModRecord[],
+): (key: string) => ClassifiedElement | null {
+  const { known, classify } = classifierOf(generation, mods)
+  return (key) => (known(key) ? classify(key) : null)
+}
+
+function classifierOf(
+  generation: LastGeneration,
+  mods: readonly ModRecord[],
+): { keys: () => string[]; known: (key: string) => boolean; classify: (key: string) => ClassifiedElement } {
   const { index, graph, failed } = generation
   const sources = new Map((index?.sources ?? []).map((source) => [source.id, source]))
   const failures = new Map(failed.map((failure) => [failure.key, failure]))
   const active = new Map(
     (index?.assets ?? []).filter((record) => record.status === 'active').map((record) => [record.key, record]),
   )
-  const keys = [...new Set([...active.keys(), ...failures.keys()])].sort(byText)
   const owners = new Map<string, ModRecord | null>()
   const ownerOf = (namespace: string) => {
     if (!owners.has(namespace)) owners.set(namespace, namespaceOwner(namespace, mods))
     return owners.get(namespace) ?? null
   }
-  return keys.map((key): ClassifiedElement => {
+  let sorted: string[] | null = null
+  const keysOf = () => (sorted ??= [...new Set([...active.keys(), ...failures.keys()])].sort(byText))
+  const known = (key: string) => active.has(key) || failures.has(key)
+  const classify = (key: string): ClassifiedElement => {
     const namespace = keyNamespace(key)
     const owner = ownerOf(namespace)
     const record = active.get(key)
@@ -258,7 +299,8 @@ export function classifyElements(generation: LastGeneration, mods: readonly ModR
       }
     }
     return { ...base, origin: 'in-files', failureCode: null, reason: null, winner: known }
-  })
+  }
+  return { keys: keysOf, known, classify }
 }
 
 /** How many elements of each class (every class present, zeros included). */

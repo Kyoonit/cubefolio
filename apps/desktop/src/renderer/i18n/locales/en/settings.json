@@ -82,7 +82,7 @@
   },
   "cache": {
     "title": "Cache",
-    "description": "What the application downloaded or prepared to run the game. It can be cleaned at any time: it is downloaded again when needed.",
+    "description": "What the application downloaded or prepared to run the game. It can be cleaned at any time: game files are downloaded again and cached renders are made again by the game when needed.",
     "unreadable": "The cache could not be read",
     "total": "In total: {{size}}",
     "refresh": "Read again",
@@ -106,6 +106,10 @@
       "catalog": {
         "label": "Version list",
         "description": "The list of versions read from Mojang's servers."
+      },
+      "renders": {
+        "label": "Shared render cache",
+        "description": "Images the game rendered, shared across collections and reused only for the exact same version, settings, agent and environment. Cleaning it never touches a library."
       }
     },
     "partDescription_one": "{{description}} {{size}} · {{count, number}} file",
@@ -123,12 +127,24 @@
     "confirm": {
       "title": "Clean the cache?",
       "description": "About {{size}} will be freed. What is deleted is downloaded again when a render needs it.",
+      "descriptionRendered": "About {{size}} will be freed. The images deleted are rendered again by the game when a collection needs them.",
+      "descriptionBoth": "About {{size}} will be freed. The game files deleted are downloaded again when a render needs them; the images of the shared render cache are rendered again by the game.",
       "confirm": "Clean"
     },
     "untouched": {
       "collections": "Your collections and their images",
       "minecraft": "Your own Minecraft installation",
       "settings": "Your settings and your licence statement"
+    },
+    "renders": {
+      "facts": "What the shared render cache holds",
+      "buckets": "Rendering contexts",
+      "refused": "Contexts refused after a check",
+      "entries": "Entries",
+      "images": "Images",
+      "refusedNote": "A refused context is never used again: a check render gave other bytes than the image it held. It stays until the cache is cleaned.",
+      "locked": "An operation renders with this cache: it can be cleaned once the operation ends.",
+      "again": "The shared render cache: its images are rendered by the game again when a collection needs them."
     }
   },
   "appearance": {

@@ -63,7 +63,7 @@ import { decodePng } from '../imaging/png.ts'
 import { openCollection, readCollectionManifest, setCollectionEnvironment } from '../library/collection.ts'
 import { readCollectionIndex } from '../library/indexBuilder.ts'
 import { collectionFolder, type LibraryHandle, readLibraryManifest } from '../library/library.ts'
-import { listStagedVersions } from '../library/staging.ts'
+import { hasPendingStaging, listStagedVersions } from '../library/staging.ts'
 import { assertNotFrozen, type DiskEnvironment, LibraryError } from '../library/transaction.ts'
 import type { Logger } from '../platform/logger.ts'
 import { safeJoin } from '../platform/safePath.ts'
@@ -186,7 +186,7 @@ async function environmentLock(
   busy: boolean,
 ): Promise<EnvironmentLock | null> {
   if (manifest.frozen) return 'frozen'
-  if ((await listStagedVersions(dir)).some(isPendingStaging)) return 'staged'
+  if (await hasPendingStaging(dir)) return 'staged'
   return busy ? 'busy' : null
 }
 

@@ -99,6 +99,35 @@ project's archived private repository.
   captured with the real game, and 1.21.1 in the application. A vanilla collection, one with resource
   packs and one with Fabric mods, updated again after the wave, kept their images and fingerprints byte for byte; the other
   differing files are those the run itself writes.
+- **A render cache shared across collections.** An image the game rendered for one collection is
+  reused by another that renders the same element with exactly the same version, settings, capture
+  agent, packs and mods, instead of being rendered again; a sample of the reused images is rendered
+  again by the game and compared byte for byte, and if one differs nothing is reused. The review
+  marks those images **From the render cache**. **Settings → Cache** shows the cache and cleans it,
+  never touching a library (`mas cache status`, `mas cache clean --renders`). A preview that does
+  not use the cache writes its plan exactly as before. Tried with the real game: a second collection
+  took 1,357 images from the cache and came out byte for byte identical to a fresh render. The cache
+  saves time when renders are slow (large sizes, many elements): the first generation that uses it
+  starts the game once more, to list the elements.
+- **Compare two versions.** From **Versions**, compare any two versions or snapshots file by file:
+  what was added, modified or removed and, for each image, its dimensions and its transparency
+  (opaque, cutout, translucent) on both sides. Nothing is kept. `mas versions diff --files` prints
+  the same columns.
+- **Provenance in an element's sheet**: its namespace, the source its image comes from (the game, a
+  resource pack, a mod, or drawn by code), the mod that owns it, the pack that overrides it, its class
+  and the date of the image.
+- **Explorer filters** by namespace, source, pack, mod and the version that rendered the image,
+  offered only when they narrow the list; checked at 20,000 elements (a filtered search in a few
+  milliseconds).
+- **Exports say what they were rendered with**: the export of a collection with resource packs or
+  mods writes `export.json` 1.2 with its packs, mods and their loader, which the SDK (1.4.0) reads. An
+  export of a collection of the game alone keeps exactly the same files as before. An export is
+  refused when the collection's packs or mods changed after its last generation.
+- **History**: under each generation, preview or regeneration, a collection's history lists the
+  changes of packs and mods since the previous one (also in `mas collection show`).
+- **Faster library listing.** With many collections waiting for review, listing and showing them is
+  about ten times faster (about 2 s instead of 22 to 34 s for 45 collections of 2,461 waiting images
+  each, from the command line), with the same results.
 
 ### Changed
 
@@ -156,6 +185,8 @@ project's archived private repository.
   too, in the same update.
 - The text display entity now has an image from 1.20 to 1.21.1 (its empty background, as in
   1.19.4).
+- In an element's sheet, the fingerprints (SHA-256, pixel hash, source fingerprint) no longer break
+  across lines at some window widths: they are shown as code.
 
 ### Development
 

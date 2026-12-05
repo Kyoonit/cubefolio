@@ -623,3 +623,11 @@
   gap: var(--mas-space-1);
   margin-block-start: var(--mas-space-3);
 }
+
+/* A hash of the sheet: 64 hexadecimal digits, one token: code may wrap anywhere (the rule allows it for code only). */
+.mas-explorer-hash {
+  font-family: var(--mas-font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

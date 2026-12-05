@@ -51,7 +51,8 @@ export function assertNotCleaning(ctx: EngineContext, attempted: string): void {
 }
 
 /** The operations that write the files of a version: no game is prepared for it meanwhile. */
-export const downloadsVersion = (kind: OperationKind): boolean => kind === 'install' || kind === 'scan'
+export const downloadsVersion = (kind: OperationKind): boolean =>
+  kind === 'install' || kind === 'scan' || kind === 'compare'
 
 /** Starts an operation that uses `version`; the claim ends with the operation. */
 export function startWithVersion<K extends OperationKind>(

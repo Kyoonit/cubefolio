@@ -9,7 +9,8 @@
     "complete": "Finish the install",
     "verify": "Verify",
     "remove": "Remove from the cache",
-    "check": "Check changes"
+    "check": "Check changes",
+    "compare": "Compare two versions"
   },
   "catalog": {
     "loading": "Reading the list of versions…",
@@ -221,8 +222,8 @@
       "oldestAlone": "The oldest, {{version}}, has no earlier version: it will be listed as not compared",
       "left_one": "{{count, number}} older version of the series is left out: one check compares 100 versions at most",
       "left_other": "{{count, number}} older versions of the series are left out: one check compares 100 versions at most",
-      "download_one": "Downloaded from Mojang, only what is missing: the game files of {{count, number}} version not in the data folder yet, about 40 MB each ({{size}} in all)",
-      "download_other": "Downloaded from Mojang, only what is missing: the game files of {{count, number}} versions not in the data folder yet, about 40 MB each ({{size}} in all)",
+      "download_one": "Downloaded from Mojang, only what is missing: the game files of {{count, number}} version not in the data folder yet, about {{each}} each ({{size}} in all)",
+      "download_other": "Downloaded from Mojang, only what is missing: the game files of {{count, number}} versions not in the data folder yet, about {{each}} each ({{size}} in all)",
       "downloadNone": "The game files of these versions are in the data folder already: only a file still missing is downloaded, from Mojang",
       "results": "The result of each comparison, kept in the data folder and shown on its version",
       "collections": "Your collections and their images",
@@ -309,5 +310,105 @@
     "instance": "Game instance",
     "noInstance": "None",
     "instanceAbsent": "Not created yet"
+  },
+  "compare": {
+    "back": "Back to Versions",
+    "title": "Compare two versions",
+    "subtitle": "Any two versions or snapshots, file by file: what was added, modified or removed, and for each image its dimensions and transparency on both sides.",
+    "licence": {
+      "title": "Comparing needs the licence statement",
+      "body": "A comparison downloads the game files of the two versions from Mojang. Confirm that you own Minecraft: Java Edition in Settings first."
+    },
+    "pick": {
+      "title": "Versions to compare",
+      "sub": "The older version is the one compared against.",
+      "older": "Older version",
+      "newer": "Newer version",
+      "swap": "Swap",
+      "start": "Compare",
+      "tooFew": "The list of versions holds fewer than two versions: there is nothing to compare yet.",
+      "reversed": "{{older}} came out after {{newer}}: the comparison reads {{older}} as the older one. Swap them to read the changes the other way.",
+      "inCache": "Both versions are in the data folder: nothing is downloaded.",
+      "download_one": "Downloaded from Mojang after your confirmation, about {{each}}: {{versions}}.",
+      "download_other": "Downloaded from Mojang after your confirmation, about {{each}} each: {{versions}}."
+    },
+    "blocked": {
+      "same": "Choose two different versions.",
+      "cleaning": "Waits for the end of the cache cleaning.",
+      "comparing": "Waits for the end of the comparison or check running.",
+      "inUse": "An operation uses one of these versions: compare them once it ends."
+    },
+    "refused": "The comparison did not start",
+    "untouched": "No collection, image or setting was changed.",
+    "empty": {
+      "title": "No comparison yet",
+      "body": "Choose two versions, then Compare. The result shows here until you put it away; nothing of it is kept."
+    },
+    "operation": "Comparison of two versions",
+    "pair": "{{older}} → {{newer}}",
+    "keepsNothing": "Nothing of the comparison is kept: the game files downloaded stay in the data folder.",
+    "cancel": "Cancel the comparison",
+    "cancelling": "Cancelling…",
+    "cancelled": "The comparison was cancelled. The game files already downloaded stay in the data folder.",
+    "failed": "The comparison did not finish",
+    "dismiss": "Put away",
+    "confirm": {
+      "title": "Compare {{older}} with {{newer}}?",
+      "description": "The game files of the two versions are read and compared file by file.",
+      "what": "{{newer}} is compared with {{older}}: every visual file that differs, with the dimensions and transparency of each image.",
+      "downloadNone": "Nothing is downloaded: both versions are in the data folder.",
+      "download_one": "{{count, number}} version is downloaded from Mojang, {{size}}.",
+      "download_other": "{{count, number}} versions are downloaded from Mojang, about {{size}} in all.",
+      "kept": "Nothing of the comparison is kept: it shows here until you put it away.",
+      "start": "Compare"
+    },
+    "result": {
+      "title": "{{older}} → {{newer}}",
+      "sub": "Files from the game of each version, compared by their fingerprint; images read from their pixels.",
+      "files": "Files that differ",
+      "images": "Images among them",
+      "dimensions": "Dimensions changed",
+      "transparency": "Transparency changed",
+      "problems_one": "{{count, number}} image could not be read on one side: its row says why.",
+      "problems_other": "{{count, number}} images could not be read on one side: their rows say why."
+    },
+    "filters": {
+      "change": "Change",
+      "all": "All {{formatted}}",
+      "added": "Added {{formatted}}",
+      "modified": "Modified {{formatted}}",
+      "removed": "Removed {{formatted}}",
+      "dimensions": "Only dimension changes ({{formatted}})",
+      "transparency": "Only transparency changes ({{formatted}})",
+      "none": "No file matches these filters.",
+      "reset": "Show every file"
+    },
+    "change": {
+      "added": "Added",
+      "modified": "Modified",
+      "removed": "Removed"
+    },
+    "alpha": {
+      "opaque": "Opaque",
+      "cutout": "Cutout",
+      "translucent": "Translucent"
+    },
+    "files": {
+      "caption": "Files that differ between {{older}} and {{newer}}",
+      "count_one": "{{count, number}} file",
+      "count_other": "{{count, number}} files",
+      "pages": "Pages of files",
+      "path": "File",
+      "change": "Change",
+      "dimensions": "Dimensions",
+      "transparency": "Transparency",
+      "size": "{{width}} × {{height}}",
+      "none": "absent",
+      "unreadable": "could not be read",
+      "beforeAfter": "{{before}} → {{after}}",
+      "changed": "Changed",
+      "notImage": "Not an image",
+      "problem": "Could not be read: {{problem}}"
+    }
   }
 }

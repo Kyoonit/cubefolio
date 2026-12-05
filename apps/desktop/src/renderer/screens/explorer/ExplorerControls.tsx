@@ -9,7 +9,7 @@ import {
   type ExplorerSort,
 } from '@mas/contracts/ipc'
 import { SlidersHorizontal } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button.tsx'
 import { describedBy, Field, fieldIds } from '../../components/Field.tsx'
@@ -35,6 +35,10 @@ import {
   facetChoices,
   filterChipsOf,
   filterCount,
+  filterNamesOf,
+  packIdsOf,
+  PROVENANCE_FILTERS,
+  provenanceFilterOffered,
   type ChoiceFilter,
 } from './explorerLogic.ts'
 
@@ -100,6 +104,8 @@ export function ExplorerBar({
 }
 
 const NO_CORRECTION: ExplorerSearch['corrected'] = []
+const NO_SOURCES: ExplorerSearch['sources'] = []
+const NO_MODS: ExplorerSearch['mods'] = []
 
 /** A day of a date field (`yyyy-mm-dd`), between the first and last dates known. */
 function DayField({
@@ -136,16 +142,28 @@ export function FiltersPanel({
   facets,
   filters,
   gallery,
+  sources,
+  mods,
 }: {
   readonly facets: ExplorerFacets
   readonly filters: ExplorerFilters
   /** The entity gallery: its type filter stays, and is not offered. */
   readonly gallery: boolean
+  /** Wave U7 (D-240): what the Source, Pack and Mod filters name (`ExplorerSearch.sources`, `.mods`). */
+  readonly sources: ExplorerSearch['sources']
+  readonly mods: ExplorerSearch['mods']
 }) {
   const { t, i18n } = useTranslation('explorer')
   const language = i18n.language
   const app = useAppState()
-  const names = CHOICE_FILTERS.filter((name) => !(gallery && name === 'types'))
+  const packIds = useMemo(() => packIdsOf(sources), [sources])
+  const valueNames = useMemo(() => filterNamesOf(sources, mods), [sources, mods])
+  const names: ChoiceFilter[] = [
+    ...CHOICE_FILTERS.filter((name) => !(gallery && name === 'types')),
+    ...PROVENANCE_FILTERS.filter((name) =>
+      provenanceFilterOffered(facets, name, (filters[name] ?? []) as readonly string[], packIds),
+    ),
+  ]
   const count = filterCount(filters) - (gallery ? (filters.types?.length ?? 0) : 0)
 
   const choose = (name: ChoiceFilter, value: string) => {
@@ -184,7 +202,7 @@ export function FiltersPanel({
       <div className="mas-explorer-filters__body">
         {names.map((name) => {
           const chosen = (filters[name] ?? []) as readonly string[]
-          const choices = facetChoices(facets, name, chosen)
+          const choices = facetChoices(facets, name, chosen, packIds)
           return (
             <Select
               key={name}
@@ -193,7 +211,10 @@ export function FiltersPanel({
               disabled={choices.length === 0}
               options={[
                 { value: '', label: choices.length === 0 ? t('filters.none') : t('filters.add') },
-                ...choices.map((choice) => ({ value: choice.value, label: choiceLabel(t, language, name, choice) })),
+                ...choices.map((choice) => ({
+                  value: choice.value,
+                  label: choiceLabel(t, language, name, choice, valueNames),
+                })),
               ]}
               onChange={(value) => choose(name, value)}
             />
@@ -232,11 +253,14 @@ export function FilterBar({ gallery }: { readonly gallery: boolean }) {
   const { t, i18n } = useTranslation('explorer')
   const app = useAppState()
   const filters = useStore(app.explorer, (state) => state.query.filters)
+  const sources = useStore(app.explorer, (state) => state.results.data?.sources ?? NO_SOURCES)
+  const mods = useStore(app.explorer, (state) => state.results.data?.mods ?? NO_MODS)
+  const valueNames = useMemo(() => filterNamesOf(sources, mods), [sources, mods])
   const shown = filterChipsOf(filters).filter((chip) => !(gallery && chip.name === 'types'))
   return (
     <FilterChips
       label={t('filters.inForce')}
-      chips={chipViews(t, i18n.language, shown)}
+      chips={chipViews(t, i18n.language, shown, valueNames)}
       onRemove={(id) => {
         const chip = chipOfId(id)
         if (chip !== null) void app.explorer.removeFilterChip(chip)

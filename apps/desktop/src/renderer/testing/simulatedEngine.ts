@@ -38,10 +38,17 @@ import { addNeoForgeDemo, createSimulatedEnvironments } from './simulatedEnviron
 import { DROPPED_FOLDER } from './simulatedMods.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
+import {
+  cleanRenderCache,
+  setRenderCacheCheck,
+  withRenderCache,
+  type SimRenderCacheCheck,
+} from './simulatedRenderCache.ts'
 import { buildScenario, DEFAULT_SCENARIO, type SimulatedScenario } from './simulatedScenarios.ts'
 import { SimStudio } from './simulatedStudio.ts'
 import { createWorkflows, type GameRun, type OperationSpec, type Step } from './simulatedWorkflows.ts'
 import {
+  addEnvironmentChangesDemo,
   addSizesDemo,
   CATALOG,
   CHOSEN_FOLDER,
@@ -72,6 +79,8 @@ export interface SimulatedEngineOptions {
   /** Duration of one step of an operation, in milliseconds. */
   readonly stepMs?: number
   readonly now?: () => Date
+  /** Wave U7 (D-235): `mismatch`, the check of the images served from the render cache finds other bytes. */
+  readonly renderCache?: SimRenderCacheCheck
 }
 
 export interface SimulatedEngine extends MasBridge {
@@ -149,6 +158,9 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   if (scenario === 'populated') addSizesDemo(world)
   // Wave U6C: a NeoForge collection of 1.21.11 (simulatedEnvironments.ts, D-231).
   if (scenario === 'populated') addNeoForgeDemo(world)
+  // Wave U7 (D-239): environment changes before the first generation of Crisp 26.2.
+  if (scenario === 'populated') addEnvironmentChangesDemo(world)
+  if (options.renderCache !== undefined) setRenderCacheCheck(world, options.renderCache)
 
   const listeners = new Map<string, Set<(payload: unknown) => void>>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -527,10 +539,17 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     return folder
   }
 
+  /** Wave U7 (D-235): a game operation renders, so it may read and fill the shared render cache. */
+  function renderCacheLocked(): boolean {
+    return runningInfo().some(
+      (operation) => operation.kind === 'generate' || operation.kind === 'preview' || operation.kind === 'regenerate',
+    )
+  }
+
   function startCacheClean(selection: IpcPayload<'cache.clean'>['selection']): { operationId: string } {
-    // A check of asset changes writes into the store of versions: never both at once (D-87).
-    if (runningInfo().some((operation) => operation.kind === 'scan')) {
-      throw new SimError('busy', 'a check of asset changes runs: clean the cache once it ends')
+    // A check of asset changes or a comparison writes into the store of versions: never both at once (D-87).
+    if (runningInfo().some((operation) => operation.kind === 'scan' || operation.kind === 'compare')) {
+      throw new SimError('busy', 'versions are being compared: clean the cache once the comparison ends')
     }
     const detail = cacheDetailOf(world, workflows.lockedVersions())
     const locked = detail.instances.filter((instance) => instance.locked)
@@ -538,6 +557,10 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     const parts = selection.parts ?? []
     if (locked.length > 0 && (parts.includes('instances') || locked.some((item) => versions.includes(item.id)))) {
       throw new SimError('locked', `A game session uses the instance ${locked[0]?.id ?? ''}: cleaning it is refused.`)
+    }
+    // Wave U7 (D-235): the shared render cache is never cleaned while an operation renders.
+    if (parts.includes('renders') && renderCacheLocked()) {
+      throw new SimError('busy', 'an operation renders with the shared render cache: clean it once the operation ends')
     }
     return startOperation({
       kind: 'cache-clean',
@@ -579,6 +602,10 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
           if (!parts.includes(part) || cache[part].bytes === 0) continue
           removed.push({ path: join(DATA_DIR, part), bytes: cache[part].bytes })
           cache[part] = { bytes: 0, files: 0 }
+        }
+        if (parts.includes('renders')) {
+          const renders = cleanRenderCache(world)
+          if (renders !== null) removed.push(renders)
         }
         return {
           schema: CLI_OUTPUT_SCHEMA_VERSION,
@@ -848,7 +875,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
 
     'versions.list': () => versionsListOf(world, iso()),
     'watch.check': () => watchCheckOf(libraryDir(), library(), iso()),
-    'cache.status': () => cacheDetailOf(world, workflows.lockedVersions()),
+    'cache.status': () => withRenderCache(cacheDetailOf(world, workflows.lockedVersions()), world, renderCacheLocked()),
     'cache.clean': ({ selection }) => startCacheClean(selection),
 
     'operations.list': () => ({ operations: [...world.operations.values()] }),

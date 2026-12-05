@@ -615,6 +615,15 @@
   justify-items: start;
 }
 
+/* Wave U7 (D-239): the environment lines under a rendering line of the history. */
+.mas-history-changes {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding-inline-start: var(--mas-space-4);
+  min-inline-size: 0;
+}
+
 /* The folder a name gives (D-139): a path breaks only after a backslash, never inside a word. */
 .mas-folder-preview {
   display: block;

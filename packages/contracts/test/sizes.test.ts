@@ -121,7 +121,7 @@ describe('export sizes (export.json 1.1)', () => {
   it('writes export.json 1.0 for one size and 1.1 for several', () => {
     expect(exportManifestFormatVersion(undefined)).toBe('1.0')
     expect(exportManifestFormatVersion([16, 32])).toBe('1.1')
-    expect(FILE_FORMATS.exportManifest.version).toBe('1.1')
+    expect(FILE_FORMATS.exportManifest.version).toBe('1.2')
   })
 })
 

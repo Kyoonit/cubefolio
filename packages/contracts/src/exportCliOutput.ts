@@ -50,6 +50,12 @@ export const EXPORT_PROBLEM_CODES = [
   'write-failed',
   /** The export was cancelled: nothing that looks valid is left. */
   'cancelled',
+  /**
+   * Wave U7 (D-238): the resource packs or mods changed after the last integration (a history
+   * `environment` line follows it): export.json would name an environment no image was rendered with.
+   * Render the collection again (update or regeneration) before exporting.
+   */
+  'environment-changed',
 ] as const
 export type ExportProblemCode = (typeof EXPORT_PROBLEM_CODES)[number]
 

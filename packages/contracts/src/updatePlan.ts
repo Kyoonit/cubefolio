@@ -121,6 +121,12 @@ export const PlanEntrySchema = z.object({
   decision: z.enum(PLAN_DECISIONS).nullable(),
   /** The index record this entry will write at integration, or null when it writes none. */
   record: AssetRecordSchema.nullable(),
+  /**
+   * mas.update-plan 1.1 (wave U7, D-235): the staged image was taken from the render cache shared
+   * across collections instead of being rendered (its bucket is in the plan's `cache`). Absent: rendered
+   * by the game in this preview, as in 1.0.
+   */
+  cached: z.literal(true).optional(),
 })
 export type PlanEntry = z.infer<typeof PlanEntrySchema>
 
@@ -271,6 +277,19 @@ export const UpdatePlanSchema = z
     sessions: z.object({ enumeration: nonEmpty.nullable(), render: nonEmpty.nullable() }),
     status: z.enum(PLAN_STATUSES),
     controlSample: ControlSampleSchema,
+    /**
+     * mas.update-plan 1.1 (wave U7, D-235): written only when a bucket of the shared render cache matched
+     * the collection's rendering context. `checkKeys`: images served from the cache that the game also
+     * rendered, to check them; `mismatches`: those whose bytes differed. After a mismatch nothing is
+     * served: every element is rendered by the game, and the buckets are refused.
+     */
+    cache: z
+      .object({
+        bucketIds: z.array(Sha256Schema).min(1).refine(unique, { message: 'a bucket is listed twice' }),
+        checkKeys: z.array(AssetKeySchema).refine(unique, { message: 'a key is listed twice' }),
+        mismatches: z.array(AssetKeySchema).refine(unique, { message: 'a key is listed twice' }),
+      })
+      .optional(),
     /** Always computePlanCounts(entries). */
     counts: PlanCountsSchema,
     entries: z.array(PlanEntrySchema),
@@ -307,6 +326,21 @@ export const UpdatePlanSchema = z
     for (const key of plan.controlSample.mismatches) {
       if (!sampled.has(key)) issue(`mismatch ${key} is not in the control sample`, ['controlSample', 'mismatches'])
     }
+    const cachedKeys = new Set(plan.entries.filter((entry) => entry.cached === true).map((entry) => entry.key))
+    if (plan.cache === undefined && cachedKeys.size > 0)
+      issue('an entry is cached only when the plan has a cache', ['cache'])
+    if (plan.cache !== undefined) {
+      const checked = new Set(plan.cache.checkKeys)
+      for (const key of plan.cache.mismatches) {
+        if (!checked.has(key)) issue(`cache mismatch ${key} is not a checked key`, ['cache', 'mismatches'])
+      }
+      if (plan.cache.mismatches.length > 0 && cachedKeys.size > 0) {
+        issue('after a cache mismatch nothing is served from the cache', ['cache', 'mismatches'])
+      }
+      for (const key of plan.cache.checkKeys) {
+        if (!keys.has(key)) issue(`checked key ${key} is not an entry`, ['cache', 'checkKeys'])
+      }
+    }
     const expected = computePlanCounts(plan.entries)
     for (const [name, value] of Object.entries(expected)) {
       if (plan.counts[name as keyof PlanCounts] !== value) issue(`counts.${name} is ${value}`, ['counts', name])
@@ -317,3 +351,11 @@ export const UpdatePlanSchema = z
     description: 'UPDATED/<version>/update-plan.json of a collection (mas.update-plan 1.x).',
   })
 export type UpdatePlan = z.infer<typeof UpdatePlanSchema>
+
+/**
+ * The `formatVersion` an update plan is written with (wave U7, D-235): `1.1` when it used the shared
+ * render cache (`cache`), `1.0` otherwise, so that a plan that did not use it keeps the bytes of 1.0.
+ */
+export function updatePlanFormatVersion(plan: { readonly cache?: unknown }): '1.0' | '1.1' {
+  return plan.cache === undefined ? '1.0' : '1.1'
+}

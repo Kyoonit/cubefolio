@@ -188,3 +188,116 @@ test('versions: no focus outline after click and Tab', async ({ page }) => {
   await openVersions(page)
   expectNoViolations('versions-focus', 'Versions screen, focus', await focusViolations(page))
 })
+
+// ---- wave U7 (D-236): the comparator of two versions
+
+/** One operation step in ms for a comparison: three steps, about a second and a half in all. */
+const COMPARE_STEP_MS = 400
+
+/** The comparator, opened from the Versions screen. */
+async function openComparator(page: Page): Promise<void> {
+  await page.locator('nav.mas-rail button', { hasText: 'Versions' }).click()
+  await page.getByRole('button', { name: 'Compare two versions' }).click()
+  await expect(page.getByRole('heading', { name: 'Compare two versions', level: 1 })).toBeVisible()
+  await page.waitForTimeout(250)
+}
+
+/** Chooses the pair, confirms, and returns once the comparison has started. */
+async function compare(page: Page, older: string, newer: string): Promise<void> {
+  await page.getByLabel('Older version').selectOption(older)
+  await page.getByLabel('Newer version').selectOption(newer)
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await page.locator('dialog[open]').getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+}
+
+for (const text of ['100', '150'] as const) {
+  for (const width of WIDTHS) {
+    test(`versions: comparator at ${String(width)} px, text ${text} %`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page, text, COMPARE_STEP_MS)
+      await openComparator(page)
+      const violations: Violation[] = []
+
+      await expect(page.getByText('No comparison yet')).toBeVisible()
+      await check(page, 'comparator, empty', violations)
+
+      await page.getByLabel('Older version').selectOption('26.1')
+      await page.getByRole('button', { name: 'Compare', exact: true }).click()
+      await expect(page.locator('dialog[open]')).toContainText('Nothing of the comparison is kept')
+      await expect(page.locator('dialog[open]')).toContainText('Your own Minecraft installation')
+      await check(page, 'comparator, confirmation', violations)
+      await page.locator('dialog[open]').getByRole('button', { name: 'Compare', exact: true }).click()
+
+      const running = page.getByRole('region', { name: 'Comparison of two versions' })
+      await expect(running.getByRole('button', { name: 'Cancel the comparison' })).toBeVisible()
+      await check(page, 'comparator, running', violations)
+
+      await expect(page.getByRole('heading', { name: '26.1 → 26.3' })).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText('could not be read on one side', { exact: false })).toBeVisible()
+      await expect(page.getByText('Could not be read:', { exact: false }).first()).toBeVisible()
+      await check(page, 'comparator, result page 1', violations)
+
+      await page.getByRole('checkbox', { name: /Only dimension changes/ }).check()
+      await expect(page.getByText('Changed', { exact: true }).first()).toBeVisible()
+      await check(page, 'comparator, dimension changes', violations)
+      await page.getByRole('checkbox', { name: /Only transparency changes/ }).check()
+      await check(page, 'comparator, both filters', violations)
+      await page.getByRole('button', { name: /^Removed/ }).click()
+      await expect(page.getByText('No file matches these filters.')).toBeVisible()
+      await check(page, 'comparator, no file matches', violations)
+      await page.getByRole('button', { name: 'Show every file' }).click()
+      await page.locator('nav.mas-pages button.mas-pages__page', { hasText: '2' }).first().click()
+      await check(page, 'comparator, page 2', violations)
+
+      // A pair with nothing that changes an image, then a version whose download never matches.
+      await page.getByRole('button', { name: 'Put away' }).press('Enter')
+      await compare(page, '26.1', '26.2')
+      await expect(page.getByText('No file that can change an image differs.', { exact: true })).toBeVisible({
+        timeout: 15_000,
+      })
+      await check(page, 'comparator, nothing differs', violations)
+      await page.getByRole('button', { name: 'Put away' }).press('Enter')
+      await compare(page, '26.3', '26.4-snapshot-3')
+      await expect(page.getByText('The comparison did not finish')).toBeVisible({ timeout: 15_000 })
+      await check(page, 'comparator, failed', violations)
+
+      violations.push(...missingKeys(await missing(page)))
+      expectNoViolations(
+        `versions-compare-${String(width)}-${text}`,
+        `comparator of two versions, window ${String(width)} px, text ${text} %`,
+        violations,
+      )
+    })
+  }
+
+  test(`versions: comparator blocks from 280 to 900 px, text ${text} %`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page, text, COMPARE_STEP_MS)
+    await openComparator(page)
+    const violations: Violation[] = []
+    const place = async (state: string): Promise<void> => {
+      for (const width of BLOCK_WIDTHS) {
+        await page.evaluate((px) => {
+          const blocks = '.mas-compare-pick, .mas-compare-files, .mas-versions-scan, .mas-versions-changes, .mas-tiles'
+          for (const el of document.querySelectorAll<HTMLElement>(blocks)) el.style.maxInlineSize = `${String(px)}px`
+        }, width)
+        await check(page, `${state}, blocks of ${String(width)} px`, violations)
+      }
+    }
+    await place('pick')
+    await compare(page, '26.1', '26.3')
+    await expect(page.getByRole('heading', { name: '26.1 → 26.3' })).toBeVisible({ timeout: 15_000 })
+    await place('result')
+    violations.push(...missingKeys(await missing(page)))
+    expectNoViolations(`versions-compare-blocks-${text}`, `blocks of the comparator, text ${text} %`, violations)
+  })
+}
+
+test('versions: comparator, no focus outline after click and Tab', async ({ page }) => {
+  await openApp(page, '100', COMPARE_STEP_MS)
+  await openComparator(page)
+  await compare(page, '26.1', '26.3')
+  await expect(page.getByRole('heading', { name: '26.1 → 26.3' })).toBeVisible({ timeout: 15_000 })
+  expectNoViolations('versions-compare-focus', 'comparator, focus', await focusViolations(page))
+})

@@ -291,6 +291,8 @@ export const CACHE_BUSY_KINDS: ReadonlySet<OperationSnapshot['kind']> = new Set(
   'install',
   'cache-clean',
   'scan',
+  // Wave U7 (D-236): the comparator of two versions reads and fills the store of versions too.
+  'compare',
 ])
 
 /** Operations that prepare or play a game version. */
@@ -316,6 +318,8 @@ export function versionsInUse(input: {
   readonly installs: Readonly<Record<string, string>>
   /** The versions each check of asset changes reads, by operation id. */
   readonly scans?: Readonly<Record<string, { readonly involved: readonly string[] }>>
+  /** Wave U7 (D-236): the pair of each comparison of two versions, by operation id. */
+  readonly compares?: Readonly<Record<string, { readonly older: string; readonly newer: string }>>
   readonly clientVersion: string | null
 }): Set<string> {
   const used = new Set<string>()
@@ -323,6 +327,9 @@ export function versionsInUse(input: {
   for (const [version, operationId] of Object.entries(input.installs)) if (running.has(operationId)) used.add(version)
   for (const [operationId, scan] of Object.entries(input.scans ?? {})) {
     if (running.has(operationId)) for (const version of scan.involved) used.add(version)
+  }
+  for (const [operationId, pair] of Object.entries(input.compares ?? {})) {
+    if (running.has(operationId)) used.add(pair.older).add(pair.newer)
   }
   if (input.clientVersion !== null) used.add(input.clientVersion)
   for (const operation of input.active) {

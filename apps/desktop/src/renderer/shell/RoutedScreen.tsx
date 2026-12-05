@@ -17,6 +17,7 @@ import { StudioLogScreen } from '../screens/studio/StudioLogScreen.tsx'
 import { StudioScreen } from '../screens/studio/StudioScreen.tsx'
 import { UpdateReviewScreen } from '../screens/updates/UpdateReviewScreen.tsx'
 import { UpdatesScreen } from '../screens/updates/UpdatesScreen.tsx'
+import { CompareVersionsScreen } from '../screens/versions/CompareVersionsScreen.tsx'
 import { VersionsScreen } from '../screens/versions/VersionsScreen.tsx'
 
 export function RoutedScreen() {
@@ -51,6 +52,8 @@ export function RoutedScreen() {
       return <ElementHistoryScreen key={key} id={route.id} variant={route.variant} />
     case 'versions':
       return <VersionsScreen key={key} />
+    case 'versions-compare':
+      return <CompareVersionsScreen key={key} />
     case 'studio':
       return <StudioScreen key={key} />
     case 'studio-log':

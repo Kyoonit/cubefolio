@@ -12,6 +12,7 @@ import type { KeptModLoader, ModRef, ResourcePackRef } from '@mas/contracts'
 import {
   agentModIdOf,
   modGameOf,
+  renderCacheAccessOf,
   storePaths,
   type FmlOrderContext,
   type GameAccess,
@@ -101,6 +102,8 @@ export function gameAccess(
     agent: { family: prepared.agent.entry.family, renderRevision: prepared.agent.entry.renderRevision },
     environment,
     ...(modOrder === undefined ? {} : { modOrder }),
+    // Wave U7 (D-235): the render cache shared across collections, for this agent.
+    renderCache: renderCacheAccessOf(game.services.folders.dataDir, prepared.agent.entry),
     sessionsDir: game.services.folders.sessions,
     logger,
     openSession: (attempt, sessionDir, sessionId) =>

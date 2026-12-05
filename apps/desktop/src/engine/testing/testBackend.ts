@@ -42,6 +42,7 @@ import {
   modGameOf,
   createRenderSession,
   dataFolders,
+  diffVersions,
   installStateOf,
   readCacheReport,
   safeJoin,
@@ -552,6 +553,19 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
         },
         request.pairs,
         request.series,
+      ),
+
+    // Wave U7 (D-236): the synthetic jars of the scan, their PNGs decoded for the image facts.
+    compareVersions: (request) =>
+      diffVersions(
+        {
+          fetch: (version, signal) => fetchForScan(request.dataDir, version, signal),
+          now: () => new Date(),
+          signal: request.signal,
+          onProgress: request.onProgress,
+        },
+        request.older,
+        request.newer,
       ),
 
     async versionStatus(dataDir, version): Promise<VersionStatus> {

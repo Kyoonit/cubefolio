@@ -122,7 +122,19 @@ export const CollectionShowSchema = z
     /** Elements of LIBRARY/index.json; null before the first integration (no index). */
     elements: z.object({ active: count, removed: count }).nullable(),
     /** METADATA/history.json: how many operations, and the last ones (oldest first). */
-    history: z.object({ total: count, recent: z.array(HistoryEntrySchema) }),
+    history: z.object({
+      total: count,
+      recent: z.array(HistoryEntrySchema),
+      /**
+       * Wave U7 (D-239): for each line of `recent` that rendered images (summary code `generation`,
+       * `preview` or `regeneration`), the `environment` lines written since the previous such line of the
+       * whole history (oldest first): what changed in the packs and mods since the previous generation.
+       * A rendering line with no change is left out; `at` and `revision` name the rendering line.
+       */
+      environmentChanges: z.array(
+        z.object({ at: IsoDateSchema, revision: count, changes: z.array(HistoryEntrySchema).min(1) }),
+      ),
+    }),
   })
   .meta({ title: 'mas collection show', description: 'Output of `mas collection show --json`.' })
 export type CollectionShowOutput = z.infer<typeof CollectionShowSchema>

@@ -431,7 +431,13 @@ function ExplorerBody({
 
         {showControls && summary !== null ? (
           <>
-            <FiltersPanel facets={summary.facets} filters={query.filters} gallery={gallery} />
+            <FiltersPanel
+              facets={summary.facets}
+              filters={query.filters}
+              gallery={gallery}
+              sources={summary.sources}
+              mods={summary.mods}
+            />
             <FilterBar gallery={gallery} />
             <ViewControls size={size} onSize={changeSize} gallery={gallery} />
             {query.groupOf === null ? null : (

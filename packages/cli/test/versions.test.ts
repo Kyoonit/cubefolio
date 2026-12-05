@@ -6,7 +6,13 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { AGENTS_MANIFEST_FILE_NAME, VersionsDiffSchema, VersionsListSchema, VersionsScanSchema } from '@mas/contracts'
-import { createDownloader, createMinecraftServices, UnknownVersionError, VERSION_MANIFEST_URL } from '@mas/core'
+import {
+  createDownloader,
+  createMinecraftServices,
+  encodePng,
+  UnknownVersionError,
+  VERSION_MANIFEST_URL,
+} from '@mas/core'
 import { buildStoredZip } from '@mas/core/testing'
 import { describe, expect, it } from 'vitest'
 import { versionsCommand } from '../src/commands/versions.ts'
@@ -16,8 +22,22 @@ const NOW = new Date('2026-12-04T10:00:00.000Z')
 const sha1 = (data: string | Buffer) => createHash('sha1').update(data).digest('hex')
 const urlOf = (data: string | Buffer) => `https://piston-meta.mojang.com/v1/packages/${sha1(data)}/file`
 
-const jar = (entries: Record<string, string>) =>
-  buildStoredZip(new Map(Object.entries(entries).map(([name, text]) => [name, Buffer.from(text, 'utf8')])))
+const jar = (entries: Record<string, string | Uint8Array>) =>
+  buildStoredZip(
+    new Map(
+      Object.entries(entries).map(([name, value]) => [
+        name,
+        typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value),
+      ]),
+    ),
+  )
+
+/** A 16×16 PNG whose pixels are opaque and fully transparent in turn: a cutout (wave U7, D-236). */
+const TUFF = encodePng({
+  width: 16,
+  height: 16,
+  data: new Uint8Array(16 * 16 * 4).map((_, i) => (i % 4 === 3 ? (i % 8 === 3 ? 255 : 0) : 90)),
+})
 
 const BASE = {
   'assets/.mcassetsroot': '',
@@ -32,7 +52,7 @@ const VERSIONS = [
     id: '26.4-snapshot-1',
     type: 'snapshot',
     releaseTime: '2026-11-24T10:00:00+00:00',
-    jar: jar({ ...BASE, 'assets/minecraft/textures/block/tuff.png': 'tuff' }),
+    jar: jar({ ...BASE, 'assets/minecraft/textures/block/tuff.png': TUFF }),
   },
   {
     id: '26.4-snapshot-2',
@@ -40,7 +60,7 @@ const VERSIONS = [
     releaseTime: '2026-12-01T10:00:00+00:00',
     jar: jar({
       ...BASE,
-      'assets/minecraft/textures/block/tuff.png': 'tuff',
+      'assets/minecraft/textures/block/tuff.png': TUFF,
       'assets/minecraft/lang/en_us.json': '{"a":"b"}',
     }),
   },
@@ -233,7 +253,24 @@ describe('mas versions diff', () => {
     expect(json.code).toBe(0)
     const diff = VersionsDiffSchema.parse(JSON.parse(json.stdout))
     expect(diff.summary).toMatchObject({ version: '26.4-snapshot-1', against: '26.3', class: 'new' })
-    expect(diff.files).toEqual([{ path: 'assets/minecraft/textures/block/tuff.png', change: 'added' }])
+    expect(diff.files).toEqual([
+      {
+        path: 'assets/minecraft/textures/block/tuff.png',
+        change: 'added',
+        image: {
+          before: null,
+          after: { width: 16, height: 16, alpha: 'cutout' },
+          dimensions: null,
+          transparency: null,
+          problem: null,
+        },
+      },
+    ])
+
+    // Wave U7 (D-236): --files gives the dimensions and transparency of each side of a PNG file.
+    const files = await mas('diff', '26.3', '26.4-snapshot-1', '--files')
+    expect(files.stdout).toMatch(/\s+FILE\s+DIMENSIONS\s+TRANSPARENCY\n/)
+    expect(files.stdout).toMatch(/\+\s+assets\/minecraft\/textures\/block\/tuff\.png\s+- → 16×16\s+- → cutout\n/)
 
     const text = await mas('diff', '26.4-snapshot-1', '26.4-snapshot-2', '--files')
     expect(text.code).toBe(0)

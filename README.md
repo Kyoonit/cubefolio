@@ -39,7 +39,11 @@ differences, and updates your collection once you approve them.
   is checked before it is kept, the list is checked with Fabric Loader's own rules before any launch,
   and a mod runs only once you accept it. Nothing is ever downloaded for you.
 - **Differential updates.** Preview what a new version changes (new, modified and removed
-  elements), compare images side by side, then accept or reject before anything is written.
+  elements), compare images side by side, then accept or reject before anything is written. An
+  image the game already rendered for another collection in exactly the same context is reused, and
+  a sample of those is rendered again to check them.
+- **Compare versions.** Compare the game files of any two versions or snapshots, with the dimensions
+  and transparency of each image, and see in an element's sheet where its image comes from.
 - **Safe library.** Every write is transactional; nothing is ever deleted automatically; an
   interrupted change is finished or rolled back on the next start.
 - **Exports.** Built-in profiles for a launcher (256 px), Herald (512 px), the web (128 px with a

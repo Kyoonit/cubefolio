@@ -66,7 +66,8 @@
       "export": "Export",
       "scan": "Asset change check",
       "pack-import": "Resource pack import",
-      "mod-import": "Mod import"
+      "mod-import": "Mod import",
+      "compare": "Version comparison"
     },
     "subject": {
       "library": "Library",
@@ -96,6 +97,10 @@
     "scanStage": {
       "preparing": "Getting the game files",
       "comparing": "Comparing each version with the one before it"
+    },
+    "compareStage": {
+      "preparing": "Getting the game files of the two versions",
+      "comparing": "Comparing the two versions file by file"
     }
   },
   "progress": {
@@ -160,7 +165,8 @@
       "export_other": "{{count, number}} elements exported to {{destination}}.",
       "pack-import": "{{name}} is kept and can be added to a collection.",
       "pack-importPresent": "{{name}} was kept already: nothing was written.",
-      "mod-import": "The jars are checked: the Environment screen of the collection lists the mods kept and those refused."
+      "mod-import": "The jars are checked: the Environment screen of the collection lists the mods kept and those refused.",
+      "compare": "The two versions are compared: open the comparator to see each file."
     },
     "engineCrashed": "Running operations were interrupted. The engine is restarted automatically; your collections are unchanged.",
     "engineRestarted": "Everything has been read again.",

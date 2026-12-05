@@ -82,7 +82,15 @@ describe('a diff of two versions', () => {
     const env = await fixture()
     const diff = VersionsDiffSchema.parse(await diffVersions({ fetch: env.fetch, now: () => NOW }, 'a', 'b'))
     expect(diff.summary).toMatchObject({ version: 'b', against: 'a', class: 'new', comparedAt: NOW.toISOString() })
-    expect(diff.files).toEqual([{ path: 'assets/minecraft/textures/block/tuff.png', change: 'added' }])
+    // Wave U7 (D-236): a PNG file has its image facts; this one is not a real PNG.
+    expect(diff.files).toMatchObject([
+      {
+        path: 'assets/minecraft/textures/block/tuff.png',
+        change: 'added',
+        image: { before: null, after: null, dimensions: null, transparency: null },
+      },
+    ])
+    expect(diff.files[0]?.image?.problem).toMatch(/^b: Not a PNG file/)
     expect(env.fetched).toEqual(['a', 'b'])
     expect(await readdir(env.folder)).not.toContain('catalog')
   })

@@ -26,12 +26,14 @@ import {
 import {
   compareAssets,
   SCAN_BYTES_PER_VERSION,
+  versionsDiffOf,
   SCAN_FILES_PER_VERSION,
   scanPairsOf,
   UNCOMPARABLE_MESSAGE,
   UNCOMPARABLE_VERSION,
 } from './simulatedAssetChanges.ts'
 import { fakeSha256 } from './simulatedCatalog.ts'
+import { previewCacheOf } from './simulatedRenderCache.ts'
 import { SimError } from './simulatedErrors.ts'
 import { type SimImageResolver, type SimImageSeed } from './simulatedImages.ts'
 import {
@@ -43,7 +45,13 @@ import {
   type SimPlan,
 } from './simulatedIndex.ts'
 import { makeReport, reportDetailOf, reportFilesOf, reportsListOf } from './simulatedReports.ts'
-import { acrossVersionsOf, explorerAssetOf, explorerSearchOf } from './simulatedSearch.ts'
+import {
+  acrossVersionsOf,
+  explorerAssetOf,
+  explorerRecordByPath,
+  explorerRecordBySha,
+  explorerSearchOf,
+} from './simulatedSearch.ts'
 import { type SimStudio, type StudioJob } from './simulatedStudio.ts'
 import {
   AGENT_VERSION,
@@ -189,6 +197,7 @@ export type WorkflowCommand =
   | 'versions.install'
   | 'versions.verify'
   | 'versions.scan'
+  | 'versions.compare'
 
 export type WorkflowHandlers = { readonly [C in WorkflowCommand]: Handler<C> }
 
@@ -210,7 +219,7 @@ const LIBRARIES = 84
 const GAME_KINDS: ReadonlySet<OperationKind> = new Set(['generate', 'preview', 'regenerate'])
 
 /** The operations that write the files of a version: no game is prepared for it meanwhile (as the engine). */
-const downloadsVersion = (kind: OperationKind): boolean => kind === 'install' || kind === 'scan'
+const downloadsVersion = (kind: OperationKind): boolean => kind === 'install' || kind === 'scan' || kind === 'compare'
 
 /** The images of a staging area by their path (relative to the collection) and by their SHA-256. */
 interface StagedImages {
@@ -259,7 +268,8 @@ function imageIn(collection: SimCollection, area: string, path: string): SimImag
   if (collection.problem !== null) return null
   const index = indexOf(collection)
   if (area === 'LIBRARY') {
-    const record = index?.byPath.get(path)
+    // The demonstration mods' elements (wave U7) are only in the explorer's view of the index.
+    const record = index?.byPath.get(path) ?? explorerRecordByPath(collection, path) ?? undefined
     if (record === undefined || collection.missing.has(record.key)) return null
     return { shape: record.key, colour: record.sha256 }
   }
@@ -476,6 +486,14 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
         const reportKind: ReportKind =
           kind === 'generate' ? 'generation' : kind === 'preview' ? 'preview' : 'regeneration'
         const report = uniqueReportId(collection, reportId(reportKind, at, version))
+        // Wave U7 (D-235): a preview that only renders what changed takes part of it from the shared
+        // render cache; a full preview, a regeneration and a first generation render everything. Only
+        // an element whose image is staged can be served (new or updated, not failed).
+        const eligible = plan.entries
+          .filter((entry) => entry.toRender && entry.failure === null)
+          .filter((entry) => entry.class === 'new' || entry.class === 'updated')
+          .map((entry) => entry.key)
+        const cache = kind === 'preview' ? previewCacheOf(world, jobs.length, eligible, plan.full) : undefined
         const staged: SimStaged = {
           version,
           plan: ready(plan),
@@ -483,6 +501,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
           updatedAt: isoSecond(at),
           reportId: report,
           sessions: { enumeration: kind === 'regenerate' ? null : sessionId, render: sessionId },
+          ...(cache === undefined ? {} : { cache: { ...cache.plan, cachedKeys: cache.cachedKeys } }),
         }
         collection.staged = staged
         cached(version, family, true)
@@ -516,7 +535,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
             failed: counts.failed,
           },
         })
-        return previewOf(
+        const output = previewOf(
           ctx.libraryDir(),
           collection,
           staged,
@@ -524,6 +543,13 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
           Math.max(0, at.getTime() - startedAt.getTime()),
           resumed,
         )
+        if (cache === undefined) return output
+        return {
+          ...output,
+          collections: output.collections.map((item) =>
+            item.result === null ? item : { ...item, result: { ...item.result, cache: cache.use } },
+          ),
+        }
       },
     })
   }
@@ -998,6 +1024,67 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
     })
   }
 
+  /**
+   * Wave U7 (D-236): compares the assets of any two versions, file by file, with the dimensions and
+   * transparency of each PNG. Gets the game files of each version missing from the store first (one
+   * step each), then compares. Keeps nothing: the result lives in the operation only.
+   */
+  function compareVersions({ older, newer }: IpcPayload<'versions.compare'>): { operationId: string } {
+    // In the engine's order (versionCommands.ts): the same version first, then the attestation.
+    if (older === newer) {
+      throw new SimError('invalid-request', `Minecraft ${newer} cannot be compared with itself: choose two versions`)
+    }
+    if (!licensed()) {
+      throw new SimError(
+        'license-required',
+        'Minecraft: Java Edition is downloaded only for people who own it: attest it first',
+      )
+    }
+    const unknown = [older, newer].find((version) => catalogEntryOf(version) === undefined)
+    if (unknown !== undefined) {
+      throw new SimError('unknown-version', `Minecraft ${unknown} is not in Mojang's version manifest`)
+    }
+    const attempted = `compare ${older} with ${newer}`
+    assertNotCleaning(attempted)
+    if (ctx.running().some((item) => item.kind === 'compare' || item.kind === 'scan')) {
+      throw new SimError('busy', 'versions are already being compared: wait for that comparison to end or cancel it')
+    }
+    for (const version of [older, newer]) assertVersionFree(version, attempted)
+    let failure: string | null = null
+    const fetch = (version: string): void => {
+      if (failure !== null) return
+      if (version === UNCOMPARABLE_VERSION) {
+        failure = UNCOMPARABLE_MESSAGE
+        return
+      }
+      const { cache } = world
+      if (cache.versions.some((item) => item.id === version)) return
+      cache.versions.push({ id: version, bytes: SCAN_BYTES_PER_VERSION })
+      if (installOf(world, version) === 'absent') world.installs.set(version, 'partial')
+    }
+    return ctx.start({
+      kind: 'compare',
+      collectionId: null,
+      steps: [
+        { stage: 'preparing', progress: { done: 0, total: 2, unit: 'versions' } },
+        { stage: 'preparing', progress: { done: 1, total: 2, unit: 'versions' } },
+        { stage: 'comparing', progress: { done: 2, total: 2, unit: 'versions' } },
+      ],
+      onStep: (index) => {
+        if (index === 0) fetch(older)
+        if (index === 1) fetch(newer)
+      },
+      changes: [],
+      version: null,
+      versions: [older, newer],
+      game: null,
+      finish: () => {
+        if (failure !== null) throw new SimError('download', failure)
+        return versionsDiffOf(older, newer, isoSecond(ctx.now()))
+      },
+    })
+  }
+
   function versionStatus(version: string): VersionStatus {
     const entry = catalogEntryOf(version)
     const family = entry?.family ?? null
@@ -1077,7 +1164,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
       safely(() => {
         const collection = collectionOf(collectionId)
         if (collection === null || collection.problem !== null) return null
-        const record = indexOf(collection)?.bySha.get(sha256)
+        const record = indexOf(collection)?.bySha.get(sha256) ?? explorerRecordBySha(collection, sha256) ?? undefined
         if (record !== undefined) {
           return collection.missing.has(record.key) ? null : { shape: record.key, colour: record.sha256 }
         }
@@ -1145,7 +1232,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
     'thumbnails.ensure': ({ collectionId, sha256 }) => {
       const collection = ctx.open(collectionId)
       const path = join(DATA_DIR, 'thumbnails', collectionId, sha256.slice(0, 2), `${sha256}.png`)
-      const record = indexOf(collection)?.bySha.get(sha256)
+      const record = indexOf(collection)?.bySha.get(sha256) ?? explorerRecordBySha(collection, sha256) ?? undefined
       if (record !== undefined) {
         return collection.missing.has(record.key) ? { state: 'missing-source', path: null } : { state: 'ready', path }
       }
@@ -1173,6 +1260,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
     'versions.install': install,
     'versions.verify': ({ version }) => versionStatus(version),
     'versions.scan': scan,
+    'versions.compare': compareVersions,
   }
 
   return { handlers, lockedVersions, images }

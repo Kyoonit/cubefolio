@@ -39,7 +39,8 @@ import {
   ExportProfilesListSchema,
   ExportRunSchema,
 } from './exportCliOutput.ts'
-import { ExportManifestSchema, PUBLIC_SCHEMA_NAMES } from './exportManifest.ts'
+import { RenderCacheBucketSchema } from './renderCache.ts'
+import { ExportManifestSchema, ExportManifestWithoutEnvironmentSchema, PUBLIC_SCHEMA_NAMES } from './exportManifest.ts'
 import { JournalSchema } from './journal.ts'
 import { LibraryManifestSchema } from './library.ts'
 import { LibraryJournalSchema } from './libraryJournal.ts'
@@ -138,6 +139,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   renderRun: RenderRunSchema,
   report: LibraryReportSchema,
   'resource-graph': ResourceGraphSchema,
+  'render-cache-bucket': RenderCacheBucketSchema,
   'resource-pack': ResourcePackRecordSchema,
   sessionManifest: SessionManifestSchema,
   sessionSmoke: SessionSmokeSchema,
@@ -189,4 +191,13 @@ export function assetIndexSchemaText(): string {
  */
 export function publicSchemaText(name: (typeof PUBLIC_SCHEMA_NAMES)[keyof typeof PUBLIC_SCHEMA_NAMES]): string {
   return jsonSchemaText(PUBLIC_SCHEMAS[name])
+}
+
+/**
+ * The text of export-manifest-v1 copied into an export (wave U7, D-238): the published schema (with
+ * `environment`) for an export that has an environment, else the schema of mas.export 1.1 exactly, so
+ * that an export of a collection without packs or mods keeps every byte it had before the wave.
+ */
+export function exportManifestSchemaText(withEnvironment: boolean): string {
+  return jsonSchemaText(withEnvironment ? ExportManifestSchema : ExportManifestWithoutEnvironmentSchema)
 }

@@ -247,6 +247,31 @@
                       "enumeration",
                       "render"
                     ]
+                  },
+                  "cache": {
+                    "type": "object",
+                    "properties": {
+                      "served": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "checked": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "mismatches": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "served",
+                      "checked",
+                      "mismatches"
+                    ]
                   }
                 },
                 "required": [

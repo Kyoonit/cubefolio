@@ -14,8 +14,11 @@ import {
   type AssetIndex,
   type AssetRecord,
   CLI_OUTPUT_SCHEMA_VERSION,
+  type CollectionProfile,
+  collectionModLoader,
   EXPORT_FILES,
   EXPORT_SCHEMA_DIR,
+  type ExportEnvironment,
   type ExportFormat,
   type ExportManifest,
   type ExportPlan,
@@ -26,9 +29,11 @@ import {
   type ExportScope,
   type ExportWarning,
   exportManifestFormatVersion,
+  exportManifestSchemaText,
   exportProfileSizes,
   FILE_FORMATS,
   type Generator,
+  hasEnvironment,
   LIBRARY_DIR,
   manifestScope,
   parseAssetIndexJson,
@@ -37,12 +42,15 @@ import {
   publicSchemaText,
   sizeFolder,
   sortedSizes,
+  sortModRefs,
   stringifyAssetIndex,
   stringifyExportManifest,
   stringifySpriteSheets,
   withExportSizes,
 } from '@mas/contracts'
 import { decodePng } from '../imaging/png.ts'
+import { readCollectionManifest, readHistory } from '../library/collection.ts'
+import { environmentChangedSinceIntegration } from '../library/history.ts'
 import { isoSecond, sha256Hex } from '../library/indexBuilder.ts'
 import { collectionFolder, openLibrary } from '../library/library.ts'
 import { errorCode } from '../platform/atomicWrite.ts'
@@ -143,6 +151,11 @@ interface Prepared {
   readonly warnings: string[]
   /** The same warnings as codes and values, in the same order (EXPORT_WARNING_CODES). */
   readonly warningDetails: ExportWarning[]
+  /**
+   * The packs and mods the collection renders with (wave U7, D-238), from collection.json; undefined for
+   * the game alone, so that its export.json and schema copy keep the bytes of before the wave.
+   */
+  readonly environment: ExportEnvironment | undefined
 }
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -155,6 +168,31 @@ function schemaNames(profile: ExportProfile): SchemaName[] {
 }
 
 const schemaFile = (name: SchemaName) => `${EXPORT_SCHEMA_DIR}/${name}.schema.json`
+
+/**
+ * The text of a schema copied into the export (D-238): export-manifest-v1 is the schema of mas.export 1.1
+ * exactly for an export without environment, the published one (with `environment`) otherwise.
+ */
+function schemaText(name: SchemaName, environment: ExportEnvironment | undefined): string {
+  return name === PUBLIC_SCHEMA_NAMES.exportManifest
+    ? exportManifestSchemaText(environment !== undefined)
+    : publicSchemaText(name)
+}
+
+/**
+ * `environment` of export.json (D-238) from the collection's profile: the packs top first, the mods by
+ * SHA-256 and their loader (null without mods), names as collection.json keeps them; undefined for a
+ * collection of the game alone.
+ */
+export function exportEnvironmentOf(profile: CollectionProfile): ExportEnvironment | undefined {
+  if (!hasEnvironment(profile)) return undefined
+  const mods = sortModRefs(profile.mods ?? [])
+  return {
+    modLoader: mods.length === 0 ? null : collectionModLoader(profile),
+    resourcePacks: profile.resourcePacks.map((pack) => ({ sha256: pack.sha256, name: pack.name })),
+    mods: mods.map((mod) => ({ sha256: mod.sha256, name: mod.name })),
+  }
+}
 
 /** True for an export of several sizes, written in one folder per size. */
 const severalSizes = (sides: readonly number[]) => sides.length > 1
@@ -215,6 +253,7 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     problems,
     warnings,
     warningDetails,
+    environment: undefined,
   })
 
   const parsedProfile = ExportProfileSchema.safeParse(options.profile)
@@ -325,6 +364,18 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
   const sourceBytes = await statSources(items)
   const missing = items.filter((item) => !sourceBytes.has(item.record.key)).map((item) => item.record.key)
   if (missing.length > 0) problems.push(missingImagesProblem(missing))
+  // export.json says what the images were rendered with (D-238): the profile's packs and mods, true only
+  // when no change of them followed the last integration.
+  const history = await readHistory(collectionDir)
+  if (environmentChangedSinceIntegration(history?.operations ?? [])) {
+    problems.push(
+      exportProblem(
+        'environment-changed',
+        `the resource packs or mods of the collection "${options.collectionId}" changed after its last generation: render the collection again (update or regeneration) before exporting`,
+      ),
+    )
+  }
+  const environment = exportEnvironmentOf((await readCollectionManifest(collectionDir)).profile)
 
   return {
     libraryRoot: library.root,
@@ -340,6 +391,7 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     problems,
     warnings,
     warningDetails,
+    environment,
   }
 }
 
@@ -374,7 +426,7 @@ function estimateBytes(prepared: Prepared): number {
   const formats = profile.formats
   const n = items.length
   let bytes = MANIFEST_ESTIMATE
-  for (const name of schemaNames(profile)) bytes += Buffer.byteLength(publicSchemaText(name))
+  for (const name of schemaNames(profile)) bytes += Buffer.byteLength(schemaText(name, prepared.environment))
   for (const item of items) {
     const source = prepared.sourceBytes.get(item.record.key) ?? 0
     const sourceSide = imageSide(item.record)
@@ -756,11 +808,12 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
     }
   }
   const schemas = schemaNames(profile)
-  for (const name of schemas) await write(schemaFile(name), publicSchemaText(name), true)
+  const { environment } = prepared
+  for (const name of schemas) await write(schemaFile(name), schemaText(name, environment), true)
 
   const common = {
     format: FILE_FORMATS.exportManifest.format,
-    formatVersion: exportManifestFormatVersion(several ? sides : undefined),
+    formatVersion: exportManifestFormatVersion(several ? sides : undefined, environment),
     generator: { name: options.generator.name, version: options.generator.version },
     exportedAt: isoSecond(at),
     collection: index.collection,
@@ -770,6 +823,8 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
     size: side,
   }
   const counts = { assets: items.length, files, bytes }
+  // mas.export 1.2 (D-238): only for a collection with packs or mods, so the game alone keeps its bytes.
+  const withEnvironment = environment === undefined ? {} : { environment }
   if (!several) {
     // Exactly what mas.export 1.0 writes: no `sizes` anywhere.
     return {
@@ -782,6 +837,7 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
         catalogue: formats.includes('catalogue') ? EXPORT_FILES.catalogue : null,
         schemas: schemas.map(schemaFile),
       },
+      ...withEnvironment,
     }
   }
   return {
@@ -802,6 +858,7 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
         catalogue: fileOf(each, 'catalogue', EXPORT_FILES.catalogue),
       })),
     },
+    ...withEnvironment,
   }
 }
 

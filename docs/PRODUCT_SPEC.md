@@ -273,10 +273,11 @@ Ranking of the leads from the requirements brief, by value and complexity.
 | Entity gallery | Medium | Low | **P1**, wave 08 (F-515) |
 | Variant preview | Medium | Low | **P1**, wave 08 (in an element's sheet) |
 | Resource packs | High in the long run | High (priorities, dependencies, fingerprints) | **P2**, after 1.0: delivered in wave U6A (D-210 to D-217), from Minecraft 1.6.1; the texture packs of 1.0 to 1.5.2 are not loaded (D-213). |
-| Vanilla versus pack comparison | Medium | Low once packs are handled | **P2**: per element in wave U6A (D-218); the comparator of any two collections is wave U7. |
+| Vanilla versus pack comparison | Medium | Low once packs are handled | **P2**: per element in wave U6A (D-218); wave U7 adds the comparator of the game files of any two versions, with the dimensions and transparency of each image (D-236), and the provenance of an element in its sheet (D-237); an element is compared across collections in its sheet (wave 08). |
+| Shared render cache | Medium (time saved on collections that share versions) | Medium | **P2**, wave U7 (D-235): reuse across collections for an exact rendering context, checked by sample renders. |
 | Entity equipment and poses | Medium | High, per version family | **P2** (F-115) |
 | Animations | Low | High | **P3** (F-116) |
-| Modded content | Low for current use | High | **P3**: Fabric mods delivered in wave U6B (D-219 to D-227), from Minecraft 1.15, validated; NeoForge mods delivered in wave U6C (D-228 to D-234) on eleven versions from 1.20.6, waiting for the owner's validation; Forge mods are not supported (D-229). |
+| Modded content | Low for current use | High | **P3**: Fabric mods delivered in wave U6B (D-219 to D-227), from Minecraft 1.15, validated; NeoForge mods delivered in wave U6C (D-228 to D-234) on eleven versions from 1.20.6, validated; Forge mods are not supported (D-229). |
 
 ## 11. Out of scope for version 1
 

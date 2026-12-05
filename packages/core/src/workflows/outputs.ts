@@ -17,6 +17,7 @@ import {
 } from '@mas/contracts'
 import { isPlanStale, planAlerts } from '../diff/updatePlanner.ts'
 import { readCollectionManifest } from '../library/collection.ts'
+import { historyEnvironmentChanges } from '../library/history.ts'
 import { readCollectionIndex } from '../library/indexBuilder.ts'
 import {
   collectionFolder,
@@ -110,7 +111,12 @@ export async function collectionShowOutput(
     transactionOpen: summary?.transactionOpen ?? false,
     staged: [...(summary?.staged ?? [])],
     elements,
-    history: { total: history.length, recent: history.slice(-RECENT_HISTORY) },
+    history: {
+      total: history.length,
+      recent: history.slice(-RECENT_HISTORY),
+      // Wave U7 (D-239): the environment lines since the previous rendering line, for each recent one.
+      environmentChanges: historyEnvironmentChanges(history, RECENT_HISTORY),
+    },
   }
 }
 
@@ -180,6 +186,7 @@ export function previewOutcomeOutput(dir: string, result: PreviewResult): Previe
     alerts: result.alerts.map((alert) => ({ code: alert.code, message: alert.message })),
     resumed: result.resumed,
     sessions: { enumeration: result.sessions.enumeration, render: result.sessions.render },
+    ...(result.cache === undefined ? {} : { cache: { ...result.cache } }),
   }
 }
 
@@ -256,7 +263,17 @@ function planOutput(dir: string, plan: UpdatePlan): NonNullable<UpdateShowOutput
                 diffPath: entry.comparison.diffPath,
               },
         failure: entry.failure,
+        ...(entry.cached === true ? { cached: true as const } : {}),
       })),
+    ...(plan.cache === undefined
+      ? {}
+      : {
+          cache: {
+            bucketIds: [...plan.cache.bucketIds],
+            checkKeys: [...plan.cache.checkKeys],
+            mismatches: [...plan.cache.mismatches],
+          },
+        }),
   }
 }
 

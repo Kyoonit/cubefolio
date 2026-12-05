@@ -25,8 +25,12 @@ export const FILE_FORMATS = {
   collection: { format: 'mas.collection', version: '1.3' },
   /** LIBRARY/index.json, the public index (part B). 1.1: `sources` and `source`, optional (D-211). */
   assetIndex: { format: 'mas.asset-index', version: ASSET_FORMAT_VERSION },
-  /** UPDATED/<version>/update-plan.json (A.1). */
-  updatePlan: { format: 'mas.update-plan', version: '1.0' },
+  /**
+   * UPDATED/<version>/update-plan.json (A.1). 1.1: `cache` and each entry's `cached`, written only by a
+   * preview that used the shared render cache (wave U7, D-235); any other plan is still written 1.0
+   * (updatePlanFormatVersion).
+   */
+  updatePlan: { format: 'mas.update-plan', version: '1.1' },
   /** METADATA/journal.json and METADATA/journals/<id>.json (A.6). */
   journal: { format: 'mas.journal', version: '1.0' },
   /** REPORTS/<id>.json (A.6). */
@@ -47,9 +51,10 @@ export const FILE_FORMATS = {
   /**
    * export.json at the root of an export (C.2). 1.1: `sizes` and `contents.sizes`, written only by an
    * export of several sizes (D-154); an export of one size is still written 1.0
-   * (exportManifestFormatVersion).
+   * (exportManifestFormatVersion). 1.2: `environment`, written only by the export of a collection that
+   * renders with resource packs or mods (wave U7, D-238).
    */
-  exportManifest: { format: 'mas.export', version: '1.1' },
+  exportManifest: { format: 'mas.export', version: '1.2' },
   /** sheets/sprites.json of an export (C.4). */
   spriteSheets: { format: 'mas.sprite-sheets', version: '1.0' },
   /** <data>/environments/packs/<sha256>.json, an imported resource pack (wave U6A, D-210). */

@@ -3,13 +3,13 @@
 // left open, done at each opening and reported by `library.recovered`, and what the window says of
 // each collection. Every read and every write is a call to @mas/core.
 import { stat } from 'node:fs/promises'
+import { ASSET_INDEX_PATH } from '@mas/contracts'
 import type { CollectionListView, CollectionStatus, LibraryStatus } from '@mas/contracts/ipc'
 import {
-  isPendingStaging,
+  hasPendingStaging,
   LibraryError,
   libraryJournalProblem,
   listCollections,
-  listStagedVersions,
   openLibrary,
   readCollectionIndex,
   readCollectionManifest,
@@ -200,6 +200,42 @@ export function collectionStatusOf(summary: CollectionSummary, pending = summary
 }
 
 /**
+ * Active elements counted in an index.json, by folder, with the identity of the file they were
+ * counted in (wave U7, D-241): the window lists the collections often, and validating each whole
+ * index again each time cost about 50 ms a collection. Any write of the index (a transaction
+ * replaces it by a rename) changes its identity, so a count is never served for another file.
+ */
+const activeCounts = new Map<string, { readonly identity: string; readonly active: number }>()
+
+/**
+ * What identifies a version of a file: size, inode, modification and change times (ns). Null when
+ * it cannot be said (no file, or no stat): the index is then read as it always was.
+ */
+async function fileIdentity(file: string): Promise<string | null> {
+  try {
+    const info = await stat(file, { bigint: true })
+    return `${info.size}:${info.ino}:${info.mtimeNs}:${info.ctimeNs}`
+  } catch {
+    return null
+  }
+}
+
+/** Active elements of the index of a collection, null without index; throws on an unreadable index. */
+export async function activeElements(dir: string): Promise<number | null> {
+  const identity = await fileIdentity(safeJoin(dir, ...ASSET_INDEX_PATH.split('/')))
+  const known = identity === null ? undefined : activeCounts.get(dir)
+  if (known !== undefined && known.identity === identity) return known.active
+  const index = await readCollectionIndex(dir)
+  if (index === null) {
+    activeCounts.delete(dir)
+    return null
+  }
+  const active = index.assets.filter((asset) => asset.status === 'active').length
+  if (identity !== null) activeCounts.set(dir, { identity, active })
+  return active
+}
+
+/**
  * The facts of a collection: its status, its active elements, its creation and last generation. A
  * manifest or index.json that cannot be read leaves its facts unknown (null) and is logged (I-8):
  * the contract has no field to carry it, and the detail of the collection fails on it openly.
@@ -217,7 +253,8 @@ export async function collectionFacts(
     const dir = collectionDir(root, summary)
     if (pending) {
       try {
-        pending = (await listStagedVersions(dir)).some(isPendingStaging)
+        // listStagedVersions(dir).some(isPendingStaging), without validating whole plans (D-241).
+        pending = await hasPendingStaging(dir)
       } catch (error) {
         // Said to wait: the detail of the collection reads the staging area again and says why.
         log(`the staging area of the collection "${summary.id}" could not be read`, error)
@@ -232,8 +269,7 @@ export async function collectionFacts(
       log(`the manifest of the collection "${summary.id}" could not be read: its dates are unknown`, error)
     }
     try {
-      const index = await readCollectionIndex(dir)
-      elements = index === null ? null : index.assets.filter((asset) => asset.status === 'active').length
+      elements = await activeElements(dir)
     } catch (error) {
       log(`the index.json of the collection "${summary.id}" could not be read: its elements are not counted`, error)
       elements = null

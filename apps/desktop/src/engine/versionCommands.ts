@@ -4,7 +4,8 @@
 // downloaded before the attestation (D-06). The installation runs beside the game slot: it is
 // refused while an operation prepares or plays the same version, or while the cache is cleaned.
 // Wave U4 (D-159): the assets of versions are compared as `mas versions scan` does, under the same
-// rules, and a game cannot start on a version a comparison is downloading.
+// rules, and a game cannot start on a version a comparison is downloading. Wave U7 (D-236): any two
+// versions are compared as `mas versions diff` does, with the image facts of every PNG file.
 import { CLI_OUTPUT_SCHEMA_VERSION } from '@mas/contracts'
 import type { OperationStage } from '@mas/contracts/ipc'
 import { findVersion, UnknownVersionError, versionSeries } from '@mas/core'
@@ -109,8 +110,54 @@ export const versionCommands = {
     return { operationId: started.id }
   },
 
+  /**
+   * Wave U7 (D-236): compares any two versions as `mas versions diff` does, with the image facts of
+   * every PNG file, in an operation of kind `compare`: stage `preparing` while the files of a version
+   * are fetched and `comparing` while they are read (counted in versions), then `comparing` counted in
+   * files while the PNG files are decoded. Keeps nothing. Refused for a version compared with itself,
+   * and under the same rules as `versions.scan` (attestation, another comparison, the cache being
+   * cleaned, an operation using one of the two versions).
+   */
+  'versions.compare': async (ctx, { older, newer }) => {
+    if (older === newer) {
+      throw new EngineError('invalid-request', `Minecraft ${newer} cannot be compared with itself: choose two versions`)
+    }
+    const dataDir = await attestedDataDir(ctx)
+    const services = await ctx.backend.services(dataDir)
+    const snapshot = await services.catalog.load()
+    const unknown = [older, newer].find((version) => findVersion(snapshot, version) === undefined)
+    if (unknown !== undefined) {
+      throw new UnknownVersionError(unknown, `Minecraft ${unknown} is not in Mojang's version manifest`)
+    }
+    const attempted = `compare Minecraft ${older} with ${newer}`
+    // From here to the claim nothing awaits: no other command can take one of these versions between.
+    assertNotCleaning(ctx, attempted)
+    for (const version of [older, newer]) assertVersionFree(ctx, version, attempted)
+    const started = startWithVersions(ctx, [older, newer], {
+      kind: 'compare',
+      collectionId: null,
+      game: false,
+      stage: 'preparing',
+      cancellable: true,
+      run: (op) =>
+        ctx.backend.compareVersions({
+          dataDir,
+          older,
+          newer,
+          signal: op.signal,
+          onProgress: ({ step, done, total }) =>
+            op.stage(step === 'fetching' ? 'preparing' : 'comparing', {
+              done,
+              total,
+              unit: step === 'images' ? 'files' : 'versions',
+            }),
+        }),
+    })
+    return { operationId: started.id }
+  },
+
   'versions.verify': async (ctx, { version }) => {
     const dataDir = (await ctx.locations()).paths.dataDir.path
     return ctx.backend.versionStatus(dataDir, version, (message) => ctx.log(message))
   },
-} satisfies Pick<CommandHandlers, 'versions.install' | 'versions.scan' | 'versions.verify'>
+} satisfies Pick<CommandHandlers, 'versions.install' | 'versions.scan' | 'versions.compare' | 'versions.verify'>

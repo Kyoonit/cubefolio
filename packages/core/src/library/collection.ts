@@ -455,7 +455,7 @@ export interface ResourcePacksSet {
 }
 
 /** METADATA/history.json of a collection folder, validated; null when it has none yet. */
-async function readHistory(dir: string): Promise<History | null> {
+export async function readHistory(dir: string): Promise<History | null> {
   let text: string
   try {
     text = await readFile(safeJoin(dir, ...metadataFilePath('history').split('/')), 'utf8')

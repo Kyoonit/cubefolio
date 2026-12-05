@@ -82,7 +82,8 @@ async function libraryFolder(text: string): Promise<string> {
 
 describe('index.json 1.1: mod sources (SDK 1.3.0)', () => {
   it('knows the kind mod, as the contracts do', () => {
-    expect(SDK_VERSION).toBe('1.3.0')
+    // 1.3.0 added the kind; 1.4.0 (wave U7) keeps it.
+    expect(SDK_VERSION).toBe('1.4.0')
     expect([...ASSET_SOURCE_KINDS]).toEqual([...CONTRACT_SOURCE_KINDS])
     expect(ASSET_SOURCE_KINDS).toContain('mod')
     expect(MOD.id).toBe('mod-a1c2e3f40516')

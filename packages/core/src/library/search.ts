@@ -3,13 +3,17 @@
 // accents, one simple typo per word (Damerau-Levenshtein distance 1, words of 4 characters or more,
 // through a dictionary of the words of the collection), the filters of the explorer and their
 // facets, one item per group of variants, three sorts and pages. Pure: built from LIBRARY/index.json
-// and METADATA/history.json as the caller read them; nothing here touches the disk.
+// and METADATA/history.json as the caller read them; nothing here touches the disk. Wave U7 (D-240):
+// the filters of the namespace, the kind of the winning source, the winning source, the mod (the
+// namespace's owner, D-226, or the winning source) and the version an image was rendered with, from
+// what the caller gives as plain data (SearchEnvironment: what the resource graph and the mods say).
 import {
   ASSET_CATEGORIES,
   ASSET_STATUSES,
   ASSET_TYPES,
   type AssetIndex,
   type AssetRecord,
+  type AssetSource,
   ENTITY_GROUPS,
   type History,
   RENDER_TYPES,
@@ -19,6 +23,7 @@ import {
   type ExplorerFilters,
   type ExplorerItem,
   type ExplorerSearchRequestSchema,
+  EXPLORER_SOURCE_KINDS,
   LAST_UPDATE_MARKS,
   type LastUpdateMark,
   NAME_LANGUAGES,
@@ -37,6 +42,36 @@ export interface SearchResult {
   readonly facets: ExplorerFacets
   /** Words of the text matched through one corrected typo, with the known word taken for each. */
   readonly corrected: { typed: string; matched: string }[]
+}
+
+/**
+ * What the search needs beyond index.json and history.json for the filters of wave U7 (D-240), as plain
+ * data the caller reads (the engine: the resource graph and the mods of the collection).
+ */
+export interface SearchEnvironment {
+  /**
+   * For an index 1.0 (no `sources`, the game alone): the keys the resource graph names no file for,
+   * drawn by code (`code`); the other elements are `game`. Absent: no graph was read, and every element
+   * of an index 1.0 is `game`. Not read for an index 1.1, whose records name their source.
+   */
+  readonly codeDriven?: ReadonlySet<string> | undefined
+  /** The mod that owns each namespace (D-226), by the SHA-256 of its jar; a namespace absent has none. */
+  readonly namespaceOwners?: ReadonlyMap<string, string> | undefined
+}
+
+/** Where an element's image comes from, as the index says (D-237: a part of the provenance). */
+export interface ElementSource {
+  /** Of the identifier: `minecraft`, a mod's. */
+  readonly namespace: string
+  /**
+   * The kind of the winning source (`game`, `resource-pack`, `mod`, a kind of a later format), or
+   * `code` when the image depends on no file (EXPLORER_SOURCE_KINDS).
+   */
+  readonly sourceKind: string
+  /** The winning source, from the index's `sources`; null for `code` and for an index 1.0. */
+  readonly source: AssetSource | null
+  /** The mod owning the namespace (D-226), by the SHA-256 of its jar; null when none. */
+  readonly owner: string | null
 }
 
 export interface AssetSearchIndex {
@@ -62,6 +97,10 @@ export interface AssetSearchIndex {
   addedAt(version: string | null): string | null
   /** The first element (index order) whose PNG has this SHA-256. */
   recordBySha256(sha256: string): AssetRecord | undefined
+  /** The index's sources (D-211), highest priority first; empty for an index 1.0. */
+  readonly sources: readonly AssetSource[]
+  /** Where an element's image comes from (D-237); null when the index does not list the key. */
+  sourceOf(key: string): ElementSource | null
 }
 
 /** Words shorter than this are never corrected: too many neighbours. */
@@ -165,8 +204,22 @@ export function emptyExplorerFacets(): ExplorerFacets {
     lastUpdate: [],
     variants: { with: 0, without: 0 },
     addedDates: null,
+    namespaces: [],
+    sourceKinds: [],
+    sources: [],
+    mods: [],
+    renderedWith: [],
   }
 }
+
+/** The namespace of a game identifier: `u6b_gems:ruby` → `u6b_gems`. */
+export function idNamespace(id: string): string {
+  const colon = id.indexOf(':')
+  return colon < 0 ? 'minecraft' : id.slice(0, colon)
+}
+
+/** The kind of the elements drawn by code: their image depends on no file (D-240, D-237). */
+export const CODE_SOURCE_KIND = 'code'
 
 /** A language's dictionary: its words, their element counts, and the lookups of a correction. */
 interface Dictionary {
@@ -243,11 +296,19 @@ function ranksOf(size: number, compare: (a: number, b: number) => number): Int32
  * words, groups and ranks of each sort are computed once here, so that a search only filters,
  * sorts by precomputed ranks and cuts a page.
  */
-export function buildSearchIndex(index: AssetIndex, history: History | null): AssetSearchIndex {
+export function buildSearchIndex(
+  index: AssetIndex,
+  history: History | null,
+  environment: SearchEnvironment = {},
+): AssetSearchIndex {
   const records = index.assets
   const size = records.length
   const version = index.collection.minecraftVersion
   const dates = integrationDates(history)
+  const sourceList: readonly AssetSource[] = index.sources ?? []
+  const sourcesById = new Map(sourceList.map((source) => [source.id, source]))
+  const codeDriven = environment.codeDriven
+  const owners: ReadonlyMap<string, string> = environment.namespaceOwners ?? new Map<string, string>()
 
   const byKey = new Map<string, number>()
   const bySha = new Map<string, number>()
@@ -258,6 +319,12 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
   const tabs: (ReadonlySet<string> | null)[] = new Array<ReadonlySet<string> | null>(size)
   const names: Record<NameLanguage, string[]> = { en: new Array<string>(size) }
   const haystacks: Record<NameLanguage, string[]> = { en: new Array<string>(size) }
+  // Wave U7 (D-240): the namespace, the winning source and its kind, the mods of each element.
+  const namespaces: string[] = new Array<string>(size)
+  const kinds: string[] = new Array<string>(size)
+  const winners: (AssetSource | null)[] = new Array<AssetSource | null>(size)
+  const modsOf: (readonly string[])[] = new Array<readonly string[]>(size)
+  const noMod: readonly string[] = []
 
   records.forEach((record, position) => {
     byKey.set(record.key, position)
@@ -275,6 +342,24 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
     const common = [...searchWords(record.name), ...searchWords(record.id), ...searchWords(record.variant ?? '')]
     names.en[position] = record.name
     haystacks.en[position] = common.join(' ')
+    const namespace = idNamespace(record.id)
+    namespaces[position] = namespace
+    // Index 1.1: the record names its winning source (null: no file, drawn by code). Index 1.0: the
+    // game, unless the resource graph names no file for the element (D-237).
+    const winner =
+      record.source === undefined || record.source === null ? null : (sourcesById.get(record.source) ?? null)
+    winners[position] = winner
+    kinds[position] =
+      winner !== null
+        ? winner.kind
+        : record.source === undefined && codeDriven?.has(record.key) !== true
+          ? 'game'
+          : CODE_SOURCE_KIND
+    // The mods of an element: its namespace's owner, and the mod whose file wins (D-240).
+    const owner = owners.get(namespace)
+    const sourceMod = winner?.kind === 'mod' ? winner.sha256 : null
+    if (owner === undefined) modsOf[position] = sourceMod === null ? noMod : [sourceMod]
+    else modsOf[position] = sourceMod === null || sourceMod === owner ? [owner] : [owner, sourceMod]
   })
 
   const dictionaries: Record<NameLanguage, Dictionary> = { en: dictionaryOf(haystacks.en) }
@@ -303,6 +388,11 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
     statuses: new Map<string, number>(),
     entityGroups: new Map<string, number>(),
     lastUpdate: new Map<string, number>(),
+    namespaces: new Map<string, number>(),
+    sourceKinds: new Map<string, number>(),
+    sources: new Map<string, number>(),
+    mods: new Map<string, number>(),
+    renderedWith: new Map<string, number>(),
   }
   const tabOrder: string[] = []
   let withVariants = 0
@@ -324,6 +414,12 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
       bump(facetCounts.tabs, tab)
     }
     if (groupSize(position) >= 2) withVariants += 1
+    bump(facetCounts.namespaces, namespaces[position] ?? '')
+    bump(facetCounts.sourceKinds, kinds[position] ?? CODE_SOURCE_KIND)
+    const winner = winners[position]
+    if (winner !== null && winner !== undefined) bump(facetCounts.sources, winner.id)
+    for (const mod of modsOf[position] ?? noMod) bump(facetCounts.mods, mod)
+    bump(facetCounts.renderedWith, record.renderedWith)
     const at = addedAtMs[position] ?? Number.NaN
     const text = record.addedIn === null ? undefined : dates.get(record.addedIn)
     if (!Number.isNaN(at) && text !== undefined) {
@@ -358,6 +454,17 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
     variants: { with: withVariants, without: size - withVariants },
     addedDates:
       firstAddedText === null || lastAddedText === null ? null : { first: firstAddedText, last: lastAddedText },
+    namespaces: countFacet([...facetCounts.namespaces.keys()].sort(compareText), facetCounts.namespaces),
+    // The kinds of the contract, in its order. A kind of a later format is left out: the Kind filter
+    // cannot name it (its elements stay found by the Pack filter, `sources`).
+    sourceKinds: countFacet([...EXPLORER_SOURCE_KINDS], facetCounts.sourceKinds),
+    // The order of the index's sources: highest priority first, the game last.
+    sources: countFacet(
+      sourceList.map((source) => source.id),
+      facetCounts.sources,
+    ),
+    mods: countFacet([...facetCounts.mods.keys()].sort(compareText), facetCounts.mods),
+    renderedWith: countFacet([...facetCounts.renderedWith.keys()].sort(compareVersionNames), facetCounts.renderedWith),
   }
 
   // ---- Items.
@@ -401,6 +508,19 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
     field(filters.categories, (record) => record.category)
     field(filters.statuses, (record) => record.status)
     field(filters.addedIn, (record) => record.addedIn)
+    field(filters.renderedWith, (record) => record.renderedWith)
+    const own = <T>(values: readonly T[] | undefined, read: (position: number) => T) => {
+      if (values === undefined) return
+      const allowed = new Set<T>(values)
+      checks.push((position) => allowed.has(read(position)))
+    }
+    own<string>(filters.namespaces, (position) => namespaces[position] ?? '')
+    own<string>(filters.sourceKinds, (position) => kinds[position] ?? CODE_SOURCE_KIND)
+    own<string | null>(filters.sources, (position) => winners[position]?.id ?? null)
+    if (filters.mods !== undefined) {
+      const allowed = new Set<string>(filters.mods)
+      checks.push((position) => (modsOf[position] ?? noMod).some((mod) => allowed.has(mod)))
+    }
     if (filters.entityGroups !== undefined) {
       const allowed = new Set<string>(filters.entityGroups)
       checks.push((position) => {
@@ -531,6 +651,18 @@ export function buildSearchIndex(index: AssetIndex, history: History | null): As
     recordBySha256: (sha256) => {
       const position = bySha.get(sha256)
       return position === undefined ? undefined : records[position]
+    },
+    sources: sourceList,
+    sourceOf: (key) => {
+      const position = byKey.get(key)
+      if (position === undefined) return null
+      const namespace = namespaces[position] ?? ''
+      return {
+        namespace,
+        sourceKind: kinds[position] ?? CODE_SOURCE_KIND,
+        source: winners[position] ?? null,
+        owner: owners.get(namespace) ?? null,
+      }
     },
   }
 }

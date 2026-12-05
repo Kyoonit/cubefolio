@@ -14,6 +14,8 @@ import type {
   AssetSource,
   CollectionInfo,
   ContentBox,
+  ExportEnvironment,
+  ExportEnvironmentEntry,
   ExportInclude,
   ExportManifest,
   ExportProfile,
@@ -549,7 +551,45 @@ function readSizeFolders(
   )
 }
 
-/** Reads the value of an export.json: any 1.x (B.3); `sizes` and `contents.sizes` of 1.1 when present. */
+const SHA256 = /^[0-9a-f]{64}$/
+
+/** The packs or the mods of `environment`: each a SHA-256 (64 lowercase hex) and a name. */
+function readEnvironmentEntries(r: FieldReader, environment: Json, key: string): readonly ExportEnvironmentEntry[] {
+  const where = at('environment', key)
+  return Object.freeze(
+    r.array(environment, key, 'environment').map((value, i): ExportEnvironmentEntry => {
+      const w = at(where, i)
+      const entry = r.object(value, w)
+      const sha256 = r.string(entry, 'sha256', w)
+      if (!SHA256.test(sha256)) r.fail(at(w, 'sha256'), 'a SHA-256 (64 lowercase hexadecimal digits)', sha256)
+      return Object.freeze({ sha256, name: r.string(entry, 'name', w) })
+    }),
+  )
+}
+
+/**
+ * `environment` of export.json 1.2 (D-238), when present: the packs top first, the mods, and their loader
+ * (an open list), null exactly when there is no mod; never empty.
+ */
+function readEnvironment(r: FieldReader, record: Json): ExportEnvironment | undefined {
+  if (r.get(record, 'environment') === undefined) return undefined
+  const environment = r.child(record, 'environment', '')
+  const resourcePacks = readEnvironmentEntries(r, environment, 'resourcePacks')
+  const mods = readEnvironmentEntries(r, environment, 'mods')
+  const modLoader = r.nullableString(environment, 'modLoader', 'environment')
+  if (resourcePacks.length === 0 && mods.length === 0) {
+    r.fail('environment', 'an environment with resource packs or mods', environment)
+  }
+  if ((modLoader === null) !== (mods.length === 0)) {
+    r.fail('environment.modLoader', mods.length === 0 ? 'null without mods' : 'the loader of the mods', modLoader)
+  }
+  return Object.freeze({ modLoader, resourcePacks, mods })
+}
+
+/**
+ * Reads the value of an export.json: any 1.x (B.3); `sizes` and `contents.sizes` of 1.1 when present,
+ * `environment` of 1.2 when present.
+ */
 export function readExportManifest(value: unknown, file: string): ExportManifest {
   const formatVersion = checkHeader(value, file, 'exportManifest')
   const r: FieldReader = new FieldReader(file)
@@ -564,6 +604,7 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
   const size = r.integer(record, 'size', '', 1)
   const sizes = readManifestSizes(r, record, size)
   const sizeFolders = readSizeFolders(r, contents, sizes)
+  const environment = readEnvironment(r, record)
   return Object.freeze({
     format: FORMATS.exportManifest,
     formatVersion,
@@ -592,5 +633,6 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
       schemas,
       ...(sizeFolders === undefined ? {} : { sizes: sizeFolders }),
     }),
+    ...(environment === undefined ? {} : { environment }),
   })
 }

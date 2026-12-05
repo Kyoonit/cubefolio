@@ -90,6 +90,16 @@ export interface SimStaged {
   /** The report of the preview that staged it. */
   readonly reportId: string
   readonly sessions: { readonly enumeration: string | null; readonly render: string | null }
+  /**
+   * Wave U7 (D-235): the plan's use of the shared render cache (update-plan.json 1.1 `cache`) and the
+   * entries served from it (`cached`); absent when no bucket matched.
+   */
+  readonly cache?: {
+    readonly bucketIds: readonly string[]
+    readonly checkKeys: readonly string[]
+    readonly mismatches: readonly string[]
+    readonly cachedKeys: ReadonlySet<string>
+  }
 }
 
 /** A file of REPORTS/. */
@@ -466,8 +476,89 @@ function showOf(libraryDir: string, collection: SimCollection): CollectionShowOu
     transactionOpen: collection.transactionOpen,
     staged: stagedVersions(collection),
     elements: index === null ? null : { active: index.active, removed: index.records.length - index.active },
-    history: { total: collection.history.length, recent: collection.history.slice(-10) },
+    history: {
+      total: collection.history.length,
+      recent: collection.history.slice(-RECENT_HISTORY),
+      environmentChanges: environmentChangesOf(collection.history, RECENT_HISTORY),
+    },
   }
+}
+
+/** Lines of history `collections.show` gives (the last ones). */
+const RECENT_HISTORY = 10
+
+const RENDERING_CODES: ReadonlySet<string> = new Set(['generation', 'preview', 'regeneration'])
+
+/**
+ * Wave U7 (D-239): for each rendering line among the last `recent` lines of the history (summary code
+ * `generation`, `preview` or `regeneration`), the `environment` lines written since the previous
+ * rendering line of the whole history, oldest first; a rendering line with no change is left out.
+ */
+export function environmentChangesOf(
+  history: readonly HistoryEntry[],
+  recent: number,
+): CollectionShowOutput['history']['environmentChanges'] {
+  const firstRecent = Math.max(0, history.length - recent)
+  const result: CollectionShowOutput['history']['environmentChanges'] = []
+  let since: HistoryEntry[] = []
+  history.forEach((entry, position) => {
+    if (entry.operation === 'environment') {
+      since.push(entry)
+      return
+    }
+    if (!RENDERING_CODES.has(entry.summaryCode ?? entry.operation)) return
+    if (position >= firstRecent && since.length > 0) {
+      result.push({ at: entry.at, revision: entry.revision, changes: since.map((line) => ({ ...line })) })
+    }
+    since = []
+  })
+  return result
+}
+
+/**
+ * Wave U7 (D-239): the collection with packs and mods (Crisp 26.2) had its environment set between its
+ * creation and its first generation, so that its history shows the environment changes under that
+ * generation.
+ */
+export const ENVIRONMENT_CHANGES_DEMO_COLLECTION = 'crisp-26.2'
+
+export function addEnvironmentChangesDemo(world: SimWorld): void {
+  const collection = world.folders
+    .get(libraryDirOf(world))
+    ?.collections.find((item) => item.id === ENVIRONMENT_CHANGES_DEMO_COLLECTION)
+  if (
+    collection === undefined ||
+    collection.history.some((entry) => entry.operation === 'environment' && entry.revision === 0)
+  )
+    return
+  const created = collection.history.findIndex((entry) => entry.operation === 'create')
+  if (created < 0) return
+  const at = (minutes: number): string =>
+    new Date(Date.parse(collection.createdAt) + minutes * 60_000).toISOString().replace('.000Z', 'Z')
+  collection.history.splice(
+    created + 1,
+    0,
+    {
+      at: at(5),
+      operation: 'environment',
+      revision: 0,
+      minecraftVersion: collection.minecraftVersion,
+      report: null,
+      summary: 'Resource packs changed: Crisp Edges 32x, Pastel Leaves (top first).',
+      summaryCode: 'environment',
+      summaryParams: { packs: 2, added: 2, removed: 0, moved: 0 },
+    },
+    {
+      at: at(6),
+      operation: 'environment',
+      revision: 0,
+      minecraftVersion: collection.minecraftVersion,
+      report: null,
+      summary: 'Mods changed: Fabric API, Ruby Tools.',
+      summaryCode: 'environment',
+      summaryParams: { packs: 2, added: 0, removed: 0, moved: 0, mods: 2, modsAdded: 2, modsRemoved: 0 },
+    },
+  )
 }
 
 /** Images of a staging area: new and updated ones, and the difference images. */
@@ -546,7 +637,17 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
                   diffPath: entry.comparison.diffPath,
                 },
           failure: entry.failure === null ? null : { ...entry.failure },
+          ...(staged.cache?.cachedKeys.has(entry.key) === true ? { cached: true as const } : {}),
         })),
+      ...(staged.cache === undefined
+        ? {}
+        : {
+            cache: {
+              bucketIds: [...staged.cache.bucketIds],
+              checkKeys: [...staged.cache.checkKeys],
+              mismatches: [...staged.cache.mismatches],
+            },
+          }),
     },
     report: { json: report.json, html: report.html },
     alerts: plan.alerts.map((alert) => ({ ...alert })),
@@ -752,7 +853,7 @@ export function watchCheckOf(libraryDir: string, library: SimLibrary, checkedAt:
 }
 
 /** The cache, with the instances a running game operation uses locked. */
-export function cacheDetailOf(world: SimWorld, lockedVersions: ReadonlySet<string>): CacheDetail {
+export function cacheDetailOf(world: SimWorld, lockedVersions: ReadonlySet<string>): Omit<CacheDetail, 'renders'> {
   const { cache } = world
   const sum = (items: readonly { bytes: number }[]): number => items.reduce((total, item) => total + item.bytes, 0)
   const parts: CacheStatus['parts'] = [

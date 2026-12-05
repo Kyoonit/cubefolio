@@ -45,6 +45,7 @@ import {
 import { MAX_SIZES } from '../sizes.ts'
 import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
 import { PLAN_DECISIONS } from '../updatePlan.ts'
+import { RenderCacheSummarySchema } from '../renderCache.ts'
 import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
 import {
   UPDATE_INSTALL_WHEN,
@@ -215,13 +216,19 @@ export const CollectionNameCheckSchema = z.object({
 export type CollectionNameCheck = z.infer<typeof CollectionNameCheckSchema>
 
 export const CacheDetailSchema = z.object({
-  status: CacheStatusSchema,
+  /** The parts of the data folder; the render cache detail is `renders` below, not repeated here. */
+  status: CacheStatusSchema.omit({ renders: true }),
   /** Versions of the store (vanilla and loader profiles), each removable on its own. */
   versions: z.array(z.object({ id: nonEmpty, bytes: count })),
   /** Java runtimes (Mojang components). */
   runtimes: z.array(z.object({ component: nonEmpty, bytes: count })),
   /** Game instances; `locked` while a session uses one (cleaning is refused then). */
   instances: z.array(z.object({ id: nonEmpty, bytes: count, locked: z.boolean() })),
+  /**
+   * Wave U7 (D-235): the render cache shared across collections; `locked` while an operation renders
+   * or reads from it (cleaning `renders` is refused then).
+   */
+  renders: RenderCacheSummarySchema.extend({ locked: z.boolean() }),
 })
 export type CacheDetail = z.infer<typeof CacheDetailSchema>
 
@@ -642,6 +649,12 @@ export const IPC_COMMANDS = {
   'versions.scan': operation(
     z.object({ versions: z.array(MinecraftVersionSchema).min(1).max(100), series: z.string().min(1).nullable() }),
   ),
+  /**
+   * Wave U7 (D-236): compares the assets of any two versions or snapshots, file by file, with the
+   * dimensions and transparency of each PNG (same files and rules as `versions.scan`, D-159; after the
+   * attestation). Keeps nothing. `older` is the version compared against.
+   */
+  'versions.compare': operation(z.object({ older: MinecraftVersionSchema, newer: MinecraftVersionSchema })),
   'watch.check': engine(empty, WatchCheckSchema),
   'cache.status': engine(empty, CacheDetailSchema),
   'cache.clean': operation(z.object({ selection: CacheSelectionSchema, confirm })),

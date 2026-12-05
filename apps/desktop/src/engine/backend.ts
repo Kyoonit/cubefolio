@@ -26,6 +26,7 @@ import {
   type ModRef,
   type ResourcePackRef,
   type VersionInstall,
+  type VersionsDiff,
   type VersionsScan,
   type VersionStatus,
 } from '@mas/contracts'
@@ -39,6 +40,7 @@ import {
   createPackStore,
   createRenderSession,
   dataFolders,
+  diffVersions,
   expectedFamily,
   fetchVersionAssets,
   findVersion,
@@ -55,6 +57,7 @@ import {
   UnknownVersionError,
   type AgentCatalog,
   type CacheCleanOptions,
+  renderCacheAccessOf,
   type CacheCleanRequest,
   type CacheCleanResult,
   type CacheReport,
@@ -77,6 +80,7 @@ import {
   type SessionReady,
   type AssetComparisonPair,
   type VersionCatalog,
+  type VersionDiffProgress,
   type VersionScanProgress,
 } from '@mas/core'
 import { withModLoader } from './errors.ts'
@@ -156,6 +160,15 @@ export interface ScanVersionsRequest {
   readonly onProgress: (progress: VersionScanProgress) => void
 }
 
+export interface CompareVersionsRequest {
+  readonly dataDir: string
+  /** The version compared against. */
+  readonly older: string
+  readonly newer: string
+  readonly signal: AbortSignal
+  readonly onProgress: (progress: VersionDiffProgress) => void
+}
+
 /** What `mas versions install --json` prints, without its schema number. */
 export type VersionInstalled = Omit<VersionInstall, 'schema'>
 
@@ -192,6 +205,12 @@ export interface EngineBackend {
    * <data>/catalog/asset-changes.json. Called only after the attestation.
    */
   scanVersions(request: ScanVersionsRequest): Promise<VersionsScan>
+  /**
+   * Wave U7 (D-236): as `mas versions diff`, downloads what is missing of the two versions' files
+   * (official hosts, verified), compares them with the image facts of every PNG file. Keeps nothing.
+   * Called only after the attestation.
+   */
+  compareVersions(request: CompareVersionsRequest): Promise<VersionsDiff>
   /** Wave 08: what of a version the data folder holds, as `mas versions status --json`. Downloads no game file. */
   versionStatus(dataDir: string, version: string, log: (message: string) => void): Promise<VersionStatus>
   readCacheReport(dataDir: string): Promise<CacheReport>
@@ -594,6 +613,8 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         ...(environment === null ? {} : { environment }),
         // Wave U6C (D-234): the agent's jar sits in mods/ beside the NeoForge mods, under its own name.
         ...(loader === 'neoforge' ? { modOrder: modOrderOf(modGame, prepared.agent.jarPath) } : {}),
+        // Wave U7 (D-235): the render cache shared across collections, for this agent.
+        renderCache: renderCacheAccessOf(request.dataDir, prepared.agent.entry),
         ...(logger === undefined ? {} : { logger }),
         openSession: (attempt, sessionDir, sessionId) =>
           openWatchedSession(
@@ -679,6 +700,27 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         },
         request.pairs,
         request.series,
+      )
+    },
+
+    async compareVersions(request) {
+      const services = await servicesOf(request.dataDir)
+      const deps = {
+        storeDir: services.folders.store,
+        catalogDir: services.folders.catalog,
+        downloader: services.downloader,
+        resolveVersion: (version: string) => services.resolveVersion(version),
+      }
+      return diffVersions(
+        {
+          fetch: (version, signal) => fetchVersionAssets(deps, version, signal === undefined ? {} : { signal }),
+          now: () => new Date(),
+          signal: request.signal,
+          onProgress: request.onProgress,
+          assetObjectPath: storePaths(services.folders.store).assetObject,
+        },
+        request.older,
+        request.newer,
       )
     },
 

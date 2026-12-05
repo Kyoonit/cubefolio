@@ -11,8 +11,9 @@ and D), which is authoritative.
 - **Read-only**: the SDK never writes anything and never reads outside the folder it is given, even
   through a symbolic link or a junction (see "Checks on opening").
 - **Formats read**: `mas.asset-index`, `mas.sprite-sheets` and `mas.export`, major 1 (any minor
-  `1.x`). SDK version: **1.3.0** (1.1: exports of several sizes, D-154; 1.2: the sources of the
-  images, index 1.1, D-211; 1.3: the source kind `mod`, Fabric mods, D-224). The SDK's major follows
+  `1.x`). SDK version: **1.4.0** (1.1: exports of several sizes, D-154; 1.2: the sources of the
+  images, index 1.1, D-211; 1.3: the source kind `mod`, Fabric mods, D-224; 1.4: the `environment` of
+  `export.json` 1.2, D-238). The SDK's major follows
   the major of the formats it reads: `@mas/sdk 2.x` will read `2.x` formats.
 
 ## Installation
@@ -170,6 +171,25 @@ lib.sourceOf(lib.icon('exampleblocks:marble') ?? {})      // { id: 'mod-a1c2e3f4
 SDK 1.3.0 adds `mod` to `ASSET_SOURCE_KINDS`, the known kinds; nothing else changes in what it reads.
 SDK 1.2.0 already reads these indexes: it keeps a kind it does not know as written.
 
+## The environment of an export (mas.export 1.2, SDK 1.4.0)
+
+The export of a collection rendered with resource packs or mods (wave U7, D-238) writes
+`export.json` 1.2, with `environment`: `modLoader` (`fabric`, `neoforge`, or null without mods; a
+loader the SDK does not know is kept as written), `resourcePacks` top first (the first wins) and
+`mods` in SHA-256 order, each `{ sha256, name }`. The export of a collection of the game alone has no
+`environment` and stays 1.0 or 1.1.
+
+```ts
+const environment = lib.export?.environment                 // undefined for the game alone
+environment?.resourcePacks.map((pack) => pack.name)         // ['Faithful 32x']
+environment?.modLoader                                      // 'fabric' | 'neoforge' | null
+```
+
+`readExportManifest` refuses (`SdkValidationError`) an empty environment, a loader without mods, mods
+without a loader, a SHA-256 that is not 64 lowercase hexadecimal digits and an empty name; it ignores
+unknown fields and freezes the values. Types: `ExportEnvironment`, `ExportEnvironmentEntry`,
+`ModLoader`. SDK 1.3.0 and older read a 1.2 export as well and ignore the field.
+
 ## Example: the launcher's icon chain
 
 `examples/hemisphere-sd.ts` produces, from an export of the `sprites-64` profile, the Shopping
@@ -205,7 +225,8 @@ reading of `export.json` 1.1 and the opening of an export of several sizes; `tes
 `packages/contracts/schemas/` byte for byte, and that the index type of `@mas/contracts` is readable
 through the SDK's (checked by the compiler); `test/modSources.test.ts` (wave U6B) the mod sources
 (the known kinds equal to the contracts' list, packs then mods then the game, a mod namespace read
-like the game's, an index of mods alone). Synthetic JSON written by the `@mas/contracts` functions:
+like the game's, an index of mods alone); `test/exportEnvironment.test.ts` (wave U7) the
+`environment` of `export.json` 1.2 and its refusals. Synthetic JSON written by the `@mas/contracts` functions:
 no image of the game.
 
 ## Limits

@@ -12,6 +12,8 @@ import {
   VersionStatusSchema,
   type AgentEntry,
   type AssetCounts,
+  type ImageFacts,
+  type VersionsDiff,
   type VersionStatus,
   type VersionSupport,
 } from '@mas/contracts'
@@ -71,8 +73,9 @@ export const VERSIONS_USAGE = `Usage: mas versions <list|install|status|diff|sca
   mas versions diff <a> <b> [--files] [--${ACCEPT_LICENSE_OPTION}] [--json]
       What changed in the assets from version a (the older) to version b: class, counts by group,
       signals that the capture agent may need work and, with --files, every file that can change an
-      image (--json always lists them). Downloads what the data folder lacks of the two version
-      files, client jars and asset indexes, each file checked. Keeps no result.
+      image (--json always lists them), with the dimensions and transparency (opaque, cutout,
+      translucent) of each side of a PNG file. Downloads what the data folder lacks of the two
+      version files, client jars and asset indexes, each file checked. Keeps no result.
   mas versions scan (--series <series> | <version>...) [--${ACCEPT_LICENSE_OPTION}] [--json]
       Compares each release and snapshot of a series (26.4), or each version named, with the one
       before it, oldest first, and keeps each result for "versions list" as soon as it is made.
@@ -531,6 +534,42 @@ const countsText = (counts: AssetCounts) =>
 
 const CHANGE_MARKS = { added: '+', modified: '~', removed: '-' } as const
 
+type DiffFile = VersionsDiff['files'][number]
+type DiffImage = NonNullable<DiffFile['image']>
+
+/**
+ * One comparator column of a PNG file (wave U7, D-236): `16×16 (same)`, `16×16 → 32×32`, `- → cutout`
+ * (`-` for a side absent or not decoded); empty for any other file.
+ */
+function imageColumn(
+  image: DiffImage | undefined,
+  verdict: 'dimensions' | 'transparency',
+  text: (facts: ImageFacts) => string,
+): string {
+  if (image === undefined) return ''
+  const before = image.before === null ? '-' : text(image.before)
+  const after = image.after === null ? '-' : text(image.after)
+  return image[verdict] === 'same' ? `${before} (same)` : `${before} → ${after}`
+}
+
+/** The table of `mas versions diff --files`, then the PNG sides that could not be decoded. */
+function diffFilesText(files: readonly DiffFile[]): string {
+  if (files.length === 0) return 'No file that can change an image differs.\n'
+  const rows = files.map((file) => [
+    CHANGE_MARKS[file.change],
+    file.path,
+    imageColumn(file.image, 'dimensions', (facts) => `${facts.width}×${facts.height}`),
+    imageColumn(file.image, 'transparency', (facts) => facts.alpha),
+  ])
+  const problems = files.flatMap((file) =>
+    file.image?.problem === undefined || file.image.problem === null ? [] : [`  ${file.path}: ${file.image.problem}\n`],
+  )
+  return (
+    table(['', 'FILE', 'DIMENSIONS', 'TRANSPARENCY'], rows) +
+    (problems.length === 0 ? '' : `\nImages that could not be decoded:\n${problems.join('')}`)
+  )
+}
+
 async function diff(ctx: CommandContext, args: readonly string[]): Promise<number> {
   const { values, positionals } = parseCommand(
     args,
@@ -555,7 +594,13 @@ async function diff(ctx: CommandContext, args: readonly string[]): Promise<numbe
   return interruptible(ctx, 'versions diff', async (signal) => {
     ctx.io.stderr(`Comparing the assets of Minecraft ${version} with those of ${against}...\n`)
     const result = await diffVersions(
-      { fetch: assetFetcher(ctx, services), now: () => ctx.deps.now(), signal },
+      {
+        fetch: assetFetcher(ctx, services),
+        now: () => ctx.deps.now(),
+        signal,
+        // The asset index's own PNGs are read from the store when an installation put them there.
+        assetObjectPath: storePaths(services.folders.store).assetObject,
+      },
       against,
       version,
     )
@@ -576,10 +621,7 @@ async function diff(ctx: CommandContext, args: readonly string[]): Promise<numbe
           ]),
         ]),
     )
-    if (values.files) {
-      const lines = result.files.map((file) => `${CHANGE_MARKS[file.change]} ${file.path}\n`).join('')
-      ctx.io.stdout(`\n${lines === '' ? 'No file that can change an image differs.\n' : lines}`)
-    }
+    if (values.files) ctx.io.stdout(`\n${diffFilesText(result.files)}`)
     return EXIT_OK
   })
 }

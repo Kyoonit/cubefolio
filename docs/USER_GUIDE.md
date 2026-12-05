@@ -102,6 +102,15 @@ you ask for and the update cache (`%LOCALAPPDATA%\@masdesktop-updater`).
 
 The exact locations are shown in **Settings → Folders**, with an **Open** button for each.
 
+**Settings → Cache** shows the space each part of the downloaded data takes, and cleans the parts you
+select, after a confirmation. One part is the **Shared render cache**: the images the game rendered
+for your collections, kept so that another collection rendering the same element with exactly the same
+version, settings, capture agent, packs and mods takes the image instead of rendering it again. Its
+facts are the rendering contexts it holds, the contexts refused after a check, its entries and its
+images. Cleaning it never touches a library: the game simply renders those images again when a
+collection needs them (they are rendered, not downloaded). It cannot be cleaned while an operation
+renders with it; the box says so.
+
 ## 4. The window at a glance
 
 On the left, the **navigation rail** lists the eight sections:
@@ -157,6 +166,19 @@ what was downloaded, the results by verdict, and the versions that could not be 
 A check waits while the cache is cleaned, while another check runs, or while an operation uses the
 version; without your confirmation that you own Minecraft (Settings), nothing is checked or
 installed.
+
+**Compare two versions** (at the top of Versions) compares any two versions or snapshots, file by
+file. Choose the **Older version** and the **Newer version** (by default the latest release and the
+one before it; **Swap** exchanges them), then **Compare**. The confirmation says what is compared and
+what is downloaded from Mojang (about 40 MB for each version not in the data folder yet). The result
+gives the files that differ, how many of them are images, how many images changed dimensions and how
+many changed transparency, then the list of files: for each one whether it was added, modified or
+removed and, for an image, its dimensions and its transparency (**Opaque**, **Cutout** or
+**Translucent**) before and after. Filter it by change, or show only the dimension or transparency
+changes. An image that cannot be read on one side says why. Nothing of the comparison is kept: it
+stays on screen until you **Put away**; the game files downloaded stay in the data folder. A
+comparison waits for a cache cleaning, a check or another comparison, and for the operations that use
+one of the two versions; it needs the licence statement, like a check.
 
 ## 5. Create a collection
 
@@ -238,7 +260,9 @@ A **Historical** collection becomes frozen at that moment.
 
 On a collection's page you also find **Verify**, **Rename** (see below), **Duplicate** (the copy
 keeps the images and the profile, with its own history), **Export** and **Open the folder**, as well
-as the **History** of its operations.
+as the **History** of its operations. Under a generation, a preview or a regeneration, the history
+lists the **Environment changes since the previous generation**: each change of packs or mods made
+since the previous rendering, with its date.
 
 ### The folder of a collection follows its name
 
@@ -574,6 +598,22 @@ do not show. The screen recommends it when the control sample finds differences.
 Nothing changes in the collection during the preview. The result is a plan: **New**, **Modified**,
 **Removed**, **Failed**, **Unchanged**.
 
+When another collection already rendered some of these elements with exactly the same version,
+settings, capture agent, packs and mods, the preview takes their images from the shared render cache
+instead of rendering them, and the game renders a sample of them again to check them. Each of those
+images carries the badge **From the render cache** in the review, and the review says how many images
+came from the cache and how many were checked again. Both come from the plan the preview saved, so
+they show whoever ran the preview (this window, the window before a restart, or `mas update preview`).
+When the window did not follow the preview itself, it counts the images marked in the plan; an image
+taken from the cache and identical to the collection's is unchanged and not listed, so the review then
+says **At least N images**. If a check gives different bytes, nothing is taken from the cache: every
+image is rendered by the game, the context is never used again, and the review says so. **Render every
+element again**, and the regeneration of chosen elements, never use the cache.
+
+The cache saves time when renders are slow (large sizes, many elements). For the first generation of
+a collection that can use it, the game is started once more, to list the elements; at small sizes this
+extra start can take longer than the renders it saves.
+
 ### 2. Review
 
 Click **Review N elements**. Each new or modified element is shown, one by one. A modified element
@@ -611,7 +651,12 @@ the top, then:
 
 - **Search**: by name, in English, or by identifier. One typo per word is tolerated.
 - **Filters**: type, render, category, creative tab, version added, whether new at the latest update,
-  status, variants, entity group. Each filter you set is shown and can be removed.
+  status, variants, entity group; then **Namespace**, **Source** (the game, a resource pack, a mod, or
+  drawn by code), **Pack**, **Mod** (the elements of the namespaces it owns and those its files win)
+  and **Rendered with** (the version that rendered the image). These last ones are offered only when
+  they can narrow the list: a collection of the game alone has no Namespace, Pack or Mod filter. Values
+  of one filter add up; different filters narrow each other. Each filter you set is shown and can be
+  removed. When you open another collection, a filter value it does not offer is not kept.
 - **Sort by** (game order, name, identifier), **Thumbnail size**, **Group the variants under their
   element**.
 - **Entity gallery**: entities by group, their variants folded.
@@ -623,6 +668,12 @@ is known about the element (identifiers, category, dimensions, versions, fingerp
 variants). Actions: **Copy the identifier**, **Copy the key**, **Open the file**, **Show in its
 folder**, and **Regenerate this element** (the new image waits for your review in **Updates** before
 replacing the old one; refused on a frozen collection).
+
+Its **Provenance** section says where the image comes from: the **Namespace** of its identifier, the
+**Source** that won (the game, a resource pack or a mod, or "Drawn by code" when no file describes
+it), the **Mod** that owns the namespace, the **Overriding pack** when a pack's file wins, the
+**Class** of the element (as on the Environment screen, from the last generation), **Why** when the
+generation says so, and the **Date of the image** (when the integration that brought it ended).
 
 On a wide window, the preview of the selected element (image, name, copy and open buttons) stays
 beside the grid while you scroll, and its details follow below it. On a narrow window or with large
@@ -637,6 +688,8 @@ double click) shows its whole sheet above the grid.
   points of the history to compare them. You therefore need several collections (for example a
   Historical one on 1.20.1 and a Current one) to compare versions.
 - **Compare with another variant**: two variants of the same element.
+- To compare the game files of two versions without any collection, use **Versions → Compare two
+  versions** (section 4).
 
 The comparator has four modes: **Side by side**, **Overlay** (with a slider), **Blink** and
 **Difference** (the pixels that change, in colour). Keys `1` to `4` change the mode, `+`, `-` and `0`
@@ -682,6 +735,8 @@ Export safety rules:
   drive, Windows has no Recycle Bin: the old one then stays alongside, renamed
   `…replaced-<date>-<time>`, for you to delete yourself. The export result says where it is.
 - It never enlarges an image: a profile larger than the collection's images is refused.
+- It is refused when the collection's resource packs or mods changed after its last generation: its
+  images no longer match them. Generate or update the collection again, then export.
 - It refuses a folder that is inside the Minecraft folder or that contains it, and writes nothing
   there: choose a folder outside.
 - If cancelled or failed, it removes what it had started to write, so that nothing is left that looks

@@ -6,6 +6,7 @@
 import {
   REPORT_ALERTS,
   type PlanClass,
+  type RenderCacheUse,
   type UpdateIntegrateOutput,
   type UpdateShowOutput,
   type WatchCheckOutput,
@@ -478,4 +479,98 @@ export function latestFinished(
 /** Operations that run the game: the studio shows them live. */
 export function runsTheGame(operation: OperationSnapshot): boolean {
   return operation.kind === 'preview' || operation.kind === 'regenerate' || operation.kind === 'generate'
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shared render cache (wave U7, D-235)
+
+/**
+ * What the preview that staged this plan took from the render cache shared across collections: the
+ * `cache` of the latest game operation of the collection, finished in this window, that staged this
+ * version. Null when that preview used no cache (no bucket matched), or when this window did not see it.
+ */
+export function previewCacheUse(
+  operations: readonly OperationSnapshot[],
+  collectionId: string,
+  version: string,
+): RenderCacheUse | null {
+  return latestStaging(operations, collectionId, version)?.cache ?? null
+}
+
+/** The latest game operation of the collection finished in this window, when it staged this version. */
+function latestStaging(
+  operations: readonly OperationSnapshot[],
+  collectionId: string,
+  version: string,
+): { readonly operation: OperationSnapshot; readonly cache: RenderCacheUse | null } | null {
+  for (const operation of operations) {
+    if (operation.collectionId !== collectionId || operation.state !== 'succeeded') continue
+    if (operation.kind !== 'preview' && operation.kind !== 'regenerate' && operation.kind !== 'generate') continue
+    const item = operation.result?.collections.find((entry) => entry.collectionId === collectionId)
+    if (item?.version !== version) return null
+    return { operation, cache: item.result?.cache ?? null }
+  }
+  return null
+}
+
+/** The use of the cache as the review says it; `atLeast`: the elements served and unchanged are not listed. */
+export interface PlanCacheUse extends RenderCacheUse {
+  readonly atLeast: boolean
+}
+
+/** A date to the second, as the plan writes its own (an operation keeps milliseconds). */
+const toSecond = (iso: string): number => Math.floor(Date.parse(iso) / 1000)
+
+/**
+ * The use of the shared render cache by the plan shown (D-235). The plan on disk is the source of truth
+ * (`plan.cache` of mas.update-plan 1.1 and the entries' `cached`), whoever ran the preview (this window
+ * before a restart, `mas update preview`): images checked and mismatches from its `checkKeys` and
+ * `mismatches`; images served from its `cached` entries, "at least" when it holds unchanged elements
+ * (they are not listed), exact when the operation of this window that staged this very plan says it.
+ * The window's own operation is used alone only before the plan it staged arrives (it ended after the
+ * plan shown was last written). Null: no bucket matched, nothing to say.
+ */
+export function planCacheUse(
+  plan: ShowPlan,
+  operations: readonly OperationSnapshot[],
+  collectionId: string,
+): PlanCacheUse | null {
+  const staging = latestStaging(operations, collectionId, plan.version)
+  const finished = staging?.operation.finishedAt ?? null
+  if (plan.cache === undefined) {
+    if (staging === null || staging.cache === null || finished === null) return null
+    return toSecond(finished) > toSecond(plan.updatedAt) ? { ...staging.cache, atLeast: false } : null
+  }
+  const checked = plan.cache.checkKeys.length
+  const mismatches = plan.cache.mismatches.length
+  const created = toSecond(plan.createdAt)
+  const stagedIt =
+    staging !== null &&
+    staging.cache !== null &&
+    finished !== null &&
+    toSecond(staging.operation.startedAt) <= created &&
+    created <= toSecond(finished)
+  if (stagedIt) return { served: staging.cache?.served ?? 0, checked, mismatches, atLeast: false }
+  const listed = plan.entries.filter((entry) => isCachedEntry(entry)).length
+  return { served: listed, checked, mismatches, atLeast: mismatches === 0 && plan.counts.unchanged > 0 }
+}
+
+/**
+ * The staged image of an entry was taken from the shared render cache (`cached` of mas.update-plan
+ * 1.1). Read only when the entry carries it: a plan without the cache never has it.
+ */
+export function isCachedEntry(entry: object): boolean {
+  return 'cached' in entry && entry.cached === true
+}
+
+/** The line that says the use of the cache; a check that found other bytes is said as a warning. */
+export function cacheUseLine(
+  use: RenderCacheUse & { readonly atLeast?: boolean },
+): Line & { readonly warning: boolean } {
+  // The plural follows the images checked; the number that differs stands apart (any number reads).
+  if (use.mismatches > 0) {
+    return { ...line('cache.mismatch', { count: use.checked, different: use.mismatches }), warning: true }
+  }
+  const key = use.atLeast === true ? 'cache.usedAtLeast' : 'cache.used'
+  return { ...line(key, { count: use.served, checked: use.checked }), warning: false }
 }

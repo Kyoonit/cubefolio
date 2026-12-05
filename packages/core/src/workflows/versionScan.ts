@@ -9,13 +9,17 @@ import {
   AssetChangeSummarySchema,
   type AssetChangesFile,
   type AssetChangeSummary,
+  type FileImageChange,
+  type ImageFacts,
   type VersionsDiff,
   type VersionsScan,
 } from '@mas/contracts'
-import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { imageFactsOf, MAX_FACTS_FILE_BYTES } from '../imaging/alphaKind.ts'
 import { atomicWriteFile, errorCode } from '../platform/atomicWrite.ts'
 import { acquireLock, LockHeldError, type FileLock } from '../platform/lock.ts'
 import {
@@ -24,6 +28,7 @@ import {
   readAssetInventory,
   type AssetInventory,
 } from '../resources/assetDiff.ts'
+import { openResourceReader, type ResourceReader } from '../resources/resourceReader.ts'
 
 export type AssetChangeEntry = AssetChangesFile['entries'][number]
 
@@ -43,6 +48,26 @@ export interface AssetComparisonEnv {
   fetch(version: string, signal: AbortSignal | undefined): Promise<ComparedVersionFiles>
   readonly now: () => Date
   readonly signal?: AbortSignal | undefined
+  /**
+   * Wave U7 (D-236): where the store keeps the object of an asset index entry, by its SHA-1
+   * (minecraft/installer.ts storePaths().assetObject), for the image facts of `index/` PNG files.
+   * Without it, or when the object is absent (the version is not installed), such a side has a problem.
+   */
+  readonly assetObjectPath?: ((sha1: string) => string) | undefined
+}
+
+/**
+ * Where a diff stands (wave U7): `fetching` and `comparing` count versions (`done` of 2), `images`
+ * counts the PNG files whose facts are read.
+ */
+export interface VersionDiffProgress {
+  readonly step: 'fetching' | 'comparing' | 'images'
+  readonly done: number
+  readonly total: number
+}
+
+export interface VersionDiffEnv extends AssetComparisonEnv {
+  readonly onProgress?: ((progress: VersionDiffProgress) => void) | undefined
 }
 
 /** Where a scan stands: `done` versions out of `total` compared or given up. */
@@ -195,6 +220,7 @@ export async function saveAssetChange(
 interface LoadedVersion {
   readonly inventory: AssetInventory
   readonly versionSha1: string
+  readonly jarPath: string
 }
 
 /**
@@ -224,7 +250,7 @@ function versionLoader(env: AssetComparisonEnv, onStep: (version: string, step: 
         javaMajor: files.javaMajor,
         signal: env.signal,
       })
-      const loaded = { inventory, versionSha1: files.versionSha1 }
+      const loaded = { inventory, versionSha1: files.versionSha1, jarPath: files.jarPath }
       held.push(loaded)
       return loaded
     } catch (error) {
@@ -253,13 +279,131 @@ function versionLoader(env: AssetComparisonEnv, onStep: (version: string, step: 
   return { pair, downloaded }
 }
 
-/** What changed in the assets from `against` (older) to `version`. Keeps nothing. */
-export async function diffVersions(env: AssetComparisonEnv, against: string, version: string): Promise<VersionsDiff> {
+// ---- image facts (wave U7, D-236) ---------------------------------------------------------------
+
+const isPng = (file: string): boolean => file.toLowerCase().endsWith('.png')
+
+const INDEX_PREFIX = 'index/'
+
+/** The bytes of one asset object of the store, checked against its SHA-1; throws why it cannot be had. */
+async function readAssetObject(env: AssetComparisonEnv, hash: string): Promise<Uint8Array> {
+  if (env.assetObjectPath === undefined) throw new Error('the asset objects of the store are not read here')
+  const objectPath = env.assetObjectPath(hash)
+  let size: number
+  try {
+    size = (await stat(objectPath)).size
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') {
+      throw new Error(`its asset object ${hash} is not in the store (the version is not installed)`, {
+        cause: error,
+      })
+    }
+    throw error
+  }
+  if (size > MAX_FACTS_FILE_BYTES) {
+    throw new Error(`its asset object holds ${size} bytes, more than the ${MAX_FACTS_FILE_BYTES} read here`)
+  }
+  const bytes = await readFile(objectPath)
+  if (createHash('sha1').update(bytes).digest('hex') !== hash) {
+    throw new Error(`its asset object ${hash} in the store does not match its SHA-1`)
+  }
+  return bytes
+}
+
+/**
+ * Adds the image facts of every PNG file of a diff: both sides decoded one file at a time, from the
+ * client jars (opened once each, read in order) and from the store's asset objects for `index/` paths.
+ * A side present in its version that cannot be decoded is null and `problem` says why; a cancellation
+ * throws. Only the facts of one file are held besides the diff.
+ */
+async function withImageFacts(
+  env: VersionDiffEnv,
+  diff: VersionsDiff,
+  older: LoadedVersion,
+  newer: LoadedVersion,
+): Promise<VersionsDiff> {
+  const total = diff.files.filter((file) => isPng(file.path)).length
+  if (total === 0) return diff
+  const readers = new Map<LoadedVersion, Promise<ResourceReader>>()
+  // Every entry of the jar: the paths are under assets/ from 1.6, at its root before.
+  const readerOf = (side: LoadedVersion): Promise<ResourceReader> => {
+    let reader = readers.get(side)
+    if (reader === undefined) {
+      reader = openResourceReader(side.jarPath, { prefixes: [''] })
+      readers.set(side, reader)
+    }
+    return reader
+  }
+  const factsOf = async (side: LoadedVersion, file: string): Promise<ImageFacts> => {
+    let bytes: Uint8Array
+    if (file.startsWith(INDEX_PREFIX)) {
+      bytes = await readAssetObject(env, side.inventory.files.get(file) as string)
+    } else {
+      const reader = await readerOf(side)
+      const size = reader.size(file)
+      if (size > MAX_FACTS_FILE_BYTES) {
+        throw new Error(`the file holds ${size} bytes, more than the ${MAX_FACTS_FILE_BYTES} read here`)
+      }
+      bytes = await reader.read(file)
+    }
+    return imageFactsOf(bytes)
+  }
+  const sideOf = async (side: LoadedVersion, file: string, problems: string[]): Promise<ImageFacts | null> => {
+    if (!side.inventory.files.has(file)) return null
+    try {
+      return await factsOf(side, file)
+    } catch (error) {
+      env.signal?.throwIfAborted()
+      problems.push(`${side.inventory.version}: ${messageOf(error)}`)
+      return null
+    }
+  }
+  try {
+    let done = 0
+    env.onProgress?.({ step: 'images', done, total })
+    const files: VersionsDiff['files'] = []
+    for (const file of diff.files) {
+      if (!isPng(file.path)) {
+        files.push(file)
+        continue
+      }
+      env.signal?.throwIfAborted()
+      const problems: string[] = []
+      const before = await sideOf(older, file.path, problems)
+      const after = await sideOf(newer, file.path, problems)
+      const both = before !== null && after !== null
+      const image: FileImageChange = {
+        before,
+        after,
+        dimensions: both ? (before.width === after.width && before.height === after.height ? 'same' : 'changed') : null,
+        transparency: both ? (before.alpha === after.alpha ? 'same' : 'changed') : null,
+        problem: problems.length === 0 ? null : problems.join('; '),
+      }
+      files.push({ ...file, image })
+      env.onProgress?.({ step: 'images', done: ++done, total })
+    }
+    return { ...diff, files }
+  } finally {
+    for (const reader of readers.values()) {
+      await reader.then((opened) => opened.close()).catch(() => undefined)
+    }
+  }
+}
+
+/**
+ * What changed in the assets from `against` (older) to `version`, with the image facts of every PNG
+ * file (wave U7, D-236). Keeps nothing.
+ */
+export async function diffVersions(env: VersionDiffEnv, against: string, version: string): Promise<VersionsDiff> {
   if (against === version) throw new Error(`Minecraft ${version} cannot be compared with itself`)
-  const loader = versionLoader(env, () => undefined)
+  const order = [against, version]
+  const loader = versionLoader(env, (current, step) =>
+    env.onProgress?.({ step, done: order.indexOf(current), total: order.length }),
+  )
   const [older, newer] = await loader.pair(against, version)
   env.signal?.throwIfAborted()
-  return compareAssetInventories(older.inventory, newer.inventory, env.now().toISOString())
+  const diff = compareAssetInventories(older.inventory, newer.inventory, env.now().toISOString())
+  return withImageFacts(env, diff, older, newer)
 }
 
 /**

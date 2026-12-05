@@ -4,7 +4,7 @@
 // command line read the same thing.
 import { z } from 'zod'
 import { IsoDateSchema } from '../assetFormat.ts'
-import { VersionsScanSchema } from '../assetChanges.ts'
+import { VersionsDiffSchema, VersionsScanSchema } from '../assetChanges.ts'
 import { CacheCleanSchema, VersionInstallSchema } from '../cliOutput.ts'
 import { ExportRunSchema } from '../exportCliOutput.ts'
 import { PackImportSchema } from '../environmentViews.ts'
@@ -39,6 +39,8 @@ export const OPERATION_KINDS = [
   'pack-import',
   /** Wave U6B: checks Fabric mod jars and keeps each under <data>/environments/mods/ (mas mods import). */
   'mod-import',
+  /** Wave U7 (D-236): compares the assets of any two versions, file by file (mas versions diff). */
+  'compare',
 ] as const
 export type OperationKind = (typeof OPERATION_KINDS)[number]
 
@@ -120,6 +122,7 @@ export const OperationSnapshotSchema = z
     z.object({ kind: z.literal('scan'), ...common, result: VersionsScanSchema.nullable() }),
     z.object({ kind: z.literal('pack-import'), ...common, result: PackImportSchema.nullable() }),
     z.object({ kind: z.literal('mod-import'), ...common, result: ModImportSchema.nullable() }),
+    z.object({ kind: z.literal('compare'), ...common, result: VersionsDiffSchema.nullable() }),
   ])
   .superRefine((operation, ctx) => {
     if ((operation.state === 'succeeded') !== (operation.result !== null)) {

@@ -37,6 +37,25 @@ export const DATA_SUBFOLDERS = {
   thumbnails: 'thumbnails',
   /** Wave U6A (D-210): resource packs kept by SHA-256 (environments/packs/), never in a library. */
   environments: 'environments',
+  /**
+   * Wave U7 (D-235): the render cache shared across collections, outside every library:
+   * `buckets/<bucketId>.json`, `images/<sha256[0..2]>/<sha256>.png`, and its locks (RENDER_CACHE_LOCKS).
+   */
+  renderCache: 'render-cache',
+} as const
+
+/**
+ * The locks of the render cache (D-235), in `<data>/render-cache/locks/`: a preview that reads or fills
+ * the cache holds one `use-*.lock` of its own for its whole time; adding entries, refusing a bucket and
+ * cleaning take `write.lock`. A cleaning takes `write.lock` then refuses while any use lock is held; a
+ * preview takes its use lock then leaves the cache alone while `write.lock` is held: so a cleaning never
+ * removes an image a preview is about to serve. The cleaning never removes this folder.
+ */
+export const RENDER_CACHE_LOCKS = {
+  dir: 'locks',
+  write: 'write.lock',
+  usePrefix: 'use-',
+  suffix: '.lock',
 } as const
 
 /** Where a location comes from. */

@@ -54,7 +54,7 @@ its interface textures (brand usage rules, D-14).
 | Dashboard | "Where does my library stand?" | Active collection, version, counts per type, last generation, synchronisation state, latest Minecraft version, pending updates, recent operations. One main action depending on the state ("Update", "Resume", "Generate"). |
 | Collections | "Which libraries do I have, and how are they set up?" | List of collections, creation by a four-step wizard (version, content, render, summary), profile, verification, and each collection's environment (resource packs, conflicts, wave U6A). |
 | Explorer | "Show me this image." | Virtualised grid, search, filters, sheet in the inspector, comparison between versions. |
-| Versions | "Which Minecraft versions are available and supported?" | Installed and available versions, agent family, space used, cleaning. |
+| Versions | "Which Minecraft versions are available and supported?" | Installed and available versions, agent family, space used, cleaning; the asset changes of a version, and the comparator of any two versions (wave U7). |
 | Rendering Studio | "What is the game doing right now?" | Client state, current category, done and remaining, throughput, errors, journal, latest renders, full or per-category launch. |
 | Updates | "What changes with the new version?" | Update plan, new elements, modifications in side-by-side comparison, removals, accept or reject, integrate. |
 | Reports | "What happened?" | History of generations, updates, verifications, exports. |
@@ -202,6 +202,12 @@ As delivered (`renderer/screens/explorer/`):
   variants, date added. Values of the same filter are ORed, filters between them are ANDed. Each
   filter in force is a removable chip (`FilterChips`); a button removes them all. Sort: game order,
   name, identifier.
+- Wave U7 (D-240) adds, after these, Namespace, Source (the game, resource pack, mod, drawn by code),
+  Pack, Mod and Rendered with (`PROVENANCE_FILTERS`, `explorerLogic.ts`). Each is offered only when it
+  can narrow: two values or more, or one value not every element has, or a value already chosen
+  (`provenanceFilterOffered`), so a collection of the game alone shows no Namespace, Pack or Mod
+  filter. Pack and Mod values and their chips show names (`ExplorerSearch.sources` and `.mods`), never
+  a SHA-256 alone; a mod the answer does not name shows "Mod" and the start of its SHA-256.
 - An element's variants are folded under it; a switch unfolds them.
 - The **entity gallery** (F-515) is the same grid, opened on entities and their variants.
 - Sheet in the inspector (`AssetSheet`, F-505): image on a checkerboard at real size, what the index
@@ -225,6 +231,13 @@ As delivered (`renderer/screens/explorer/`):
   without moving the page. "Back to the element in the grid" and closing the sheet bring the opened element
   back on screen, with the keyboard on it. The jump to the sheet is immediate under reduced motion
   (`prefers-reduced-motion` or **Reduce animations**).
+- The details' **Provenance** section (wave U7, D-237), after Versions (`provenanceRows`): namespace,
+  source (name and kind, or "Drawn by code"), mod (name and id, the game's namespace, or no owner),
+  overriding pack when there is one, class (the label and description of D-226, as on the Environment
+  screen), reason when known (`BreakableProse`: a path breaks only at its separators) and date of the
+  image. The pinned preview is unchanged. The 64-digit hashes of the Fingerprints section are shown as
+  code (`mas-explorer-hash`), so they never break a word in a cell (the sweep of the wave found them
+  broken at 1024 and 1440 px).
 - By keyboard: arrows, `Page Up`/`Page Down`, `Home`/`End` and `Enter` in the grid (section 8).
 
 ### Comparison (Updates and Explorer)
@@ -414,6 +427,19 @@ above. Choosing two points opens their comparison.
   them in order, one request at a time; a refused decision is removed and its message shown. Every
   action, single or grouped, can be undone (`decisionsStore`).
 - The end of the review leads to the integration. A regeneration is refused while a plan waits.
+- The shared render cache (wave U7, D-235): an entry whose staged image came from the cache carries
+  the badge "From the render cache" (`isCachedEntry`); one line says how many images were taken from
+  the cache and how many the game rendered again to check them (`cacheUseLine`), and a warning banner
+  "The shared render cache was not used" replaces it when a check found other bytes (nothing taken,
+  every image rendered, the context never used again). Both read the plan on disk
+  (`planCacheUse`: `UpdateShow.plan.cache` of update-plan.json 1.1 and the entries' `cached`), so they
+  show whoever ran the preview (this window, the window before a restart, `mas update preview`), the
+  badges included: images checked = the `checkKeys`, images that came out different = the
+  `mismatches`. Images taken: exact when this window's own operation staged this very plan (its start
+  ≤ the plan's `createdAt` ≤ its end); otherwise the entries marked `cached`, said "At least N images
+  …" when the plan has unchanged elements (a served image identical to the library is unchanged and
+  not listed), exact otherwise. The window's operation alone is used only in the moment after a
+  preview ends and before its plan is read again. A plan without `cache` shows no line.
 
 ### Rendering Studio
 
@@ -465,6 +491,49 @@ above. Choosing two points opens their comparison.
   per page (`Pagination`), never in a scrolling frame.
 - Cache cleaning and operations that read the version store (a check included) never run at the same
   time; the second is refused with the reason (D-87).
+
+### Compare two versions (wave U7)
+
+A page of its own (`CompareVersionsScreen`, route `versions-compare`, D-236), opened by **Compare two
+versions** in the Versions header:
+
+- Two selects, Older version and Newer version (by default the latest release and the one before),
+  **Swap**, a note when the older one came out after the newer one, and what would be downloaded
+  (about 40 MB per version not in the data folder) or that nothing is.
+- What blocks the start is said before the click (rule as for a check): the same version twice, no
+  attestation of ownership (a banner leads to Settings), a cache cleaning, a check or a comparison
+  running, an operation using one of the versions.
+- A confirmation names what is compared, what is downloaded, that nothing is kept and what is not
+  touched. The operation `versions.compare` is followed like a check: progress, **Cancel the
+  comparison**, cancelled and failed states with the engine's reason.
+- The result: the summary of the asset change (`ChangeSummary`, shared with `VersionChanges`), tiles
+  (files that differ, images among them, dimensions changed, transparency changed), the count of
+  images unreadable on one side, filters (change kind as a segmented control, "Only dimension
+  changes", "Only transparency changes", reset), then the files in a `DataList` (table, cards when
+  narrow): path with its problem line, change badge, dimensions before → after and transparency before
+  → after, each with a "Changed" badge. Fifty files a page (`Pagination`), never a scrolling frame.
+  **Put away** clears it; nothing of it is kept.
+- Its blocks are swept from 280 to 900 px in the application (`versions.spec.ts`, "comparator
+  blocks"); the components page has no specimen of it.
+
+### Settings › Cache
+
+- One row per part of the data folder with its size and a checkbox; **Clean the selection** asks for
+  a confirmation that lists what goes.
+- The part **Shared render cache** (wave U7, D-235) says in one line that it is shared across
+  collections and that cleaning it never touches a library, and lists its facts: rendering contexts,
+  contexts refused after a check, entries, images (its size is on the part's line). A note explains a
+  refused context when there is one. While an operation renders with it (`renders.locked`) its
+  checkbox is disabled with the reason (a box already ticked stays enabled so it can be unticked,
+  and a read that finds it locked drops it from the selection), and a selection that holds it cannot
+  be cleaned. Its confirmation says its images are rendered by the game again when a collection needs
+  them; "downloaded again" is said only of the downloadable parts.
+
+### A collection's history
+
+Under a generation, preview or regeneration line, the history lists "Environment changes since the
+previous generation:", each environment line with its date and its usual summary
+(`historyText.environmentChangesFor`, `.mas-history-changes`; wave U7, D-239).
 
 ### Reports and report
 

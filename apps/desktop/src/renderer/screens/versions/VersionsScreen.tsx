@@ -8,7 +8,7 @@
 // touch; its progress and outcome are shown above the list. The latest stable release is set apart
 // with the gap of each current collection.
 import { type IpcError } from '@mas/contracts/ipc'
-import { ArrowRight, Plus, RefreshCw, Settings } from 'lucide-react'
+import { ArrowRight, GitCompareArrows, Plus, RefreshCw, Settings } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button.tsx'
@@ -81,6 +81,7 @@ export function VersionsScreen() {
   const showSnapshots = useStore(app.versions, (state) => state.showSnapshots)
   const installs = useStore(app.versions, (state) => state.installs)
   const scans = useStore(app.versions, (state) => state.scans)
+  const compares = useStore(app.versions, (state) => state.compares)
   const dismissedScan = useStore(app.versions, (state) => state.dismissedScan)
   const collections = useStore(app.collections, (state) => state.rows)
   const active = useStore(app.operations, (state) => state.active)
@@ -115,7 +116,7 @@ export function VersionsScreen() {
   const context: VersionsContext = {
     licensed,
     active,
-    inUse: versionsInUse({ active, collections, installs, scans, clientVersion }),
+    inUse: versionsInUse({ active, collections, installs, scans, compares, clientVersion }),
     instanceLocked: cache.data?.instances.some((instance) => instance.locked) ?? false,
   }
   const nameOf = (id: string): string => collections.find((row) => row.id === id)?.collection.name ?? id
@@ -166,9 +167,14 @@ export function VersionsScreen() {
         ? {}
         : { meta: t('header.cache', { size: formatBytes(cache.data.status.totalBytes, language) }) })}
       actions={
-        <Button icon={RefreshCw} loading={refreshing} disabled={refreshing} onClick={() => void refresh()}>
-          {t('actions.refresh')}
-        </Button>
+        <>
+          <Button icon={GitCompareArrows} onClick={() => navigation.navigate({ screen: 'versions-compare' })}>
+            {t('actions.compare')}
+          </Button>
+          <Button icon={RefreshCw} loading={refreshing} disabled={refreshing} onClick={() => void refresh()}>
+            {t('actions.refresh')}
+          </Button>
+        </>
       }
     />
   )
@@ -483,6 +489,7 @@ function ScanConfirmation({
         ? t('check.confirm.downloadNone')
         : t('check.confirm.download', {
             count: plan.missing.length,
+            each: formatBytes(SCAN_BYTES_PER_VERSION, i18n.language),
             size: formatBytes(plan.missing.length * SCAN_BYTES_PER_VERSION, i18n.language),
           }),
       t('check.confirm.results'),

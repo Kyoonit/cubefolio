@@ -8,6 +8,7 @@ import type {
   Generator,
   PlanCounts,
   PlanDecision,
+  RenderCacheUse,
   UpdateMode,
   UpdatePlan,
 } from '@mas/contracts'
@@ -21,6 +22,7 @@ import type { RecoveryResult } from '../library/transaction.ts'
 import type { Logger } from '../platform/logger.ts'
 import type { RenderProgress } from '../session/renderRun.ts'
 import type { ManagedRenderSession } from '../session/types.ts'
+import type { RenderCacheAccess } from './renderCache.ts'
 
 /** A library by its folder, or opened already. */
 export type LibraryRef = LibraryHandle | string
@@ -60,6 +62,11 @@ export interface GameAccess {
    * `mas cache clean --sessions`). Each workflow uses folders named after the collection.
    */
   readonly sessionsDir: string
+  /**
+   * Wave U7 (D-235): the render cache shared across collections, and the agent entry it keys its
+   * buckets by (renderCacheAccessOf). Absent: the preview neither reads nor fills it, as before the wave.
+   */
+  readonly renderCache?: RenderCacheAccess | undefined
   /** A new game session writing into `sessionDir`, not started; called again after a crash. */
   openSession(attempt: number, sessionDir: string, sessionId: string): ManagedRenderSession
   readonly logger?: Logger | undefined
@@ -205,6 +212,11 @@ export interface PreviewResult {
   readonly resumed: boolean
   /** Session ids, also the names of their folders under GameAccess.sessionsDir. */
   readonly sessions: { readonly enumeration: string | null; readonly render: string | null }
+  /**
+   * Wave U7 (D-235): what the preview took from the render cache (PreviewOutcome.cache); absent when no
+   * bucket of the collection's context matched (the plan has no `cache`).
+   */
+  readonly cache?: RenderCacheUse | undefined
   /** What the opening did with a journal left by a cut. */
   readonly recovery: RecoveryResult
 }

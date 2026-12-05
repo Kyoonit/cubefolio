@@ -29,7 +29,7 @@ export function useCountsText(): (counts: AssetCounts) => string {
   }
 }
 
-function ChangeSummary({ summary }: { readonly summary: AssetChangeSummary }) {
+export function ChangeSummary({ summary }: { readonly summary: AssetChangeSummary }) {
   const { t, i18n } = useTranslation('versions')
   const counts = useCountsText()
   const { added, modified, removed } = summary.visual

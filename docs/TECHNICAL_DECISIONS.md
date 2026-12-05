@@ -6604,6 +6604,373 @@ reviewed" of U6C.
   may name the wrong mod; the images stay the game's (I-1).
 - **Reversible**: yes.
 
+### D-235 — A render cache shared across collections
+
+**Status: Accepted (wave U7, 5 December 2026).** Item 7.1 of the major update plan.
+
+- **Context.** Before the wave, an image was reused only inside its own collection (`planUpdate`, D-72):
+  two collections of the same version, settings and environment each had every element rendered by
+  the game. The source fingerprint (`computeFingerprint`) covers the element, its camera, its image
+  settings, the agent's family and render revision and the bytes of every file the image depends on,
+  but it leaves the game version out on purpose (a collection keeps an image whose files did not
+  change and compares it after the next render), and it does not name the packs and mods.
+- **Decision** (`packages/contracts/src/renderCache.ts`, `packages/core/src/workflows/renderCache.ts`,
+  `workflows/preview.ts`):
+  - **Where.** `<data>/render-cache/` (`DATA_SUBFOLDERS.renderCache`), outside every library:
+    `buckets/<bucketId>.json` (`mas.render-cache-bucket` 1.0, `RenderCacheBucketSchema`),
+    `images/<sha256[0..2]>/<sha256>.png` and `locks/`. A library never points into it.
+  - **A bucket is one exact rendering context** (`RenderCacheKeySchema`): the game version (I-2: two
+    versions may draw the same files differently by code), the render type and `settingsDigest` (the
+    SHA-256 of the canonical JSON of that type's render settings, as the session is asked them), the
+    agent (family, `agentVersion`, `renderRevision` and the jar's SHA-256 from `agents.json`), the
+    loader (kind and pinned version) and the environment (resource packs top first, mods sorted by
+    SHA-256). `bucketId` is the SHA-256 of the key's canonical JSON. Inside a bucket an image is found
+    by the element's source fingerprint, unchanged. Nothing is ever "close enough" (I-1).
+  - **Which elements.** Served, and stored once rendered, only for an element to render because it is
+    new to the collection, its files, the settings or the agent changed, or it reappears
+    (`cacheableEntry`). Never for `requested` or `full` (the person asked for a fresh render: such a
+    regeneration skips the cache path entirely, with no enumeration launch), never
+    for a code-driven element (its fingerprint does not capture what the code draws), never for the
+    control sample, never for an entity portrait (every portrait is code-driven, and in `shared` scale
+    its scale depends on the whole entity set).
+  - **Serving.** A served image is read back, its SHA-256 checked, then copied into the staging area
+    by `stageImage` exactly like a fresh render and compared like one. The plan entry gets
+    `cached: true` and the plan `cache {bucketIds, checkKeys, mismatches}` (`mas.update-plan` 1.1,
+    `updatePlanFormatVersion`); `PreviewOutcome.cache` gives `{served, checked, mismatches}`. Both are
+    written only when at least one image was checked (`checkKeys` not empty): when no bucket matches,
+    or a bucket matches but no element can be served, a preview writes the plan of 1.0, byte for byte,
+    and its result has no `cache`.
+  - **Check.** A sample of the served images is also rendered by the game and compared byte for byte
+    (SHA-256). The sample is drawn per bucket (`cacheCheckSample(servedByBucket, percent, seed)`): the
+    profile's `controlSamplePercent` of each serving bucket's keys, rounded up, at least one per
+    serving bucket, with the control sample's ranks; the union is sorted. One mismatch: nothing is
+    served in this preview (every element is rendered by the game, the rest in a session named
+    `<render session>-uncached`) and every bucket that served is marked `refused`: never served again,
+    not deleted. A refusal that cannot be written is a warning ("could not be refused …: they may be
+    served again, and checked again") and everything is still rendered. The plan is written with its
+    mismatches (status `rendering`, no `cached` entry) before the `-uncached` session, so the mismatch
+    survives a resume: the resumed preview finishes the targeted session it had asked and renders the
+    rest uncached. A check that cannot be rendered, or a bucket gone, serves nothing without refusing
+    anything.
+  - **Filling.** After staging, the images the game rendered in this preview for eligible elements are
+    added to their bucket, under `locks/write.lock`, the bucket file replaced atomically; images are
+    content-addressed and written once. A fresh render whose bytes differ from an entry of the same
+    fingerprint refuses that bucket too. Images already in a library are not added (the agent jar that
+    drew them is not recorded).
+  - **First generation.** With a matching bucket: an enumeration session first, then a targeted render
+    of the misses and the check sample. Without one: the flow of before the wave, unchanged.
+  - **Locks.** A preview holds a `use-*.lock` of its own for its whole run and leaves the cache alone
+    while `write.lock` is held; a cleaning takes `write.lock` and is refused while any use lock is
+    held, so it never removes an image about to be served. A use lock left by a dead process is
+    evicted (`evictStaleLock`) when the cache is opened or a cleaning starts; only live ones refuse
+    the cleaning.
+  - **Cleaning.** Part `renders` of `CACHE_PARTS`: Settings › Cache (`CacheDetail.renders`: buckets,
+    refused buckets, entries, images, bytes, `locked`) and `mas cache clean --renders`. Explicit and
+    confirmed, refused while an operation uses the cache, removes the content of
+    `<data>/render-cache/` except `locks/`, never a library.
+  - **Wiring.** The cache is used when the caller gives `GameAccess.renderCache`
+    (`renderCacheAccessOf(dataDir, agentEntry)`): the CLI (`gameAccess.ts`) and the engine
+    (`backend.ts`) both do.
+- **Proof.** `core/test/workflows/renderCache.test.ts`, 8 tests on the fake agent: key and id stable,
+  14 parts of the key that each give another bucket; eligibility; check sample; a second collection
+  served byte for byte from the first one's images, and a preview without a bucket writing the same
+  1.0 plan bytes as without a cache; a mismatch serving nothing, rendering in `-uncached` and refusing
+  the bucket, the next collection then writing 1.0; a check that cannot be rendered refusing nothing; a
+  regeneration never served; a cleaning refused while the cache is open, removing buckets and images
+  only, the library files identical. `npx vitest run packages/core/test packages/cli/test
+  packages/contracts/test`: 93 files, 862 tests passed, 1 skipped. The review fixes added: every
+  serving bucket checked (400 + 10 keys at 5 %, 8 seeds: 20 + 1), a refusal that cannot be written
+  (bucket file read-only), the mismatch kept across a resume, dead use locks evicted, two previews at
+  once on one bucket, a cached image file gone (rendered in `-uncached`), the resume of a plan with
+  cached entries; `npx vitest run packages apps/desktop/test/unit/engine`: 110 files, 988 passed, 1
+  skipped. The ruling that `requested` and `full` skip the cache and that a plan without a checked
+  image stays 1.0 is tested on the fake agent (a requested regeneration writes plan 1.0 in one session;
+  matching buckets with nothing eligible write 1.0).
+  - **Byte proof** (real game, 1.21.4): three collections generated and updated with `b6d834b` and
+    with the wave's code; every library image byte-identical (2,384 / 2,388 / 2,384), the update
+    preview's plan 1.0 with no `cache` and no `cached` entry, equal to the plan of `b6d834b` once times
+    and session stamps are normalised; none of these previews was served (the three collections differ
+    in size or packs).
+  - **Real trial** (CLI, real game, 1.21.4, 64 px, the proof's profile): collection A rendered
+    2,384 images, its preview without `cache` (plan 1.0); the cache then held 2 buckets (inventory,
+    blockstate), 1,357 entries, 1,099 images (entities and other code-driven elements are not stored;
+    identical images are stored once). Collection B: `cache {served 1,357, checked 28, mismatches 0}`,
+    plan 1.1 naming both buckets, 28 check keys (23 + 5, per bucket), 1,357 entries `cached`, an
+    enumeration session then a render session of 1,076 elements (1,048 misses + 28 checks). After
+    `mas cache clean --renders --yes`, collection C was rendered fresh (no `cache`, plan 1.0). The
+    library images of A, B and C: 2,384 / 2,384 identical byte for byte, index records identical.
+    Negatives: a collection with a resource pack, the same agent with another jar SHA-256 and a
+    `requested` regeneration were served nothing. Cleaning left the SHA-256 of the 4,805 library files
+    identical (14,398 files when cleaned from Settings › Cache in the application). A raised
+    `renderRevision` could not be tried with a copied `agents.json`: the agent reports the revision it
+    was compiled with and the session is refused (`agent-mismatch`); unit tests cover it.
+- **Alternatives refused.** *A key without the game version*, as the fingerprint: would serve an
+  image of version X to a collection of version Y (I-2). *Seeding the cache from existing libraries*:
+  their agent jar is unknown. *Trusting the cache without a check render*: a jar or a driver could
+  draw differently with the same key.
+- **Limits.** The `-uncached` session is not named in `plan.sessions`. A failure to fill the cache is
+  a warning, not a failure of the preview. A first generation with a matching bucket launches the game
+  once more, to list the elements (enumeration, then the targeted render): the cache saves time only
+  when renders are slow (large sizes, many elements). At 64 px on 1.21.4 it saved none: 41 to 63 s with
+  the cache against 47 to 49 s rendered fresh, the extra launch (about 17 s) outweighing the renders
+  saved. A regeneration of chosen elements still launches the game twice (enumeration, then the
+  render), as before the wave; it no longer opens the cache. `mas export run --json` reports a refusal
+  (such as `environment-changed`) on stderr with nothing on stdout, like every other command; `mas
+  cache status --json` carries the render cache detail as `renders`. The platform lock records a process id and host, not the process start time: if a crashed
+  preview's process id is reused by a live process before the next open or cleaning, its use lock
+  still reads as held until that process ends. Existing library images are not seeded into the cache.
+- **Reversible**: yes. Removing the wiring turns the cache off; cleaning removes it.
+
+### D-236 — The comparator of any two versions
+
+**Status: Accepted (wave U7, 5 December 2026).** Item 7.2 of the major update plan.
+
+- **Context.** Wave U4's asset diff (`diffVersions`, rules of D-159) compares two versions' files by
+  hash: it says a texture was modified, not whether it changed size or transparency, and the window
+  offered it only against the previous version (Check changes).
+- **Decision.**
+  - **Image facts** (`packages/core/src/imaging/alphaKind.ts`): `imageFactsOf(bytes)` gives width,
+    height and alpha kind (`IMAGE_ALPHA_KINDS`: `opaque`, every alpha 255; `cutout`, every alpha 0 or
+    255 and some 0; `translucent`, some alpha strictly between), read from the decoded pixels. A file
+    over 16 MiB or an image over 2^24 pixels is refused from its header, before it is inflated. The
+    facts decode with `decodePngAnyDepth` (`imaging/png.ts`): every bit depth and colour type the PNG
+    specification allows (grey 1, 2, 4, 8 and 16 bits, palette 1 to 8, RGB and RGBA 8 and 16, grey and
+    alpha 8 and 16, `tRNS`) and Adam7 interlacing, to 8-bit RGBA (grey below 8 bits scaled by
+    255/(2^d−1), 16 bits keeping the high byte), with the same chunk, CRC and inflate-length checks as
+    `decodePng`. It is a separate function: `decodePng`, which every render and library check uses,
+    still reads 8 bits only and refuses the rest with the same messages.
+  - **Diff** (`workflows/versionScan.ts`): `diffVersions` is U4's comparison unchanged plus, for each
+    `.png` of its file list, an `image` (`FileImageChangeSchema`): the facts of each side (null when
+    absent or not decoded), `dimensions` and `transparency` `same`/`changed` when both sides are known,
+    and `problem` when a present side cannot be read. Sides are decoded one file at a time: jar files
+    through one resource reader per version (`assets/` and the root paths before 1.6), `index/` files
+    from the store's asset objects, SHA-1 checked; an asset object missing from the store (version not
+    installed) is a `problem`, never a download. `scanVersions` and `asset-changes.json` are unchanged.
+  - **Window**: IPC `versions.compare` `{older, newer}`, operation kind `compare`, result
+    `VersionsDiffSchema`. Refused, in this order, for a version compared with itself, without the
+    licence attestation, for an unknown version, during a cache cleaning, while a version is in use or while a scan or
+    another comparison runs; the two versions are held so no game starts on them. Progress: getting
+    the files, then comparing versions, then images.
+  - **CLI**: `mas versions diff --json` gives `image`; `--files` prints a table `FILE`, `DIMENSIONS`,
+    `TRANSPARENCY` (`16×16 (same)`, `16×16 → 32×32`, `- → cutout`), then the images that could not be
+    decoded.
+  - Keeps nothing, as `mas versions diff`. Downloads only after the attestation, from Mojang's hosts.
+- **Proof.** Tests: `core/test/imaging/alphaKind.test.ts` (6), `core/test/workflows/versionCompare.test.ts`
+  (4), `apps/desktop/test/unit/engine/versionCompare.test.ts` (4), `versionScan.test.ts` and
+  `cli/test/versions.test.ts` updated; 59 tests passed in these files. `diffVersions` on real jars and
+  asset indexes copied into a trial folder:
+  - 1.15.2 → 1.16.5: 4.4 s, 223 MiB resident, 146 PNGs, 2 dimension changes
+    (`font/accented.png` 144×312 → 144×900, `font/nonlatin_european.png`), no transparency change, no
+    problem; `block/ancient_debris_side.png` added, `- → 16×16 opaque`.
+  - 1.7.10 → 1.8: 1.6 s, 138 PNGs, `entity/steve.png` 64×32 → 64×64, `items/beef_cooked.png`
+    translucent → cutout.
+  - 1.5.2 → 1.7.10: 2.2 s, 1,470 PNGs, `armor/chain_1.png` removed (64×32 cutout); with 8-bit
+    decoding only, 222 problems, all "Bit depth 1 is not supported" (the unicode font pages of 1.7.10).
+    With `decodePngAnyDepth`: 1.8 s, 108 MiB resident, 0 problems, `font/unicode_page_00.png` 256×256
+    cutout; the two other pairs gave the same counts as before.
+
+  `core/test/imaging/png.test.ts` (17 tests, PNGs built chunk by chunk: each depth and colour type,
+  `tRNS` at 4 and 16 bits, palette index out of range, Adam7 at 8 bits and at 1 bit with empty passes,
+  a bad interlaced length, the 8-bit parity with `decodePng`, and `decodePng` still refusing depth 1, 16
+  and interlacing with its messages); `npx vitest run packages/core/test`: 81 files, 756 passed, 1
+  skipped.
+
+  Real trial in the application (Versions › Compare, 1.21.3 → 1.21.4, both already in the data folder
+  so nothing was downloaded, about 10 s): 2,521 files differ (1,520 added, 145 modified, 856 removed),
+  73 images, one dimension change (`textures/entity/slime/magmacube.png` 64×32 → 64×64, cutout on both
+  sides), no transparency change; a table at 1280 px, cards at 375 px, no internal scroll and no
+  horizontal overflow.
+- **Limits.** `index/` PNGs need the version installed (its asset objects in the store). The command `mas versions diff --files` itself was not run against the real
+  game files by the wave's agents; `diffVersions` was, and the window's comparison with the real
+  game files.
+- **Reversible**: yes; nothing is kept.
+
+### D-237 — The provenance of an element in its sheet
+
+**Status: Accepted (wave U7, 5 December 2026).** Item 7.3 of the major update plan.
+
+- **Context.** Wave U6 records where each image comes from (index 1.1 `source`, D-211; the classes and
+  namespace owners of D-226), but the element sheet showed none of it.
+- **Decision** (`ExplorerAsset.provenance`, `ExplorerProvenanceSchema`, built by
+  `apps/desktop/src/engine/explorerCommands.ts`):
+  - `namespace` of the identifier; `sourceKind` and `source`, the winning source among the files the
+    image depends on (`sourceKind` `code` when the resource graph names no file for it);
+  - `mod`: the mod that owns the namespace (D-226) with its chosen name and mod id, null for
+    `minecraft` and an unowned namespace;
+  - `pack`: the resource pack whose file wins, when the winner is a pack;
+  - `origin` and `originReason`: the class of D-226 and its reason, from the last integrated
+    generation (classes read once, at the first sheet), null when that generation left no report to
+    read or the element is neither active nor failed;
+  - `imageDate`: the end of the integration that brought the current image (`updatedIn`, else
+    `addedIn`, history.json).
+  - For a vanilla index 1.0 (no `sources`): `game` when the graph names files for the element, else
+    `code`; `source` null.
+  - A source of a kind this version of Cubefolio does not know (a later index format) gives
+    `sourceKind: null` and `source` as read; the sheet names the kind ("a kind this version of
+    Cubefolio does not know"), and the kind facet leaves it out (it lists only
+    `EXPLORER_SOURCE_KINDS`).
+  - The engine keeps per collection the index, the manifest, the mods and their records (same LRU of
+    3, D-125); its stamp now includes `METADATA/resource-graph.json` and `collection.json`.
+- **Proof.** `core/test/workflows/elementClass.test.ts` (2), `apps/desktop/test/unit/engine/explorer.test.ts`
+  (2), `apps/desktop/test/unit/explorerProvenance.test.ts` (12); engine first sheet on a 20,000-element
+  index 28 ms, then 10 ms. The window's layout test "app U7" opens the sheet of each of the 7 Ruby
+  Tools elements of the simulated engine at 375 to 1440 px, 100 % and 150 % text: 10 passed. Real
+  trial in the application (1.21.4): a stone overridden by a resource pack shows the pack as source
+  and overriding pack, class "Depends on the environment" and why; an oak log "The game", class "In
+  the files"; a pig "Drawn by code", class "Generated at run time".
+- **Limits.** An index 1.0 with no readable resource graph makes every element `game`, never `code`
+  (logged). `origin` is null when the last report cannot be read, even though the classes could still
+  be computed. A mod record the store no longer keeps owns no namespace.
+- **Reversible**: yes; a view.
+
+### D-238 — export.json 1.2: the environment
+
+**Status: Accepted (wave U7, 5 December 2026).** Item 7.4 of the major update plan.
+
+- **Context.** An export said which game version drew it, not with which packs or mods. The sizes
+  item of 7.4 was already done in wave U3 (export.json 1.1, D-154).
+- **Decision.**
+  - The exporter reads `collection.json`; for a collection that has packs or mods,
+    `exportEnvironmentOf` gives `environment {modLoader, resourcePacks, mods}`: packs top first, mods
+    by SHA-256, each `{sha256, name}` with the names `collection.json` keeps; `modLoader` is `fabric` or
+    `neoforge` with mods, null without. `formatVersion` is `exportManifestFormatVersion(sizes,
+    environment)`: 1.2 with an environment, else 1.1 for several sizes, else 1.0.
+  - **The schema copy.** `schema/export-manifest-v1.schema.json` in an export is
+    `exportManifestSchemaText(false)`, byte-identical to the schema of 1.1, when there is no
+    environment, and the published schema (with `environment`) otherwise. So an export of a collection
+    without packs or mods keeps every byte, `counts.bytes` included.
+  - **SDK 1.4.0** reads `environment` (`ExportEnvironment`, `ExportEnvironmentEntry`, `ModLoader`
+    open); it refuses an empty environment, a loader without mods, mods without a loader, a SHA-256
+    that is not 64 lowercase hex digits and an empty name; unknown fields are ignored, an unknown
+    loader kept. Its schema copies are identical to the published ones (test).
+  - **Refused after an environment change.** When an `environment` line of the history follows the
+    last `integration` line (`environmentChangedSinceIntegration`), the images no longer match the
+    packs and mods `collection.json` names: `prepare()` reports the problem `environment-changed`
+    ("render the collection again (update or regeneration) before exporting"), `exports.plan` lists
+    it, and the export (window or `mas export run`) fails with it before writing anything. With or
+    without packs or mods.
+- **Proof.** `core/test/export/exportEnvironment.test.ts` (5): the game alone at one size writes 1.0
+  without environment, its schema copy has the SHA-256 of the copy written at `b6d834b`
+  (`2dfddae8…`) and `counts.bytes` equals the real bytes; export.json pinned (`18b8d603…`); several
+  sizes 1.1; packs, Fabric mods (sorted) and NeoForge 1.2. `packages/sdk/test/exportEnvironment.test.ts`
+  (4). The refusal: packs added or removed after the integration → plan problem and `ExportError`, the
+  output folder empty; an integration after the environment line → exported.
+  - **Byte proof** (real game, the same exports made by `b6d834b` and by the wave's code, on a copy of
+    the library and on a fresh one): the six exports of collections without packs have the same
+    schema copy (SHA-256 `2dfddae85f8c…`) and, with `exportedAt` (and, fresh, `sourceIndexSha256`) put
+    back, the same export.json bytes as before (1.0, 1.1 and 1.0); every exported image identical. The
+    packs exports differ only by export.json 1.2 `environment` (`modLoader` null, both packs top
+    first, no mod), the schema copy (`47b9bccd9369…`, with `environment`) and `counts.bytes`, which
+    grows by 1,404: `counts.bytes` counts every written file, and the schema copy with `environment` is
+    1,404 bytes longer.
+  - **Real trial** (CLI): an export of a collection with a pack wrote 1.2 with its environment; a
+    collection whose pack was set after its last generation was refused ("error: the export failed
+    (environment-changed)"), no output folder made.
+- **Limits.** An export of the game alone is compared with the code before the wave by the byte
+  proof above, not by a test that runs that code: the test pins export.json and the schema copy.
+- **Reversible**: no for exports already written in 1.2 (readers of 1.x ignore the field, B.3).
+
+### D-239 — History: the environment changes since the previous generation
+
+**Status: Accepted (wave U7, 5 December 2026).** Item 7.5 of the major update plan.
+
+- **Context.** The history already records each change of packs and mods as an `environment` line
+  (D-216), but a generation line did not say what changed before it.
+- **Decision.** No history format change: a view. `CollectionShow.history.environmentChanges`
+  (`historyEnvironmentChanges`, `core/src/library/history.ts`): for each rendering line of `recent`,
+  the `environment` lines written since the previous rendering line of the whole history, oldest
+  first; a rendering line without change is left out. A rendering line has the summary code
+  `generation`, `preview` or `regeneration` (`isRenderingLine`); a history 1.0 line without a code is
+  judged by its operation; an unknown code is not a rendering line. The window lists the changes under
+  their line ("Environment changes since the previous generation:"); `mas collection show` prints
+  `environment changed since the previous rendering (<at>): <summary>` under it.
+- **Proof.** `core/test/library/historyEnvironment.test.ts` (4), `cli/test/collectionShowHistory.test.ts`
+  (1, JSON checked against the schema, and the text); the "app U7" layout test reads the history of a
+  simulated collection with two environment lines before its first generation.
+- **Limits.** In the CLI text the changes are matched to their line by `at` and `revision`: two
+  rendering lines of the same second and revision would share them.
+- **Reversible**: yes.
+
+### D-240 — Explorer filters by provenance, and their speed
+
+**Status: Accepted (wave U7, 5 December 2026).** Item 7.6 of the major update plan.
+
+- **Decision** (`core/src/library/search.ts`):
+  - `ExplorerFilters` gains `namespaces`, `sourceKinds` (`EXPLORER_SOURCE_KINDS`: the source kinds and
+    `code`), `sources` (the Pack filter), `mods` (by jar SHA-256: the namespaces the mod owns, D-226,
+    or the elements whose winning source it is) and `renderedWith` (the Version filter). OR inside a
+    filter, AND across, as before. Each gets a facet over every element; `ExplorerSearch.sources` and
+    `.mods` name the values. `buildSearchIndex(index, history, environment)` takes an optional third
+    argument (code-driven keys for an index 1.0, namespace owners); old filters give the same results
+    and facets.
+  - The window offers a new filter only when it can narrow (two values or more, or one value not every
+    element has), so a collection of the game alone shows no Namespace, Pack or Mod filter.
+- **Proof.** `core/test/library/search.test.ts` (13), `searchSpeed.test.ts` (2). Speed on this PC,
+  20,000 elements: building the index 118 to 168 ms (96 to 137 ms with the code before the wave on the
+  same index), a filtered text query 1.4 to 4.5 ms, a query with a typo 1.5 to 2.8 ms, everything 1 to
+  1.6 ms. Budgets recorded in the test, on the median of 5 to 7 runs after a warm-up (so a busy
+  machine does not fail it): build under 2,000 ms, query under 100 ms (about 13 and 40 times the
+  measures). In the application, on the largest trial collection (2,384 elements), a search shows its
+  count 129 to 144 ms after the keystroke, the input's debounce included. Engine end to end
+  with a 20,000-element index 1.1 (22.6 MB): first search 356 ms (read, parse, build), then 5 to 10 ms;
+  index 1.0 (21.9 MB, resource graph read): 273 ms, then 1.9 to 2.6 ms.
+- **Limits.** The Mod facet is ordered by SHA-256 (the window shows names). When another collection
+  is opened, a filter value it does not offer is not kept (the real trial found a Pack filter kept
+  from a collection with a pack, showing a raw id and 0 elements; fixed after the trial). In the real
+  trial the Pack filter was tried (47 elements of a resource pack); the Namespace and Version filters
+  were not shown, every trial collection having one namespace and one version.
+- **Reversible**: yes.
+
+### D-241 — Library listing speed
+
+**Status: Accepted (wave U7, 5 December 2026).**
+
+- **Context.** In wave U6C every library command took about 17 s on a library of 45 collections with
+  staged generations. Measured first on a trial library of 45 collections of 1.20.6, each with a
+  staged generation copied from a real one (2,461 PNGs in 12 folders, a 4.9 MB `update-plan.json`;
+  110,971 files, 787 MB in all). In the process, for one collection: reading the plan 7 ms,
+  `JSON.parse` 31 ms, `readUpdatePlan` with zod 183 ms, `listStagedVersions` 1,235 ms, mostly one
+  sequential `lstat` per file; `listCollections` for the library 24,539 ms. The CLI listed the
+  library twice (`openLibraryFolder`), and the engine's `collectionFacts` walked the staging area again
+  and parsed the whole `index.json`. The cost was ours.
+- **Decision** (results byte-identical):
+  - `library/staging.ts`: `walkFiles` reads each folder with `readdir({ withFileTypes })`, so no
+    `lstat` per file (one only when the system gives no type), and its sub-folders concurrently; the
+    order is unchanged and the error thrown is the first in name order. New `listWaitingVersions` and
+    `hasPendingStaging` give the answers and errors of `waitingVersions` and of
+    `listStagedVersions().some(isPendingStaging)`: a plan whose raw `status` is not `integrated` or
+    `discarded` is open whether it is valid or not, so only the plans that say they are closed are
+    validated in full.
+  - `library/library.ts`: `listCollections` reads 8 collections at a time, in the order of
+    `library.json`; the option `{ stagingArea: false }` gives a listing that only checks the library
+    can be read, which the CLI's first listing (the check before recovery, `libraryShared.ts`) uses.
+  - Engine (`libraryAccess.ts`): `collectionFacts` uses `hasPendingStaging`; `activeElements` counts
+    the active elements once per identity of the index file (size, inode, modification and change
+    times): one parse of a real index of 3,260 elements took 48 to 77 ms.
+- **Proof.** Outputs compared with `cmp`, identical in every row (two runs each, machine shared with
+  the other lots, so the times before are noisy):
+
+  | Library | Command | Before | After |
+  |---|---|---|---|
+  | 45 staged | `collection list --json` | 34.1 / 21.7 s | 2.06 / 2.24 s |
+  | 45 staged | `collection list` | 29.4 / 28.8 s | 2.01 / 1.99 s |
+  | 45 staged | `collection show c07 --json` | 22.6 / 45.3 s | 3.10 / 1.98 s |
+  | 45 staged | `collection show c07` | 23.7 / 21.9 s | 2.26 / 2.18 s |
+  | 45 integrated plans | `collection list --json` | 5.32 / 4.97 s | 3.15 / 3.20 s |
+  | 45 integrated plans | `collection show` | 4.86 s | 3.00 s |
+  | empty | `collection list` | 1.15 to 1.28 s | 1.17 to 1.42 s |
+
+  In the process after the change, `listCollections` takes 657 ms on the staged library and 1,794 ms on
+  the integrated one. Budget recorded: 45 collections × 2,461 staged images, about 2.0 s for `list` and
+  `show`, of which about 1.2 s is the CLI's start-up. Tests: `core/test/library/stagingListing.test.ts`
+  (8 tests on 24 cases, written first and passing against the old code: links, `ENOTDIR`, invalid,
+  newer and folder plans, several versions, orphans, the light option, the quick answers against the
+  full reading), `apps/desktop/test/unit/engine/libraryFacts.test.ts` (2: a new, damaged, emptied,
+  rewritten and removed index).
+- **Limits.** Integrated plans are still validated in full (about 40 ms each), so that the answer stays
+  exact when a closed plan is invalid.
+- **Reversible**: yes.
+
 ---
 
 ## Part 3 — Tool versions at design time

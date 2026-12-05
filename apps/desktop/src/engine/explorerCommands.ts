@@ -9,20 +9,36 @@
 // the index.json of the others for its answer alone, without pushing them out. Each request checks
 // an index with a stat of LIBRARY/index.json and METADATA/history.json (modification time and
 // size): a new revision rewrites index.json, so the index is rebuilt at the first request after an
-// integration, a regeneration or a change made by the command line.
+// integration, a regeneration or a change made by the command line. Wave U7 (D-237, D-240): the
+// stat covers METADATA/resource-graph.json and collection.json too (the elements drawn by code, the
+// mods and the namespaces they own); the classes of the last generation (D-226) are read at the first
+// element sheet and kept with the index.
 import { mkdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   ASSET_INDEX_PATH,
   type AssetIndex,
   type AssetRecord,
+  COLLECTION_MANIFEST_FILE,
+  type CollectionManifest,
   FingerprintsSchema,
   LIBRARY_DIR,
   metadataFilePath,
+  modIdOf,
+  type ModRecord,
   parseLibraryFile,
+  type ResourceGraph,
   updatePlanPath,
 } from '@mas/contracts'
-import type { AcrossVersions, ExplorerAsset, ThumbnailEnsure } from '@mas/contracts/ipc'
+import {
+  type AcrossVersions,
+  EXPLORER_SOURCE_KINDS,
+  type ExplorerAsset,
+  type ExplorerProvenance,
+  type ExplorerSearch,
+  type ExplorerSourceKind,
+  type ThumbnailEnsure,
+} from '@mas/contracts/ipc'
 import {
   type AssetSearchIndex,
   archiveAssetPath,
@@ -30,15 +46,21 @@ import {
   assetGroupOf,
   atomicWriteFile,
   buildSearchIndex,
+  type ClassifiedElement,
   collectionFolder,
   compareVersionNames,
+  createLogger,
+  elementClassifier,
   emptyExplorerFacets,
   ensureThumbnail,
   findElement,
   type FindElementResult,
+  idNamespace,
   type LibraryHandle,
   listStagedVersionNames,
+  type Logger,
   nameIn,
+  namespaceOwner,
   NO_KNOWN_MAPPING,
   openLibrary,
   pendingStagedImages,
@@ -47,12 +69,15 @@ import {
   readCollectionManifest,
   readCollectionMetadataJson,
   readHistoryFile,
+  readLastGeneration,
+  readLastResourceGraph,
   safeJoin,
   safeJoinReal,
   SafePathError,
   type SearchQuery,
   type ThumbnailWriter,
 } from '@mas/core'
+import { modStoreOf } from './backend.ts'
 import { runningOn } from './collectionCommands.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { EngineError, ipcErrorOf } from './errors.ts'
@@ -107,12 +132,34 @@ interface Stamped<T> {
  */
 export const MAX_SEARCH_INDEXES = 3
 
+/** The class of one element of the last integrated generation (D-226), and whether its report was read. */
+interface ElementClasses {
+  readonly classify: (key: string) => ClassifiedElement | null
+  readonly reportRead: boolean
+}
+
+/**
+ * What the explorer keeps of a collection (wave U7, D-237, D-240): its search index, what it was built
+ * from, the mods it names, and the classes of the last generation, read at the first sheet that asks.
+ */
+interface ExplorerIndex {
+  readonly search: AssetSearchIndex
+  readonly index: AssetIndex
+  readonly manifest: CollectionManifest
+  /** The mods the Mod filter offers (ExplorerSearch.mods): the profile's and the index's mod sources. */
+  readonly mods: ExplorerSearch['mods']
+  /** The records of those mods the store keeps, by SHA-256. */
+  readonly modRecords: ReadonlyMap<string, ModRecord>
+  /** Read once, at the first request (explorer.asset); a failure is read again at the next. */
+  classes(): Promise<ElementClasses>
+}
+
 interface ExplorerState {
   /**
    * Search indexes by collection folder, the one used last at the end (MAX_SEARCH_INDEXES at
    * most); null value: the collection has no index.json yet.
    */
-  readonly indexes: Map<string, Stamped<AssetSearchIndex | null>>
+  readonly indexes: Map<string, Stamped<ExplorerIndex | null>>
   /** The last failure to make an index in advance, by collection: logged once (AUD-C-05). */
   readonly warmFailures: Map<string, string>
   /** Staged images waiting for a decision, by collection folder. */
@@ -227,6 +274,32 @@ async function openedCollection(ctx: EngineContext, collectionId: string): Promi
  * history.json that cannot be read leaves the dates of addition unknown and is logged.
  */
 async function searchIndexOf(ctx: EngineContext, collectionId: string, dir: string): Promise<AssetSearchIndex | null> {
+  return (await explorerIndexOf(ctx, collectionId, dir))?.search ?? null
+}
+
+/** The engine's log, for the reads of core that log (the last generation's report). */
+function explorerLogger(ctx: EngineContext): Logger {
+  return createLogger({
+    scope: 'engine.explorer',
+    level: 'info',
+    sink: ({ message, ...fields }) => ctx.log(message, fields),
+  })
+}
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Mods by name (case ignored), then by SHA-256. */
+function byModName(mods: ExplorerSearch['mods']): ExplorerSearch['mods'] {
+  return [...mods].sort((a, b) => byText(a.name.toLowerCase(), b.name.toLowerCase()) || byText(a.sha256, b.sha256))
+}
+
+/**
+ * The explorer's index of a collection (searchIndexOf), with what wave U7 adds (D-237, D-240): the
+ * elements drawn by code of an index 1.0 (its resource graph), the mods of the collection and the
+ * namespaces they own (D-226). A resource graph that cannot be read leaves every element of an index
+ * 1.0 `game` and is logged; a mod the store no longer keeps owns no namespace.
+ */
+async function explorerIndexOf(ctx: EngineContext, collectionId: string, dir: string): Promise<ExplorerIndex | null> {
   return stamped(
     stateOf(ctx).indexes,
     dir,
@@ -243,17 +316,105 @@ async function searchIndexOf(ctx: EngineContext, collectionId: string, dir: stri
           error,
         )
       }
-      return buildSearchIndex(index, history)
+      const manifest = await readCollectionManifest(dir)
+      const dataDir = (await ctx.locations()).paths.dataDir.path
+      const logger = explorerLogger(ctx)
+
+      // An index 1.0 names no source: the resource graph says which elements depend on no file.
+      let graph: ResourceGraph | null | undefined
+      let codeDriven: Set<string> | undefined
+      if (index.sources === undefined) {
+        try {
+          graph = await readLastResourceGraph(dir)
+        } catch (error) {
+          ctx.log(
+            `the resource graph of the collection "${collectionId}" cannot be read: no element is shown as drawn by code`,
+            error,
+          )
+        }
+        if (graph !== null && graph !== undefined) {
+          const entries = graph.entries
+          codeDriven = new Set(
+            index.assets.flatMap((record) => ((entries[record.key]?.deps.length ?? 0) === 0 ? [record.key] : [])),
+          )
+        }
+      }
+
+      // The mods: the profile's (the names they were chosen under first), then the index's mod sources.
+      const named = new Map<string, string>()
+      for (const ref of manifest.profile.mods ?? []) named.set(ref.sha256, ref.name)
+      for (const source of index.sources ?? []) {
+        if (source.kind === 'mod' && source.sha256 !== null && !named.has(source.sha256)) {
+          named.set(source.sha256, source.name)
+        }
+      }
+      const modRecords = new Map<string, ModRecord>()
+      if (named.size > 0) {
+        const store = modStoreOf(dataDir, logger)
+        for (const sha256 of [...named.keys()].sort(byText)) {
+          try {
+            const record = await store.get(sha256)
+            if (record !== null) modRecords.set(sha256, record)
+          } catch (error) {
+            ctx.log(`the record of the mod ${sha256} cannot be read: it owns no namespace in the explorer`, error)
+          }
+        }
+      }
+      const records = [...modRecords.values()]
+      const namespaceOwners = new Map<string, string>()
+      if (records.length > 0) {
+        for (const namespace of new Set(index.assets.map((record) => idNamespace(record.id)))) {
+          const owner = namespaceOwner(namespace, records)
+          if (owner !== null) namespaceOwners.set(namespace, owner.sha256)
+        }
+      }
+      const mods = byModName([...named].map(([sha256, name]) => ({ sha256, name })))
+
+      const search = buildSearchIndex(index, history, { codeDriven, namespaceOwners })
+      let classes: Promise<ElementClasses> | null = null
+      const readClasses = async (): Promise<ElementClasses> => {
+        const generation = await readLastGeneration(dir, manifest, logger, {
+          index,
+          ...(graph === undefined ? {} : { graph }),
+        })
+        return { classify: elementClassifier(generation, records), reportRead: generation.reportRead === true }
+      }
+      return {
+        search,
+        index,
+        manifest,
+        mods,
+        modRecords,
+        classes: () => {
+          if (classes === null) {
+            const reading = readClasses()
+            classes = reading
+            reading.catch(() => {
+              if (classes === reading) classes = null
+            })
+          }
+          return classes
+        },
+      }
     },
     MAX_SEARCH_INDEXES,
   )
 }
 
-/** What a search index is kept against: LIBRARY/index.json and METADATA/history.json. */
+/**
+ * What a search index is kept against: LIBRARY/index.json, METADATA/history.json, and since wave U7
+ * METADATA/resource-graph.json and collection.json (the mods, the report of the last integration).
+ */
 async function indexStampOf(dir: string): Promise<string> {
-  const indexFile = safeJoin(dir, ...ASSET_INDEX_PATH.split('/'))
-  const historyFile = safeJoin(dir, ...metadataFilePath('history').split('/'))
-  return `${await stampOf(indexFile)}|${await stampOf(historyFile)}`
+  const files = [
+    ASSET_INDEX_PATH,
+    metadataFilePath('history'),
+    metadataFilePath('resourceGraph'),
+    COLLECTION_MANIFEST_FILE,
+  ]
+  const stamps: string[] = []
+  for (const file of files) stamps.push(await stampOf(safeJoin(dir, ...file.split('/'))))
+  return stamps.join('|')
 }
 
 /** index.json of a collection: null when it was never generated, `index-missing` beyond (I-8). */
@@ -283,8 +444,8 @@ async function recordsOf(
 ): Promise<(key: string) => AssetRecord | undefined> {
   const kept = stateOf(ctx).indexes.get(dir)
   if (kept !== undefined && kept.stamp === (await indexStampOf(dir))) {
-    const search = await kept.value
-    return (key) => search?.record(key)
+    const explorer = await kept.value
+    return (key) => explorer?.search.record(key)
   }
   const index = await collectionIndexOf(collectionId, dir)
   const records = new Map((index?.assets ?? []).map((record) => [record.key, record]))
@@ -408,6 +569,60 @@ async function regenerateUnavailable(
   return null
 }
 
+const isExplorerSourceKind = (kind: string): kind is ExplorerSourceKind =>
+  (EXPLORER_SOURCE_KINDS as readonly string[]).includes(kind)
+
+/**
+ * Where an element's image comes from (D-237): its namespace, the kind and the winning source the index
+ * names (D-211), the mod owning its namespace (D-226), the pack whose file wins, its class and reason in
+ * the last integrated generation (null when that generation's report cannot be read, or for an element
+ * that generation neither drew nor failed), and the end of the integration that brought its image.
+ */
+async function provenanceOf(
+  ctx: EngineContext,
+  explorer: ExplorerIndex,
+  record: AssetRecord,
+): Promise<ExplorerProvenance> {
+  const where = explorer.search.sourceOf(record.key)
+  if (where === null) throw new EngineError('not-found', `no element "${record.key}" in the index`)
+  // A kind of a later format never fails the sheet: null, and `source.kind` names it as read.
+  const sourceKind = isExplorerSourceKind(where.sourceKind) ? where.sourceKind : null
+  // The owner is one of the records found; its name, the one it was chosen under (ExplorerSearch.mods).
+  const owner = where.owner === null ? undefined : explorer.modRecords.get(where.owner)
+  const mod =
+    owner === undefined
+      ? null
+      : {
+          sha256: owner.sha256,
+          name: explorer.mods.find((listed) => listed.sha256 === owner.sha256)?.name ?? owner.name,
+          modId: modIdOf(owner),
+        }
+  const source = where.source
+  let element: ClassifiedElement | null = null
+  try {
+    const classes = await explorer.classes()
+    element = classes.reportRead ? classes.classify(record.key) : null
+  } catch (error) {
+    ctx.log(
+      `the last generation of "${explorer.manifest.id}" cannot be read: the class of its elements is unknown`,
+      error,
+    )
+  }
+  return {
+    namespace: where.namespace,
+    sourceKind,
+    source: source === null ? null : { ...source },
+    mod,
+    pack:
+      source !== null && source.kind === 'resource-pack' && source.sha256 !== null
+        ? { sha256: source.sha256, name: source.name }
+        : null,
+    origin: element?.origin ?? null,
+    originReason: element === null || element.reason === null || element.reason === '' ? null : element.reason,
+    imageDate: explorer.search.addedAt(record.updatedIn ?? record.addedIn),
+  }
+}
+
 // ---- Across versions ----------------------------------------------------------------------------
 
 type FoundCollection = FindElementResult['collections'][number]
@@ -520,8 +735,8 @@ export const explorerCommands = {
     const started = performance.now()
     const { collectionId, ...query } = payload
     const { dir } = await openedCollection(ctx, collectionId)
-    const search = await searchIndexOf(ctx, collectionId, dir)
-    if (search === null) {
+    const explorer = await explorerIndexOf(ctx, collectionId, dir)
+    if (explorer === null) {
       const manifest = await readCollectionManifest(dir)
       return {
         collectionId,
@@ -533,8 +748,11 @@ export const explorerCommands = {
         facets: emptyExplorerFacets(),
         corrected: [],
         tookMs: performance.now() - started,
+        sources: [],
+        mods: byModName((manifest.profile.mods ?? []).map((ref) => ({ sha256: ref.sha256, name: ref.name }))),
       }
     }
+    const { search } = explorer
     const result = search.search(query)
     return {
       collectionId,
@@ -546,6 +764,8 @@ export const explorerCommands = {
       facets: result.facets,
       corrected: result.corrected,
       tookMs: performance.now() - started,
+      sources: [...search.sources],
+      mods: explorer.mods,
     }
   },
 
@@ -554,9 +774,10 @@ export const explorerCommands = {
     const summary = summaryOf(listing, collectionId)
     const dir = collectionDir(root, summary)
     const manifest = await readCollectionManifest(dir)
-    const search = await searchIndexOf(ctx, collectionId, dir)
+    const explorer = await explorerIndexOf(ctx, collectionId, dir)
+    const search = explorer?.search ?? null
     const record = search?.record(key)
-    if (search === null || record === undefined) {
+    if (explorer === null || search === null || record === undefined) {
       throw new EngineError('not-found', `no element "${key}" in the collection "${collectionId}"`)
     }
     const { paths, settings } = await ctx.locations()
@@ -596,6 +817,7 @@ export const explorerCommands = {
         dataDir: paths.dataDir.path,
         licensed: settings.licenseOwnership !== undefined,
       }),
+      provenance: await provenanceOf(ctx, explorer, record),
     }
     return asset
   },

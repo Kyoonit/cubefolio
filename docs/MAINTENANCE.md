@@ -48,6 +48,12 @@ Points to keep in mind:
   `RENDER_REVISION` in `LegacyBridge`, which the `hello` reports. The two must agree, or every
   collection of the family fails with `agent-mismatch`; `scripts/test/adapterRevisions.test.ts`
   (`npm test`) checks them for every adapter (D-204).
+- The render cache shared across collections (wave U7, D-235) keys its buckets on the agent's
+  `agentVersion`, `renderRevision` and jar SHA-256 from `agents/dist/agents.json`, and on the loader
+  version: any rebuilt jar, a raised revision or a new pinned loader opens new, empty buckets, and the
+  old ones are never served again (they stay in `<data>/render-cache/` until the user cleans it). A
+  jar that draws differently without any of these changing is caught by the cache's check render,
+  which refuses the bucket; raising `renderRevision` stays the rule.
 - Updating the **collections** themselves remains a user action in the application: this procedure
   modifies no library.
 

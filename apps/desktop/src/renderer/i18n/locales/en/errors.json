@@ -105,6 +105,7 @@
     "destination-unwritable": "The destination cannot be written.",
     "destination-in-minecraft": "The destination is in the Minecraft folder or holds it, and the studio never writes there. Nothing was written.",
     "not-enough-space": "The disk of the destination does not have enough free space.",
+    "environment-changed": "The resource packs or mods changed after the last generation: generate or update the collection again before exporting. Nothing was written.",
     "too-many-elements": "Too many elements are chosen for one export.",
     "too-many-kept-outputs": "At most 50 exports can be kept in step with their collections. Stop keeping one of them in step first, on its collection's page.",
     "kept-destination-taken": "Another export kept in step uses this folder, or a folder inside or around it: each would replace the other's export. Choose a folder apart from it.",

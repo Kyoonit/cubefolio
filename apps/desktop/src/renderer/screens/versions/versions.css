@@ -421,3 +421,58 @@
   margin: 0;
   color: var(--mas-text-muted);
 }
+
+/* ---- the comparator of two versions (wave U7, D-236) */
+
+.mas-compare-pick {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-compare-pick__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-3);
+  align-items: end;
+  min-inline-size: 0;
+}
+
+.mas-compare-pick__field {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.mas-compare-pick__swap {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.mas-compare-files {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-compare-files__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-2) var(--mas-space-6);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.mas-compare-files__filters > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.mas-compare-files__fact {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  align-items: center;
+  min-inline-size: 0;
+}

@@ -158,12 +158,14 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
                 loader: { kind: 'neoforge', version: NEOFORGE_VERSION },
                 agentVersion: '0.0.0',
                 renderRevision: 0,
+                jar: { file: NEOFORGE_AGENT_FILE, sha256: 'a'.repeat(64), size: 1 },
               }
             : {
                 family: version === ORNITHE_VERSION ? 'legacy-1.8' : (options.preparedFamily ?? 'fake'),
                 loader: { kind: version === ORNITHE_VERSION ? 'ornithe' : 'fabric', version: LOADER_VERSION },
                 agentVersion: '0.0.0',
                 renderRevision: 0,
+                jar: { file: 'mas-agent.jar', sha256: 'b'.repeat(64), size: 1 },
               },
         jarPath: path.join(parent, 'agents', loader === 'neoforge' ? NEOFORGE_AGENT_FILE : 'mas-agent.jar'),
       },

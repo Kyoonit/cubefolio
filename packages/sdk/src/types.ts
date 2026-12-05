@@ -313,6 +313,28 @@ export interface ExportSizeFolder {
   readonly catalogue: string | null
 }
 
+/** The loader of a collection's mods (mas.export 1.2); the list stays open. */
+export type ModLoader = Open<'fabric' | 'neoforge'>
+
+/** A resource pack or a mod of an export's environment: its SHA-256 and the name shown. */
+export interface ExportEnvironmentEntry {
+  readonly sha256: string
+  readonly name: string
+}
+
+/**
+ * mas.export 1.2 (wave U7, D-238, SDK 1.4.0): what the collection was rendered with besides the game.
+ * Given only when the collection has resource packs or mods.
+ */
+export interface ExportEnvironment {
+  /** The loader of the mods; null without mods. */
+  readonly modLoader: ModLoader | null
+  /** Top first: the first wins (Minecraft's rule). */
+  readonly resourcePacks: readonly ExportEnvironmentEntry[]
+  /** A set, in SHA-256 order (the loader orders them). */
+  readonly mods: readonly ExportEnvironmentEntry[]
+}
+
 /** export.json at the root of an export (C.2). */
 export interface ExportManifest {
   readonly format: 'mas.export'
@@ -342,6 +364,8 @@ export interface ExportManifest {
     /** mas.export 1.1: one entry per size, ascending; absent for an export of one size. */
     readonly sizes?: readonly ExportSizeFolder[]
   }
+  /** mas.export 1.2: the packs and mods rendered with; absent for the game alone. */
+  readonly environment?: ExportEnvironment
 }
 
 /** Criteria of `filter`: each one given keeps the elements that match it (one value, or any of several). */

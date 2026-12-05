@@ -67,6 +67,77 @@ for (const scenario of SCENARIOS) {
   }
 }
 
+// ---- wave U7: the provenance filters, the Provenance block of the sheet (D-237, D-240) and the
+// environment changes of a collection's history (D-239), on Crisp 26.2 (two packs, two mods)
+
+async function sweep(page: Page, state: string, violations: Violation[]): Promise<void> {
+  await page.waitForTimeout(300)
+  for (const v of await page.evaluate(collectLayout)) violations.push({ ...v, selector: `[${state}] ${v.selector}` })
+}
+
+for (const text of ['100', '150'] as const) {
+  for (const width of WIDTHS) {
+    test(`app U7: explorer provenance and history of Crisp 26.2 at ${String(width)} px, text ${text} %`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page, 'populated', text)
+      const violations: Violation[] = []
+
+      await page.locator('nav.mas-rail button', { hasText: 'Explorer' }).click()
+      await page.getByLabel('Collection', { exact: true }).selectOption({ label: 'Crisp 26.2 (26.2)' })
+      await page.locator('.mas-explorer-filters__summary').click()
+      for (const label of ['Namespace', 'Source', 'Pack', 'Mod']) {
+        await expect(page.getByLabel(label, { exact: true })).toBeVisible()
+      }
+      await sweep(page, 'filters', violations)
+
+      await page.getByLabel('Namespace', { exact: true }).selectOption('rubytools')
+      await expect(page.getByRole('button', { name: 'Remove the filter Namespace: rubytools' })).toBeVisible()
+      await sweep(page, 'namespace chip', violations)
+      // Each element of the mod opened in turn: from its own files, a pack's file, drawn by code (a long reason).
+      const keys = await page.evaluate(() => {
+        const state = (
+          window as unknown as {
+            masAppState: { explorer: { getState(): { pages: Record<number, { data: { key: string }[] | null }> } } }
+          }
+        ).masAppState.explorer.getState()
+        return (state.pages[0]?.data ?? []).map((item) => item.key)
+      })
+      expect(keys.length).toBeGreaterThan(0)
+      for (const key of keys) {
+        await page.evaluate(async (wanted) => {
+          const app = (window as unknown as { masAppState: { explorer: { select(key: string): Promise<void> } } })
+            .masAppState
+          await app.explorer.select(wanted)
+        }, key)
+        const toSheet = page.getByRole('button', { name: 'Go to the sheet' })
+        if (await toSheet.isVisible()) await toSheet.click()
+        await expect(page.getByRole('heading', { name: 'Provenance' }).first()).toBeVisible()
+        await sweep(page, `sheet ${key}`, violations)
+      }
+
+      await page.getByLabel('Pack', { exact: true }).selectOption({ index: 1 })
+      await page.getByLabel('Mod', { exact: true }).selectOption({ index: 1 })
+      await page.getByLabel('Source', { exact: true }).selectOption({ index: 1 })
+      await sweep(page, 'four chips', violations)
+
+      await page.locator('nav.mas-rail button', { hasText: 'Collections' }).click()
+      await page.waitForTimeout(200)
+      await page.getByText('Crisp 26.2', { exact: true }).first().click()
+      await expect(page.getByText('Environment changes since the previous generation:')).toBeVisible()
+      await sweep(page, 'history', violations)
+
+      violations.push(...missingKeys(await missing(page)))
+      expectNoViolations(
+        `app-u7-${String(width)}-${text}`,
+        `app U7 provenance, window ${String(width)} px, text ${text} %`,
+        violations,
+      )
+    })
+  }
+}
+
 test('app: no focus outline after click and Tab', async ({ page }) => {
   await openApp(page, 'populated', '100')
   expectNoViolations('app-focus', 'app, focus', await focusViolations(page))

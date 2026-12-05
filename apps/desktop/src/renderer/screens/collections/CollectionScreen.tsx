@@ -16,7 +16,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
@@ -47,7 +47,7 @@ import { DuplicateForm, RenameForm } from './CollectionForms.tsx'
 import { detailProps, errorProps } from './errorProps.ts'
 import { formatDate, formatNumber } from './format.ts'
 import { latestGeneration, stagedSummary } from './generationLogic.ts'
-import { historySentence, historyText } from './historyText.ts'
+import { environmentChangesFor, historySentence, historyText } from './historyText.ts'
 import { KeptOutputsSection } from './KeptOutputsSection.tsx'
 import { OperationPanel } from './OperationPanel.tsx'
 import { Banner, ReasonList, Section, StatTile, Tiles } from './PageParts.tsx'
@@ -220,6 +220,18 @@ export function CollectionScreen({ id }: { readonly id: string }) {
     else void startAction(action)
   }
 
+  const summaryOf = (entry: HistoryEntry): ReactNode => {
+    const text = historyText(entry)
+    if (text.kind === 'lines') return historySentence(t, language, text)
+    // A line this window cannot say in words: the engine's sentence, in English, named as such.
+    return (
+      <span className="mas-cell-stack">
+        <span className="mas-page__muted">{t('detail.history.engineDetail')}</span>
+        <span className="mas-page__mono">{breakable(text.message)}</span>
+      </span>
+    )
+  }
+
   const historyColumns: DataColumn<HistoryEntry>[] = [
     {
       id: 'at',
@@ -238,13 +250,23 @@ export function CollectionScreen({ id }: { readonly id: string }) {
       id: 'summary',
       header: t('detail.history.summary'),
       cell: (entry) => {
-        const text = historyText(entry)
-        if (text.kind === 'lines') return historySentence(t, language, text)
-        // A line this window cannot say in words: the engine's sentence, in English, named as such.
+        const summary = summaryOf(entry)
+        // Wave U7 (D-239): under a rendering line, what changed in the packs and mods since the previous one.
+        const changes = environmentChangesFor(data.show.history.environmentChanges, entry)
+        if (changes.length === 0) return summary
         return (
           <span className="mas-cell-stack">
-            <span className="mas-page__muted">{t('detail.history.engineDetail')}</span>
-            <span className="mas-page__mono">{breakable(text.message)}</span>
+            <span>{summary}</span>
+            <span className="mas-page__muted">{t('detail.history.environmentChanges')}</span>
+            <ul className="mas-history-changes">
+              {changes.map((change, index) => (
+                // Two changes can share their second and revision (a script): the place is the key.
+                <li key={index}>
+                  {t('detail.history.environmentDate', { date: formatDate(language, change.at, true) })}{' '}
+                  {summaryOf(change)}
+                </li>
+              ))}
+            </ul>
           </span>
         )
       },

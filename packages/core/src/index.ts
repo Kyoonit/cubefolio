@@ -124,6 +124,7 @@ export type { DiscardResult as DiscardPreviewResult } from './workflows/types.ts
 export * from './workflows/types.ts'
 export { isPendingStaging, selectStagedVersion, stagedImageCount } from './workflows/context.ts'
 export * from './workflows/preview.ts'
+export * from './workflows/renderCache.ts'
 export * from './workflows/decisions.ts'
 export * from './workflows/integrate.ts'
 export * from './workflows/discard.ts'

@@ -46,6 +46,66 @@ export function appendHistory(history: History | null, entry: HistoryEntry): His
   }
 }
 
+/** Summary codes (and, for a 1.0 line without code, operations) of the lines that rendered images. */
+const RENDERING_LINES: ReadonlySet<string> = new Set(['generation', 'preview', 'regeneration'])
+
+/**
+ * True for a line that rendered images (wave U7, D-239): its summary code is `generation`, `preview` or
+ * `regeneration`; a 1.0 line without code is judged by its operation. A code this version does not know
+ * is not a rendering line.
+ */
+export function isRenderingLine(entry: Pick<HistoryEntry, 'operation' | 'summaryCode'>): boolean {
+  return RENDERING_LINES.has(entry.summaryCode ?? entry.operation)
+}
+
+/** One rendering line of `recent` and the `environment` lines written since the previous rendering line. */
+export interface HistoryEnvironmentChange {
+  readonly at: string
+  readonly revision: number
+  readonly changes: HistoryEntry[]
+}
+
+/**
+ * `history.environmentChanges` of `mas collection show` (wave U7, D-239): for each rendering line among
+ * the last `recent` lines of `operations` (oldest first), the `environment` lines written since the
+ * previous rendering line of the whole history, oldest first. A rendering line with no change is left
+ * out. Pure; the history is not changed.
+ */
+export function historyEnvironmentChanges(
+  operations: readonly HistoryEntry[],
+  recent: number,
+): HistoryEnvironmentChange[] {
+  const firstRecent = Math.max(0, operations.length - Math.max(0, recent))
+  const result: HistoryEnvironmentChange[] = []
+  let pending: HistoryEntry[] = []
+  operations.forEach((entry, position) => {
+    if (entry.operation === 'environment') {
+      pending.push(entry)
+      return
+    }
+    if (!isRenderingLine(entry)) return
+    if (position >= firstRecent && pending.length > 0) {
+      result.push({ at: entry.at, revision: entry.revision, changes: pending })
+    }
+    pending = []
+  })
+  return result
+}
+
+/**
+ * True when an `environment` line follows the last `integration` line (or, without any integration,
+ * when there is an `environment` line): the packs or mods changed after the images of the library were
+ * rendered, so export.json could not say what they were rendered with (wave U7, D-238). Pure.
+ */
+export function environmentChangedSinceIntegration(operations: readonly Pick<HistoryEntry, 'operation'>[]): boolean {
+  for (let position = operations.length - 1; position >= 0; position--) {
+    const operation = operations[position]?.operation
+    if (operation === 'integration') return false
+    if (operation === 'environment') return true
+  }
+  return false
+}
+
 /** The params of an `environment` line (wave U6A, D-216): packs now, and the counts against the list before. */
 export interface EnvironmentHistoryParams {
   readonly packs: number

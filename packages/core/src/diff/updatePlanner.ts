@@ -31,6 +31,7 @@ import {
   PLAN_REASONS,
   stagedAssetPath,
   UPDATED_DIR,
+  updatePlanFormatVersion,
   UpdatePlanSchema,
 } from '@mas/contracts'
 import type { ComparisonThresholds, ImageComparison } from '../imaging/index.ts'
@@ -356,7 +357,8 @@ export function planUpdate(input: PlanUpdateInput): UpdatePlan {
   const at = iso(input.now)
   return UpdatePlanSchema.parse({
     format: FILE_FORMATS.updatePlan.format,
-    formatVersion: FILE_FORMATS.updatePlan.version,
+    // 1.0: a plan is 1.1 only once a preview adds the render cache's `cache` to it (D-235).
+    formatVersion: updatePlanFormatVersion({}),
     collection: { id: collection.id, kind: collection.kind, revision: collection.revision },
     fromVersion: generation ? null : collection.minecraftVersion,
     toVersion,

@@ -15,6 +15,7 @@ export function operationSubject(i18n: I18n, operation: OperationSnapshot, nameO
     case 'cache-clean':
       return i18n.t('shell:operation.subject.dataFolder')
     case 'scan':
+    case 'compare':
       return i18n.t('shell:operation.subject.versions')
     case 'pack-import':
       return i18n.t('shell:operation.subject.packs')
@@ -39,6 +40,10 @@ export function stageLabel(i18n: I18n, operation: OperationSnapshot): string {
   if (operation.kind === 'scan' && (operation.stage === 'preparing' || operation.stage === 'comparing')) {
     return i18n.t(`shell:operation.scanStage.${operation.stage}`)
   }
+  // Wave U7 (D-236): the comparator of two versions says the same two stages in its own words.
+  if (operation.kind === 'compare' && (operation.stage === 'preparing' || operation.stage === 'comparing')) {
+    return i18n.t(`shell:operation.compareStage.${operation.stage}`)
+  }
   return i18n.t(`shell:operation.stage.${operation.stage}`)
 }
 
@@ -62,6 +67,8 @@ export function operationTarget(operation: OperationSnapshot): Route {
   if (operation.collectionId !== null) return { screen: 'collection', id: operation.collectionId }
   if (operation.kind === 'cache-clean') return { screen: 'settings' }
   if (operation.kind === 'scan') return { screen: 'versions' }
+  // Wave U7 (D-236): a comparison keeps nothing but its operation, shown by the comparator.
+  if (operation.kind === 'compare') return { screen: 'versions-compare' }
   // Packs (wave U6A) and mods (wave U6B) are added to a collection from its Environment screen,
   // reached from Collections.
   if (operation.kind === 'pack-import' || operation.kind === 'mod-import') return { screen: 'collections' }

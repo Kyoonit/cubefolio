@@ -65,7 +65,11 @@ const USES_CACHE: ReadonlySet<OperationKind> = new Set<OperationKind>([
   'regenerate',
   'install',
   'scan',
+  'compare',
 ])
+
+/** Comparisons of assets (wave U4 scan, wave U7 compare): one at a time. */
+const COMPARES_VERSIONS: ReadonlySet<OperationKind> = new Set<OperationKind>(['scan', 'compare'])
 
 interface Mutable {
   id: string
@@ -275,7 +279,7 @@ export class OperationManager {
       }
       return
     }
-    if (spec.kind === 'scan' && active.some((item) => item.kind === 'scan')) {
+    if (COMPARES_VERSIONS.has(spec.kind) && active.some((item) => COMPARES_VERSIONS.has(item.kind))) {
       busy('versions are already being compared: wait for that comparison to end or cancel it')
     }
     const others = active.filter((item) => item.kind !== 'export')

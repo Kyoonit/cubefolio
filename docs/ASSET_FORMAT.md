@@ -6,10 +6,11 @@ launcher, Herald and any other software may read. The executable schemas are in
 
 Format versions described: major **1**; each file states its minor (`library.json` and
 `history.json` 1.1; `collection.json` 1.3 when it holds NeoForge mods, 1.2 when it holds Fabric
-mods, 1.1 when it holds several sizes or resource packs; `export.json` 1.1 when it holds several
-sizes; `index.json` and `resource-graph.json` 1.1 when the collection renders with resource packs or
-mods; the others 1.0). Built in waves 06 (library) and 09 (exports, SDK), extended in waves U1, U3,
-U6A, U6B and U6C.
+mods, 1.1 when it holds several sizes or resource packs; `export.json` 1.2 when the collection
+renders with resource packs or mods, 1.1 when it holds several sizes; `index.json` and
+`resource-graph.json` 1.1 when the collection renders with resource packs or mods; `update-plan.json`
+1.1 when a preview used the shared render cache; the others 1.0). Built in waves 06 (library) and 09
+(exports, SDK), extended in waves U1, U3, U6A, U6B, U6C and U7.
 
 - Part A: the library on disk
 - Part B: the public index
@@ -387,7 +388,7 @@ file, in `packages/contracts/src/`, also published as a JSON schema
 
 | File | `format` | Schema | Content |
 |---|---|---|---|
-| `UPDATED\<version>\update-plan.json` | `mas.update-plan` | `updatePlan.ts` (`update-plan`) | Classification of each element (`new`, `unchanged`, `candidate`, `updated`, `removed`, `failed`), reasons, fingerprints, pixel comparison, pending image, decision, planned index record |
+| `UPDATED\<version>\update-plan.json` | `mas.update-plan` | `updatePlan.ts` (`update-plan`) | Classification of each element (`new`, `unchanged`, `candidate`, `updated`, `removed`, `failed`), reasons, fingerprints, pixel comparison, pending image, decision, planned index record. Since 1.1 (wave U7, D-235), written only by a preview that served images from a bucket of the shared render cache (A.9) and checked at least one of them (`checkKeys` not empty; a mismatch keeps the 1.1 plan, with no `cached` entry): the plan's `cache` (`bucketIds`; `checkKeys`, the served images the game also rendered to check them; `mismatches`) and `cached: true` on each entry whose staged image came from the cache. Any other plan is still written 1.0, byte for byte |
 | `METADATA\journal.json`, `METADATA\journals\<id>.json` | `mas.journal` | `journal.ts` (`journal`) | Transaction: ordered steps `mkdir`, `copy`, `move`, `write` (no deletion), paths relative to the collection |
 | `library-journal.json` (library root), then `METADATA\journals\<id>.json` | `mas.library-journal` | `libraryJournal.ts` (`library-journal`) | Folder rename of a collection (A.4, D-139): `collection`, `previousName`, `name`, `fromPath`, `toPath`, `stage` (`prepared`, `moved`, `listed`, `named`), `state` (`open`, `committed`, `rolled-back`); id `<yyyymmdd>-<hhmmss>-folder-rename`. Once closed, filed in the collection's journals |
 | `REPORTS\<id>.json` | `mas.report` | `libraryReport.ts` (`report`) | Report of an operation: counters per class, lists, failures and causes, control sample, alerts, verification findings |
@@ -646,6 +647,35 @@ the mod with Fabric. Abridged:
 
 The file is internal, like those of A.6 and A.7.
 
+### A.9 The render cache shared across collections
+
+Since wave U7 (D-235), the engine keeps the images the game rendered in previews, to serve them to
+another collection that renders the same element in exactly the same context. The cache is in the
+engine's data folder, **outside every library**: no library file points into it, an image served is
+copied into the collection's staging area like a fresh render (and compared like one), and cleaning
+the cache (Settings › Cache, `mas cache clean --renders`) never touches a collection. It is never in
+Git or in the installer (I-4).
+
+```text
+<data>\render-cache\
+├── buckets\<bucketId>.json             One rendering context (mas.render-cache-bucket 1.0)
+├── images\<sha256[0..2]>\<sha256>.png  An image, named by its SHA-256, written once
+└── locks\                              write.lock, and one use-*.lock per preview using the cache
+```
+
+A bucket (`RenderCacheBucketSchema`, `packages/contracts/src/renderCache.ts`, schema
+`render-cache-bucket`) has `format`, `formatVersion`, `bucketId`, `key`, `createdAt`, `updatedAt`,
+`refused` (null, or `{ at, key, reason }` once a check render gave other bytes: the bucket is never
+served again, and stays until the cache is cleaned) and `entries`: source fingerprint (A.6,
+`fingerprints.json`) → `{ sha256, width, height, key, storedAt }`. The `key`
+(`RenderCacheKeySchema`) is the exact context: `minecraftVersion`, `render` (one render type) and
+`settingsDigest` (SHA-256 of the canonical JSON of that type's render settings), `agent` (`family`,
+`agentVersion`, `renderRevision`, `jarSha256` from `agents.json`), `loader` (`kind`, `version`) and
+`environment` (`resourcePacks` top first, `mods` by SHA-256). `bucketId` is the SHA-256 of the key's
+canonical JSON. A bucket that does not parse, or whose id is not that of its key, is not used.
+
+The folder is internal, like those of A.6 to A.8: it may change without notice.
+
 ---
 
 ## Part B — The public index (`LIBRARY\index.json`)
@@ -878,7 +908,7 @@ resampling (a warning says so when the collection is created).
 
 ```text
 <export>\
-├── export.json                  Manifest (mas.export 1.0), written last
+├── export.json                  Manifest (mas.export 1.0; 1.2 with an environment), written last
 ├── index.json                   Same format as B: exported elements, export paths and sizes
 ├── index.csv                    If `csv`
 ├── schema\
@@ -899,6 +929,26 @@ resampling (a warning says so when the collection is created).
 (side of the exported images), `counts` (`assets`; `files` and `bytes`: files of the export
 excluding `export.json`, and their size) and `contents` (paths of `index.json`, `index.csv`,
 `sheets/sprites.json`, `catalogue.html`, or null, and of the copied schemas).
+
+**The environment** (`mas.export` 1.2, wave U7, D-238). The export of a collection that renders with
+resource packs or mods (A.5) adds `environment` after `contents`:
+
+```json
+"environment": {
+  "modLoader": "fabric",
+  "resourcePacks": [{ "sha256": "<64 hex digits>", "name": "Faithful 32x" }],
+  "mods": [{ "sha256": "<64 hex digits>", "name": "Ruby Tools" }]
+}
+```
+
+`resourcePacks` are top first (the first wins), `mods` in SHA-256 order (a set: the loader orders
+them), each with the name `collection.json` keeps; `modLoader` is `fabric` or `neoforge` with mods,
+null without mods. An environment always has packs or mods. Such an export is written
+`"formatVersion": "1.2"`, whatever its sizes. The export of a collection of the game alone writes no
+`environment` and stays 1.0 (one size) or 1.1 (several sizes), byte for byte as before wave U7: its
+copy of `schema\export-manifest-v1.schema.json` is the schema of 1.1 exactly
+(`exportManifestSchemaText(false)`). Only an export with an environment copies the published schema,
+which has the optional `environment` (`exportManifestSchemaText(true)`).
 
 **An export of several sizes** (`mas.export` 1.1, D-154):
 
@@ -1099,7 +1149,11 @@ What `openLibrary` does:
   `asset.source`, `lib.sourceOf(asset)`; a `source` that names no listed source is refused); both are
   absent for an index 1.0. SDK 1.0.0 and 1.1.0 read an index 1.1 and ignore the two fields;
 - since SDK 1.3.0 (D-224), lists the source kind `mod` among the known kinds (`ASSET_SOURCE_KINDS`);
-  SDK 1.2.0 already reads a mod source, as any source of an unknown kind.
+  SDK 1.2.0 already reads a mod source, as any source of an unknown kind;
+- since SDK 1.4.0 (D-238), reads `environment` of `export.json` 1.2 (`ExportEnvironment`: `modLoader`,
+  `resourcePacks`, `mods`); it refuses an empty environment, a loader without mods or mods without a
+  loader, a SHA-256 that is not 64 lowercase hex digits and an empty name, and keeps a loader it does
+  not know. Older 1.x SDKs read a 1.2 export and ignore the field.
 
 It does not verify the images' fingerprints (that is the job of `mas library verify`). It never
 leaves the folder, even through a link: the real path (symbolic links and junctions followed) of
@@ -1199,13 +1253,22 @@ refuses to change it (`newer-format`). The internal files gain the NeoForge mod 
 export manifest and the sprite sheets are unchanged: the schema `asset-index-v1` and the SDK do not
 change.
 
+**Minor 1.2 of export.json (wave U7, D-238).** `export.json` 1.2 adds the optional `environment`
+(C.2), written only for a collection rendered with resource packs or mods. The schema
+`export-manifest-v1` gains it, and is copied with it only into such an export, so an export of the
+game alone keeps every byte. `@mas/sdk` 1.4.0 reads it; older 1.x SDKs ignore it. The internal files
+gain `update-plan.json` 1.1 (A.6) and the render cache buckets `mas.render-cache-bucket` 1.0 (A.9).
+The index, the resource graph and the sprite sheets are unchanged.
+
 | File | Versions written | Newer minor when |
 |---|---|---|
 | `collection.json` (A.5) | 1.0, 1.1, 1.2, 1.3 | 1.1: several sizes (D-153) or resource packs (D-210); 1.2: Fabric mods (D-219); 1.3: NeoForge mods (D-231) |
 | `index.json` (B) | 1.0, 1.1 | 1.1: the images come from resource packs or mods (D-211, D-224) |
-| `export.json` (C.2) | 1.0, 1.1 | 1.1: several sizes (D-154) |
+| `export.json` (C.2) | 1.0, 1.1, 1.2 | 1.1: several sizes (D-154); 1.2: resource packs or mods (D-238) |
 | `sheets/sprites.json` (C.4) | 1.0 | — |
 | `library.json` (A.4), `history.json` (A.6) | 1.1 (a 1.0 file stays 1.0 until its first change) | at every write (D-139, D-121) |
 | `resource-graph.json` (A.6) | 1.0, 1.1 | 1.1: resource packs or mods (D-211, D-224) |
 | `<data>\environments\packs\<sha256>.json` (A.7) | 1.0 | — |
 | `<data>\environments\mods\<sha256>.json` (A.8) | 1.0, 1.1 | 1.1: a NeoForge mod (D-230) |
+| `update-plan.json` (A.6) | 1.0, 1.1 | 1.1: the preview checked images served by the shared render cache (D-235) |
+| `<data>\render-cache\buckets\<bucketId>.json` (A.9) | 1.0 | — |

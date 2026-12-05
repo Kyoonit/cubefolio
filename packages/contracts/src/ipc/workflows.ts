@@ -23,7 +23,10 @@ import {
   RelativePathSchema,
   UPDATED_DIR,
 } from '../collectionLayout.ts'
+import { ASSET_SOURCE_KINDS, AssetSourceIdSchema, AssetSourceSchema } from '../assetSources.ts'
+import { GameNamespaceSchema } from '../environmentViews.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from '../library.ts'
+import { ELEMENT_ORIGINS } from '../mods.ts'
 import { FindSchema } from '../libraryCliOutput.ts'
 import { LibraryReportSchema, REPORT_KINDS, ReportCountsSchema } from '../libraryReport.ts'
 import { PLAN_DECISIONS, PlanCountsSchema } from '../updatePlan.ts'
@@ -57,6 +60,15 @@ export type LastUpdateMark = (typeof LAST_UPDATE_MARKS)[number]
 export const VARIANT_FILTERS = ['with', 'without'] as const
 
 /**
+ * Wave U7 (D-240): where an element's image comes from, for the explorer's Source filter: the kind of
+ * its winning source (index 1.1 `source`, D-211), or `code` when the resource graph names no file for it
+ * (drawn by code: entity portraits, special renderers). An index 1.0 names no source: an element of it is
+ * `game` when its graph names files for it, else `code`.
+ */
+export const EXPLORER_SOURCE_KINDS = [...ASSET_SOURCE_KINDS, 'code'] as const
+export type ExplorerSourceKind = (typeof EXPLORER_SOURCE_KINDS)[number]
+
+/**
  * Filters of the explorer: a value list matches an element having one of the values (OR); the
  * filters combine (AND). An absent filter does not constrain; a list is never empty.
  */
@@ -76,6 +88,19 @@ export const ExplorerFiltersSchema = z.object({
   /** `with`: elements of a group of two or more variants; `without`: alone in their group. */
   variants: z.enum(VARIANT_FILTERS).optional(),
   entityGroups: z.array(z.enum(ENTITY_GROUPS)).min(1).max(ENTITY_GROUPS.length).optional(),
+  /** Wave U7 (D-240): the namespace of the identifier (`minecraft`, a mod's). */
+  namespaces: z.array(GameNamespaceSchema).min(1).max(256).optional(),
+  /** Wave U7 (D-240): the kind of the winning source (EXPLORER_SOURCE_KINDS). */
+  sourceKinds: z.array(z.enum(EXPLORER_SOURCE_KINDS)).min(1).max(EXPLORER_SOURCE_KINDS.length).optional(),
+  /** Wave U7 (D-240): the winning source itself (`minecraft`, `pack-…`, `mod-…`): the Pack filter. */
+  sources: z.array(AssetSourceIdSchema).min(1).max(256).optional(),
+  /**
+   * Wave U7 (D-240): a mod, by the SHA-256 of its jar: the elements of the namespaces it owns (D-226)
+   * and those its files win.
+   */
+  mods: z.array(Sha256Schema).min(1).max(256).optional(),
+  /** Wave U7 (D-240): the version the image was rendered with (`renderedWith`). */
+  renderedWith: z.array(MinecraftVersionSchema).min(1).max(64).optional(),
 })
 export type ExplorerFilters = z.infer<typeof ExplorerFiltersSchema>
 
@@ -124,6 +149,13 @@ export const ExplorerFacetsSchema = z.object({
   variants: z.object({ with: count, without: count }),
   /** Dates of addition known (history.json), earliest and latest; null when none is known. */
   addedDates: z.object({ first: IsoDateSchema, last: IsoDateSchema }).nullable(),
+  /** Wave U7 (D-240): the filters of the same names, values as the filters take them. */
+  namespaces: FacetSchema,
+  sourceKinds: FacetSchema,
+  sources: FacetSchema,
+  /** Value: the SHA-256 of the mod's jar. */
+  mods: FacetSchema,
+  renderedWith: FacetSchema,
 })
 export type ExplorerFacets = z.infer<typeof ExplorerFacetsSchema>
 
@@ -157,6 +189,12 @@ export const ExplorerSearchSchema = z.object({
   corrected: z.array(z.object({ typed: nonEmpty, matched: nonEmpty })),
   /** Time of the search in the engine, for the measures of the explorer. */
   tookMs: z.number().min(0),
+  /**
+   * Wave U7 (D-240): what the Source and Pack filters name: the index's sources (empty for an index 1.0,
+   * the game alone), and the mods the Mod filter offers (the profile's and the index's mod sources).
+   */
+  sources: z.array(AssetSourceSchema),
+  mods: z.array(z.object({ sha256: Sha256Schema, name: nonEmpty })),
 })
 export type ExplorerSearch = z.infer<typeof ExplorerSearchSchema>
 
@@ -168,6 +206,31 @@ const CollectionBriefSchema = z.object({
   revision: count,
   frozen: z.boolean(),
 })
+
+/**
+ * Wave U7 (D-237): the provenance of an element's image, from wave U6's records (D-211, D-226):
+ * - `namespace`: of its identifier;
+ * - `sourceKind` and `source`: the winning source among the files its image depends on (`source` null
+ *   for `code`, and for `game` in an index 1.0, which lists no source);
+ * - `mod`: the mod that owns the namespace (D-226), null for `minecraft` and an unowned namespace;
+ * - `pack`: the resource pack whose file wins, null unless `sourceKind` is `resource-pack`;
+ * - `origin` and `originReason`: the class of D-226 and the reason the resource graph or the report
+ *   gives, from the last integrated generation; null when that generation left no report to read;
+ * - `imageDate`: the end of the integration that brought the current image (`updatedIn`, else
+ *   `addedIn`, history.json); null when unknown.
+ */
+export const ExplorerProvenanceSchema = z.object({
+  namespace: GameNamespaceSchema,
+  /** null: a source kind of a later format; `source.kind` names it. */
+  sourceKind: z.enum(EXPLORER_SOURCE_KINDS).nullable(),
+  source: AssetSourceSchema.nullable(),
+  mod: z.object({ sha256: Sha256Schema, name: nonEmpty, modId: nonEmpty.nullable() }).nullable(),
+  pack: z.object({ sha256: Sha256Schema, name: nonEmpty }).nullable(),
+  origin: z.enum(ELEMENT_ORIGINS).nullable(),
+  originReason: nonEmpty.nullable(),
+  imageDate: IsoDateSchema.nullable(),
+})
+export type ExplorerProvenance = z.infer<typeof ExplorerProvenanceSchema>
 
 /** The inspector's card of one element. */
 export const ExplorerAssetSchema = z.object({
@@ -189,6 +252,8 @@ export const ExplorerAssetSchema = z.object({
   variants: z.array(ExplorerItemSchema),
   /** Why "regenerate this element" is not offered (frozen, staged, unsupported…); null when it is. */
   regenerateUnavailable: nonEmpty.nullable(),
+  /** Wave U7 (D-237): where the image comes from (ExplorerProvenanceSchema). */
+  provenance: ExplorerProvenanceSchema,
 })
 export type ExplorerAsset = z.infer<typeof ExplorerAssetSchema>
 

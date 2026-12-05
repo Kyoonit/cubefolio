@@ -165,3 +165,88 @@ test('updates: no focus outline in the Updates section after click and Tab', asy
   await expect.poll(() => sectionTop(page), { timeout: 3000 }).toBeLessThan(200)
   expectNoViolations('updates-focus', 'updates, focus', await focusViolations(page))
 })
+
+// ---- wave U7 (D-235): the shared render cache in Settings › Cache, and its use in an update review
+
+for (const text of ['100', '150'] as const) {
+  for (const width of WIDTHS) {
+    test(`render cache: Settings › Cache and a preview that used it at ${String(width)} px, text ${text} %`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page, `scenario=populated&text=${text}&step=120`)
+      const violations: Violation[] = []
+      const check = async (state: string): Promise<void> => {
+        await page.waitForTimeout(250)
+        for (const v of await page.evaluate(collectLayout))
+          violations.push({ ...v, selector: `[${state}] ${v.selector}` })
+      }
+
+      await page.locator('nav.mas-rail button', { hasText: 'Settings' }).click()
+      const cache = page.locator('#settings-cache')
+      await expect(cache.getByText('Rendering contexts')).toBeVisible()
+      await expect(cache.getByText('Contexts refused after a check')).toBeVisible()
+      await cache.scrollIntoViewIfNeeded()
+      await check('settings, render cache')
+      await cache.getByRole('checkbox', { name: 'Shared render cache' }).check()
+      await cache.getByRole('button', { name: 'Clean the selection' }).click()
+      await expect(page.locator('dialog[open]')).toContainText('rendered by the game again')
+      await check('settings, cleaning the render cache confirmed')
+      await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click()
+
+      // A preview of the current collection takes part of its images from the cache.
+      await page.locator('nav.mas-rail button', { hasText: 'Updates' }).click()
+      await page.getByRole('button', { name: 'Vanilla (current)' }).first().click()
+      await page.getByRole('button', { name: 'Preview Minecraft 26.3' }).first().click()
+      await page.locator('dialog[open]').getByRole('button', { name: 'Preview Minecraft 26.3' }).click()
+      const used = page.getByTestId('plan-cache-use')
+      await expect(used).toContainText('taken from the shared render cache', { timeout: 30_000 })
+      await expect(used).toContainText('checked again by the game')
+      // The elements taken from the cache carry their badge (M-5 of the U7 review).
+      await expect(page.getByText('From the render cache').first()).toBeVisible()
+      await check('update review, cache use')
+
+      violations.push(...missingKeys(await missing(page)))
+      expectNoViolations(
+        `render-cache-${String(width)}-${text}`,
+        `render cache, window ${String(width)} px, text ${text} %`,
+        violations,
+      )
+    })
+  }
+}
+
+// A check of the served images that found other bytes: the warning of the review (M-5 of the U7 review).
+for (const text of ['100', '150'] as const) {
+  for (const width of WIDTHS) {
+    test(`render cache: a check that found other bytes at ${String(width)} px, text ${text} %`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page, `scenario=populated&cache=mismatch&text=${text}&step=120`)
+      const violations: Violation[] = []
+      await page.locator('nav.mas-rail button', { hasText: 'Updates' }).click()
+      await page.getByRole('button', { name: 'Vanilla (current)' }).first().click()
+      await page.getByRole('button', { name: 'Preview Minecraft 26.3' }).first().click()
+      await page.locator('dialog[open]').getByRole('button', { name: 'Preview Minecraft 26.3' }).click()
+      const warning = page.getByText('The shared render cache was not used')
+      await expect(warning).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByText('came out different')).toBeVisible()
+      await expect(page.getByText('From the render cache')).toHaveCount(0)
+      await page.waitForTimeout(250)
+      violations.push(...(await page.evaluate(collectLayout)), ...missingKeys(await missing(page)))
+      expectNoViolations(
+        `render-cache-mismatch-${String(width)}-${text}`,
+        `render cache mismatch, window ${String(width)} px, text ${text} %`,
+        violations,
+      )
+    })
+  }
+}
+
+test('render cache: refused while an operation renders with it', async ({ page }) => {
+  await openApp(page, 'scenario=generating')
+  await page.locator('nav.mas-rail button', { hasText: 'Settings' }).click()
+  const cache = page.locator('#settings-cache')
+  await expect(cache.getByText('An operation renders with this cache', { exact: false })).toBeVisible()
+  await expect(cache.getByRole('checkbox', { name: 'Shared render cache' })).toBeDisabled()
+  expectNoViolations('render-cache-focus', 'Settings › Cache, focus', await focusViolations(page))
+})

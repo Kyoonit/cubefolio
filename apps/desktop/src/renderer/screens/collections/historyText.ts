@@ -175,6 +175,24 @@ export function historyText(entry: HistoryEntry): HistoryText {
   return { kind: 'engine', message: entry.summary }
 }
 
+type EnvironmentChanges = readonly {
+  readonly at: string
+  readonly revision: number
+  readonly changes: readonly HistoryEntry[]
+}[]
+
+/**
+ * Wave U7 (D-239): the `environment` lines written since the previous rendering line, shown under a
+ * rendering line (`generation`, `preview`, `regeneration`) of the history; empty for any other line and
+ * for a rendering line after which nothing changed. The engine names the rendering line by its date and
+ * revision.
+ */
+export function environmentChangesFor(changes: EnvironmentChanges, entry: HistoryEntry): readonly HistoryEntry[] {
+  const code = entry.summaryCode ?? entry.operation
+  if (code !== 'generation' && code !== 'preview' && code !== 'regeneration') return []
+  return changes.find((item) => item.at === entry.at && item.revision === entry.revision)?.changes ?? []
+}
+
 /** A line of history as one sentence: its head, then its parts as a list of the language ("a, b, c"; "a, b et c"). */
 export function historySentence(t: TFunction, language: string, text: Extract<HistoryText, { kind: 'lines' }>): string {
   const head = lineText(t, text.head)

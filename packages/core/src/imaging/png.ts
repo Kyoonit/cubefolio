@@ -39,8 +39,11 @@ interface Header {
   readonly width: number
   readonly height: number
   readonly colorType: number
-  /** Bytes per pixel of the decoded scanlines (bit depth 8). */
+  /** Samples per pixel: 1 (greyscale, palette), 2 (greyscale with alpha), 3 (RGB) or 4 (RGBA). */
   readonly channels: number
+  readonly bitDepth: number
+  /** 0: none; 1: Adam7 (read by decodePngAnyDepth only). */
+  readonly interlace: number
 }
 
 /** Throws a RangeError unless image is a consistent RgbaImage. */
@@ -62,6 +65,23 @@ export function assertRgbaImage(image: RgbaImage): void {
  * defect throw a PngError that says what is wrong.
  */
 export function decodePng(bytes: Uint8Array): RgbaImage {
+  return decode(bytes, false)
+}
+
+/**
+ * Decodes any PNG file the specification allows into RGBA 8 bits, for the comparator of two versions
+ * (D-236) only: every bit depth (1, 2, 4, 8, 16) of every colour type, and Adam7 interlacing. Greyscale
+ * samples below 8 bits are scaled to 0–255 (× 255 / (2^depth − 1), as the PNG specification says),
+ * 16-bit samples keep their high byte, palette indices of any depth look up the palette (tRNS alpha
+ * included), and a greyscale or RGB tRNS sample is matched at the file's own depth. The structural
+ * checks are those of decodePng. decodePng itself is unchanged: the library checks, quality checks and
+ * comparisons keep refusing what they refused.
+ */
+export function decodePngAnyDepth(bytes: Uint8Array): RgbaImage {
+  return decode(bytes, true)
+}
+
+function decode(bytes: Uint8Array, anyDepth: boolean): RgbaImage {
   if (bytes.length < SIGNATURE.length || SIGNATURE.some((value, i) => bytes[i] !== value)) {
     throw new PngError('Not a PNG file: the PNG signature is missing.')
   }
@@ -95,7 +115,7 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
     switch (type) {
       case 'IHDR':
         if (header !== null) throw new PngError('More than one IHDR chunk.')
-        header = readHeader(data)
+        header = readHeader(data, anyDepth)
         break
       case 'PLTE':
         palette = readPalette(data, header!, palette, transparency, idat.length > 0)
@@ -125,6 +145,7 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
     throw new PngError('A palette image without a PLTE chunk.')
   }
 
+  if (anyDepth) return decodeAnyDepth(idat, header, palette, transparency)
   const { width, height, channels } = header
   const stride = width * channels
   const expected = height * (stride + 1)
@@ -148,6 +169,147 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
   return { width, height, data: toRgba(raw, header, palette, transparency) }
 }
 
+/** Adam7 passes: first column, first row, column step, row step. */
+const ADAM7: readonly (readonly [number, number, number, number])[] = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+]
+
+interface Pass {
+  readonly x0: number
+  readonly y0: number
+  readonly dx: number
+  readonly dy: number
+  /** Pixels per row and rows of the reduced image; both above 0 (empty passes are left out). */
+  readonly width: number
+  readonly height: number
+  /** Bytes per scanline, filter byte excluded. */
+  readonly stride: number
+}
+
+/** The image data of decodePngAnyDepth: any bit depth, interlaced or not, to RGBA 8 bits. */
+function decodeAnyDepth(
+  idat: readonly Uint8Array[],
+  header: Header,
+  palette: Uint8Array | null,
+  transparency: Uint8Array | null,
+): RgbaImage {
+  const { width, height, channels, bitDepth } = header
+  const bitsPerPixel = channels * bitDepth
+  const bpp = Math.max(1, bitsPerPixel >> 3)
+  const passes: Pass[] = []
+  for (const [x0, y0, dx, dy] of header.interlace === 1 ? ADAM7 : [[0, 0, 1, 1] as const]) {
+    const passWidth = Math.ceil((width - x0) / dx)
+    const passHeight = Math.ceil((height - y0) / dy)
+    if (passWidth <= 0 || passHeight <= 0) continue
+    const stride = Math.ceil((passWidth * bitsPerPixel) / 8)
+    passes.push({ x0, y0, dx, dy, width: passWidth, height: passHeight, stride })
+  }
+  const expected = passes.reduce((sum, pass) => sum + pass.height * (pass.stride + 1), 0)
+  const compressed = idat.length === 1 ? idat[0]! : Buffer.concat(idat)
+  let raw: Uint8Array
+  try {
+    raw = inflateSync(compressed, { maxOutputLength: expected })
+  } catch (error) {
+    const code = (error as { code?: unknown }).code
+    if (code === 'ERR_BUFFER_TOO_LARGE') {
+      throw new PngError(`The image data is longer than the ${expected} bytes of a ${width}×${height} image.`, {
+        cause: error,
+      })
+    }
+    throw new PngError(`The image data cannot be decompressed: ${(error as Error).message}`, { cause: error })
+  }
+  if (raw.length !== expected) {
+    throw new PngError(`The image data has ${raw.length} bytes, a ${width}×${height} image needs ${expected}.`)
+  }
+
+  const read = sampleReader(raw, bitDepth)
+  const toByte = bitDepth === 16 ? (v: number) => v >> 8 : bitDepth === 8 ? (v: number) => v : null
+  const scale = 255 / ((1 << bitDepth) - 1) // greyscale below 8 bits: 1 → 255, 2 → 85, 4 → 17
+  const to8 = toByte ?? ((v: number) => v * scale)
+  const key = transparency === null || header.colorType === COLOR_PALETTE ? null : sampleValues(transparency)
+  const entries = palette === null ? 0 : palette.length / 3
+  const out = new Uint8Array(width * height * 4)
+  let start = 0
+  for (const pass of passes) {
+    unfilter(raw, pass.height, pass.stride, bpp, start)
+    for (let py = 0; py < pass.height; py++) {
+      const row = start + py * (pass.stride + 1) + 1
+      const y = pass.y0 + py * pass.dy
+      for (let px = 0; px < pass.width; px++) {
+        const x = pass.x0 + px * pass.dx
+        const o = (y * width + x) * 4
+        const s = px * channels // index of the pixel's first sample in the row
+        switch (header.colorType) {
+          case COLOR_PALETTE: {
+            const k = read(row, s)
+            if (k >= entries)
+              throw new PngError(`Palette index ${k} out of range (${entries} entries) at (${x}, ${y}).`)
+            out[o] = palette![k * 3]!
+            out[o + 1] = palette![k * 3 + 1]!
+            out[o + 2] = palette![k * 3 + 2]!
+            out[o + 3] = transparency !== null && k < transparency.length ? transparency[k]! : 255
+            break
+          }
+          case COLOR_GRAY: {
+            const v = read(row, s)
+            out[o] = out[o + 1] = out[o + 2] = to8(v)
+            out[o + 3] = key !== null && v === key[0] ? 0 : 255
+            break
+          }
+          case COLOR_GRAY_ALPHA: {
+            out[o] = out[o + 1] = out[o + 2] = to8(read(row, s))
+            out[o + 3] = to8(read(row, s + 1))
+            break
+          }
+          case COLOR_RGB: {
+            const r = read(row, s)
+            const g = read(row, s + 1)
+            const b = read(row, s + 2)
+            out[o] = to8(r)
+            out[o + 1] = to8(g)
+            out[o + 2] = to8(b)
+            out[o + 3] = key !== null && r === key[0] && g === key[1] && b === key[2] ? 0 : 255
+            break
+          }
+          default: {
+            out[o] = to8(read(row, s))
+            out[o + 1] = to8(read(row, s + 1))
+            out[o + 2] = to8(read(row, s + 2))
+            out[o + 3] = to8(read(row, s + 3))
+          }
+        }
+      }
+    }
+    start += pass.height * (pass.stride + 1)
+  }
+  return { width, height, data: out }
+}
+
+/** Reads sample number `index` of the scanline starting at `row`, at its own depth (unscaled). */
+function sampleReader(raw: Uint8Array, bitDepth: number): (row: number, index: number) => number {
+  if (bitDepth === 8) return (row, index) => raw[row + index]!
+  if (bitDepth === 16) return (row, index) => (raw[row + index * 2]! << 8) | raw[row + index * 2 + 1]!
+  const mask = (1 << bitDepth) - 1
+  return (row, index) => {
+    const bit = index * bitDepth
+    // Samples below 8 bits are packed from the most significant bit of each byte.
+    return (raw[row + (bit >> 3)]! >> (8 - bitDepth - (bit & 7))) & mask
+  }
+}
+
+/** The 16-bit sample values of a greyscale or RGB tRNS chunk, compared at the file's own depth. */
+function sampleValues(transparency: Uint8Array): number[] {
+  const values: number[] = []
+  for (let i = 0; i < transparency.length; i += 2) values.push((transparency[i]! << 8) | transparency[i + 1]!)
+  return values
+}
+
 function chunkType(bytes: Uint8Array, at: number): string {
   let type = ''
   for (let i = at; i < at + 4; i++) {
@@ -160,7 +322,7 @@ function chunkType(bytes: Uint8Array, at: number): string {
   return type
 }
 
-function readHeader(data: Uint8Array): Header {
+function readHeader(data: Uint8Array, anyDepth: boolean): Header {
   if (data.length !== 13) throw new PngError(`The IHDR chunk has ${data.length} bytes instead of 13.`)
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const width = view.getUint32(0)
@@ -182,13 +344,13 @@ function readHeader(data: Uint8Array): Header {
   if (!allowed.includes(bitDepth)) throw new PngError(`Invalid bit depth ${bitDepth} for colour type ${colorType}.`)
   if (compression !== 0) throw new PngError(`Unknown compression method ${compression}.`)
   if (filter !== 0) throw new PngError(`Unknown filter method ${filter}.`)
-  if (interlace === 1) throw new PngError('Interlaced (Adam7) PNG files are not supported.')
-  if (interlace !== 0) throw new PngError(`Unknown interlace method ${interlace}.`)
-  if (bitDepth !== 8) {
+  if (interlace === 1 && !anyDepth) throw new PngError('Interlaced (Adam7) PNG files are not supported.')
+  if (interlace !== 0 && interlace !== 1) throw new PngError(`Unknown interlace method ${interlace}.`)
+  if (bitDepth !== 8 && !anyDepth) {
     throw new PngError(`Bit depth ${bitDepth} is not supported: only 8 bits per channel are read.`)
   }
   const channels = colorType === COLOR_RGBA ? 4 : colorType === COLOR_RGB ? 3 : colorType === COLOR_GRAY_ALPHA ? 2 : 1
-  return { width, height, colorType, channels }
+  return { width, height, colorType, channels, bitDepth, interlace }
 }
 
 function readPalette(
@@ -237,10 +399,13 @@ function readTransparency(
   }
 }
 
-/** Reverses the scanline filters in place; raw holds height × (1 filter byte + stride). */
-function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number): void {
+/**
+ * Reverses the scanline filters in place; raw holds, from `start`, height × (1 filter byte + stride).
+ * bpp is the number of bytes of one complete pixel, at least 1.
+ */
+function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number, start = 0): void {
   for (let y = 0; y < height; y++) {
-    const row = y * (stride + 1) + 1
+    const row = start + y * (stride + 1) + 1
     const up = row - stride - 1 // start of the previous scanline, valid when y > 0
     const filter = raw[row - 1]!
     switch (filter) {

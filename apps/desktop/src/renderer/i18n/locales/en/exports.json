@@ -121,7 +121,8 @@
     "not-enough-space": "The disk of the destination does not have enough free space.",
     "source-changed": "The collection changed while it was exported. Export again.",
     "write-failed": "A file could not be written (disk full, file locked).",
-    "cancelled": "The export was cancelled before its end."
+    "cancelled": "The export was cancelled before its end.",
+    "environment-changed": "The resource packs or mods changed after the last generation: generate or update the collection again before exporting."
   },
   "confirm": {
     "title": "Replace the previous export?",

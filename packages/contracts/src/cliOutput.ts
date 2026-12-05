@@ -15,6 +15,7 @@ import {
 } from './agentProtocol.ts'
 import { AgentFamilySchema } from './agentsManifest.ts'
 import { AssetChangeSummarySchema } from './assetChanges.ts'
+import { RenderCacheSummarySchema } from './renderCache.ts'
 import { RenderRequestSchema, RenderSettingsSchema } from './renderSettings.ts'
 import { FAILURE_SOURCES, QUALITY_CHECKS, SESSION_STATUSES, SessionManifestSchema } from './sessionManifest.ts'
 import { VersionSupportSchema } from './versionSupport.ts'
@@ -152,8 +153,11 @@ export const SessionSmokeSchema = z
   .meta({ title: 'mas session smoke', description: 'Output of `mas session smoke --version <v> --json`.' })
 export type SessionSmoke = z.infer<typeof SessionSmokeSchema>
 
-/** Parts of the data folder that `mas cache` measures and may clean. */
-export const CACHE_PARTS = ['store', 'runtimes', 'instances', 'sessions', 'catalog'] as const
+/**
+ * Parts of the data folder that `mas cache` measures and may clean. `renders` (wave U7, D-235): the
+ * render cache shared across collections, `<data>/render-cache/`; cleaning it never touches a library.
+ */
+export const CACHE_PARTS = ['store', 'runtimes', 'instances', 'sessions', 'catalog', 'renders'] as const
 
 export const CacheStatusSchema = z
   .object({
@@ -161,6 +165,8 @@ export const CacheStatusSchema = z
     dataDir: nonEmpty,
     parts: z.array(z.object({ part: z.enum(CACHE_PARTS), path: nonEmpty, bytes: count, files: count })),
     totalBytes: count,
+    /** The shared render cache (D-235): contexts, entries and images; locked while a preview uses it. */
+    renders: RenderCacheSummarySchema.extend({ locked: z.boolean() }),
   })
   .meta({ title: 'mas cache status', description: 'Output of `mas cache status --json`.' })
 export type CacheStatus = z.infer<typeof CacheStatusSchema>

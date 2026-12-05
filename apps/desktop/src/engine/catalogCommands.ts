@@ -121,6 +121,9 @@ export const catalogCommands = {
       versions: report.versions.map((version) => ({ ...version })),
       runtimes: report.runtimes.map((runtime) => ({ ...runtime })),
       instances: report.instances.map((instance) => ({ ...instance })),
+      // Wave U7 (D-235): the render cache shared across collections; cleaning `renders` is refused
+      // (LockHeldError, minecraft/cache.ts) while a preview holds it.
+      renders: { ...report.renders },
     }
   },
 

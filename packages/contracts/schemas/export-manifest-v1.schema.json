@@ -515,6 +515,70 @@
         "catalogue",
         "schemas"
       ]
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "modLoader": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "fabric",
+                "neoforge"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resourcePacks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "sha256",
+              "name"
+            ]
+          }
+        },
+        "mods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "sha256",
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "modLoader",
+        "resourcePacks",
+        "mods"
+      ]
     }
   },
   "required": [

@@ -100,13 +100,16 @@ export function versionsCovered(choice: CacheChoice): boolean {
   return choice.parts.includes('store')
 }
 
-/** Drops what the cache no longer holds (after a cleaning or a new reading). */
+/**
+ * Drops what the cache no longer holds (after a cleaning or a new reading), and the render cache once
+ * it is read locked: it cannot be cleaned meanwhile, and it must not block the cleaning of the rest.
+ */
 export function keepExisting(choice: CacheChoice, detail: CacheDetail): CacheChoice {
   const ids = new Set(detail.versions.map((version) => version.id))
   const parts = new Set(detail.status.parts.map((part) => part.part))
   return {
     versions: choice.versions.filter((id) => ids.has(id)),
-    parts: choice.parts.filter((part) => parts.has(part)),
+    parts: choice.parts.filter((part) => parts.has(part) && !(part === 'renders' && rendersLocked(detail))),
   }
 }
 
@@ -133,7 +136,32 @@ export function selectedBytes(detail: CacheDetail, choice: CacheChoice): number 
   return parts + versions
 }
 
+/**
+ * The words of the cleaning confirmation (finding R-4 of wave U7): what is downloaded comes back by a
+ * download, the shared render cache by the game rendering again; a choice of both says both.
+ */
+export function cleanConfirmDescription(
+  choice: CacheChoice,
+): 'description' | 'descriptionRendered' | 'descriptionBoth' {
+  const rendered = choice.parts.includes('renders')
+  const downloaded = choice.versions.length > 0 || choice.parts.some((part) => part !== 'renders')
+  return rendered ? (downloaded ? 'descriptionBoth' : 'descriptionRendered') : 'description'
+}
+
 /** A game session holds an instance: the engine refuses any cleaning until it ends. */
 export function cleaningBlocked(detail: CacheDetail): boolean {
   return detail.instances.some((instance) => instance.locked)
+}
+
+/**
+ * Wave U7 (D-235): an operation renders with the shared render cache (it reads or fills it); its part
+ * cannot be chosen meanwhile, and the engine refuses a cleaning that includes it.
+ */
+export function rendersLocked(detail: CacheDetail): boolean {
+  return detail.renders.locked
+}
+
+/** The selection includes the render cache while it is locked: the cleaning is not offered. */
+export function selectionLocked(detail: CacheDetail, choice: CacheChoice): boolean {
+  return choice.parts.includes('renders') && rendersLocked(detail)
 }

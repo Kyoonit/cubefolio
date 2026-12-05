@@ -284,6 +284,16 @@ export function createSimulatedExports(ctx: ExportsContext): SimulatedExports {
       const missing = records.filter((record) => collection.missing.has(record.key)).map((record) => record.key)
       if (missing.length > 0)
         problems.push(problem('missing-images', 'images are missing: verify the library', missing))
+      // Wave U7 (D-238): an environment line after the last integration: export.json would lie.
+      const lastIntegration = collection.history.findLastIndex((entry) => entry.operation === 'integration')
+      if (collection.history.some((entry, at) => at > lastIntegration && entry.operation === 'environment')) {
+        problems.push(
+          problem(
+            'environment-changed',
+            'the resource packs or mods changed after the last generation; render the collection again (update or regeneration) before exporting',
+          ),
+        )
+      }
     }
     const target = destinationState(destination, zip)
     if (target.problem !== null) problems.push(target.problem)

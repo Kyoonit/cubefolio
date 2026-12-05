@@ -2,7 +2,16 @@
 // with (the engine's rule), the results already kept when it starts (one of each class), and what a
 // check of the simulation finds. Synthetic data only: no game file is downloaded or read, and the
 // counts mean nothing.
-import { type AssetChangeSummary, type AssetCounts } from '@mas/contracts'
+import {
+  IMAGE_ALPHA_KINDS,
+  type AssetChangeSummary,
+  type AssetCounts,
+  type AssetGroup,
+  type FileImageChange,
+  type ImageFacts,
+  type VersionsDiff,
+  type VersionsDiffFile,
+} from '@mas/contracts'
 import { fakeSha256, fnv } from './simulatedCatalog.ts'
 import { CATALOG, previousInCatalog } from './simulatedWorld.ts'
 
@@ -113,4 +122,116 @@ export function keptAssetChanges(): Map<string, AssetChangeSummary> {
 export function compareAssets(version: string, against: string, comparedAt: string): AssetChangeSummary {
   const found = [UNCHANGED, NEW, MODIFIED, ADAPTATION][fnv(`${version} ${against}`) % 4] ?? UNCHANGED
   return summary(version, against, found, comparedAt)
+}
+
+// ---- the comparator of any two versions (wave U7, D-236)
+
+/**
+ * What the comparator finds between two versions: modified assets for most pairs, and for some pairs
+ * new assets only, a need for adaptation, or nothing at all. Always the same for a pair.
+ */
+export function compareAnyAssets(newer: string, older: string, comparedAt: string): AssetChangeSummary {
+  const found = [UNCHANGED, NEW, ADAPTATION, MODIFIED, MODIFIED, MODIFIED][fnv(`${older} → ${newer}`) % 6] ?? MODIFIED
+  return summary(newer, older, found, comparedAt)
+}
+
+const NAMES = [
+  'oak_planks',
+  'copper_bulb',
+  'weathered_cut_copper_stairs',
+  'pale_oak_hanging_sign',
+  'amber_lantern',
+  'glimmer_shard',
+  'red_stained_glass_pane',
+  'creaking_heart',
+  'trial_spawner_top_ejecting_reward',
+  'resin_brick_wall',
+  'firefly_bush',
+  'cactus_flower',
+  'chiseled_tuff_bricks',
+  'sculk_sensor_tendril_active',
+  'bundle_open_back',
+  'wind_charge',
+] as const
+
+const FOLDERS: Readonly<Record<AssetGroup, { readonly folder: string; readonly extension: string }>> = {
+  textures: { folder: 'textures/block', extension: 'png' },
+  models: { folder: 'models/block', extension: 'json' },
+  blockstates: { folder: 'blockstates', extension: 'json' },
+  items: { folder: 'items', extension: 'json' },
+  shaders: { folder: 'shaders/core', extension: 'fsh' },
+  atlases: { folder: 'atlases', extension: 'json' },
+  equipment: { folder: 'equipment', extension: 'json' },
+  particles: { folder: 'particles', extension: 'json' },
+  other: { folder: 'misc', extension: 'png' },
+}
+
+/** One of the eight texture sizes the simulation uses, and the alpha kinds in turn. */
+const facts = (seed: number): ImageFacts => ({
+  width: [16, 16, 16, 32, 16, 64, 16, 48][seed % 8] ?? 16,
+  height: [16, 16, 16, 32, 32, 64, 16, 16][seed % 8] ?? 16,
+  alpha: IMAGE_ALPHA_KINDS[seed % 3] ?? 'opaque',
+})
+
+/** A modified texture: most keep their size and transparency, every 7th is resized, every 5th changes its alpha. */
+function modifiedImage(index: number): FileImageChange {
+  // amber_lantern.png: the first modified texture of the list, so the first page shows it.
+  if (index === 4) {
+    return {
+      before: facts(index),
+      after: null,
+      dimensions: null,
+      transparency: null,
+      problem: 'the PNG could not be decoded: its IDAT data ends before the last row',
+    }
+  }
+  const before = facts(index)
+  const resized = index % 7 === 1
+  const realpha = index % 5 === 2
+  const after: ImageFacts = {
+    width: resized ? before.width * 2 : before.width,
+    height: resized ? before.height * 2 : before.height,
+    alpha: realpha ? (IMAGE_ALPHA_KINDS[(index + 1) % 3] ?? 'opaque') : before.alpha,
+  }
+  return {
+    before,
+    after,
+    dimensions: resized ? 'changed' : 'same',
+    transparency: realpha ? 'changed' : 'same',
+    problem: null,
+  }
+}
+
+function imageOf(change: VersionsDiffFile['change'], index: number): FileImageChange {
+  switch (change) {
+    case 'added':
+      return { before: null, after: facts(index), dimensions: null, transparency: null, problem: null }
+    case 'removed':
+      return { before: facts(index), after: null, dimensions: null, transparency: null, problem: null }
+    case 'modified':
+      return modifiedImage(index)
+  }
+}
+
+/**
+ * `versions.compare` (D-236): the summary of the pair and one file per visual change, PNG files with
+ * the facts of each side. Synthetic paths and facts; their counts add up to the summary's.
+ */
+export function versionsDiffOf(older: string, newer: string, comparedAt: string): VersionsDiff {
+  const found = compareAnyAssets(newer, older, comparedAt)
+  const files: VersionsDiffFile[] = []
+  for (const group of found.groups) {
+    const { folder, extension } = FOLDERS[group.group]
+    const changes = (['added', 'modified', 'removed'] as const).flatMap((change) =>
+      Array.from({ length: group[change] }, (_, index) => ({ change, index })),
+    )
+    for (const { change, index } of changes) {
+      const name = `${NAMES[index % NAMES.length] ?? 'stone'}${index < NAMES.length ? '' : `_${String(Math.floor(index / NAMES.length))}`}`
+      const prefix = change === 'added' ? 'new_' : change === 'removed' ? 'retired_' : ''
+      const path = `assets/minecraft/${folder}/${prefix}${name}.${extension}`
+      files.push(extension === 'png' ? { path, change, image: imageOf(change, index) } : { path, change })
+    }
+  }
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  return { schema: 1, summary: found, files }
 }

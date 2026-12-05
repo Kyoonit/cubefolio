@@ -11,6 +11,7 @@ import {
   type ExplorerFacets,
   type ExplorerFilters,
   type ExplorerItem,
+  type ExplorerProvenance,
   type ExplorerSearch,
   type OperationSnapshot,
 } from '@mas/contracts/ipc'
@@ -136,7 +137,36 @@ export function filtersLeavingGallery(filters: ExplorerFilters): ExplorerFilters
 // Filters: chips and choices
 
 /** Filters whose values the window translates (the others are versions, dates or the game's words). */
-const TRANSLATED_FILTERS = new Set(['types', 'renders', 'categories', 'statuses', 'lastUpdate', 'entityGroups'])
+const TRANSLATED_FILTERS = new Set([
+  'types',
+  'renders',
+  'categories',
+  'statuses',
+  'lastUpdate',
+  'entityGroups',
+  'sourceKinds',
+])
+
+/**
+ * Wave U7 (D-240): the names of the values the Pack and Mod filters take (a source id, the SHA-256 of a
+ * mod's jar), from the latest answer of the engine (`ExplorerSearch.sources`, `.mods`).
+ */
+export interface FilterNames {
+  readonly sources: ReadonlyMap<string, string>
+  readonly mods: ReadonlyMap<string, string>
+}
+
+export const NO_FILTER_NAMES: FilterNames = { sources: new Map(), mods: new Map() }
+
+export function filterNamesOf(
+  sources: readonly { readonly id: string; readonly name: string }[],
+  mods: readonly { readonly sha256: string; readonly name: string }[],
+): FilterNames {
+  return {
+    sources: new Map(sources.map((source) => [source.id, source.name])),
+    mods: new Map(mods.map((mod) => [mod.sha256, mod.name])),
+  }
+}
 
 export function chipId(chip: FilterChip): string {
   return `${chip.name}=${chip.value}`
@@ -153,9 +183,17 @@ export function chipOfId(id: string): FilterChip | null {
 }
 
 /** The value of a filter as the user reads it. */
-export function filterValueText(t: TFunction, language: string, name: keyof ExplorerFilters, value: string): string {
+export function filterValueText(
+  t: TFunction,
+  language: string,
+  name: keyof ExplorerFilters,
+  value: string,
+  names: FilterNames = NO_FILTER_NAMES,
+): string {
   if (TRANSLATED_FILTERS.has(name) || name === 'variants') return t(`explorer:values.${name}.${value}`)
   if (name === 'addedFrom' || name === 'addedTo') return formatDate(language, value)
+  if (name === 'sources') return names.sources.get(value) ?? value
+  if (name === 'mods') return names.mods.get(value) ?? t('explorer:filters.unknownMod', { sha: value.slice(0, 12) })
   return value
 }
 
@@ -165,11 +203,16 @@ export interface ChipView {
   readonly value: string
 }
 
-export function chipViews(t: TFunction, language: string, chips: readonly FilterChip[]): ChipView[] {
+export function chipViews(
+  t: TFunction,
+  language: string,
+  chips: readonly FilterChip[],
+  names: FilterNames = NO_FILTER_NAMES,
+): ChipView[] {
   return chips.map((chip) => ({
     id: chipId(chip),
     label: t(`explorer:filters.names.${chip.name}`),
-    value: filterValueText(t, language, chip.name, chip.value),
+    value: filterValueText(t, language, chip.name, chip.value, names),
   }))
 }
 
@@ -184,7 +227,21 @@ export const CHOICE_FILTERS = [
   'statuses',
   'entityGroups',
 ] as const satisfies readonly ListFilterName[]
-export type ChoiceFilter = (typeof CHOICE_FILTERS)[number]
+
+/**
+ * Wave U7 (D-240): the filters of where an image comes from, after the others: Namespace, Source (its
+ * kind), Pack (a resource pack among the sources), Mod, Version rendered with. Each is offered only
+ * when it can narrow the collection (provenanceFilterOffered).
+ */
+export const PROVENANCE_FILTERS = [
+  'namespaces',
+  'sourceKinds',
+  'sources',
+  'mods',
+  'renderedWith',
+] as const satisfies readonly ListFilterName[]
+
+export type ChoiceFilter = (typeof CHOICE_FILTERS)[number] | (typeof PROVENANCE_FILTERS)[number]
 
 export interface FacetChoice {
   readonly value: string
@@ -194,16 +251,54 @@ export interface FacetChoice {
 /**
  * The values a filter can still take, with the number of elements of each (over the whole
  * collection, as the engine counts them): the values already chosen and those of no element are
- * left out.
+ * left out. The Pack filter takes the resource packs among the sources only (`packIds`).
  */
-export function facetChoices(facets: ExplorerFacets, name: ChoiceFilter, chosen: readonly string[]): FacetChoice[] {
-  return facets[name].filter((facet) => facet.count > 0 && !chosen.includes(facet.value))
+export function facetChoices(
+  facets: ExplorerFacets,
+  name: ChoiceFilter,
+  chosen: readonly string[],
+  packIds: ReadonlySet<string> | null = null,
+): FacetChoice[] {
+  return facets[name].filter(
+    (facet) =>
+      facet.count > 0 && !chosen.includes(facet.value) && (name !== 'sources' || packIds?.has(facet.value) === true),
+  )
+}
+
+/**
+ * Whether a provenance filter is offered: always while one of its values is chosen (its chips stay);
+ * else only when it can narrow the collection, that is when its values (packs only for Pack) are two
+ * or more, or one that not every element has. A collection of the game alone thus offers neither Pack
+ * nor Mod, and a single namespace offers no Namespace filter.
+ */
+export function provenanceFilterOffered(
+  facets: ExplorerFacets,
+  name: (typeof PROVENANCE_FILTERS)[number],
+  chosen: readonly string[],
+  packIds: ReadonlySet<string>,
+): boolean {
+  if (chosen.length > 0) return true
+  const values = facetChoices(facets, name, [], packIds)
+  if (values.length >= 2) return true
+  const only = values[0]
+  return only !== undefined && only.count < facets.total
+}
+
+/** The ids of the resource packs among the sources (the values of the Pack filter). */
+export function packIdsOf(sources: readonly { readonly id: string; readonly kind: string }[]): ReadonlySet<string> {
+  return new Set(sources.filter((source) => source.kind === 'resource-pack').map((source) => source.id))
 }
 
 /** "Block (1,234)". */
-export function choiceLabel(t: TFunction, language: string, name: ChoiceFilter, choice: FacetChoice): string {
+export function choiceLabel(
+  t: TFunction,
+  language: string,
+  name: ChoiceFilter,
+  choice: FacetChoice,
+  names: FilterNames = NO_FILTER_NAMES,
+): string {
   return t('explorer:filters.choice', {
-    value: filterValueText(t, language, name, choice.value),
+    value: filterValueText(t, language, name, choice.value, names),
     number: formatNumber(language, choice.count),
   })
 }
@@ -377,6 +472,69 @@ export function regenerateBlock(asset: ExplorerAsset, context: RegenerateContext
   if (context.staged) return 'staged'
   if (!context.licensed) return 'license'
   return asset.regenerateUnavailable === null ? null : 'other'
+}
+
+/** One line of the Provenance block of the sheet. */
+export interface ProvenanceRow {
+  readonly id: 'namespace' | 'source' | 'mod' | 'pack' | 'origin' | 'reason' | 'imageDate'
+  readonly label: string
+  readonly value: string
+  readonly mono?: boolean
+}
+
+/**
+ * Wave U7 (D-237): what the sheet says of where the image comes from: its namespace, its source (name
+ * and kind, or "drawn by code"), the mod that owns its namespace, the pack whose file wins, its class
+ * (D-226) and why, and the date of the image. The overriding pack and the reason only when known.
+ */
+export function provenanceRows(t: TFunction, language: string, provenance: ExplorerProvenance): ProvenanceRow[] {
+  // A kind of a later format (null) is said as read, under a generic label.
+  const kind =
+    provenance.sourceKind === null
+      ? t('explorer:sheet.provenance.unknownKind', { kind: provenance.source?.kind ?? '?' })
+      : t(`explorer:values.sourceKinds.${provenance.sourceKind}`)
+  const source =
+    provenance.sourceKind === 'code'
+      ? t('explorer:sheet.provenance.drawnByCode')
+      : provenance.source === null
+        ? kind
+        : t('explorer:sheet.provenance.sourceLine', { name: provenance.source.name, kind })
+  const mod =
+    provenance.mod !== null
+      ? provenance.mod.modId === null
+        ? provenance.mod.name
+        : t('explorer:sheet.provenance.modLine', { name: provenance.mod.name, id: provenance.mod.modId })
+      : provenance.namespace === 'minecraft'
+        ? t('explorer:sheet.provenance.gameNamespace')
+        : t('explorer:sheet.provenance.noMod')
+  const rows: ProvenanceRow[] = [
+    { id: 'namespace', label: t('explorer:sheet.provenance.namespace'), value: provenance.namespace, mono: true },
+    { id: 'source', label: t('explorer:sheet.provenance.source'), value: source },
+    { id: 'mod', label: t('explorer:sheet.provenance.mod'), value: mod },
+  ]
+  if (provenance.pack !== null) {
+    rows.push({ id: 'pack', label: t('explorer:sheet.provenance.pack'), value: provenance.pack.name })
+  }
+  rows.push({
+    id: 'origin',
+    label: t('explorer:sheet.provenance.origin'),
+    value:
+      provenance.origin === null
+        ? t('explorer:sheet.provenance.noOrigin')
+        : t('explorer:sheet.provenance.originLine', {
+            label: t(`explorer:origins.${provenance.origin}.label`),
+            description: t(`explorer:origins.${provenance.origin}.description`),
+          }),
+  })
+  if (provenance.originReason !== null) {
+    rows.push({ id: 'reason', label: t('explorer:sheet.provenance.reason'), value: provenance.originReason })
+  }
+  rows.push({
+    id: 'imageDate',
+    label: t('explorer:sheet.provenance.imageDate'),
+    value: provenance.imageDate === null ? t('explorer:sheet.unknown') : formatDate(language, provenance.imageDate),
+  })
+  return rows
 }
 
 /** An archived image (`ARCHIVE/26.1/inventory/x.png`) as an area and a path inside it. */

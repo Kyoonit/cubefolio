@@ -53,12 +53,12 @@ and warnings go to standard error.
 | `mas versions list [--snapshots]` | Versions of Mojang's catalog (released versions only, unless `--snapshots`), with the series (`26.4` for `26.4-snapshot-1`), the agent family, the support status and its reason (`supported`, `partial: inventory, blockstate`, `not-yet (no-agent)`, `not-yet (no-family)`, `error (agent-unusable)`, D-158) the version a comparison takes it with (`previous` in JSON, null when nothing is earlier) and the last comparison of its assets (`modified vs 26.4-snapshot-5`, D-159). Cached catalog: warning; an agent jar missing or modified: one warning. | `VersionsListSchema` |
 | `mas versions install <v> [--accept-license-ownership]` | Prepares the version (jar, libraries, resources, Java, mod loader, agent) in the studio's store, with progress by phase | `VersionInstallSchema` |
 | `mas versions status <v>` | State of the version (`complete`, `partial`, `absent`), agent, Java, instance folder. Checks the presence and size of files, not their hash. | `VersionStatusSchema` |
-| `mas versions diff <a> <b> [--files] [--accept-license-ownership]` | What changed in the assets from `a` (the older) to `b`: class (`unchanged`, `new`, `modified`, `adaptation`), counts by group, the signals that the agent may need work and, with `--files`, every file that can change an image. Downloads what the data folder lacks of the two version files, client jars and asset indexes (Mojang's hosts, SHA-1 checked). Keeps no result | `VersionsDiffSchema` |
+| `mas versions diff <a> <b> [--files] [--accept-license-ownership]` | What changed in the assets from `a` (the older) to `b`: class (`unchanged`, `new`, `modified`, `adaptation`), counts by group, the signals that the agent may need work and, with `--files`, every file that can change an image, as a table `FILE`, `DIMENSIONS`, `TRANSPARENCY` (wave U7, D-236): for a PNG, the width × height and the alpha kind (`opaque`, `cutout`, `translucent`) of each side, `16×16 (same)` or `16×16 → 32×32`, `-` for a side absent or not decoded, then the images that could not be decoded with the reason; `--json` gives them in each file's `image`. Downloads what the data folder lacks of the two version files, client jars and asset indexes (Mojang's hosts, SHA-1 checked). Keeps no result | `VersionsDiffSchema` |
 | `mas versions scan (--series <s> | <v>...) [--accept-license-ownership]` | Compares each release and snapshot of a series (`26.4`), or each version named, with the one before it (the previous one of its series, else the release before), oldest first, and keeps each result in `<data>/catalog/asset-changes.json` as soon as it is made, for `versions list` and the application. A version that cannot be compared is listed under `failed` and the others go on | `VersionsScanSchema` |
 | `mas java list` | Java runtimes installed in the data folder | `JavaListSchema` |
 | `mas session smoke --version <v> [--accept-license-ownership]` | Prepares the version, launches the game with the agent, waits for `ready`, prints the capabilities, the registries, the studio world and the durations, then stops the game cleanly | `SessionSmokeSchema` (without the session token) |
-| `mas cache status` | Bytes and files of each part of the data folder: `store`, `runtimes`, `instances`, `sessions`, `catalog` | `CacheStatusSchema` |
-| `mas cache clean [--version <v>] [--runtimes] [--instances] [--sessions] [--yes]` | Deletes the chosen parts (see below) | `CacheCleanSchema` |
+| `mas cache status` | Bytes and files of each part of the data folder: `store`, `runtimes`, `instances`, `sessions`, `catalog`, `renders` (the render cache shared across collections, wave U7); in text, a line `Render cache: N bucket(s), N refused, N entries, N image(s)`, with `, in use by a preview` while one holds it; in JSON, the same detail as `renders` (`buckets`, `refusedBuckets`, `entries`, `images`, `bytes`, `locked`) | `CacheStatusSchema` |
+| `mas cache clean [--version <v>] [--runtimes] [--instances] [--sessions] [--renders] [--yes]` | Deletes the chosen parts (see below) | `CacheCleanSchema` |
 
 Placed after a command, `--version` is that command's option (`mas session smoke --version 26.3`);
 only `mas --version` at the head prints the command line's version. The global options (`--json`,
@@ -85,8 +85,8 @@ once and for all (`{"acceptedAt": "<ISO date>", "via": "cli"}`), without touchin
 game (process tree included) and exits with code `130`; `SIGTERM` exits with `143`. A second signal
 exits immediately.
 
-**`cache clean`.** `--version` or at least one part (`--runtimes`, `--instances`, `--sessions`) is
-required. `--version <v>` deletes that version's folders in the store (base version and the loader
+**`cache clean`.** `--version` or at least one part (`--runtimes`, `--instances`, `--sessions`,
+`--renders`) is required. `--version <v>` deletes that version's folders in the store (base version and the loader
 profiles that inherit from it), never the shared libraries or resources. Rules:
 
 - without `--yes`, nothing is deleted: the command lists what it would delete and exits with code `1`
@@ -101,7 +101,23 @@ profiles that inherit from it), never the shared libraries or resources. Rules:
   (`session.lock`), which it keeps from start to end, game relaunches included: a running session is
   never deleted, even between two game launches. A lock left by a dead process is taken over, with a
   warning. Nothing is ever deleted automatically: the `sessions/` folder grows until this explicit
-  cleanup, and `cache status` gives its size.
+  cleanup, and `cache status` gives its size;
+- with `--renders` (wave U7, D-235), empties `<data>/render-cache/` (its buckets and images, not its
+  `locks/`), refused likewise while a preview reads or fills it (its own lock in `locks/`); no
+  collection is ever touched, and the game renders those images again when a collection needs them.
+
+**The render cache** (wave U7, D-235). `mas update preview` (a first generation included) uses the
+render cache shared across collections: an image the game rendered for one collection is served to
+another only for the same game version, render type and settings, agent jar, loader, packs and mods,
+and the same source fingerprint; a sample of the served images is rendered again and compared byte for
+byte (at least one per bucket that serves), and a mismatch serves nothing and refuses the bucket.
+`--full`, `mas collection regenerate` and an element drawn by code are always rendered by the game;
+`--full` and a regeneration of chosen elements do not consult the cache at all. The plan of a preview
+that checked at least one served image is written `update-plan.json` 1.1 (`cache`, and `cached` on
+its entries, which `mas update show --json` repeats); the `--json` output of the preview then gives
+`cache {served, checked, mismatches}`; both are absent otherwise. A first generation that finds a
+matching bucket starts the game once more, to list the elements: the cache saves time only when
+renders are slow (large sizes, many elements).
 
 Exit codes: `0` success, `1` failure or refusal, `2` wrong usage (unknown option, missing argument),
 `130` interruption by Ctrl+C, `143` stop by `SIGTERM`.
@@ -227,7 +243,7 @@ code `1` and says what to do (`mas library init` or `--library`).
 | `mas library verify [--collection <id>]` | Verifies each collection (or one): index files, readable PNGs, SHA-256 and pixels, dimensions and profile resolution, images outside the index, duplicate keys and paths, inconsistent entries, transactions left open. Repairs nothing: lists the findings, writes the report (`REPORTS/<id>.json` and `.html`) and a history line, frozen collection included, and suggests the actions | `LibraryVerifySchema` |
 | `mas collection create <id> --type current\|historical\|snapshot\|custom --version <v> [profile options]` | Creates an empty collection (revision 0) with its profile, validated first, in the folder `collections/<name>` named after its display name (`--name`, the id by default); refused with `name-taken` and a free name suggested when another collection or folder has it (case ignored) | `CollectionCreateSchema` |
 | `mas collection list` | The collections: kind, version, revision, frozen, staging area, name; undeclared folders | `CollectionListSchema` |
-| `mas collection show <id>` | `collection.json`, the profile (its resource packs too, wave U6A), the index elements (active, removed), the staging area, the last 10 operations of the history | `CollectionShowSchema` |
+| `mas collection show <id>` | `collection.json`, the profile (its resource packs too, wave U6A), the index elements (active, removed), the staging area, the last 10 operations of the history; under a generation, preview or regeneration line, each `environment` line written since the previous rendering line (`environment changed since the previous rendering (<date>): <summary>`; `history.environmentChanges` in JSON, wave U7, D-239) | `CollectionShowSchema` |
 | `mas collection rename <id> <name>` | Changes the displayed name and moves the folder to the one the new name gives (`collections/<name>`), never the identifier; refused on a frozen collection, with `name-taken` (free name suggested) or `folder-in-use` (a window or program keeps a file of the folder open; nothing changed). Journaled in `library-journal.json`: a cut rename is finished or undone when the library is next opened. The output gives `previousPath` and `path` | `CollectionRenameSchema` |
 | `mas collection duplicate <source> <new-id> [--name <name>] [--type <kind>]` | Copies file by file into a folder named after the copy's display name; the copy of a frozen collection stays frozen unless it becomes `current` or `snapshot` | `CollectionDuplicateSchema` |
 | `mas collection regenerate --collection <id> (--keys <key,…> \| --category <category,…>) [--accept-license-ownership]` | Renders the requested elements again (keys and categories add up), with the collection's version, into its staging area; the rest is that of an update (`show`, `accept`, `integrate`). Refused on a collection never integrated (revision 0) | `UpdatePreviewSchema` (`operation: regenerate`) |
@@ -508,7 +524,9 @@ shows the text of `warnings` (D-123).
 **Exit codes.** `0`: exported (or plan without problems). `1`: the export cannot or could not be
 done: unknown profile or collection, problem of an `ExportError` (code in brackets, then at most 10
 problems and, for each, at most 10 element keys with their total), or `--dry-run` with at least one
-problem (the plan is still printed, on standard output). `2`: usage error (`--collection`,
+problem (the plan is still printed, on standard output); among them `environment-changed` (wave U7,
+D-238), when the collection's packs or mods changed after its last generation: render it again first.
+`2`: usage error (`--collection`,
 `--profile` or `--out` missing, unknown subcommand, `--replace` with `--dry-run`, a `--sizes` value that
 is neither a whole number nor `source`). `130`:
 interrupted. Errors go to standard error, as text, also with `--json`, like the other commands.

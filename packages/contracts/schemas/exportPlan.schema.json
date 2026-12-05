@@ -348,7 +348,8 @@
               "not-enough-space",
               "source-changed",
               "write-failed",
-              "cancelled"
+              "cancelled",
+              "environment-changed"
             ]
           },
           "message": {

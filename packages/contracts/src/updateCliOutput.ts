@@ -4,9 +4,10 @@
 // the library, the collection folder, the plan and the reports are absolute; paths inside the
 // collection (staged images, difference images, archive copies) are relative to its folder.
 import { z } from 'zod'
-import { IsoDateSchema, MinecraftVersionSchema } from './assetFormat.ts'
+import { IsoDateSchema, MinecraftVersionSchema, Sha256Schema } from './assetFormat.ts'
 import { ASSET_CATEGORIES, AssetKeySchema } from './assetIndex.ts'
 import { CLI_OUTPUT_SCHEMA_VERSION } from './cliOutput.ts'
+import { RenderCacheUseSchema } from './renderCache.ts'
 import { AssetPathSchema, OperationIdSchema, STAGING_AREAS } from './collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
 import {
@@ -57,6 +58,11 @@ const PreviewOutcomeSchema = z.object({
   resumed: z.boolean(),
   /** Render sessions used, also the names of their folders under `<data>/sessions`. */
   sessions: z.object({ enumeration: nonEmpty.nullable(), render: nonEmpty.nullable() }),
+  /**
+   * Wave U7 (D-235): what the preview took from the render cache shared across collections; absent when
+   * no bucket matched the collection's rendering context.
+   */
+  cache: RenderCacheUseSchema.optional(),
 })
 
 // ---------------------------------------------------------------------------------------------
@@ -133,6 +139,8 @@ const ShowEntrySchema = z.object({
     })
     .nullable(),
   failure: z.object({ code: nonEmpty, message: nonEmpty }).nullable(),
+  /** Wave U7 (D-235): the staged image was taken from the shared render cache (plan entry `cached`). */
+  cached: z.literal(true).optional(),
 })
 
 export const UpdateShowSchema = z
@@ -171,6 +179,17 @@ export const UpdateShowSchema = z
         }),
         /** Every entry except the unchanged ones, whose number is in counts. */
         entries: z.array(ShowEntrySchema),
+        /**
+         * Wave U7 (D-235): the plan's use of the shared render cache (update-plan.json 1.1 `cache`); absent
+         * when no bucket matched.
+         */
+        cache: z
+          .object({
+            bucketIds: z.array(Sha256Schema).min(1),
+            checkKeys: z.array(AssetKeySchema),
+            mismatches: z.array(AssetKeySchema),
+          })
+          .optional(),
       })
       .nullable(),
     /** The latest report of that preview (history), absolute; null when none is recorded. */
