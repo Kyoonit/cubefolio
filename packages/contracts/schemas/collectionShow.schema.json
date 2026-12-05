@@ -233,9 +233,30 @@
               ]
             },
             "resourcePacks": {
-              "maxItems": 0,
+              "maxItems": 32,
               "type": "array",
-              "items": {}
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "allowIncompatible": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "sha256",
+                  "name",
+                  "allowIncompatible"
+                ]
+              }
             },
             "sizes": {
               "minItems": 2,
@@ -384,7 +405,8 @@
                   "create",
                   "rename",
                   "duplicate",
-                  "mappings"
+                  "mappings",
+                  "environment"
                 ]
               },
               "revision": {

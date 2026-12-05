@@ -11,6 +11,7 @@ import {
   Sha256Schema,
 } from './assetFormat.ts'
 import { ASSET_CATEGORIES, AssetKeySchema } from './assetIndex.ts'
+import { AssetSourceIdSchema, AssetSourcesSchema } from './assetSources.ts'
 import { ReportPathSchema } from './collectionLayout.ts'
 import { REPORT_KINDS } from './libraryReport.ts'
 import { AgentRevisionSchema } from './updatePlan.ts'
@@ -94,11 +95,38 @@ export const ResourceGraphSchema = z
     formatVersion: formatVersionSchema(1),
     minecraftVersion: MinecraftVersionSchema,
     epoch: z.enum(RESOURCE_EPOCHS),
-    /** SHA-256 of every jar file some element depends on. */
+    /** SHA-256 of every jar file some element depends on (with packs: of the file that wins). */
     resources: z.record(JarPathSchema, Sha256Schema),
     entries: z.record(AssetKeySchema, ResourceGraphEntrySchema),
+    /**
+     * 1.1 (D-211), only with resource packs: the sources, highest priority first, the game last (the
+     * same list as the index's `sources`).
+     */
+    sources: AssetSourcesSchema.optional(),
+    /**
+     * 1.1, with `sources`: for each path of `resources` that a pack holds, every source holding it,
+     * highest priority first; the first is the one whose bytes `resources` hashes. A path absent from
+     * `providers` comes from the game alone.
+     */
+    providers: z.record(JarPathSchema, z.array(AssetSourceIdSchema).min(1)).optional(),
   })
   .superRefine((graph, ctx) => {
+    if ((graph.sources === undefined) !== (graph.providers === undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'sources and providers are given together', path: ['providers'] })
+    }
+    const ids = new Set((graph.sources ?? []).map((source) => source.id))
+    for (const [path, providers] of Object.entries(graph.providers ?? {})) {
+      if (!(path in graph.resources)) {
+        ctx.addIssue({ code: 'custom', message: `${path} is not in resources`, path: ['providers', path] })
+      }
+      if (new Set(providers).size !== providers.length || providers.some((id) => !ids.has(id))) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `providers of ${path}: unknown or repeated source`,
+          path: ['providers', path],
+        })
+      }
+    }
     for (const [key, entry] of Object.entries(graph.entries)) {
       for (const dep of entry.deps) {
         if (!(dep in graph.resources)) {
@@ -109,6 +137,11 @@ export const ResourceGraphSchema = z
   })
   .meta({ title: 'MAS resource graph', description: 'METADATA/resource-graph.json (mas.resource-graph 1.x).' })
 export type ResourceGraph = z.infer<typeof ResourceGraphSchema>
+
+/** The `formatVersion` a resource graph is written with: 1.1 with `sources`, 1.0 otherwise (D-211). */
+export function resourceGraphFormatVersion(graph: { readonly sources?: unknown }): '1.0' | '1.1' {
+  return graph.sources === undefined ? '1.0' : '1.1'
+}
 
 export const CategoryOverrideSchema = z.object({
   category: z.enum(ASSET_CATEGORIES),
@@ -193,7 +226,11 @@ export const IdMappingsSchema = z
 export type IdMappings = z.infer<typeof IdMappingsSchema>
 
 /** Operations written in the history: those that have a report, and those that only change the manifest. */
-export const HISTORY_OPERATIONS = [...REPORT_KINDS, 'create', 'rename', 'duplicate', 'mappings'] as const
+/**
+ * `environment` (wave U6A, D-216): the resource packs of the collection changed. An application older
+ * than U6A cannot read a history that holds one.
+ */
+export const HISTORY_OPERATIONS = [...REPORT_KINDS, 'create', 'rename', 'duplicate', 'mappings', 'environment'] as const
 export type HistoryOperation = (typeof HISTORY_OPERATIONS)[number]
 
 /**
@@ -206,7 +243,9 @@ export type HistoryOperation = (typeof HISTORY_OPERATIONS)[number]
  * - `discard`: version, files;
  * - `verification`: elements, files, findings;
  * - `mapping-added`, `mapping-removed`: from, to, source (an ID_MAPPING_SOURCES value), note (absent
- *   without a note).
+ *   without a note);
+ * - `environment` (wave U6A): packs (how many the collection now renders with), added, removed, moved
+ *   (counts against the previous list).
  */
 export const HISTORY_SUMMARY_CODES = [
   'generation',
@@ -217,6 +256,7 @@ export const HISTORY_SUMMARY_CODES = [
   'verification',
   'mapping-added',
   'mapping-removed',
+  'environment',
 ] as const
 export type HistorySummaryCode = (typeof HISTORY_SUMMARY_CODES)[number]
 

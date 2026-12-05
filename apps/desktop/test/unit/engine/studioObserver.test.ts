@@ -235,6 +235,28 @@ describe('tiles of the feed and progress of a first generation', () => {
     expect(progress?.byRender.every((part) => part.done === part.total)).toBe(true)
   })
 
+  // Wave U6A (D-157, D-211): a collection rendered with resource packs says so on its tiles.
+  test('tiles of a collection with resource packs say they come from the game with its packs', () => {
+    const run = observer.begin({
+      operationId: 'op-test-0002',
+      kind: 'preview',
+      collectionId: 'crisp',
+      version: VERSION,
+      collectionDir,
+      profile: {
+        ...DEFAULT_COLLECTION_PROFILE,
+        resourcePacks: [{ sha256: 'a'.repeat(64), name: 'Crisp', allowIncompatible: false }],
+      },
+    })
+    const watch = run.watcher('session-2', path.join(collectionDir, 'session-2'), 1)
+    stage(run, 'rendering', 0, 1)
+    const first = jobs()[0] as RenderBody
+    watch.answered(first, rendered(first))
+    const snapshot = observer.snapshot()
+    expect(StudioSnapshotSchema.safeParse(snapshot).success).toBe(true)
+    expect(snapshot.recent.map((tile) => tile.source)).toEqual(['resource-packs'])
+  })
+
   test('tiles answered before the targets were known learn their category once they are', async () => {
     const run = begin('generate')
     const watch = run.watcher('session-1', path.join(collectionDir, 'session-1'), 1)

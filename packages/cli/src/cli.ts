@@ -16,11 +16,13 @@ import { COLLECTION_USAGE, collectionCommand } from './commands/collection.ts'
 import { CONTACT_SHEET_USAGE, contactSheetCommand } from './commands/contactSheet.ts'
 import { formatDoctorReport, runDoctor, systemEnvironment } from './commands/doctor.ts'
 import { systemRenderEngine } from './commands/engine.ts'
+import { ENVIRONMENT_USAGE, environmentCommand } from './commands/environment.ts'
 import { EXPORT_USAGE, exportCommand } from './commands/export.ts'
 import { FIND_USAGE, findCommand } from './commands/find.ts'
 import { JAVA_USAGE, javaCommand } from './commands/java.ts'
 import { LIBRARY_USAGE, libraryCommand } from './commands/library.ts'
 import { MAPPINGS_USAGE, mappingsCommand } from './commands/mappings.ts'
+import { PACKS_USAGE, packsCommand } from './commands/packs.ts'
 import { REFERENCE_USAGE, referenceCommand } from './commands/reference.ts'
 import { RENDER_USAGE, renderCommand } from './commands/render.ts'
 import { SESSION_USAGE, sessionCommand } from './commands/session.ts'
@@ -100,9 +102,23 @@ Commands:
   collection regenerate --collection <id> (--keys <key,...> | --category <category,...>)
                         [--accept-license-ownership] [--library <folder>] [--json]
       Render chosen elements again into the staging area, then review and integrate them as an update
+  packs list [--json]
+      The resource packs kept in the data folder, newest import first, each by its SHA-256
+  packs import <path> [--folder] [--json]
+      Check a resource pack (a ZIP file, or a folder) as untrusted input and keep it by its SHA-256
+  environment show --collection <id> [--library <folder>] [--json]
+      The resource packs of a collection, top first, their compatibility with its version, the packs
+      kept, its instance and the sources of its integrated images
+  environment set --collection <id> --packs <sha256>[:accept],...|none [--yes] [--library <folder>] [--json]
+      Set the resource packs of a collection, top first (says what would change; changes only with
+      --yes); the next generation or update renders every element again
+  environment overrides --collection <id> [--source <id>] [--offset 0] [--limit 50] [--library <folder>] [--json]
+  environment asset --collection <id> --key <key> [--library <folder>] [--json]
+      The elements a pack touches; the sources, winner and vanilla image of one element
   update preview --collection <id> [--collection <id>...] [--version <version>] [--full]
                  [--accept-license-ownership] [--library <folder>] [--json]
-      Plan the update, render only what changed into NEW/ and UPDATED/, write the report; LIBRARY/ untouched
+      Plan the update, render only what changed into NEW/ and UPDATED/, write the report; LIBRARY/
+      untouched. A collection with resource packs renders in the instance of its environment
   update show --collection <id> [--version <version>] [--library <folder>] [--json]
       The plan waiting: counts by class, lists, alerts, stale preview
   update accept|reject --collection <id> (<keys or patterns> | --all-new | --all-updated) [--version <version>]
@@ -205,6 +221,8 @@ const COMMANDS: Readonly<Record<string, { usage: string; run(ctx: CommandContext
     find: { usage: FIND_USAGE, run: findCommand },
     mappings: { usage: MAPPINGS_USAGE, run: mappingsCommand },
     export: { usage: EXPORT_USAGE, run: exportCommand },
+    packs: { usage: PACKS_USAGE, run: packsCommand },
+    environment: { usage: ENVIRONMENT_USAGE, run: environmentCommand },
   }
 
 /** Commands without sub-command: their first argument is not part of the error label. */

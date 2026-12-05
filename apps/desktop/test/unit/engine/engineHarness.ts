@@ -46,6 +46,8 @@ export interface TestEngine {
   readonly studio: StudioSnapshot[]
   /** Every `operation.updated` payload sent so far. */
   readonly operations: OperationSnapshot[]
+  /** The collection ids of every `library.changed` event sent so far (wave U6A). */
+  readonly changed: string[][]
   readonly logs: string[]
   call<C extends IpcCommandName>(command: C, payload: IpcPayload<C>): Promise<IpcResult<C>>
   /** The error a command answers (fails the test when it succeeds). */
@@ -78,6 +80,7 @@ export async function startTestEngine(
   const settingsFile = path.join(dirs.config, 'settings.json')
   const studio: StudioSnapshot[] = []
   const operations: OperationSnapshot[] = []
+  const changed: string[][] = []
   const logs: string[] = []
   const waiting = new Map<string, (outcome: { ok: true; result: unknown } | { ok: false; error: IpcError }) => void>()
   let listener: ((message: unknown) => void) | null = null
@@ -96,6 +99,9 @@ export async function startTestEngine(
       } else if (message.type === 'event') {
         if (message.event.event === 'studio.updated') studio.push(message.event.payload as StudioSnapshot)
         if (message.event.event === 'operation.updated') operations.push(message.event.payload as OperationSnapshot)
+        if (message.event.event === 'library.changed') {
+          changed.push([...(message.event.payload as { collectionIds: string[] }).collectionIds])
+        }
       }
     },
   }
@@ -150,6 +156,7 @@ export async function startTestEngine(
     backend,
     studio,
     operations,
+    changed,
     logs,
     async call(command, payload) {
       const outcome = await raw(command, payload)

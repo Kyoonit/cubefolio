@@ -26,8 +26,11 @@ export interface MainCommandDeps {
     readonly restart: () => EngineStatus
     readonly request: (command: IpcCommandName, payload: unknown) => Promise<EngineReply>
   }
-  /** The system folder picker, titled for its purpose; null when the user cancels. */
-  readonly chooseFolder: (purpose: FolderPurpose) => Promise<string | null>
+  /**
+   * The system picker, titled for its purpose; null when the user cancels. A folder, or for
+   * `pack-zip` a .zip file (wave U6A): one picker, so that index.ts needs no second one.
+   */
+  readonly chooseFolder: (purpose: PickerPurpose) => Promise<string | null>
   readonly isDirectory: (folder: string) => Promise<boolean>
   /** shell.openPath: an empty string on success, the error otherwise. */
   readonly openPath: (folder: string) => Promise<string>
@@ -58,6 +61,9 @@ export interface MainCommandDeps {
 
 /** What a folder is chosen for: the title of the picker says it. */
 export type FolderPurpose = 'library' | 'export'
+
+/** What the system picker is opened for: a folder, or a resource pack, a ZIP or a folder (wave U6A, D-210). */
+export type PickerPurpose = FolderPurpose | 'pack-zip' | 'pack-folder'
 
 /** export.json larger than this is not an export's manifest (a few kilobytes in practice). */
 const MANIFEST_MAX_BYTES = 1_000_000
@@ -130,6 +136,10 @@ export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
     'engine.status': () => deps.engine.status(),
     'engine.restart': () => deps.engine.restart(),
     'dialog.chooseFolder': async ({ purpose }) => ({ path: await deps.chooseFolder(purpose) }),
+    // The engine checks the pack as untrusted input (D-210): the picker only names it.
+    'dialog.choosePack': async ({ origin }) => ({
+      path: await deps.chooseFolder(origin === 'zip' ? 'pack-zip' : 'pack-folder'),
+    }),
     'shell.openFolder': async (payload) => {
       const reply = await deps.engine.request('paths.folder', payload)
       if (!reply.ok) throw new IpcCallError(reply.error)

@@ -272,8 +272,8 @@ Ranking of the leads from the requirements brief, by value and complexity.
 | Historical comparator | Medium | Low once several collections are in place | **P1**, wave 08 (F-514) |
 | Entity gallery | Medium | Low | **P1**, wave 08 (F-515) |
 | Variant preview | Medium | Low | **P1**, wave 08 (in an element's sheet) |
-| Resource packs | High in the long run | High (priorities, dependencies, fingerprints) | **P2**, after 1.0. The profile and the source fingerprint already allow for it. |
-| Vanilla versus pack comparison | Medium | Low once packs are handled | **P2** |
+| Resource packs | High in the long run | High (priorities, dependencies, fingerprints) | **P2**, after 1.0: delivered in wave U6A (D-210 to D-217), from Minecraft 1.6.1; the texture packs of 1.0 to 1.5.2 are not loaded (D-213). |
+| Vanilla versus pack comparison | Medium | Low once packs are handled | **P2**: per element in wave U6A (D-218); the comparator of any two collections is wave U7. |
 | Entity equipment and poses | Medium | High, per version family | **P2** (F-115) |
 | Animations | Low | High | **P3** (F-116) |
 | Modded content | Low for current use | High | **P3** |

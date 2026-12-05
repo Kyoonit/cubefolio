@@ -3,7 +3,7 @@
 // live here, in English, the only language of the application (D-134).
 import type { MessageBoxOptions, OpenDialogOptions } from 'electron'
 import { PRODUCT } from '../shared/product.ts'
-import type { FolderPurpose } from './commands/mainCommands.ts'
+import type { PickerPurpose } from './commands/mainCommands.ts'
 
 interface DialogText<Buttons extends string> {
   readonly message: string
@@ -18,8 +18,10 @@ export interface NativeStrings {
   readonly loadFailed: DialogText<'retry' | 'quit'>
   /** `{count}` operations; `message` for one, `messageOther` for several. */
   readonly closeRunning: DialogText<'keepRunning' | 'stopAndClose'> & { readonly messageOther: string }
-  /** Titles of the system folder picker, by what the folder is for (wave 09). */
-  readonly chooseFolder: Readonly<Record<FolderPurpose, string>>
+  /** Titles of the system picker, by what the folder (or the pack, wave U6A) is for (wave 09). */
+  readonly chooseFolder: Readonly<Record<PickerPurpose, string>>
+  /** Name of the filter of the pack picker (.zip). */
+  readonly packFilter: string
 }
 
 export const NATIVE_STRINGS: NativeStrings = {
@@ -49,11 +51,23 @@ export const NATIVE_STRINGS: NativeStrings = {
   chooseFolder: {
     library: 'Choose the folder of the library',
     export: 'Choose where to export',
+    'pack-zip': 'Choose a resource pack (.zip)',
+    'pack-folder': 'Choose the folder of a resource pack',
   },
+  packFilter: 'Resource pack',
 }
 
-/** The options of the system folder picker: a title, new folders allowed. */
-export function folderDialogOptions(purpose: FolderPurpose): OpenDialogOptions {
+/** The options of the system picker: a title, new folders allowed; a pack ZIP is one .zip file (wave U6A). */
+export function folderDialogOptions(purpose: PickerPurpose): OpenDialogOptions {
+  if (purpose === 'pack-zip') {
+    return {
+      title: NATIVE_STRINGS.chooseFolder[purpose],
+      properties: ['openFile'],
+      filters: [{ name: NATIVE_STRINGS.packFilter, extensions: ['zip'] }],
+    }
+  }
+  // A pack folder is read, never written: no "New folder".
+  if (purpose === 'pack-folder') return { title: NATIVE_STRINGS.chooseFolder[purpose], properties: ['openDirectory'] }
   return {
     title: NATIVE_STRINGS.chooseFolder[purpose],
     // The picker of Windows always offers "New folder"; `createDirectory` does the same on macOS.

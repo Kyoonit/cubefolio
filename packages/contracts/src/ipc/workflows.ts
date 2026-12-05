@@ -278,10 +278,12 @@ export const GAME_OPERATION_KINDS = ['generate', 'preview', 'regenerate'] as con
 const ProgressPartSchema = z.object({ done: count, total: count.nullable() })
 
 /**
- * Wave U3 (D-157): where an image comes from. Only the game's own resources for now; the packs and
- * mods of wave U6 add their values here.
+ * Wave U3 (D-157): where an image comes from: `vanilla`, the game's own resources alone;
+ * `resource-packs` (wave U6A, D-211), the game with the collection's resource packs over its jar
+ * (which file each image takes from which pack is in index.json 1.1 once integrated). The mods of
+ * wave U6B add their value here.
  */
-export const IMAGE_SOURCES = ['vanilla'] as const
+export const IMAGE_SOURCES = ['vanilla', 'resource-packs'] as const
 export type ImageSource = (typeof IMAGE_SOURCES)[number]
 
 /**

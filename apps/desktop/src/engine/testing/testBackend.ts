@@ -12,7 +12,11 @@
 // GPU and a game version shaped like a real client's (still marked as the fake agent). Wave U4: a
 // comparison of assets (versions.scan) reads the same synthetic jars with a one-file asset index,
 // written apart (<data>/e2e-synthetic/scan/) so that a compared version does not read as installed;
-// it runs the real comparison and keeps its results as the application does.
+// it runs the real comparison and keeps its results as the application does. Wave U6A: the version.json
+// of each synthetic jar names the pack format the real release has, so that resource packs are
+// checked as for the real game; a collection with packs has its environment resolved by the same
+// code as the production backend, and each preparation is kept for the tests (`preparations`). The
+// fake game draws the same squares with or without packs.
 import { createHash } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -39,6 +43,7 @@ import {
   type GameAccess,
   type GameProcess,
   type InstallStatus,
+  type InstanceEnvironment,
   type ManagedRenderSession,
   type SessionLauncher,
 } from '@mas/core'
@@ -52,7 +57,15 @@ import {
   syntheticClientJarFiles,
   type FakeGame,
 } from '@mas/core/testing'
-import { agentFor, agentSummary, openWatchedSession, type EngineBackend, type EngineServices } from '../backend.ts'
+import {
+  agentFor,
+  agentSummary,
+  gameEnvironment,
+  instanceEnvironmentOf,
+  openWatchedSession,
+  type EngineBackend,
+  type EngineServices,
+} from '../backend.ts'
 
 /** The versions of the offline catalog: two with the fake agent, one without any agent. */
 export const TEST_VERSIONS = { latest: '26.3', supported: ['26.3', '26.2'], unsupported: '1.8.9' } as const
@@ -85,9 +98,25 @@ export function testEntries(version: string): readonly InventoryEntry[] {
 
 const REDRAWN_IN = new Map<string, ReadonlySet<string>>([['26.3', new Set<string>(TEST_CHANGES.redrawn)]])
 
+/**
+ * The resource pack format of each version, as the version.json of the real release says it (U6A:
+ * `pack_version`, read from the jars by the coordinator): 26.2 reads 88.0, 26.3 reads 97.1.
+ */
+const PACK_VERSIONS: Readonly<Record<string, object>> = {
+  '26.2': { resource_major: 88, resource_minor: 0, data_major: 107, data_minor: 1 },
+  '26.3': { resource_major: 97, resource_minor: 1, data_major: 121, data_minor: 0 },
+}
+
 /** The client jar of `version`: 26.3 draws the diamond texture in another colour. */
 export function testClientJar(version: string): Buffer {
   const files = syntheticClientJarFiles(version)
+  const packVersion = PACK_VERSIONS[version]
+  if (packVersion !== undefined) {
+    files.set(
+      'version.json',
+      Buffer.from(`${JSON.stringify({ id: version, synthetic: true, pack_version: packVersion })}\n`, 'utf8'),
+    )
+  }
   if (version === '26.3') {
     files.set('assets/minecraft/textures/item/diamond.png', encodeTestPng(iconImage(16, [70, 120, 230])))
   }
@@ -153,9 +182,19 @@ export interface TestBackendOptions {
   readonly prepareDelayMs?: number
 }
 
+/** One preparation of the game (wave U6A): what the workflows got, and the instance a real game would use. */
+export interface TestPreparation {
+  readonly version: string
+  readonly access: GameAccess
+  /** What the production backend gives createGameLauncher; null for the game alone (shared instance). */
+  readonly instance: InstanceEnvironment | null
+}
+
 export interface TestBackend extends EngineBackend {
   /** The fake games launched, one per preparation. */
   readonly games: readonly FakeGame[]
+  /** Every preparation of the game, in order. */
+  readonly preparations: readonly TestPreparation[]
   /** Highest number of game processes that ran at the same time. */
   maxConcurrentGames(): number
   /** Game processes alive now. */
@@ -211,6 +250,7 @@ function withRealisticHello(session: ManagedRenderSession, version: string): Man
 
 export function createTestBackend(options: TestBackendOptions = {}): TestBackend {
   const games: FakeGame[] = []
+  const preparations: TestPreparation[] = []
   let running = 0
   let maxRunning = 0
 
@@ -302,14 +342,22 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
 
   return {
     games,
+    preparations,
     maxConcurrentGames: () => maxRunning,
     runningGames: () => running,
 
     services: (dataDir) =>
       Promise.resolve({ catalog, agents, installStatus: (version) => installStatus(dataDir, version) }),
 
+    async installedClientJar(dataDir, version) {
+      const clientJar = syntheticJarPath(dataDir, version)
+      return (await exists(clientJar)) ? clientJar : null
+    },
+
     async prepareGame(request): Promise<GameAccess> {
       const { clientJar } = await download(request.dataDir, request.version, request.signal, request.onProgress)
+      // The same check as the production backend, once the jar is here (D-216).
+      const environment = await gameEnvironment(request.dataDir, request.resourcePacks, request.version, clientJar)
       const redrawn = REDRAWN_IN.get(request.version)
       const game = createFakeGame({
         heartbeatMs: 20,
@@ -327,11 +375,12 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
       })
       games.push(game)
       const launcher = counted(game)
-      return {
+      const access: GameAccess = {
         version: request.version,
         clientJar,
         agent: { family: TEST_AGENT.family, renderRevision: TEST_AGENT.renderRevision },
         sessionsDir: dataFolders(request.dataDir).sessions,
+        ...(environment === null ? {} : { environment }),
         openSession: (attempt, sessionDir, sessionId) =>
           openWatchedSession(request.watcher, attempt, sessionDir, sessionId, (events) =>
             withRealisticHello(
@@ -348,6 +397,12 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
           ),
         run: { manifestIntervalMs: 20, abortDrainMs: 2000 },
       }
+      preparations.push({
+        version: request.version,
+        access,
+        instance: environment === null ? null : instanceEnvironmentOf(environment),
+      })
+      return access
     },
 
     async installVersion(request) {

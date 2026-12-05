@@ -5,13 +5,17 @@
 // test entry point (testing/) gives a fake game and an offline catalog instead. Wave 08: each game
 // session can be watched (the rendering studio), and a version can be installed or checked on its
 // own (the Versions screen), as `mas versions install` and `mas versions status --json` do. Wave U4:
-// the assets of versions are compared and the results kept, as `mas versions scan` does.
+// the assets of versions are compared and the results kept, as `mas versions scan` does. Wave U6A
+// (D-215, D-216): a collection with resource packs has its environment resolved once the version is
+// prepared, before any launch, and its game runs in the environment's own instance with its packs;
+// without packs the preparation is exactly the one before.
 import { readFile, stat } from 'node:fs/promises'
 import {
   ASSET_CHANGES_FILE_NAME,
   CLI_OUTPUT_SCHEMA_VERSION,
   type AgentEntry,
   type InventoryEntry,
+  type ResourcePackRef,
   type VersionInstall,
   type VersionsScan,
   type VersionStatus,
@@ -21,7 +25,9 @@ import {
   cleanCache,
   createGameLauncher,
   createMinecraftServices,
+  createPackStore,
   createRenderSession,
+  dataFolders,
   expectedFamily,
   fetchVersionAssets,
   findVersion,
@@ -29,6 +35,7 @@ import {
   javaRequirementOf,
   prepareVersion,
   readCacheReport,
+  resolveEnvironment,
   safeJoin,
   scanVersions,
   storePaths,
@@ -42,11 +49,14 @@ import {
   type DownloadProgress,
   type GameAccess,
   type InstallStatus,
+  type InstanceEnvironment,
   type Logger,
   type ManagedRenderSession,
   type MinecraftServices,
+  type PackStore,
   type RenderBody,
   type RenderOutcome,
+  type ResolvedEnvironment,
   type SessionEvents,
   type SessionReady,
   type AssetComparisonPair,
@@ -80,6 +90,12 @@ export type SessionWatcher = (sessionId: string, sessionDir: string, attempt: nu
 export interface PrepareGameRequest {
   readonly dataDir: string
   readonly version: string
+  /**
+   * Wave U6A: the resource packs of the collection rendered (profile.resourcePacks, top first), read
+   * when its operation starts; empty for the game alone. Every caller that renders a collection gives
+   * them: the workflows refuse a game prepared with other packs than the profile's.
+   */
+  readonly resourcePacks: readonly ResourcePackRef[]
   /** Memory of each game session (settings.json, game.memoryMb). */
   readonly memoryMb: number
   readonly signal: AbortSignal
@@ -113,9 +129,16 @@ export interface EngineBackend {
   /**
    * Downloads and checks the version, its loader, its agent and its Java runtime (official hosts,
    * verified files), then gives the game access of the update workflows. Called only after the
-   * licence attestation (D-06).
+   * licence attestation (D-06). Wave U6A: with resource packs, their environment is resolved then
+   * (EnvironmentError before any launch) and set on the access (`environment`); the sessions launch
+   * the environment's own instance with its packs.
    */
   prepareGame(request: PrepareGameRequest): Promise<GameAccess>
+  /**
+   * Wave U6A (D-212): the client jar of `version` when the data folder holds it (its pack format from
+   * 1.14 is read there), null otherwise. Downloads nothing.
+   */
+  installedClientJar(dataDir: string, version: string): Promise<string | null>
   /**
    * Wave 08: downloads and checks a version, its loader, its agent and its Java runtime, as
    * `mas versions install` does (official hosts, verified files). Called only after the attestation.
@@ -136,6 +159,45 @@ export interface EngineBackend {
 /** The agent built for exactly this version (agents/dist/agents.json), not verified yet. */
 export function agentFor(agents: Pick<AgentCatalog, 'agents'>, version: string): AgentEntry | null {
   return agents.agents.find((entry) => entry.gameVersions.includes(version)) ?? null
+}
+
+/** Wave U6A (D-210): the resource packs kept under <data>/environments/packs/. */
+export function packStoreOf(dataDir: string, logger?: Logger): PackStore {
+  return createPackStore({ dataDir, ...(logger === undefined ? {} : { logger }) })
+}
+
+/**
+ * The environment a game of `version` launches with for these packs (top first), every pack kept,
+ * checked against the version's own rule and accepted where the game would ask (D-212, D-216);
+ * EnvironmentError for the first problem; null without packs. `clientJar` must exist: call it once the
+ * version is prepared (its pack format from 1.14 is read there).
+ */
+export async function gameEnvironment(
+  dataDir: string,
+  resourcePacks: readonly ResourcePackRef[],
+  version: string,
+  clientJar: string,
+  logger?: Logger,
+): Promise<ResolvedEnvironment | null> {
+  if (resourcePacks.length === 0) return null
+  return resolveEnvironment(packStoreOf(dataDir, logger), resourcePacks, version, clientJar)
+}
+
+/**
+ * What the instance of an environment loads (D-215): the kept ZIPs, top first, each checked by its
+ * SHA-256 when copied. A pack is written as accepted (`incompatibleResourcePacks`) only when the
+ * version's game says it was made for another version (`partial`): from 1.13 the game skips a pack it
+ * deems compatible when that option lists it, whatever the user accepted (lot C, U6A).
+ */
+export function instanceEnvironmentOf(environment: ResolvedEnvironment): InstanceEnvironment {
+  return {
+    id: environment.id,
+    resourcePacks: environment.packs.map((pack) => ({
+      path: pack.zipPath,
+      sha256: pack.record.sha256,
+      acceptIncompatible: pack.compatibility.verdict === 'partial',
+    })),
+  }
 }
 
 async function isFile(file: string): Promise<boolean> {
@@ -354,11 +416,17 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         onProgress: request.onProgress,
       })
       const version = prepared.game.gameVersion
+      const clientJar = storePaths(services.folders.store).clientJar(version)
+      // D-216: the packs are checked once the jar is here, before any session is opened.
+      const environment = await gameEnvironment(request.dataDir, request.resourcePacks, version, clientJar, logger)
+      const instanceEnvironment = environment === null ? null : instanceEnvironmentOf(environment)
       return {
         version,
-        clientJar: storePaths(services.folders.store).clientJar(version),
+        clientJar,
         agent: { family: prepared.agent.entry.family, renderRevision: prepared.agent.entry.renderRevision },
         sessionsDir: services.folders.sessions,
+        // Without packs the access has no `environment` key, as before U6A.
+        ...(environment === null ? {} : { environment }),
         ...(logger === undefined ? {} : { logger }),
         openSession: (attempt, sessionDir, sessionId) =>
           openWatchedSession(
@@ -374,6 +442,7 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
                   agent: prepared.agent,
                   game: prepared.game,
                   java: prepared.java,
+                  ...(instanceEnvironment === null ? {} : { environment: instanceEnvironment }),
                   logDir: sessionDir,
                   memoryMb: request.memoryMb,
                   ...(logger === undefined ? {} : { logger }),
@@ -386,6 +455,17 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
             logger,
           ),
       }
+    },
+
+    async installedClientJar(dataDir, version) {
+      let clientJar: string
+      try {
+        // The store of the services (dataFolders), without reading the agent catalog.
+        clientJar = storePaths(dataFolders(dataDir).store).clientJar(version)
+      } catch {
+        return null // an id the store cannot hold: never installed
+      }
+      return (await isFile(clientJar)) ? clientJar : null
     },
 
     async installVersion(request) {

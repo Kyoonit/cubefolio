@@ -22,7 +22,8 @@ the role of `session/` (`session/README.md`).
 | `legacyAssets.ts` | `layOutLegacyAssets`: before each launch, the objects of a `virtual` asset index are copied by name into `<store>/assets/virtual/<id>/`, those of a `map_to_resources` index into the instance's `game/resources/` (before 1.7.3 the game reads them by name); each copy checked by SHA-1, written atomically, kept when right, nothing deleted; an index with neither flag writes nothing; an index that is not JSON stops the launch with its file named (wave U5B, D-187) |
 | `legacyClasspath.ts` | `classpathLibraries`: the classpath of a launch leaves out `org.ow2.asm:asm-all` (ASM 4.1 of the version files before 1.8) when the profile has `org.ow2.asm:asm` (the loader's ASM 9), which Fabric Loader refuses side by side; the install plan is unchanged (wave U5B, D-191) |
 | `javaRuntimes.ts` | Mojang's Java runtimes in `<data>/runtimes/<component>/`, never the system's Java; `javaRequirementOf` |
-| `instanceManager.ts` | Isolated instances per version and family pair, lock, `mods/` reduced to the agent alone, `options.txt` per family (option names of the era), the language code per version (`languageCodeFor`: `en_US` before 1.11, `en_us` after, D-164), with the game's data version (`version:`) when the file has none; graphics backend from `MAS_GRAPHICS_BACKEND` (`default`, `opengl`, `vulkan`; `opengl` by default) for `fabric-26` (D-124) |
+| `instanceManager.ts` | Isolated instances per version and family pair, lock, `mods/` reduced to the agent alone, `options.txt` per family (option names of the era), the language code per version (`languageCodeFor`: `en_US` before 1.11, `en_us` after, D-164), with the game's data version (`version:`) when the file has none; graphics backend from `MAS_GRAPHICS_BACKEND` (`default`, `opengl`, `vulkan`; `opengl` by default) for `fabric-26` (D-124). Wave U6A (D-215): a collection's environment gets its own instance `<version>__<family>__<env-id>` (`instanceFolderName`); its `game/resourcepacks/` holds exactly the environment's packs, each copied from `<data>/environments/packs/<sha256>.zip` to `cubefolio-<16 hex>.zip`, checked by SHA-256 and copied again only when missing or different, every other entry removed; the pack lines are written at every launch. Without an environment, folder and `options.txt` are unchanged, byte for byte. `layOutMods` is where wave U6B will synchronise the environment's mods next to the agent |
+| `resourcePackOptions.ts` | `resourcePackOptions(version, packs)`: the `options.txt` values that select the packs (top first) in the version's own option names (D-214), read from the game's code: `skin:<file>` (one pack, 1.6.1 to 1.6.4); `resourcePacks` as a JSON list of file names, lowest priority first, with `incompatibleResourcePacks` (1.7.2 to 1.12.2; read from 1.8.9, ignored before); the same with the ids `vanilla` and `file/<file>` (1.13 on). Refuses the texture-pack era (before 1.6.1, D-213), two packs in 1.6.x and a version between the eras read (`resourcePackOptionsEra`); `instancePackFileName` |
 | `gameProcess.ts` | `startGame`: process without a shell, output in a log, tree killed, crash evidence |
 | `offlineProfile.ts` | Offline profile (D-06): name `MAS`, UUID v3 of `OfflinePlayer:MAS` |
 | `versionSetup.ts` | `prepareVersion`: the order that upholds the invariants (below) |
@@ -41,11 +42,14 @@ command line with the `-Dmas.*` properties, watched process, lock released when 
     assets/virtual/<id>/           objects of a `virtual` asset index, by name (legacyAssets.ts)
     mas-loader-profiles.json       which profile belongs to (loader, game version, loader version)
   runtimes/<component>/            a Mojang Java runtime, .mas-runtime.json written last
-  instances/<version>__<family>/
+  instances/<version>__<family>/   the game alone, shared by its collections
     game/                          game folder: options.txt, mods/, saves/, logs/, crash-reports/,
                                    resources/ (objects of a `map_to_resources` index)
     natives/                       natives extracted for the launch
     instance.lock                  instance lock
+  instances/<version>__<family>__<env-id>/  one per environment (D-215), the same layout, and
+    game/resourcepacks/            the environment's packs, cubefolio-<16 hex of the SHA-256>.zip
+  environments/packs/<sha256>.zip  resource packs kept by Cubefolio (environments/), never in the cache
   sessions/<id>/                   session.log, game.log, agent outputs
   catalog/version_manifest_v2.json copy of the version manifest
   catalog/asset-changes.json       results of the asset comparisons (workflows/versionScan.ts)
@@ -134,6 +138,7 @@ refused.
 | `LoaderProfileError` | Unknown loader, invalid profile or one inheriting from another version |
 | `JavaRuntimeError` | Component missing for the platform, invalid manifest, dangerous path, `java.exe` missing |
 | `InstanceLockedError` | Instance already in use (holder's pid when readable) |
+| `InstanceError` | Instance impossible to prepare: invalid version, family or environment id, client jar missing, a resource pack no longer kept or not matching its SHA-256, pack options refused (texture packs before 1.6.1, two packs in 1.6.x, a version between the eras read) |
 | `UnknownFamilyError` | No `options.txt` preset for the family (known: `fabric-26`, `fabric-1.21.5-1.21.11`, `fabric-1.21.2-1.21.4`, `fabric-1.20.5-1.21.1`, `fabric-1.19.3-1.20.4`, `fabric-1.17-1.19.2`, `fabric-1.15-1.16`, `legacy-1.13-1.14`, `legacy-1.9-1.12`, `legacy-1.8`, `legacy-1.7`, `legacy-1.6`, `legacy-1.3-1.5`, `legacy-1.0-1.2`) |
 | `GameStartError` | Process impossible to create (executable missing, log not writable) |
 | `GraphicsBackendError` | Unknown `MAS_GRAPHICS_BACKEND` value, or `vulkan` for a family that only renders with OpenGL |

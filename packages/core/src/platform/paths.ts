@@ -35,6 +35,8 @@ export const DATA_SUBFOLDERS = {
   catalog: 'catalog',
   /** Thumbnails of 128 px, by collection and by fingerprint of the image (D-82). */
   thumbnails: 'thumbnails',
+  /** Wave U6A (D-210): resource packs kept by SHA-256 (environments/packs/), never in a library. */
+  environments: 'environments',
 } as const
 
 /** Where a location comes from. */

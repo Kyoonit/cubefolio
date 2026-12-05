@@ -70,6 +70,9 @@ export function operationRoute(operation: OperationSnapshot): Route | null {
   if (kind === 'install' || kind === 'cache-clean' || kind === 'scan') return { screen: 'versions' }
   // An export writes no report: its collection's page.
   if (kind === 'export') return collectionId === null ? null : { screen: 'collection', id: collectionId }
+  // A pack import writes no report and belongs to no collection: packs are added from a collection's
+  // Environment screen, reached from Collections (wave U6A).
+  if (kind === 'pack-import') return { screen: 'collections' }
   if (state === 'succeeded') {
     const report = REPORT_KIND[kind]
     return { screen: 'reports', preset: { ...(collectionId === null ? {} : { collectionId }), kinds: [report] } }

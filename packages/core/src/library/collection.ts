@@ -1,7 +1,7 @@
 // A collection of a library (docs/ASSET_FORMAT.md, A.5): open (for reading or writing), create,
-// rename, duplicate, freeze. Every write is a transaction (transaction.ts); a frozen collection
+// rename, duplicate, freeze, set its resource packs. Every write is a transaction (transaction.ts); a frozen collection
 // refuses them all, except the verification report (README.md).
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   ARCHIVE_DIR,
@@ -14,13 +14,18 @@ import {
   collectionFormatVersion,
   type CollectionProfile,
   FILE_FORMATS,
+  type History,
+  HistorySchema,
   isNewerMinor,
   JOURNALS_DIR,
   LIBRARY_DIR,
   type LibraryManifest,
   METADATA_DIR,
   METADATA_FILES,
+  metadataFilePath,
+  parseLibraryFile,
   REPORTS_DIR,
+  type ResourcePackRef,
   TRACKS_LATEST_RELEASE,
 } from '@mas/contracts'
 import { errorCode } from '../platform/atomicWrite.ts'
@@ -38,6 +43,7 @@ import {
   renameCollectionFolder,
   settleLibraryJournal,
 } from './folderRename.ts'
+import { appendHistory, environmentHistoryEntry } from './history.ts'
 import { collectionFolder, type LibraryHandle, openLibrary, readLibraryManifest, withLibraryLock } from './library.ts'
 import {
   acquireCollectionLock,
@@ -424,6 +430,97 @@ export async function freezeCollection(
       transactionOptions(options),
     )
     return next
+  })
+}
+
+export interface SetResourcePacksOptions extends CollectionOptions {
+  /**
+   * Runs once the collection is recovered, held by this process and found not frozen, and the new
+   * list valid, before anything is written: throws to refuse (the locks and pack checks of
+   * workflows/environment.ts, D-216).
+   */
+  readonly check?: ((collection: CollectionHandle) => Promise<void>) | undefined
+}
+
+export interface ResourcePacksSet {
+  /** collection.json after the change, or as it was when nothing changed. */
+  readonly manifest: CollectionManifest
+  /** False when the collection already had exactly these packs: nothing was written. */
+  readonly changed: boolean
+  /** Id of the transaction (METADATA/journals/<id>.json); null when nothing was written. */
+  readonly journal: string | null
+}
+
+/** METADATA/history.json of a collection folder, validated; null when it has none yet. */
+async function readHistory(dir: string): Promise<History | null> {
+  let text: string
+  try {
+    text = await readFile(safeJoin(dir, ...metadataFilePath('history').split('/')), 'utf8')
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return null
+    throw error
+  }
+  return parseLibraryFile(HistorySchema, JSON.parse(text), 'history')
+}
+
+/**
+ * Writes the resource packs of a collection's profile, top first (wave U6A, D-210, D-216): one
+ * `metadata` transaction writes collection.json (formatVersion by collectionFormatVersion: 1.1 with
+ * packs, 1.0 again without packs nor sizes, byte for byte as before) and one `environment` line of
+ * METADATA/history.json. No image, index or metadata file changes: the next generation or update
+ * renders every element again (the settings fingerprint covers the packs). The same packs, names and
+ * acceptances write nothing. Errors: FrozenCollectionError, LibraryError `locked`, `invalid-manifest`
+ * (a list the contract refuses), `newer-format`, and whatever `check` throws.
+ */
+export async function setCollectionResourcePacks(
+  library: LibraryHandle | string,
+  collectionId: string,
+  resourcePacks: readonly ResourcePackRef[],
+  options: SetResourcePacksOptions = {},
+): Promise<ResourcePacksSet> {
+  const now = options.now ?? (() => new Date())
+  return withCollection(library, collectionId, options, async (collection) => {
+    const current = collection.manifest
+    assertNotFrozen(current, `change the resource packs of the collection "${collectionId}"`)
+    const before = current.profile.resourcePacks
+    const after = resourcePacks.map((pack) => ({
+      sha256: pack.sha256,
+      name: pack.name,
+      allowIncompatible: pack.allowIncompatible,
+    }))
+    const profile = { ...current.profile, resourcePacks: after }
+    const next = validManifest({ ...current, formatVersion: collectionFormatVersion(profile), profile })
+    await options.check?.(collection)
+    const same =
+      before.length === after.length &&
+      before.every(
+        (pack, index) =>
+          pack.sha256 === after[index]?.sha256 &&
+          pack.name === after[index]?.name &&
+          pack.allowIncompatible === after[index]?.allowIncompatible,
+      )
+    if (same) return { manifest: current, changed: false, journal: null }
+    const line = environmentHistoryEntry({
+      at: now(),
+      revision: current.revision,
+      minecraftVersion: current.minecraftVersion,
+      before,
+      after,
+    })
+    const history = appendHistory(await readHistory(collection.dir), line)
+    const result = await runTransaction(
+      collection,
+      {
+        operation: 'metadata',
+        minecraftVersion: current.minecraftVersion,
+        steps: [
+          { op: 'write', to: COLLECTION_MANIFEST_FILE, data: json(next) },
+          { op: 'write', to: metadataFilePath('history'), data: json(history) },
+        ],
+      },
+      transactionOptions({ ...options, now }),
+    )
+    return { manifest: next, changed: true, journal: result.journalId }
   })
 }
 

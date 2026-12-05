@@ -1,7 +1,9 @@
 // index.json of an export (C.2): the format of part B, holding only the elements exported, with the
 // path, the dimensions and the hashes of the exported images, counts computed again and the names
 // cut to the profile's languages (en_us always kept). Nothing that the library's index does not have
-// is added.
+// is added. The `sources` of a library index 1.1 and each element's `source` are kept (D-211, I-10):
+// the export is 1.1 exactly when the library's index is, so an export of a collection rendered by
+// the game alone stays 1.0, byte for byte.
 import type {
   AssetImageFacts,
   AssetIndex,
@@ -85,11 +87,13 @@ export function exportedRecord(
 }
 
 /**
- * The exported index: the collection and the render settings of the library's index, the records
- * exported, counts computed again, canonical order. Throws a ZodError for an invalid index.
+ * The exported index: the collection, the render settings and the sources of the library's index,
+ * the records exported, counts computed again, canonical order. The sources are listed whole even
+ * when the elements exported name only some of them: they are the collection's environment. Throws a
+ * ZodError for an invalid index.
  */
 export function buildExportIndex(
-  source: Pick<AssetIndex, 'collection' | 'render'>,
+  source: Pick<AssetIndex, 'collection' | 'render' | 'sources'>,
   records: readonly AssetRecord[],
   generator: Generator,
   at: Date,
@@ -99,6 +103,7 @@ export function buildExportIndex(
     generator,
     generatedAt: at,
     render: source.render,
+    ...(source.sources === undefined ? {} : { sources: source.sources }),
     assets: records,
   })
 }

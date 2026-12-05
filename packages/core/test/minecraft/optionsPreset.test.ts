@@ -8,8 +8,8 @@ import {
   optionsForInstance,
   OPTIONS_PRESETS,
   UnknownFamilyError,
-  InstanceError,
 } from '../../src/minecraft/instanceManager.ts'
+import { InstanceError } from '../../src/minecraft/types.ts'
 
 describe('languageCodeFor', () => {
   it('spells the code in upper case before 1.11', () => {

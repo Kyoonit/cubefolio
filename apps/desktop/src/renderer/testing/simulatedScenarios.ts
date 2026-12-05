@@ -24,6 +24,7 @@ import {
   type SimPlan,
   type SimSetup,
 } from './simulatedIndex.ts'
+import { CRISP, OLD_GLASS, PASTEL, refOf, withPackImages } from './simulatedEnvironments.ts'
 import { lazyStagedPlan, makeReport, unreadableReport } from './simulatedReports.ts'
 import { checkedFilesOf } from './simulatedWorkflows.ts'
 import {
@@ -144,6 +145,8 @@ function cache(): SimCacheModel {
       { id: '26.3', bytes: 18_430_220 },
       { id: '26.2', bytes: 17_002_118 },
       { id: '1.8.9', bytes: 4_300_870 },
+      // The longest id the real engine writes: an environment instance (D-215), for the layout checks.
+      { id: '1.21.11__fabric-1.21.5-1.21.11__env-0123456789ab', bytes: 38_235_378 },
     ],
     sessions: { bytes: 734_220_118, files: 9_412 },
     catalog: { bytes: 412_330, files: 3 },
@@ -527,12 +530,58 @@ function populatedLibrary(): SimLibrary {
     createdAt: '2026-10-20T10:00:00Z',
   })
   broken.problem = 'collection.json cannot be read: Unexpected end of JSON input (position 214).'
-  const collections = [current, legacy, plants, empty, snapshot, broken]
+  const collections = [current, legacy, plants, empty, snapshot, ...environmentDemos(), broken]
   // The folder follows the name (D-139): typing the name of another collection shows a taken folder.
   for (const item of collections) item.folder = collectionFolderName(item.name)
   // Windows keeps a file of this one open (an Explorer window): its rename is always refused.
   snapshot.renameRefusal = 'folder-in-use'
   return { collections, orphans: [] }
+}
+
+/**
+ * Wave U6A: collections with resource packs. Crisp 26.2 renders with two packs, one made for older
+ * versions and accepted, and its list changed since its images were drawn; 1.6.4 takes one pack at a
+ * time (D-214); 1.5.2 uses texture packs (D-213). The other states come from the collections above:
+ * frozen (1.8.9), images staged (plants), the format of a version not installed (the snapshot).
+ */
+function environmentDemos(): SimCollection[] {
+  const crisp = collection({
+    id: 'crisp-26.2',
+    name: 'Crisp 26.2',
+    kind: 'custom',
+    version: '26.2',
+    createdAt: '2026-11-21T10:00:00Z',
+    profile: { ...FULL, resourcePacks: [refOf(PASTEL, true), refOf(CRISP)] },
+    chain: [{ version: '26.2', at: '2026-11-21T10:40:00Z' }],
+  })
+  crisp.renderedPacks = [refOf(CRISP), refOf(PASTEL, true)]
+  withPackImages(crisp)
+  crisp.history.push({
+    at: '2026-11-23T08:00:00Z',
+    operation: 'environment',
+    revision: 1,
+    minecraftVersion: '26.2',
+    report: null,
+    summary: 'Resource packs changed: Pastel Leaves, Crisp Edges 32x (top first).',
+    summaryCode: 'environment',
+    summaryParams: { packs: 2, added: 0, removed: 0, moved: 1 },
+  })
+  const classic = collection({
+    id: 'classic-1.6.4',
+    name: 'Classic 1.6.4',
+    kind: 'historical',
+    version: '1.6.4',
+    createdAt: '2026-11-25T09:00:00Z',
+    profile: { ...DEFAULT_COLLECTION_PROFILE, resourcePacks: [refOf(OLD_GLASS)] },
+  })
+  const beta = collection({
+    id: 'beta-1.5.2',
+    name: 'Beta 1.5.2',
+    kind: 'historical',
+    version: '1.5.2',
+    createdAt: '2026-11-25T09:30:00Z',
+  })
+  return [crisp, classic, beta]
 }
 
 /** The journal of the generation of icons-26.3 that failed this morning. */

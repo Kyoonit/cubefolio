@@ -36,6 +36,10 @@ export const ENTITY_GROUPS = [
   'other',
 ] as const
 export const CAMERA_PRESETS = ['default', 'front', 'side', 'back'] as const
+/** Known kinds of source in format 1.1 (B.1, D-211); wave U6B adds `mod`. */
+export const ASSET_SOURCE_KINDS = ['game', 'resource-pack'] as const
+/** Id of the game's own source, the client jar of the collection's version (B.1). */
+export const GAME_SOURCE_ID = 'minecraft'
 
 /** Nature of an element: an item of a block is a `block`. */
 export type AssetType = Open<(typeof ASSET_TYPES)[number]>
@@ -50,6 +54,8 @@ export type EntityGroup = Open<(typeof ENTITY_GROUPS)[number]>
 export type CameraPreset = Open<(typeof CAMERA_PRESETS)[number]>
 export type CollectionKind = Open<'current' | 'historical' | 'snapshot' | 'custom'>
 export type GlintMode = Open<'off' | 'frozen'>
+/** Kind of a source an image is drawn from (open: read an unknown kind as a source like the others). */
+export type AssetSourceKind = Open<(typeof ASSET_SOURCE_KINDS)[number]>
 
 /** Who wrote a file. */
 export interface Generator {
@@ -79,6 +85,20 @@ export interface AssetCounts {
   readonly total: number
   readonly byType: { readonly [type: string]: number | undefined }
   readonly byCategory: { readonly [category: string]: number | undefined }
+}
+
+/**
+ * A source the images of a collection are drawn from (mas.asset-index 1.1, B.1, D-211): the game's
+ * client jar (`minecraft`), or a resource pack of the collection's environment (`pack-<12 hex>`).
+ */
+export interface AssetSource {
+  /** `minecraft` for the game, `pack-` and the first 12 hexadecimal digits of the pack's SHA-256. */
+  readonly id: string
+  readonly kind: AssetSourceKind
+  /** The game: `Minecraft <version>`; a pack: the name it was imported under. */
+  readonly name: string
+  /** SHA-256 of the pack file as Cubefolio keeps it; null for the game. */
+  readonly sha256: string | null
 }
 
 /** Rectangle around the non-transparent pixels, inside the image. */
@@ -149,6 +169,13 @@ export interface Asset {
   readonly removedIn: string | null
   readonly legacy: AssetLegacy | null
   readonly entity: AssetEntity | null
+  /**
+   * mas.asset-index 1.1, present exactly when the index lists `sources`: the id of the source whose
+   * file wins among the files the image depends on; null when the collection knows no file for it
+   * (entity portraits, what the game draws by code alone), which a pack may still change. Absent for
+   * an index of the game alone.
+   */
+  readonly source?: string | null | undefined
 }
 
 /** index.json (part B). */
@@ -159,6 +186,11 @@ export interface AssetIndex {
   readonly generatedAt: string
   readonly collection: CollectionInfo
   readonly render: RenderSettings
+  /**
+   * mas.asset-index 1.1: the sources of the images, highest priority first, the game last; absent
+   * when the collection renders with the game's resources alone (an index 1.0).
+   */
+  readonly sources?: readonly AssetSource[] | undefined
   readonly counts: AssetCounts
   readonly assets: readonly Asset[]
 }

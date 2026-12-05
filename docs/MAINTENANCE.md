@@ -105,7 +105,11 @@ the **Dashboard** and the **Updates** section announce it too.
 8. **Resource analyzer** (`packages/core/src/resources`): check that it reads the jar of the new
    version (format of item definitions and models). A new format it does not understand must give
    `codeDriven`, never an ignored dependency; add the missing analysis and check it by hand on the
-   new version's jar.
+   new version's jar. **Resource packs** (section 9, step 4): `npm run mas -- environment show --collection <id>`
+   on a collection of the version gives its pack format, read from the jar's `version.json`; check that
+   the game's rules for `pack.mcmeta` and for the pack options of `options.txt` did not change
+   (`PackCompatibility`, `PackFormat`, `Options.loadSelectedResourcePacks`), and render the version
+   once with a test pack.
 9. **Differential update trial**, on a **test copy** of a collection, never on a real library:
    preview from the old version to the new one; the new elements listed must match Mojang's
    release notes.
@@ -506,7 +510,60 @@ follows the same path.
   `MAS_CONFIG_DIR`, `MAS_DATA_DIR` and `MAS_LIBRARY_DIR`, and the written files checked (dimensions,
   transparency), as in the U3 report of `docs/MAJOR_UPDATE_PLAN.md`.
 
-## 9. Reference documents
+## 9. Adding an asset source (wave U6A)
+
+An **asset source** is something the game draws an element's image from: the client jar of the
+collection's version (`minecraft`, always the last), the resource packs of the collection's
+environment (`pack-<12 hex>`, wave U6A), and the Fabric mods of wave U6B (`mod`). Each source is a
+layer of a layered resource source and has an id in the index's `sources` (D-211, D-217). Wave U6A
+built the path with packs; a new kind of source follows it.
+
+1. **Where the layer is opened.** `resources/layeredSource.ts` reads layers top first, the jar last;
+   the highest layer holding a path wins, a layer may hide the files below it (`hides`), and a
+   resource's `.mcmeta` never comes from below its winner. Packs are opened by
+   `environments/packLayers.ts` (`openEnvironmentLayers`, overlays and filter as the version applies
+   them); the preview adds the jar (`workflows/preview.ts`, `openPlanResources`) and gives the layered
+   source to `buildResourceGraph` and `fingerprintTargets`. A new kind of source opens its own layers
+   in `environments/` and is placed where the game puts it (mods between the jar and the packs).
+   Close every layer when done (they hold ZIP files open).
+2. **What it changes.** With layers, each dependency is hashed from the winning file, the
+   collection's `settingsFingerprint` covers what the game draws with, in order (for packs their
+   SHA-256, never a name or an acceptance, D-217), the resource graph is
+   1.1 (`sources`, `providers`) and the index 1.1 (`sources`, each element's `source`). The source
+   kind joins `ASSET_SOURCE_KINDS` (`packages/contracts/src/assetSources.ts`), its id rule beside
+   `packSourceId`, and the environment's identity (`environmentId`) and instance (D-215) take it
+   into account. Then `npm run schemas:build`, and `docs/ASSET_FORMAT.md` (B.1, A.6) and the SDK
+   (`packages/sdk`, a minor version) follow.
+3. **Vanilla stays unchanged.** A collection without the new source must take the old code path and
+   write the same bytes: `fingerprints.json`, `resource-graph.json` and `index.json` 1.0, the same
+   `settingsFingerprint`, the same instance and `options.txt`. Prove it with a test that pins the
+   files of a generation and integration on a fixture to their bytes before the change
+   (`packages/core/test/workflows/environmentPreview.test.ts` does it for packs), then on a real
+   collection: copy it under `.mas-data\`, compute its fingerprints with the code before and after,
+   and compare (zero difference, section 7 of `docs/MAJOR_UPDATE_PLAN.md`).
+4. **Read the game's code of each era.** Never guess a rule of the game: find the decompiled sources
+   (`-sources.jar` of Loom or Ploceus in `%USERPROFILE%\.gradle\caches`, or `gradlew genSources` in
+   the family's adapter, or `javap -c -p` on the client jar) and quote the class and method in the
+   decision. For packs, what was read and must be read again for a new era:
+   - the pack format of the version: `version.json` `pack_version` of the client jar from 1.14 (an
+     int; `{resource, data}`; `{resource_major, resource_minor, …}` from 1.21.9), the table of
+     `environments/packFormats.ts` before; a new shape of that field is refused until read
+     (`VersionPackFormatError`);
+   - how `pack.mcmeta` is judged (`PackCompatibility`, `PackFormat` from 1.21.9, `InclusiveRange`
+     before), the overlay rules (`OverlayMetadataSection`) and the filter (`ResourceFilterSection`):
+     `environments/compatibility.ts`, `packMetadata.ts`, `packLayers.ts` (D-212);
+   - how `options.txt` selects packs (`skin` in 1.6.x, `resourcePacks` and
+     `incompatibleResourcePacks` from 1.7.2, ids `vanilla` and `file/<name>` from 1.13; what
+     `Options.loadSelectedResourcePacks` does with a compatible pack listed as incompatible):
+     `minecraft/resourcePackOptions.ts` (D-214). A version outside the eras read is refused, never
+     guessed: a new version that changes these classes extends the eras with a test;
+   - for mods: what the loader adds as packs or resources (today no adapter carries Fabric API, so
+     the agent adds none).
+5. **Trial.** A real generation of one version with a test pack generated by a script (never a pack
+   copied from the game, I-4), its images compared with a collection of the game alone of the same
+   version (the conflict view, D-218), and the vanilla collection's files compared before and after.
+
+## 10. Reference documents
 
 | Need | Document |
 |---|---|

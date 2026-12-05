@@ -4,7 +4,9 @@
 // use, unsupported version, attestation, version in use) is given at once, before any download;
 // the workflows of @mas/core check them again. The previews have the schema of
 // `mas update preview --json` and `mas collection regenerate --json`; the summary that of
-// `mas update integrate --json` without --yes. LIBRARY/ is only changed by an integration.
+// `mas update integrate --json` without --yes. LIBRARY/ is only changed by an integration. Wave
+// U6A: the game of a preview or a regeneration is prepared with the collection's resource packs,
+// checked for the version rendered (D-215, D-216).
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
   type AssetCategory,
@@ -21,6 +23,7 @@ import {
   previewCollection,
   previewOutcomeOutput,
   readCollectionIndex,
+  readCollectionManifest,
   readUpdatePlan,
   regenerateCollection,
   selectStagedVersion,
@@ -30,6 +33,7 @@ import type { EngineServices } from './backend.ts'
 import { changeable, downloadProgress, workflowEnv } from './collectionOperations.ts'
 import { runningOn } from './collectionCommands.ts'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
+import { assertEnvironmentReady } from './environmentCommands.ts'
 import { EngineError } from './errors.ts'
 import { assertNotCleaning, assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
 import { collectionHasKeptOutputs } from './keptOutputs.ts'
@@ -183,6 +187,8 @@ async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ op
           const game = await ctx.backend.prepareGame({
             dataDir,
             version,
+            // Read once the operation holds the collection: its packs can no longer change (D-216).
+            resourcePacks: (await readCollectionManifest(target.dir)).profile.resourcePacks,
             memoryMb: gameMemoryMb(settings),
             signal: op.signal,
             onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),
@@ -254,6 +260,8 @@ export const updateCommands = {
     assertKeepsVersion(manifest, wanted)
     await assertStagingFree(target.dir, id, wanted, 'preview')
     assertCanPlay(ctx, services, settings, wanted, `preview ${wanted} for "${id}"`)
+    // Wave U6A: the packs are checked for the version previewed, now when it is installed.
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile.resourcePacks, wanted)
     return startGameRun(ctx, {
       kind: 'preview',
       target,
@@ -295,6 +303,7 @@ export const updateCommands = {
     const dataDir = paths.dataDir.path
     const services = await ctx.backend.services(dataDir)
     assertCanPlay(ctx, services, settings, version, `regenerate elements of "${id}"`)
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile.resourcePacks, version)
     return startGameRun(ctx, {
       kind: 'regenerate',
       target,

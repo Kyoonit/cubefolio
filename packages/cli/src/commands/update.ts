@@ -54,12 +54,20 @@ import {
   type Logger,
   type PreviewResult,
   type QueueTask,
+  type ResolvedEnvironment,
   type StagedVersion,
   type WorkflowEnv,
   type WorkflowProgress,
 } from '@mas/core'
+import {
+  ENVIRONMENT_ERROR_CODES_BY_NAME,
+  ENVIRONMENT_ERROR_NAMES,
+  environmentErrorAdvice,
+  environmentErrorCode,
+  type EnvironmentErrorContext,
+} from './environmentShared.ts'
 import { prepareGame, Interrupts, type PreparedGame } from './game.ts'
-import { gameAccess } from './gameAccess.ts'
+import { gameAccess, preparedEnvironment } from './gameAccess.ts'
 import { ACCEPT_LICENSE_OPTION } from './license.ts'
 import {
   choiceOption,
@@ -311,12 +319,38 @@ function refusalOf(operation: PreviewOperation, manifest: CollectionManifest, ve
   return null
 }
 
-function errorOf(error: unknown): NonNullable<CollectionOutcome['error']> {
+/**
+ * An error as an outcome. Errors of environments (wave U6A) carry the code the window shows (an
+ * EnvironmentError its problem, never a generic one) and what to do in their message; with the
+ * collection given, a pack not accepted for the version names the command that accepts it (D-216).
+ */
+function errorOf(error: unknown, context?: EnvironmentErrorContext): NonNullable<CollectionOutcome['error']> {
   if (error instanceof Error) {
-    const code = (error as { code?: unknown }).code
-    return { name: error.name, code: typeof code === 'string' ? code : null, message: describeError(error) }
+    const own = (error as { code?: unknown }).code
+    const advice = environmentErrorAdvice(error, context)
+    return {
+      name: error.name,
+      code: typeof own === 'string' ? own : environmentErrorCode(error),
+      message: `${describeError(error)}${advice === null ? '' : `; ${advice}`}`,
+    }
   }
   return { name: 'Error', code: null, message: String(error) }
+}
+
+/** The queue's outcome of a failure, its code given when the queue knew only the error's name. */
+function queueErrorOf(error: NonNullable<CollectionOutcome['error']>): NonNullable<CollectionOutcome['error']> {
+  if (error.code !== null) return error
+  const code = ENVIRONMENT_ERROR_CODES_BY_NAME[error.name]
+  return code === undefined ? error : { ...error, code }
+}
+
+/** What the game of a collection renders with, on stderr before the queue starts. */
+function environmentLine(id: string, environment: ResolvedEnvironment): string {
+  const packs = environment.packs.map(
+    (pack) =>
+      `${pack.record.name} (${pack.sourceId}${pack.compatibility.verdict === 'partial' ? ', accepted for another version' : ''})`,
+  )
+  return `${id}: renders with ${packs.join(', ')}, then Minecraft ${environment.version}; instance of environment ${environment.id}\n`
 }
 
 /** The latest release of the catalog the preparation just read (cached), or null with a warning. */
@@ -363,7 +397,7 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
   const interrupts = new Interrupts(ctx, 'stopping the render session (the same command resumes it)')
   try {
     // One preparation per version, before any render: downloads come first, one game at a time after.
-    const games = new Map<string, { access: GameAccess; latest: string | null } | Error>()
+    const games = new Map<string, { game: PreparedGame; latest: string | null } | Error>()
     for (const target of targets) {
       if (target.refusal !== null || games.has(target.version)) continue
       let game
@@ -382,23 +416,33 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
       const needsLatest =
         request.operation === 'preview' &&
         targets.some((item) => item.version === target.version && item.manifest.kind === 'current')
-      games.set(target.version, {
-        access: gameAccess(ctx, game),
-        latest: needsLatest ? await latestRelease(ctx, game) : null,
-      })
+      games.set(target.version, { game, latest: needsLatest ? await latestRelease(ctx, game) : null })
     }
 
     const tasks: QueueTask[] = []
     for (const target of targets) {
       if (target.refusal !== null) continue
-      const game = games.get(target.version)
-      if (game === undefined || game instanceof Error) {
+      const prepared = games.get(target.version)
+      // Each collection's environment for the version prepared (wave U6A, D-215): its packs checked and
+      // opened once here, so that a pack missing, refused or unreadable stops this collection, with its
+      // name, before any game is launched; the queue goes on with the next one.
+      let access: GameAccess
+      let latest: string | null
+      try {
+        if (prepared === undefined || prepared instanceof Error) {
+          throw prepared ?? new Error(`${target.version} was not prepared`)
+        }
+        const environment = await preparedEnvironment(prepared.game, target.manifest.profile.resourcePacks)
+        if (environment !== null) io.stderr(environmentLine(target.id, environment))
+        access = gameAccess(ctx, prepared.game, environment)
+        latest = prepared.latest
+      } catch (error) {
         outcomes.set(target.id, {
           collectionId: target.id,
           version: target.version,
           status: 'failed',
           result: null,
-          error: errorOf(game ?? new Error(`${target.version} was not prepared`)),
+          error: errorOf(error, { collectionId: target.id, resourcePacks: target.manifest.profile.resourcePacks }),
           durationMs: 0,
         })
         continue
@@ -410,14 +454,14 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
               options: {
                 library,
                 collection: target.id,
-                game: game.access,
+                game: access,
                 full: request.full,
-                latestVersion: target.manifest.kind === 'current' ? game.latest : null,
+                latestVersion: target.manifest.kind === 'current' ? latest : null,
               },
             }
           : {
               kind: 'regenerate',
-              options: { library, collection: target.id, game: game.access, scope: request.scope },
+              options: { library, collection: target.id, game: access, scope: request.scope },
             },
       )
     }
@@ -435,7 +479,12 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
         status: outcome.status,
         // The tasks are previews and regenerations: their result is a PreviewResult.
         result: outcome.status === 'done' ? previewOutcomeOutput(target.dir, outcome.result as PreviewResult) : null,
-        error: outcome.status === 'failed' ? (outcome.error ?? errorOf(new Error('failed'))) : null,
+        error:
+          outcome.status === 'failed'
+            ? outcome.error === null
+              ? errorOf(new Error('failed'))
+              : queueErrorOf(outcome.error)
+            : null,
         durationMs: outcome.durationMs,
       })
     }
@@ -470,7 +519,9 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
         const what =
           item.error.code === 'interrupted'
             ? `interrupted, run the same command again to resume it (${item.error.message})`
-            : item.error.message
+            : ENVIRONMENT_ERROR_NAMES.has(item.error.name) && item.error.code !== null
+              ? `[${item.error.code}] ${item.error.message}`
+              : item.error.message
         io.stderr(`mas ${command}: collection "${item.collectionId}": ${what}\n`)
       } else if (item.status === 'skipped') {
         io.stderr(`mas ${command}: collection "${item.collectionId}": skipped, the queue was stopped before it\n`)

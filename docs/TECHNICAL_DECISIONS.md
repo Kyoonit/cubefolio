@@ -1527,7 +1527,8 @@ graphics card, which were not measured. Ceilings accepted by the profile: 32/255
   `resources` and `watch`. Since wave 09, `export`, which writes outside the library (D-93), has its
   own rule there: only `exporter.ts`, `destination.ts`, `zipWriter.ts` and `profiles.ts` write, and
   the destination is kept outside the library. The staging area is not journaled: each deposit there
-  is atomic file by file.
+  is atomic file by file. (Since wave U6A the ZIP writer is `platform/zipWriter.ts`, shared with the
+  pack store, D-210; it still writes only where its caller sends it.)
 - Frozen collection: only reading and verification remain possible; verification may write its
   report and a history line (`frozenAllowance: 'verification-report'`). The copy of a frozen
   collection stays frozen, unless it becomes `current` or `snapshot`.
@@ -2004,6 +2005,8 @@ export.
   the unfinished file is removed. The current collection is far from it: 2,913 elements, 2,918
   entries (2,917 files and `export.json`) and 46.3 MB with the `archive` profile; so is a collection
   of 20,000 elements.
+- Since wave U6A the writer is `platform/zipWriter.ts` (moved from `export/`, unchanged): the pack
+  store zips an imported folder with it too (D-210).
 
 ### D-95 — A dependency-free SDK, copyable into another repository
 
@@ -3618,7 +3621,9 @@ plain copy of electron-builder's `latest.yml`) and follows D-136.
 - **Snapshot.** `StudioSnapshot.stages` (`render`, `check`, `integrate`, `export`, each `pending`,
   `running`, `done`, `failed` or `none`); each `recent` tile gains `seq` (the agent's answer number
   in the run, failures counted), `render`, `category` (null until known) and `source` (`vanilla`;
-  packs and mods in U6). At most 24 tiles.
+  packs and mods in U6). Since wave U6A, `IMAGE_SOURCES` is `vanilla` and `resource-packs`: a tile
+  of a run whose collection has packs (`profile.resourcePacks` not empty) says `resource-packs`,
+  shown "Resource packs over the game" (D-211); mods come in U6B. At most 24 tiles.
 - **Stages, from engine reports only.** `render` runs during enumeration, planning and rendering;
   `check` during comparison, staging and report. Success: both done; `integrate` pending when
   something was staged, else `none`; `export` pending when there are kept outputs too. Failure: the
@@ -5101,6 +5106,415 @@ every version) to primed TNT from 1.15. The value is the agent's choice, reversi
   `io/github/kyoonit/` is under `com/google/gson/` (2,448 classes, 16 jars).
 - **Cost if wrong**: a library carried without its licence text in the installer.
 - **Reversible**: yes.
+
+### D-210 — A collection's environment: resource packs kept by SHA-256 (collection.json 1.1)
+
+**Status: Accepted (wave U6A, 5 December 2026).** The "collection environment" of section 4 of
+`docs/MAJOR_UPDATE_PLAN.md`; extends D-153.
+
+- **Context.** `profile.resourcePacks` was reserved in `collection.json` 1.0 and always empty (A.5).
+  The engine rendered with the client jar alone. A pack is a file the user brings: untrusted input,
+  never part of a library, never in Git (I-4).
+- **Decision.**
+  - **Profile.** `profile.resourcePacks` is the list of `{ sha256, name, allowIncompatible }`
+    (`ResourcePackRefSchema`), top first: the first wins, as in the game's pack screen. At most 32
+    (`MAX_RESOURCE_PACKS`), no pack twice. `collectionFormatVersion` writes 1.1 when the profile has
+    packs or `sizes`, 1.0 otherwise: a collection without packs keeps its bytes, and one whose packs
+    are all removed goes back to 1.0, byte for byte (tested). The name is the one the pack had when
+    it was chosen; a pack already in the list keeps it.
+  - **Store.** Each imported pack is one ZIP `<data>/environments/packs/<sha256>.zip` and its record
+    `<sha256>.json` (`mas.resource-pack` 1.0: `sha256`, `name`, `origin` `zip` or `folder`,
+    `importedAt`, `bytes`, `files`, the `metadata` read from `pack.mcmeta`, D-212). Its identity is the
+    SHA-256 of the kept ZIP. The same pack imported again writes nothing (`alreadyPresent`) when its
+    kept ZIP still has that SHA-256 (hashed again); a kept ZIP damaged since, even without a change of
+    size, is replaced by the copy the new import has just checked, and its record written again: a
+    repair of the pack's own bytes, which is what "import it again" asks (independent review of the
+    wave). Nothing is ever deleted from the store (I-5); the store is outside every library.
+  - **ZIP import** (`environments/packStore.ts`). Copied byte for byte under a temporary name in the
+    store, hashed on the way; the copy is what is checked, so nothing changes between the check and
+    the keeping: names, links, encryption and duplicates (`platform/archive.ts` `openArchive`), at
+    most 100,000 entries, every entry decompressed once and counted on its real bytes (256 MiB per
+    file, 4 GiB in all and for the ZIP), `pack.mcmeta` at the root and readable (at most 1 MiB,
+    `invalid-pack-mcmeta` above, as for a folder). Then renamed `<sha256>.zip` and the record written
+    atomically.
+  - **Folder import.** Walked with `lstat`, nothing followed: a link, a junction or a special file
+    (`link`) and a Windows device name (`device-name`) refuse it before any file is opened; at most
+    65,534 files (one ZIP without ZIP64), 256 MiB per file, 4 GiB in all; each file opened once and
+    checked to be the one walked (same device and file number). Zipped in path order with
+    `platform/zipWriter.ts` (moved from `export/`, unchanged: D-94), dated 2000-01-01 00:00, PNG
+    stored, the rest deflated: the same folder gives the same ZIP, hence the same pack.
+  - **Refusals** (`PackImportError.code`, 15): `not-found`, `not-a-zip`, `not-a-folder`,
+    `unreadable`, `unsafe-entry`, `encrypted`, `link`, `device-name`, `too-many-entries`,
+    `too-large`, `corrupt`, `nested-folder`, `no-pack-mcmeta`, `invalid-pack-mcmeta`, `cancelled`. A
+    refused or cancelled import removes its temporary file and leaves the store as it was.
+- **Consequences.** A vanilla collection is unchanged. An application older than U6A refuses a
+  collection that has packs (its schema allows an empty list only): an explicit error, nothing
+  written, as D-182 for the `textures` epoch. The window imports from the Environment screen
+  (`packs.import`, operation `pack-import`, stage `importing`); the command line has `mas packs`.
+- **Limits.** A pack.mcmeta is read as strict JSON (the game's reader accepts comments). A process
+  cut during an import leaves `.import-<hex>.tmp` in the store, never listed and never cleaned
+  automatically (I-5). The CRC-32 of the entries is not checked (sizes are, on the real bytes). A
+  folder zipped again after an update of zlib may give other bytes, hence a new pack. Two imports of
+  the same pack at once: the last record wins (same content). A folder whose sub-folder cannot be
+  listed (access refused, a path too long) is refused with the system's error, not with the code
+  `unreadable` the window explains (independent review, not reproduced on Windows).
+- **Reversible**: a collection's list can be emptied at any time (D-216); the store keeps the packs.
+
+### D-211 — The sources of an image: index.json 1.1 and resource-graph.json 1.1
+
+**Status: Accepted (wave U6A, 5 December 2026).** Contract minor 1.1 of the index (I-10).
+
+- **Context.** With packs, an image is drawn from files of several sources. The plan asks for the
+  winning source of each image in the index (optional `source`, format 1.1) and for a vanilla
+  collection's files to stay exactly as they are.
+- **Decision.**
+  - **Sources** (`AssetSource`: `id`, `kind`, `name`, `sha256`): the packs of the environment, top
+    first, then the game last; at most `MAX_ASSET_SOURCES` (1,024), far above one environment, since
+    an index also lists older packs that kept images still name. Ids: `minecraft` for the client jar (`name` `Minecraft <version>`,
+    `sha256` null), `pack-` and the first 12 hexadecimal digits of the pack's SHA-256
+    (`packSourceId`). Kinds `game` and `resource-pack`, an open list (wave U6B adds `mod`).
+  - **index.json 1.1.** `sources` after `render`, and in each record `source`, after `entity`: among
+    the files the image depends on (the resource graph), the source whose file wins for each, and of
+    those the one of highest priority; `null` when the graph names no file (entity portraits, what
+    the game draws by code alone), even though a pack may change it. An element verified for the
+    target version takes the source the staged graph gives; an element whose image is kept as it was
+    (failed, rejected, pending, removed, outside a regeneration) keeps its `source`, and one coming
+    from an index 1.0 gets `minecraft` when the previous graph names files for it, else null. The
+    index's `sources` are the staged graph's, then any other source a kept record still names (in
+    the order of the previous index), the game last. `assetIndexFormatVersion`: 1.1 with `sources`,
+    1.0 without, so `FILE_FORMATS.assetIndex` is the latest version, not the one every index is
+    written with.
+  - **Removing every pack.** The graph goes back to 1.0 at once (it describes the new environment).
+    The index goes back to 1.0, without any `source`, only when no record still names a pack;
+    otherwise it stays 1.1 with those packs listed before the game, until their images are rendered
+    again (a render that failed keeps its pack's image).
+  - **resource-graph.json 1.1** (internal, A.6): `sources` and `providers`, given together: for each
+    path of `resources` that a pack holds, every source holding it and not hidden from above, top
+    first, the game included when its jar holds it; the first is the one whose bytes `resources`
+    hashes. A path only the game holds is left out. Keys in the order `format`, `formatVersion`,
+    `minecraftVersion`, `epoch`, `resources`, `entries`, `sources`, `providers`. The integration
+    keeps the staged graph's providers of the paths it keeps, never those of an earlier graph.
+  - **Exports.** An exported `index.json` is 1.1 with `sources` and `source` exactly when the
+    library's index is; a partial export lists the sources whole (they are the environment).
+- **Proof.** Tests of the preview and integration (`environmentPreview.test.ts`, `indexSources.test.ts`,
+  `exportSources.test.ts`): a vanilla generation and integration write `fingerprints.json`,
+  `resource-graph.json` and `index.json` with the same SHA-256 as the code before the wave on the same
+  fixture (only `formatVersion` set back to 1.0, which the code before the wave wrote); with a pack
+  that overrides one texture, the graph is 1.1 with the pack then `minecraft` as providers, the index
+  names the pack for that element, `minecraft` for the others, null for a portrait.
+- **Consequences.** SDK 1.2.0 reads both fields (`lib.sources`, `lib.sourceOf(asset)`); SDK 1.1.0 and
+  1.0.0 read an index 1.1 and ignore them, as any unknown field (checked by reading a 1.1 index with
+  the SDK of commit `6c52e3e`). The published schema `asset-index-v1` gains the two optional
+  fields: an export of a vanilla collection keeps its `index.json` byte for byte, but its copy
+  `schema/asset-index-v1.schema.json` is the new schema, and `counts.bytes` of its `export.json`
+  grows by as much (the U3 rule "an export of one size is unchanged", D-154, no longer holds for that
+  one file).
+- **Limits.** The source is the winner among the files the graph knows; a code-driven element has
+  none. A pack listed in `sources` may win no element of the export.
+- **Reversible**: optional fields; a reader that ignores them sees an index 1.0.
+
+### D-212 — pack.mcmeta, the pack format of a version and three verdicts
+
+**Status: Accepted (wave U6A, 5 December 2026).**
+
+- **Context.** Each era of the game reads `pack.mcmeta` by its own rule and either loads a pack,
+  loads it after the player confirms, or hides it. Cubefolio must say beforehand what the version's
+  own game will do (I-1, I-2), never a rule of another era.
+- **Decision.**
+  - **Read once at import** (`environments/packMetadata.ts`, 1 MiB at most, UTF-8 with or without
+    BOM): the description as plain text (a text component's `text` and `extra` joined, 1,000
+    characters), `pack_format`, `supported_formats` (an int, a pair or
+    `{min_inclusive, max_inclusive}`), `min_format`/`max_format` (an int, `[major]`,
+    `[major, minor]`; a maximum without minor is any minor), `overlays.entries` and `filter.block`.
+    A field the record cannot hold refuses the pack (`invalid-pack-mcmeta`, with the field).
+  - **Format of a version** (`packFormats.ts`): a table before 1.14 (1.6.1 to 1.8.9: 1; 1.9 to
+    1.10.2: 2; 1.11 to 1.12.2: 3; 1.13 to 1.13.2: 4; a pre-release follows its release), then the
+    client jar's `version.json` `pack_version`: an int (1.14 to 1.16.5), `{resource, data}` (1.17 to
+    1.21.8), `{resource_major, resource_minor, …}` (1.21.9 on, written `major.minor`, from 65). Null
+    while the jar is not installed: compatibility not checked, and a list of packs refused
+    (`version-format-unknown`).
+  - **Verdicts** (`compatibility.ts`): `compatible` (the game takes the pack as made for it; from
+    1.13 exactly the game's `isCompatible()`), `partial` (the game says "made for an older / a newer
+    version" but loads it once the player accepts: Cubefolio loads it only when the user accepted
+    the same, `allowIncompatible`, D-214), `incompatible` (never loaded). Reasons: `same-format`,
+    `declared-range`, `older-format`, `newer-format`, `unknown-format`, `no-format`,
+    `texture-packs`.
+  - **Per era**, proved in the game code (Loom sources with Mojang names of 1.20.1 to 26.3,
+    Vineflower or Feather sources of 1.6.4 to 1.19):
+    - 1.6.1 to 1.8.8: `pack_format` read, never compared (`ResourcePackMetadata.getFormat` has no
+      caller); 1.6.x refuses a file without it or below 1 (`ResourcePackMetadataSerializer.deserialize`,
+      "Missing pack->pack_format"). Cubefolio says `partial` for a format other than 1: the game would
+      load it silently, but its files are laid out for another version.
+    - 1.8.9 to 1.12.2: equality with the version's format (`ResourcePacks.<init>`: `getFormat() == N
+      || incompatibleResourcePacks.contains(name)`); 1.13 to 1.20.1: older or newer
+      (`PackCompatibility.forFormat`).
+    - 1.20.2 to 1.21.8: `supported_formats` when it holds `pack_format`, else `[pack_format]`
+      (`InclusiveRange.codec`, `Pack.getDeclaredPackVersions`, `PackCompatibility.forVersion`). An
+      overlay entry without `formats` makes the game hide the pack (`OverlayMetadataSection`,
+      `Pack.readPackInfo` returns null): `incompatible`.
+    - 1.21.9 on: `PackFormat(major, minor)`, `min_format`/`max_format`, the old fields checked
+      against 64 and 15 (`PackFormat.IntermediaryFormat.validate`, `validateHolderList`). A pack whose
+      fields break those rules is of unknown compatibility and loads after a confirm
+      (`PackCompatibility.forVersion` → `UNKNOWN`): `partial`, `unknown-format`. Invalid overlays hide
+      the pack (`Pack.readPackMetadata`): `incompatible`.
+  - **Overlays** (format 16 on) and **filter** (format 9 on, 1.19): read as the version reads them
+    (D-217). Overlay folders `[-_a-zA-Z0-9.]{1,128}` (`OverlayMetadataSection.DIR_PATTERN`).
+  - A format bound above any real one (`PACK_FORMAT_CEILING` = 1,000,000) stands for "every later
+    format" and "any minor": shown `*` and `70.*` (`packFormatText`).
+- **Limits.** 1.8.1 to 1.8.8 were not read (no jar, no agent declares them). Weekly snapshots before
+  1.14 have no known format (null). The thresholds 9 and 16 were proved on releases (1.18.2 and 1.19,
+  1.20.1 and 1.20.2), not on the snapshots between them. 1.6.x and 1.7.2 refuse a description that is
+  not a plain string; the record keeps the text only, so this is not flagged before the launch.
+- **Cost if wrong**: a pack the game loads and Cubefolio calls incompatible (refused, never a wrong
+  image), or the reverse, which the game shows by dropping the pack with a warning in `game.log`.
+
+### D-213 — 1.0 to 1.5.2: texture packs, refused with the reason shown
+
+**Status: Accepted (wave U6A, 5 December 2026).**
+
+- **Context.** Before 1.6.1 the game reads texture packs: no `pack.mcmeta`, the layout of the jar of
+  that era (textures at the root in 1.5, two atlases before, D-182).
+- **Decision.** Not supported. `packLimitFor` gives `texture-packs` for those versions, the
+  compatibility of every pack is `incompatible` (`texture-packs`), `resolveEnvironment` throws
+  `EnvironmentError` `texture-packs`, and the instance manager refuses to lay out such an instance
+  before writing anything (`resourcePackOptionsEra`, InstanceError). The Environment screen and
+  `mas environment show` say why instead of offering an import.
+- **Limits.** Texture packs could be rendered later with their own reader and the `textures` epoch;
+  nothing in the formats would change.
+- **Reversible**: yes.
+
+### D-214 — Selecting the packs in options.txt, in each era's own words
+
+**Status: Accepted (wave U6A, 5 December 2026).**
+
+- **Context.** The game selects its packs from `options.txt` of its game folder. The option names,
+  the values and their order changed across eras; the agents' loader adds no pack (every adapter has
+  Fabric Loader and the agent only, no Fabric API, no Ornithe libraries).
+- **Decision** (`minecraft/resourcePackOptions.ts`), each era proved in the game code (Feather names
+  decompiled with Vineflower for 1.6.4 to 1.14.4, Loom sources for 1.16.5 to 26.4-pre-2):
+  - **1.6.1 to 1.6.4: `skin:<file name>`**, one pack at a time (`GameOptions.load` reads `skin`;
+    `ResourcePacks.<init>` adds the available pack whose `getName()`, the file name, equals it). The
+    version takes one pack (`one-pack`): a second is refused (`too-many-packs`).
+  - **1.7.2 to 1.12.2: `resourcePacks:[file names]`**, JSON, lowest priority first (the pack screen
+    saves its list reversed; `FallbackResourceManager.getResource` reads from the last), and
+    `incompatibleResourcePacks:[…]`, which 1.7.x and 1.8 ignore (no branch in `GameOptions.load`) and
+    1.8.9 to 1.12.2 need for a pack of another format.
+  - **1.13 on: the same two options with the repository's ids**, `vanilla` and `file/<file name>`;
+    `vanilla` is required and listed first, as the pack screen saves it. From 1.13
+    `Options.loadSelectedResourcePacks` skips for that launch a compatible pack that
+    `incompatibleResourcePacks` lists, and drops an incompatible one it does not list: the list names
+    exactly the packs whose verdict for the version is `partial` (`acceptIncompatible` = verdict
+    `partial`, never the acceptance alone; a `partial` pack not accepted never gets this far,
+    `pack-not-accepted`), so a pack accepted once and compatible with the version is not listed.
+  - A version outside the ranges read (1.7, 1.7.1, a weekly snapshot between eras) is refused rather
+    than guessed (InstanceError). Versions after 26.4-pre-2 are taken to keep the 1.13 rule.
+  - The copies are named `cubefolio-<16 hex>.zip` (from the SHA-256), free of what the options'
+    syntax reads (`:` splits a 1.6.x line, a quote ends a JSON string).
+- **Consequences.** `options.txt` is the family's preset plus these lines, written at every launch
+  of an environment instance; the vanilla instance's file has the same bytes as before (tested).
+- **Limits.** No check after the launch that the game selected every pack (it would only warn in
+  `game.log`).
+
+### D-215 — One instance per environment
+
+**Status: Accepted (wave U6A, 5 December 2026).** Answers A-11 for packs.
+
+- **Context.** Instances were shared per version and family; the game reads its packs from the
+  instance's `resourcepacks/` and `options.txt`, so two environments cannot share one.
+- **Decision** (`minecraft/instanceManager.ts`):
+  - The game alone keeps `<data>/instances/<version>__<family>/`, unchanged. An environment gets
+    `<version>__<family>__<env-id>`, `env-` and the first 12 hexadecimal digits of the SHA-256 of the
+    canonical JSON list of the packs' SHA-256, top first (`environmentId`): the same packs in the same
+    order share an instance. Neither a name nor an acceptance counts: an acceptance is a permission,
+    not part of what the game draws, and what the game is told (`incompatibleResourcePacks`, D-214)
+    follows the version's verdict, so accepting or un-accepting a pack keeps the same instance.
+  - Before any folder or lock: the id checked (`^env-[0-9a-f]{12}$`), at least one pack, no copy name
+    twice, the options of the era computed (refusals of D-213 and D-214).
+  - `game/resourcepacks/` holds exactly the environment's copies: every other entry is removed (only
+    Cubefolio writes there); a copy that is a regular file with the right SHA-256 is kept, else copied
+    again from the kept ZIP, atomically, the source hashed while copying and the copy hashed again; a
+    kept pack changed or missing stops the launch (InstanceError, nothing left in the folder, lock
+    released). The copies are hashed again at every launch.
+  - Each instance has its own lock: an environment held does not stop the vanilla instance of the
+    same version. The old asset layouts of D-187 key on the game folder: an environment instance of
+    1.6.x or 1.7.2 shares `<store>/assets/virtual/<id>/` like any other.
+  - `mods/` keeps today's rule (emptied, then the agent alone, `layOutMods`): wave U6B synchronises
+    the environment's mods there.
+- **Consequences.** Disk use grows with each environment (a copy of every pack and the game's own
+  files of the instance); Settings › Cache lists each instance folder with its size and its lock,
+  and cleans them like the others (`cache.ts` unchanged, tested). The Environment screen shows the
+  instance and its size (`instance`, null before the first launch).
+- **Limits.** A long instance id (`1.21.4__fabric-1.21.2-1.21.4__env-1840da6ed444`) wraps at its
+  hyphens in Settings › Cache: checked in the window at 375 px with two environment instances, no
+  internal scroll. The instance carries Fabric's own remapped client jar (29 MB of the 38 MB measured
+  for 1.21.4), as every instance does; the packs' copies are what an environment adds.
+
+### D-216 — Changing a collection's environment
+
+**Status: Accepted (wave U6A, 5 December 2026).** Applies I-6 to packs.
+
+- **Context.** New packs change every image a collection would render. The change must be approved,
+  refused when it would mix two environments in one collection, and leave a trace.
+- **Decision.**
+  - **Approval** (I-6): `environment.set` carries `confirm: true`, sent only from the window's
+    confirmation dialog, which lists the packs added, removed and moved, those accepted or no longer
+    accepted (needed, or "ahead" for a compatible pack), and says what the next render does: the
+    first generation renders with these packs (revision 0); a change of packs or of their order
+    renders every element again; a change of acceptances alone renders nothing again
+    (`confirmationOf`; the saved banner says the same, `savedLine`). `mas environment set` writes
+    only with `--yes`; without it, it prints the planned list, what changes, what the next render
+    does (the same rule) and the lock or problem it would meet, and exits 1. `setEnvironment`
+    without `confirm`: `not-confirmed`, nothing written.
+  - **Acceptance is a standing permission on any pack the version can load.** The window offers the
+    toggle "Load it even on a version that says it was made for another" on every pack that is not
+    missing or incompatible, off when the pack is added (`acceptOption`): required for a `partial`
+    pack, "ahead" for a compatible one. `mas environment set --packs <sha>:accept` takes it on any
+    pack. Accepted ahead, a pack stays loadable when a current collection is updated to a later
+    version that calls it `partial`; without it, that update stops before any launch with
+    `pack-not-accepted`, the message naming the pack and the target version (the window's details
+    add where to accept it; `mas update` prints the full `mas environment set … --yes` that accepts
+    it, the same packs, so nothing is rendered again for it).
+  - **Locks**, in this order: `frozen` (a frozen collection, read and verify only); `staged`
+    (`isPendingStaging` on any staged version: a plan `planned`, `rendering` or `staged`, a plan that
+    cannot be read, or images without a plan; `integrated` and `discarded` lock nothing): integrate or
+    discard first (`staging-not-empty`); `busy` (an operation of the engine works on the collection:
+    `LibraryError` `locked`). Frozen and staged are checked again under the collection lock.
+  - Then the environment is resolved (`resolveEnvironment`, first problem top first): `texture-packs`,
+    `too-many-packs` (one in 1.6.x, 32 at most), `version-format-unknown` (a non-empty list while the
+    version's jar is not installed), `pack-missing`, `pack-incompatible`, `pack-not-accepted`. The
+    empty list is always allowed when nothing locks the collection.
+  - **Write**: one `metadata` transaction: `collection.json` (D-210) and one history line, operation
+    and summary code `environment`, `summaryParams { packs, added, removed, moved }`, summary
+    `resource packs: A, B (top first); 1 added, 0 removed, 0 moved` (or `none, the game alone`),
+    revision unchanged. `moved` counts the kept packs outside a longest common order, as the
+    window's confirmation does. The same SHA-256 list with the same acceptances writes nothing.
+  - **Only this way.** A new collection starts with the game alone: `validateProfile` refuses a
+    profile with packs (`resourcePacks`), so the engine's `collections.create`, which takes a whole
+    profile, cannot write packs without this approval, check and history line (independent review
+    of the wave; `mas collection create` builds its profile from its options, without packs). A duplicate keeps its source's packs, as it keeps the rest of its profile.
+  - **Next render.** With packs the collection's `settingsFingerprint` covers the packs' SHA-256 in
+    their order (D-217): any change of packs or of their order renders every element again at the
+    next generation or update, then compares it, so unchanged images stay unchanged. An acceptance
+    is a permission, not part of what the game draws: accepting or un-accepting a pack writes
+    `collection.json` and a history line, renders nothing again and keeps the same instance (D-215).
+  - **The game prepared must be the profile's**: a preview (generation, update, regeneration)
+    refuses a game prepared with other packs, another order, other acceptances or for another
+    version, or with packs for a collection without
+    (`assertEnvironment`, `invalid-input`: "its environment changed, prepare the game again"),
+    before any session or write. A first generation's session name holds the environment id, so an
+    interrupted generation never resumes under other packs.
+- **Consequences.** An application older than U6A cannot read a history that holds an `environment`
+  line (a limit, as D-182). The window shows "changed since render" when the packs of the profile
+  differ from the index's `sources` (order counts; acceptances are not in the index).
+- **Limits.** A waiting update plan carries no environment: the `staged` lock is what keeps the packs
+  from changing under it.
+
+### D-217 — Layered resource sources and fingerprints
+
+**Status: Accepted (wave U6A, 5 December 2026).** The "layered resource sources" of section 4 of
+`docs/MAJOR_UPDATE_PLAN.md`; extends D-69.
+
+- **Context.** The resource graph and the fingerprints read the client jar. With packs they must read
+  what the game reads, and a vanilla collection's fingerprints must not move (no collection rendered
+  again by an update of the application).
+- **Decision.**
+  - `resources/layeredSource.ts` `layerResources(layers)`: layers top first, the game's jar last
+    (`minecraft`); for each path the highest layer holding it wins (`has`, `read`, `sha256`, `list`
+    from it); `providers(path)` names every layer holding it and not hidden from above, `winner(path)`
+    the first. A layer may hide the files of the layers below (`filter`). The `.mcmeta` of a resource
+    comes from a layer at or above the one whose resource wins, never from below
+    (`FallbackResourceManager.getResource`, 1.6.4 to 1.18.2; `createStackMetadataFinder` from 1.19):
+    a pack that replaces an animated texture with a still one is not animated by the jar's `.mcmeta`.
+  - `environments/packLayers.ts` `openEnvironmentLayers`: one layer per pack, top first. Overlays
+    whose range holds the version's format, in the order of `overlays.entries`, the last applicable
+    folder first, then the earlier ones, then the root (`OverlayMetadataSection.overlaysForVersion`,
+    `CompositePackResources.<init>`). Filter (1.19 on): a path `assets/<namespace>/<path>` is hidden
+    below when some pattern finds the namespace and some pattern finds the path, not necessarily the
+    same one, with Java's `find()`; a pack's own files are never hidden, listing filtered too
+    (`ResourceFilterSection`, `MultiPackResourceManager.<init>`, `FallbackResourceManager`). The
+    patterns are Java regexes read into JavaScript with the same meaning (`javaPattern`); one that
+    JavaScript cannot read the same way stops the plan (`PackLayerError`, the pack and the pattern
+    named), never ignored.
+  - **A kept pack damaged after its import** is named, never a bare archive error: a kept ZIP of
+    the same size that cannot be opened or read when the layers are opened or a file is read gives
+    `PackLayerError` (the pack's name and SHA-256, "import it again", which repairs it, D-210, the
+    ArchiveError as cause); a kept ZIP whose size no longer matches its record gives `PackRecordError`
+    from the store, naming the pack, before any operation. A path the pack does not hold stays
+    ArchiveError `not-found`. A render reads at most `PACK_READ_BUDGET_BYTES` of one pack (8 GiB,
+    twice what an import accepts: a file is read at most once to parse it and once to hash it);
+    beyond, `PackLayerError` says so and does not call the pack damaged (`packReadError`).
+  - **Changes of packs and partial renders.** The fingerprint of an element covers its files, not the
+    list of packs; the `settingsFingerprint` covers the list. A regeneration of a few elements after a
+    change of packs writes the new `settingsFingerprint`, so the next update no longer says
+    `settings-changed`; what the old packs drew is still rendered again then: an element whose files
+    a pack held has another fingerprint, and an element the graph names no file for is code-driven,
+    rendered and compared at every update (checked on the 1.21.4 trial graph: its 537 elements
+    without a file are all code-driven; `environmentPreview.test.ts`). An independent review's claim
+    to the contrary was refuted by that test.
+  - **Workflows.** Without packs the preview opens the jar alone (`openVersionResources`, the code
+    before the wave). With packs it opens the jar the same way, the packs above it, and gives the
+    layered source to `buildResourceGraph` and `fingerprintTargets`: each dependency is hashed from
+    the winning layer, so an element whose files no pack holds keeps its vanilla fingerprint.
+  - **settingsFingerprint**: without packs
+    `sha256(canonicalJson([[render, renderSettingsDigest], …]))`, the formula of before the wave;
+    with packs `sha256(canonicalJson({ renders: <same pairs>, resourcePacks: [sha256, …] }))`, the
+    packs' SHA-256 top first (`previewSettingsFingerprint`). Names and acceptances are left out: an
+    acceptance is a permission, not part of what the game draws (D-216).
+- **Proof.** Unit tests: the layered source, overlays, filter and sidecar rule (`layeredSource.test.ts`,
+  `packLayers.test.ts`); vanilla files pinned to the bytes of the code before the wave (D-211);
+  with a pack, only the overridden element's fingerprint changes; any change of packs or of their
+  order gives `settings-changed` for every element; names and acceptances leave the fingerprint and
+  the instance id as they were (`environmentPreview.test.ts`, `environment.test.ts`).
+- **Limits.** Mods (U6B) join as layers between the jar and the packs. The real collection's
+  fingerprints before and after the wave (the check of section 7 of the plan) are compared in the
+  wave's trial, not by these tests.
+  - **Filter patterns are refused late, on purpose.** The game compiles a filter's patterns when it
+    loads the pack (1.19 `ResourceFilterSection`, `ExtraCodecs.PATTERN`); on a failure
+    `AbstractPackResources.getMetadataFromStream` logs "Couldn't load filter metadata" and the pack
+    loads without a filter (1.21.11 the same); before 1.19 the filter is never read. So a pack whose
+    pattern JavaScript cannot read is kept at import and renders before 1.19; from 1.19 Cubefolio
+    refuses it when the game is prepared (`pack-unreadable`, the pack and the pattern named). The
+    game would apply the pattern, or drop the whole filter if Java cannot compile it either;
+    Cubefolio cannot tell the two apart, so it refuses: explicit, never silent, but a pack the game
+    loads is refused. Refusing at import would block a pack that works on older versions. A check
+    with Java's own pattern compiler could come later.
+  - A kept ZIP rewritten with the same size and an intact archive passes the store and the layers;
+    the instance copy check (D-215) refuses it (`InstanceError`, "does not match its SHA-256"),
+    naming its path, not the pack's name.
+
+### D-218 — The conflict view and the comparison with a vanilla collection
+
+**Status: Accepted (wave U6A, 5 December 2026).** The "conflict view per asset" and "vanilla
+compared with the pack" of U6A; the full comparator stays U7.2.
+
+- **Context.** A user who renders with packs wants to know which pack drew which image, which files
+  overlap, and what a pack changed against the game alone.
+- **Decision.**
+  - **Per source** (`environment.get`, `conflicts`, from the last integrated index and graph): `wins`,
+    the active elements whose `source` is it; `files`, the graph's files it holds; `overrides`, those
+    files where it is first while another source holds them too. The game never overrides. Null
+    without packs.
+  - **Elements** (`environment.overrides`, pages of at most 500, filtered by source): the active
+    elements whose dependencies include a file a pack holds, sorted by key, with every source holding
+    one of their files (top first) and the winner (`source`).
+  - **One element** (`environment.asset`): the final image with its SHA-256 and weight, the sources,
+    the winner (null and the reason for an element drawn by code), each file with its providers top
+    first (the first wins), and the same key, with its SHA-256 and weight, in a collection of the
+    same version drawn by the game alone, when there is one:
+    an index without `sources` (judged by its images, not its profile), the same width and height
+    first, then the kinds `current`, `snapshot`, `historical`, `custom`, then the id. Pixels that
+    differ: 0 for the same SHA-256, else both PNGs decoded and compared with no tolerance (any
+    channel; a pixel transparent in both never differs); null for other sizes or a missing image.
+    Without such a collection the screen offers to create one.
+- **Limits.**
+  - OptiFine-only features (connected textures, CIT, emissive textures) are not drawn by the game
+    alone: a pack that relies on them renders as the game draws it (I-1).
+  - Entity portraits and other elements drawn by code have no known winner, though a pack may change
+    them; the vanilla comparison still shows the difference.
+  - The comparison is per element, with one vanilla collection of the same version. Any two versions,
+    and columns for dimension and transparency changes, are U7.2; provenance in the element sheet is
+    U7.3.
+- **Reversible**: views only; nothing is written.
 
 ---
 

@@ -53,6 +53,12 @@ function resultMessage(i18n: I18n, operation: OperationSnapshot): string {
         count: operation.result?.manifest.counts.assets ?? 0,
         destination: operation.result?.destination ?? '',
       })
+    case 'pack-import': {
+      const name = operation.result?.pack.name ?? ''
+      return operation.result?.alreadyPresent === true
+        ? i18n.t('shell:notice.result.pack-importPresent', { name })
+        : i18n.t('shell:notice.result.pack-import', { name })
+    }
     default:
       return i18n.t(`shell:notice.result.${operation.kind}`)
   }

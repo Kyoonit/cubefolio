@@ -6,6 +6,12 @@
 // changed ones are staged in NEW/ and UPDATED/ with their difference images, next to the plan, a
 // report and a history line. LIBRARY/ is never touched; an interrupted preview resumes where it
 // stopped; a failed render keeps the image in place and is `failed` in the plan.
+//
+// Wave U6A (D-211, D-216, D-217): a collection with resource packs is previewed only with a game
+// prepared with exactly those packs (GameAccess.environment); its resource graph and fingerprints
+// read the packs above the jar, its settings fingerprint covers the packs (any change renders every
+// element again) and its graph is 1.1 with `sources` and `providers`. A collection without packs
+// reads the jar alone and writes exactly the files of before the wave.
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -19,6 +25,7 @@ import {
   type CollectionManifest,
   FILE_FORMATS,
   type Fingerprints,
+  GAME_SOURCE_ID,
   type HistoryOperation,
   type InventoryEntry,
   type JobRecord,
@@ -29,8 +36,11 @@ import {
   type PlanEntry,
   type RenderRequest,
   type RenderSettings,
+  type RenderType,
   type ReportKind,
   type ResourceGraph as ResourceGraphFile,
+  type ResourcePackRef,
+  resourceGraphFormatVersion,
   type SessionManifest,
   targetKeyFromAssetKey,
   UPDATED_DIR,
@@ -40,6 +50,9 @@ import {
   UpdatePlanSchema,
 } from '@mas/contracts'
 import { buildReport } from '../diff/reportWriter.ts'
+import { environmentSources } from '../environments/environment.ts'
+import { openEnvironmentLayers } from '../environments/packLayers.ts'
+import type { OpenedLayers } from '../environments/types.ts'
 import {
   applyRenderResults,
   type PlanAlert,
@@ -67,11 +80,13 @@ import { runTransaction, type TransactionStep } from '../library/transaction.ts'
 import { errorCode } from '../platform/atomicWrite.ts'
 import { safeJoin } from '../platform/safePath.ts'
 import { canonicalJson, fingerprintTargets, renderSettingsDigest } from '../resources/fingerprinter.ts'
+import { type LayeredResources, type LayerSource, layerResources } from '../resources/layeredSource.ts'
 import { buildResourceGraph, openVersionResources, type ResourceTarget } from '../resources/resourceGraph.ts'
 import { jobKey, planRender } from '../session/renderPlan.ts'
 import { RenderRunError, runRender } from '../session/renderRun.ts'
 import { sessionManifestPath } from '../session/sessionStore.ts'
 import {
+  assertEnvironment,
   assertGameVersion,
   freeReportFiles,
   isPendingStaging,
@@ -172,6 +187,7 @@ export async function runPreview(request: PreviewRequest, env: WorkflowEnv): Pro
       )
     }
     assertGameVersion(manifest, request.game, regeneration)
+    assertEnvironment(manifest, request.game)
     const mode: UpdateMode = regeneration ? 'regeneration' : manifest.revision === 0 ? 'generation' : 'update'
     const waiting = await waitingPlan(context, request, mode)
     const run = new PreviewRun(context, request, env, mode)
@@ -421,12 +437,20 @@ class PreviewRun {
   /**
    * The session of a first generation: named after the request, the agent and the history of the
    * collection, so that an interrupted generation resumes its session while a generation made again
-   * after a discard renders afresh.
+   * after a discard renders afresh. With packs, also after the environment (D-216): an interrupted
+   * generation has no plan yet, so nothing stops its packs from changing, and its images must not
+   * mix two environments. Without packs the name is the one of before the wave.
    */
   private async generationSessionId(): Promise<string> {
     const history = await loadCollectionHistory(this.context.dir)
+    const environment = this.game.environment ?? null
     const digest = shortDigest(
-      canonicalJson({ request: this.request, agent: this.game.agent, operations: history?.operations.length ?? 0 }),
+      canonicalJson({
+        request: this.request,
+        agent: this.game.agent,
+        operations: history?.operations.length ?? 0,
+        ...(environment === null ? {} : { environment: environment.id }),
+      }),
     )
     return `${this.prefix}-generation-${this.game.version}-${digest}`
   }
@@ -578,9 +602,10 @@ class PreviewRun {
   }
 
   /**
-   * Plans from an enumeration session: graph and fingerprints read from the jar with the settings the
-   * session used, planUpdate, then one transaction writes the plan (status `rendering`, with the name
-   * of its render session) and the target version's fingerprints and graph next to it.
+   * Plans from an enumeration session: graph and fingerprints read from the jar (and the packs above
+   * it, D-217) with the settings the session used, planUpdate, then one transaction writes the plan
+   * (status `rendering`, with the name of its render session) and the target version's fingerprints
+   * and graph next to it.
    */
   private async plan(
     enumeration: SessionOutcome,
@@ -601,17 +626,22 @@ class PreviewRun {
       entry: item.entry,
       camera: item.camera,
     }))
-    const reader = await openVersionResources(this.game.clientJar, this.game.version)
+    const environment = this.game.environment ?? null
+    const resources = await openPlanResources(this.game)
     let graph: Awaited<ReturnType<typeof buildResourceGraph>>
     let prints: Awaited<ReturnType<typeof fingerprintTargets>>
+    let providers: Record<string, string[]> | null = null
     try {
-      graph = await buildResourceGraph(reader, this.game.version, resourceTargets)
-      prints = await fingerprintTargets(reader, graph, resourceTargets, settings, this.game.agent)
+      graph = await buildResourceGraph(resources.source, this.game.version, resourceTargets)
+      prints = await fingerprintTargets(resources.source, graph, resourceTargets, settings, this.game.agent)
+      if (resources.layered !== null) providers = packProviders(resources.layered, Object.keys(prints.resources))
     } finally {
-      await reader.close()
+      await resources.close()
     }
-    const settingsFingerprint = sha256Text(
-      canonicalJson(this.request.kinds.map((render) => [render, renderSettingsDigest(render, settings)])),
+    const settingsFingerprint = previewSettingsFingerprint(
+      this.request.kinds,
+      settings,
+      environment?.packs.map((pack) => pack.ref) ?? [],
     )
     const targets: PlanTarget[] = kept.map((item) => {
       const print = prints.fingerprints.get(item.key)
@@ -692,7 +722,7 @@ class PreviewRun {
         }),
       ),
     }
-    const resources: Record<string, string> = {}
+    const hashes: Record<string, string> = {}
     const entries: ResourceGraphFile['entries'] = {}
     for (const key of keys) {
       const node = graph.nodes.get(key)
@@ -700,16 +730,29 @@ class PreviewRun {
       entries[key] = { deps: [...node.deps], codeDriven: node.codeDriven, reason: node.reason }
       for (const dep of node.deps) {
         const sha = prints.resources[dep]
-        if (sha !== undefined) resources[dep] = sha
+        if (sha !== undefined) hashes[dep] = sha
       }
     }
+    // 1.1 only with packs (D-211): the sources, and the providers of the paths written that a pack
+    // holds. Without packs the object has the keys, in the order, of format 1.0.
+    const sources = environment === null ? undefined : environmentSources(environment)
     const resourceGraph: ResourceGraphFile = {
       format: FILE_FORMATS.resourceGraph.format,
-      formatVersion: FILE_FORMATS.resourceGraph.version,
+      formatVersion: resourceGraphFormatVersion({ sources }),
       minecraftVersion: this.game.version,
       epoch: graph.epoch,
-      resources: Object.fromEntries(Object.entries(resources).sort(([a], [b]) => compareText(a, b))),
+      resources: Object.fromEntries(Object.entries(hashes).sort(([a], [b]) => compareText(a, b))),
       entries,
+      ...(sources === undefined
+        ? {}
+        : {
+            sources,
+            providers: Object.fromEntries(
+              Object.entries(providers ?? {})
+                .filter(([path]) => Object.hasOwn(hashes, path))
+                .sort(([a], [b]) => compareText(a, b)),
+            ),
+          }),
     }
     const staged = stagedMetadataPaths(this.game.version)
     await runTransaction(
@@ -852,6 +895,78 @@ class PreviewRun {
       await stageDiffImage(this.context.handle, { minecraftVersion: plan.toVersion, path: entry.path, data: diff.png })
     }
   }
+}
+
+// ---- Resources and settings of a plan ----------------------------------------------------------------
+
+/**
+ * The `settingsFingerprint` of fingerprints.json: the digest of the settings of each render asked
+ * for and, with resource packs, of the ordered packs (their SHA-256, as environmentId; neither a name
+ * nor an acceptance changes what the game draws). Any change of the packs or of their order thus
+ * renders every element again, then compares it (planUpdate, `settings-changed`; D-216, D-217).
+ * Without packs it is the formula of before the wave, byte for byte, so that no collection is
+ * rendered again by the update of the application.
+ */
+export function previewSettingsFingerprint(
+  kinds: readonly RenderType[],
+  settings: RenderSettings,
+  resourcePacks: readonly Pick<ResourcePackRef, 'sha256'>[],
+): string {
+  const renders = kinds.map((render) => [render, renderSettingsDigest(render, settings)])
+  if (resourcePacks.length === 0) return sha256Text(canonicalJson(renders))
+  return sha256Text(canonicalJson({ renders, resourcePacks: resourcePacks.map((pack) => pack.sha256) }))
+}
+
+/** What the resource graph and the fingerprints of a plan read; close it when done. */
+interface PlanResources {
+  readonly source: LayerSource
+  /** The packs above the jar, or null when the jar is read alone (no environment). */
+  readonly layered: LayeredResources | null
+  close(): Promise<void>
+}
+
+/**
+ * The jar of the version prepared, opened as before the wave; with an environment, its packs opened
+ * above it (lot A's layers, top first, the jar last as GAME_SOURCE_ID, D-217). A pack that cannot be
+ * opened (PackLayerError, a filter Java reads otherwise) stops the plan: nothing is written yet.
+ */
+async function openPlanResources(game: GameAccess): Promise<PlanResources> {
+  const jar = await openVersionResources(game.clientJar, game.version)
+  const environment = game.environment ?? null
+  if (environment === null) return { source: jar, layered: null, close: () => jar.close() }
+  let packs: OpenedLayers
+  try {
+    packs = await openEnvironmentLayers(environment)
+  } catch (error) {
+    await jar.close()
+    throw error
+  }
+  const layered = layerResources([...packs.layers, { id: GAME_SOURCE_ID, source: jar }])
+  return {
+    source: layered,
+    layered,
+    async close() {
+      try {
+        await packs.close()
+      } finally {
+        await jar.close()
+      }
+    },
+  }
+}
+
+/**
+ * resource-graph.json 1.1 `providers` (D-211): for each of `paths` that a pack holds, every source
+ * holding it and not hidden from above, highest priority first (the game too when its jar holds it);
+ * the first is the one whose bytes `resources` hashes. A path only the game holds is left out.
+ */
+function packProviders(layered: LayeredResources, paths: readonly string[]): Record<string, string[]> {
+  const providers: Record<string, string[]> = {}
+  for (const path of [...paths].sort(compareText)) {
+    const held = layered.providers(path)
+    if (held.some((id) => id !== GAME_SOURCE_ID)) providers[path] = [...held]
+  }
+  return providers
 }
 
 // ---- Small helpers -----------------------------------------------------------------------------------

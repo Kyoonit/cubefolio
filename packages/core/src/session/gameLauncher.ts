@@ -1,6 +1,7 @@
 // The SessionLauncher of a real game: it puts together what minecraft/ prepared (verified agent,
-// installed version, Java runtime), locks an isolated instance, builds the command line with the
-// session properties, and starts the watched process. The instance lock is held until the game exits.
+// installed version, Java runtime), locks an isolated instance (the environment's own one when the
+// collection has resource packs, D-215), builds the command line with the session properties, and
+// starts the watched process. The instance lock is held until the game exits.
 import { join } from 'node:path'
 import type { Logger } from '../platform/logger.ts'
 import { startGame as defaultStartGame } from '../minecraft/gameProcess.ts'
@@ -10,6 +11,7 @@ import type {
   GameProcess,
   GameStart,
   InstalledGame,
+  InstanceEnvironment,
   InstanceManager,
   JavaRuntime,
   MinecraftRuntime,
@@ -28,6 +30,11 @@ export interface GameLauncherOptions {
   readonly agent: AgentChoice
   readonly game: InstalledGame
   readonly java: JavaRuntime
+  /**
+   * The collection's environment (D-215): the game runs in its own instance with its resource packs.
+   * Absent for the game alone, which keeps the shared instance.
+   */
+  readonly environment?: InstanceEnvironment | undefined
   /** stdout and stderr of the game go to <logDir>/game.log. */
   readonly logDir: string
   readonly memoryMb?: number
@@ -49,7 +56,7 @@ export function agentJvmArgs(properties: AgentLaunchProperties): string[] {
 }
 
 export function createGameLauncher(options: GameLauncherOptions): SessionLauncher {
-  const { runtime, instances, agent, game, java, logDir, logger } = options
+  const { runtime, instances, agent, game, java, environment, logDir, logger } = options
   const spawn = options.startGame ?? ((start: GameStart) => defaultStartGame(start))
 
   return {
@@ -60,6 +67,7 @@ export function createGameLauncher(options: GameLauncherOptions): SessionLaunche
         gameVersion: game.gameVersion,
         family: agent.entry.family,
         agentJar: agent.jarPath,
+        ...(environment === undefined ? {} : { environment }),
       })
       try {
         const launch = await runtime.buildLaunch({
@@ -81,6 +89,7 @@ export function createGameLauncher(options: GameLauncherOptions): SessionLaunche
           family: agent.entry.family,
           java: java.component,
           instance: instance.dir,
+          ...(environment === undefined ? {} : { environment: environment.id }),
           ...(instance.graphicsBackend === undefined ? {} : { graphicsBackend: instance.graphicsBackend }),
           logFile,
         })

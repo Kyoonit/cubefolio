@@ -5,20 +5,28 @@
 // collection is frozen by that same transaction. Nothing is deleted in LIBRARY/ or ARCHIVE/, an
 // unchanged image gets no step at all, and an archive copy already present with other bytes stops
 // everything before a single write.
+//
+// Wave U6A (D-211): the staged resource graph of a collection with packs is 1.1 (`sources`,
+// `providers`); the index then lists its sources and names the source of each image. A collection
+// rendered by the game alone writes exactly the files of before the wave.
 import path from 'node:path'
 import {
   archiveAssetPath,
   ASSET_INDEX_PATH,
   type AssetIndex,
+  type AssetRecord,
+  type AssetSource,
   COLLECTION_MANIFEST_FILE,
   type CollectionManifest,
   CollectionManifestSchema,
   FILE_FORMATS,
   type Fingerprints,
   type FingerprintEntry,
+  GAME_SOURCE_ID,
   LIBRARY_DIR,
   metadataFilePath,
   type ResourceGraph,
+  resourceGraphFormatVersion,
   stringifyAssetIndex,
   type UpdatePlan,
   updatePlanPath,
@@ -27,7 +35,14 @@ import {
 import { type IntegrationPlan, planIntegration } from '../diff/integrationPlan.ts'
 import { buildReport } from '../diff/reportWriter.ts'
 import { UpdatePlanError } from '../diff/updatePlanner.ts'
-import { buildAssetIndex, isoSecond, readCollectionIndex } from '../library/indexBuilder.ts'
+import {
+  buildAssetIndex,
+  indexSources,
+  isoSecond,
+  readCollectionIndex,
+  recordSource,
+  recordsByKey,
+} from '../library/indexBuilder.ts'
 import { readUpdatePlan } from '../library/staging.ts'
 import { runTransaction, sha256OfFile, type TransactionStep } from '../library/transaction.ts'
 import { safeJoin } from '../platform/safePath.ts'
@@ -159,6 +174,7 @@ async function integrate(
     revision,
     lastGeneration: { at: isoSecond(at), session: plan.sessions.render, report: files.json },
   } satisfies CollectionManifest)
+  const sourced = sourcedAssets(integration, stagedGraph, previousGraph, index, plan.toVersion)
   const assetIndex = buildAssetIndex({
     collection: { id, name: manifest.name, kind: manifest.kind, minecraftVersion: plan.toVersion, revision },
     generator: env.generator,
@@ -168,7 +184,8 @@ async function integrate(
       supersample: manifest.profile.render.supersample,
       glint: manifest.profile.render.glint,
     },
-    assets: integration.assets,
+    ...(sourced.sources === undefined ? {} : { sources: sourced.sources }),
+    assets: sourced.assets,
   })
   const report = buildReport({
     kind: 'integration',
@@ -326,8 +343,53 @@ function nextFingerprints(
 }
 
 /**
+ * The records of the new index with their `source`, and its `sources` (D-211):
+ * - an element verified for the target version (rendered and accepted, or unchanged) takes the
+ *   source the staged graph gives for its files: the environment it is verified with;
+ * - an element whose image is kept as it was (failed, rejected, pending, removed, out of a
+ *   regeneration) keeps its `source`; one from an index 1.0 was drawn by the game alone: the game
+ *   when the last graph names files for it, null otherwise;
+ * - the sources are the staged graph's, then those that kept elements still name (indexSources).
+ * When no source but the game is left, the index is 1.0 and no record keeps a `source`: a collection
+ * whose packs were removed goes back to 1.0 once no image still comes from a pack.
+ */
+function sourcedAssets(
+  integration: IntegrationPlan,
+  staged: ResourceGraph,
+  previousGraph: ResourceGraph | null,
+  previousIndex: AssetIndex | null,
+  version: string,
+): { readonly sources: AssetSource[] | undefined; readonly assets: AssetRecord[] } {
+  const verified = new Set(integration.fingerprints.current)
+  const previous = recordsByKey(previousIndex)
+  const depsIn = (graph: ResourceGraph | null, key: string) =>
+    graph !== null && Object.hasOwn(graph.entries, key) ? (graph.entries[key]?.deps ?? null) : null
+  const sourceOf = (record: AssetRecord): string | null => {
+    const deps = verified.has(record.key) ? depsIn(staged, record.key) : null
+    if (deps !== null) return recordSource(deps, staged.providers ?? {}, staged.sources ?? [])
+    const kept = previous.get(record.key)?.source
+    if (kept !== undefined) return kept
+    return (depsIn(previousGraph, record.key)?.length ?? 0) > 0 ? GAME_SOURCE_ID : null
+  }
+  const named = new Map(integration.assets.map((record) => [record.key, sourceOf(record)]))
+  const sources = indexSources({
+    environment: staged.sources,
+    previous: previousIndex?.sources,
+    named: named.values(),
+    version,
+  })
+  const assets = integration.assets.map((record): AssetRecord => {
+    const { source: _dropped, ...rest } = record
+    return sources === undefined ? rest : { ...rest, source: named.get(record.key) ?? null }
+  })
+  return { sources, assets }
+}
+
+/**
  * METADATA/resource-graph.json after the integration: the dependencies the target version's jar
- * gives for every element it lists, the last known ones for the elements it no longer lists.
+ * gives for every element it lists, the last known ones for the elements it no longer lists. With
+ * packs (1.1, D-211) the staged graph's `sources` and its `providers` of the paths kept; never the
+ * providers of an earlier graph: a staged graph of the game alone gives a graph 1.0.
  */
 function nextResourceGraph(
   staged: ResourceGraph,
@@ -348,12 +410,20 @@ function nextResourceGraph(
       if (!resources.has(dep)) resources.set(dep, shas[position] as string)
     })
   }
+  const sources = staged.sources
   return {
     format: FILE_FORMATS.resourceGraph.format,
-    formatVersion: FILE_FORMATS.resourceGraph.version,
+    formatVersion: resourceGraphFormatVersion({ sources }),
     minecraftVersion: staged.minecraftVersion,
     epoch: staged.epoch,
     resources: sortedRecord(resources),
     entries: sortedRecord(entries),
+    ...(sources === undefined
+      ? {}
+      : {
+          sources,
+          // A provided path is a path of the staged graph's resources, whose hash a kept path takes.
+          providers: sortedRecord(Object.entries(staged.providers ?? {}).filter(([dep]) => resources.has(dep))),
+        }),
   }
 }

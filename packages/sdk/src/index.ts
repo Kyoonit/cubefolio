@@ -18,10 +18,12 @@ export {
 } from './version.ts'
 export {
   ASSET_CATEGORIES,
+  ASSET_SOURCE_KINDS,
   ASSET_STATUSES,
   ASSET_TYPES,
   CAMERA_PRESETS,
   ENTITY_GROUPS,
+  GAME_SOURCE_ID,
   RENDER_TYPES,
   type Asset,
   type AssetCategory,
@@ -31,6 +33,8 @@ export {
   type AssetFilter,
   type AssetIndex,
   type AssetLegacy,
+  type AssetSource,
+  type AssetSourceKind,
   type AssetStatus,
   type AssetType,
   type CameraPreset,

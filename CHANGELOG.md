@@ -45,6 +45,22 @@ project's archived private repository.
   draw only inside a world (beds, doors, redstone wire, repeaters, the cauldron…) have no block view.
   The agents of 1.0 to 1.5.2 carry Gson 2.2.4 (those games have none); the third-party notices list
   it with its licence.
+- **Render with resource packs.** Each collection has an **Environment** page: import a resource
+  pack (a ZIP or a folder), order the packs (the top one wins), and the game itself draws the
+  collection with them, in its own instance. Each pack is checked against the version's pack format
+  (compatible, made for another version, or unusable) and one made for another version is used only
+  once you accept it; a compatible pack can be accepted ahead, so that an update to a later version
+  that calls it made for another still renders with it. A conflict view shows, for each element a
+  pack changes, which pack's files won and how the image differs from a collection of the same
+  version drawn without packs. Changing the packs asks for your approval; new packs or a new order
+  render every element again at the next generation or update, an acceptance alone renders nothing
+  again. A collection without packs keeps its files as they were (only the copy of the index schema
+  written into exports changes). 1.0 to 1.5.2 (texture packs) take no pack, 1.6.x one at a time;
+  features only OptiFine draws (connected textures, CIT, emissive textures) do not appear, and from
+  1.19 a pack whose filter Cubefolio cannot read as the game does is refused, naming it.
+  Rendering Studio marks those renders "Resource packs over the game".
+  `mas packs` and `mas environment` do the same from the command line, and the SDK (1.2.0) reads the
+  source of each image.
 
 ### Changed
 

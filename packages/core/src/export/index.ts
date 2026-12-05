@@ -23,4 +23,5 @@ export { exportSide, spriteTile } from './resize.ts'
 export { type CatalogueInput, type CatalogueItem, catalogueHtml } from './catalogue.ts'
 export { CSV_COLUMNS, csvRow, csvText } from './csvWriter.ts'
 export { buildSpriteSheets, type SpriteItem, type SpriteSheetFile } from './spriteSheetBuilder.ts'
-export { createZipWriter, ZIP_LIMITS, ZipLimitError, type ZipWriter } from './zipWriter.ts'
+// The ZIP writer moved to platform/ in wave U6A (D-210): the pack store zips imported folders with it.
+// The engine's index exports it from there.

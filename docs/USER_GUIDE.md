@@ -36,6 +36,9 @@ Two words come up often in the window:
   but refused, with the reason. Details are in [VERSION_COMPATIBILITY.md](VERSION_COMPATIBILITY.md).
 - **Internet connection**: needed the first time a version of the game is used (it is downloaded from
   Mojang's official servers) and to look for updates.
+- **Resource packs**: from Minecraft 1.6.1 (one pack at a time in 1.6.x); the texture packs of 1.0 to
+  1.5.2 are not loaded, and features only OptiFine draws are not drawn (section 5, "Render with
+  resource packs"). Mods are not loaded yet.
 
 ### Owning the game
 
@@ -89,7 +92,8 @@ you ask for and the update cache (`%LOCALAPPDATA%\@masdesktop-updater`).
 |---|---|---|
 | Your library (the collections and their images) | `Documents\Cubefolio Library` | No: it is your work. Back it up (section 9). |
 | Settings (`settings.json`, licence statement) | `%APPDATA%\Cubefolio` | Yes, but you will have to go through the first launch again. |
-| Downloaded data (game versions, Java, thumbnails, game session logs) | `%LOCALAPPDATA%\Cubefolio` | Yes: everything is downloaded again when needed. The simplest way is **Settings → Cache**. |
+| Downloaded data (game versions, Java, game instances, thumbnails, game session logs) | `%LOCALAPPDATA%\Cubefolio` | Yes: everything is downloaded again when needed, except the resource packs below. The simplest way is **Settings → Cache**, which never touches them. |
+| Resource packs you imported (section 5, "Render with resource packs") | `%LOCALAPPDATA%\Cubefolio\environments\packs` | Not without need: they cannot be downloaded again. A collection whose pack is missing refuses to render until you import the same pack again. |
 
 The exact locations are shown in **Settings → Folders**, with an **Open** button for each.
 
@@ -212,7 +216,8 @@ The collection's page opens. Click **Generate**.
   **Integrate**, **Export**, each **To come**, **Running**, **Done**, **Failed** or **Not for this
   run**), the elements planned, done and remaining, the rate and the time left, bars **By render
   type** and **By category**, and, under **Latest renders**, the images as the game captures them,
-  newest first, with their source. Each new image appears with a short fade; nothing moves when the
+  newest first, with their source (**Vanilla**, or **Resource packs over the game** for a collection
+  with packs). Each new image appears with a short fade; nothing moves when the
   game renders nothing, nor when **Reduce animations** is on (**Settings → Appearance**) or Windows
   asks for fewer animations.
 
@@ -259,6 +264,116 @@ names the folder of a new collection and of a copy. The collection's identifier 
 - A library made by an earlier version keeps its folders (named after the identifiers) until each
   collection is renamed. Once a folder follows a name, an earlier version of Cubefolio can no longer
   open the library.
+
+### Render with resource packs: the Environment screen
+
+A collection can be rendered with **resource packs**: the game loads them as its own pack screen
+would, and draws every image with them. A collection without packs is rendered by the game alone, as
+before. On a collection's page, **Environment** opens the screen of its environment, in five parts:
+
+- **Game version**: the Minecraft version, the kind of collection, the **Pack format** of the version
+  (read from its game files: "Not known yet" until the version is installed, **Open Versions**) and how
+  many packs it takes;
+- **Resource packs**: what the integrated images were drawn with, the list of packs, what must be
+  fixed before saving, the **Packs kept** and the two import buttons;
+- **Mods**: a note: mods come with a later update of Cubefolio;
+- **Rendering**: the render and sizes of the collection, the same with or without packs, and the
+  **Game instance** of this list of packs with its size on disk ("Not prepared yet" before the first
+  generation);
+- **Conflicts**: which pack each integrated image takes its files from (below).
+
+**Import a pack.** **Import a ZIP** takes a `.zip` file; **Import a folder** takes an unzipped pack
+(the folder that holds `pack.mcmeta`). A pack is read as untrusted input: every file is checked before
+it is kept, and nothing in it is ever run. Cubefolio keeps its own copy, named by its SHA-256
+fingerprint (a folder is zipped first), in its data folder: the same pack is kept once, whatever its
+file name, and the original can be moved or deleted afterwards. The progress shows on the screen and
+in the activity bar; at the end, "*name* is kept" (or "was kept already: nothing was written") offers
+**Add it to the list**. A ZIP holds at most 100,000 entries, 256 MiB a file and 4 GiB in all; a folder
+at most 65,534 files. A refused import says why and keeps nothing: no `pack.mcmeta` at the root (or
+one inside a sub-folder: import that sub-folder), an encrypted or damaged archive, a link or a junction
+in the folder, a file named after a Windows device (`con`, `aux`…), a file too large.
+
+**Order the list.** The list reads top first, as in Minecraft: when two packs hold the same file, the
+one higher in the list wins. A pack added from **Packs kept** (**Add to the list**) goes to the top.
+Each pack has buttons to move it up or down and to remove it, the same with the mouse and the
+keyboard (no drag and drop), a badge and its **Details** (description, formats declared, overlays,
+filter, origin, size, files, SHA-256). Removing a pack from the list never deletes it: it stays in
+**Packs kept** for any collection.
+
+**Compatibility.** The badge gives the game's own verdict for the version, with the reason:
+
+- **Compatible**: made for the version's pack format, or declaring a range that includes it;
+- **Partially compatible**: made for another format. As in Minecraft, the game loads it only once
+  accepted, and some of its files may not apply;
+- **Incompatible**: the game cannot use it with this version (it declares no format the version
+  reads): remove it;
+- **No longer kept**: the copy is missing from the data folder: import the pack again, or remove it;
+- **Not checked**: the version's pack format is not known until its game files are installed.
+
+**Accept a pack.** Every pack the version can load (neither incompatible nor missing) has the box
+**Load it even on a version that says it was made for another**, unticked when the pack is added.
+On a partially compatible pack it is needed: without it the list cannot be saved. On a compatible
+pack it is optional, "accepted ahead": a **Current** collection updated later to a version that calls
+the pack partially compatible still renders with it. Without that box, such an update stops before
+the game starts ("A resource pack of the list was made for another version…"), and its details name
+the pack and the version: tick the box on the **Environment** screen, or remove the pack, then run
+the update again.
+
+**Save.** Changes to the list are only a draft: **Undo the changes** drops them. **Save the list…**
+opens a confirmation that lists the packs added, removed and moved and those accepted (or no longer
+accepted), says what the next render does, and what stays untouched (the images, the packs kept,
+your own Minecraft installation). Confirm with **Save the list**. Nothing is rendered then: the list
+is written in the collection with a line in its **History**. At the next generation or update, a new
+list of packs, or a new order, renders every element again; the differences wait for your approval
+in **Updates**, like any other change, and the images that did not change stay as they were. A change
+of acceptances alone renders nothing again, as the confirmation and the saved message say. While the
+integrated images were drawn with another list, a banner says so ("The packs changed since the
+integrated images were drawn").
+
+The list cannot change when the collection is:
+
+- **frozen** (a Historical collection after its first integration): duplicate it, the copy has an
+  environment of its own;
+- waiting in the **staging area** (a preview not integrated or discarded yet): **Open Updates** and
+  finish it first;
+- **busy**: an operation works on it; try again once it ends.
+
+**Conflicts.** For each source of the integrated images (each pack, then the game): **Images it
+wins**, **Files it holds** and **Files it overrides** (the files it wins while a source below it
+holds them too). Below, **Elements a pack changes** lists, twenty
+a page, the elements that take at least one file from a pack, with the winner and the packs that hold
+their files; **Source** keeps one pack. An element opens its **Sources** page: the final image, the
+base, the packs that override it and the winner, each file with the sources that hold it (the first
+wins) and, side by side, the same element in a collection of the same version drawn by the game alone,
+with the number of pixels that differ. Without such a collection, the page offers **Create a
+collection** of that version without packs.
+
+The packs and the game instances live in the application's data folder, not in the library (section
+3, "Where the application keeps its files"). The command line does the same with `mas packs` and
+`mas environment` ([`packages/cli/README.md`](../packages/cli/README.md)).
+
+Limits:
+
+- **Minecraft 1.0 to 1.5.2** use texture packs, which Cubefolio does not load: the list stays empty
+  and the screen says why.
+- **Minecraft 1.6.1 to 1.6.4** apply one resource pack at a time: a collection of those versions takes
+  one pack. Later versions take up to 32.
+- **OptiFine features** (connected textures, CIT, emissive textures) are not drawn by the game alone:
+  a pack that relies on them is rendered as Minecraft draws it, without them.
+- **Elements drawn by code** (entity portraits, for example) have no known winner: the resource graph
+  names no file for them, though a pack may still change them; the comparison with a vanilla
+  collection still shows the difference.
+- The comparison is one element against one vanilla collection of the same version; a comparator of
+  any two collections, with dimension and transparency changes, comes in a later update.
+- A list of packs cannot be saved while the version's game files are not installed (its pack format
+  is not known yet): install the version in **Versions** first.
+- **Filters** (Minecraft 1.19 and later): a pack can hide files of the packs below it with patterns.
+  When Cubefolio cannot read a pattern exactly as the game reads it, the render stops before the
+  game starts and names the pack: remove the pack. The game itself would apply such a pattern, or
+  ignore the whole filter when the pattern is invalid; Cubefolio does not guess which. Such a pack
+  is still imported, and renders with versions before 1.19, which never read filters.
+- An earlier version of Cubefolio refuses a collection that has packs (it cannot read them), and a
+  history that holds a change of packs.
 
 ## 6. Update a collection
 
@@ -429,7 +544,11 @@ away. Keep a copy on another disk.
    personal storage. A single collection is copied with its `collections\<id>` folder, as long as you
    also keep `library.json`, which declares it. The `library.lock` and `collection.lock` files do not
    need to be copied.
-3. To check the copy: **Settings → Library → Change the folder**, choose the copy, then **Reports →
+3. If collections render with resource packs, keep the packs too: they are not in the library but in
+   `%LOCALAPPDATA%\Cubefolio\environments\packs` (section 3), and cannot be downloaded again. Copy
+   that folder, or keep the original ZIP files and folders: imported again on another computer, the
+   same ZIP gives the same pack.
+4. To check the copy: **Settings → Library → Change the folder**, choose the copy, then **Reports →
    Verify the library**. Then go back to the usual folder the same way. Changing the folder does not
    copy, move or delete anything. The verification only writes its report and one line of history in
    the copy.
@@ -512,7 +631,7 @@ Go through **Windows Settings → Apps**. Uninstalling removes the application a
 
 It asks a single question, with **No** as the default: also delete the settings
 (`%APPDATA%\Cubefolio`) and the downloaded data (`%LOCALAPPDATA%\Cubefolio`: cache, game versions,
-thumbnails)?
+thumbnails, and the resource packs you imported)?
 
 - The default library, in `Documents`, is **never** touched.
 - On **Yes**, these two folders are deleted entirely. If you placed anything else in them, move it
@@ -539,6 +658,11 @@ in the collection", for example). An error never leaves a collection half change
 | **No capture agent is built for Minecraft X** | This version is not supported yet. | Wait for an application version that adds it. No other game version is used in its place. |
 | **The game did not connect in time**, **The game stopped unexpectedly**, **The game window was closed** | The game session failed or was closed. | Run the render again without touching the game window. Read the cause in **Rendering Studio** (**Cause of the stop**, **Full journal**). |
 | **Another operation is already working on it** | Two operations cannot change the same thing at the same time. | Wait for the first one to end (activity bar). |
+| **A resource pack of the list is no longer kept by Cubefolio** | The copy of a pack was deleted from the data folder (by hand, or with the folder at uninstall). Nothing was rendered. | Import the same pack again (**Environment → Import a ZIP**), or remove it from the list. |
+| **A resource pack of the list was made for another version than the one rendered** | The version rendered (for an update, the new one) calls the pack partially compatible and it is not accepted. The details name the pack and the version. Nothing was rendered. | On the **Environment** screen, tick **Load it even on a version that says it was made for another** for that pack, or remove it; then run the render again. |
+| **A resource pack of the list cannot be used with this version of Minecraft** | The game would not load it at all. Nothing was rendered. | Remove the pack from the list. |
+| **A resource pack of the collection cannot be read** or **A kept resource pack is damaged** | Cubefolio's copy of a pack was damaged or changed after its import, or (from Minecraft 1.19) its filter cannot be read. The details name the pack. | Import the same pack again; for a filter, remove the pack from the list. |
+| **This is not a resource pack: there is no pack.mcmeta file at its root** or **The pack.mcmeta file is inside a folder of the pack** | The ZIP or folder holds no pack, or the pack sits one folder deeper. Nothing was kept. | Import the folder that holds `pack.mcmeta`, or a ZIP of its contents. |
 | **The disk is full** or **There is not enough free space on the disk** | No room left for images or downloads. | Free some space, for example **Settings → Cache → Clean the selection**: your collections are not touched. |
 | **Some images are missing from the disk** (Explorer) | Files were moved or deleted outside the application. | **Verify the library**, then follow the suggested actions (section 9). |
 | **This folder cannot hold the library** | Root of a drive, network path, Minecraft folder or application folder. | Choose a folder of your own on a local drive. |

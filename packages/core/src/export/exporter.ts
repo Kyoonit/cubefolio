@@ -49,6 +49,7 @@ import { errorCode } from '../platform/atomicWrite.ts'
 import type { MinecraftFolderContext } from '../platform/minecraftFolder.ts'
 import { type Recycler, sendToRecycleBin } from '../platform/recycleBin.ts'
 import { safeJoin } from '../platform/safePath.ts'
+import { createZipWriter, ZIP_LIMITS, ZipLimitError, type ZipWriter } from '../platform/zipWriter.ts'
 import { type CatalogueItem, catalogueHtml } from './catalogue.ts'
 import { csvText } from './csvWriter.ts'
 import {
@@ -73,7 +74,6 @@ import {
   wouldUpscale,
 } from './resize.ts'
 import { buildSpriteSheets, type SpriteItem } from './spriteSheetBuilder.ts'
-import { createZipWriter, ZIP_LIMITS, ZipLimitError, type ZipWriter } from './zipWriter.ts'
 
 export interface ExportOptions {
   /** Root of the library (the folder of library.json). */

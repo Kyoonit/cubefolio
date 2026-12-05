@@ -12,7 +12,8 @@ other version of the catalog is listed with its support status and the reason (D
 rendered: a version without an agent is refused before any download (invariant I-1).
 
 Last updated: 5 December 2026 (wave U5A: every family from 1.8 to 1.21.11, 5.7; wave U5B: 1.0 to
-1.7.10 and the engine before 1.8, 5.8).
+1.7.10 and the engine before 1.8, 5.8; wave U6A: resource packs per version, 5.9, not yet tried
+with the real game on every era).
 
 ## 1. General rule
 
@@ -743,6 +744,27 @@ Limits before 1.8:
 - The engine accepts `opaqueSprite` from any version (D-189): only these agents send it today.
 - Each launch of a version before 1.7.3 reads its laid-out asset objects again and checks their
   SHA-1 (50 to 150 MB), and `map_to_resources` copies them into every instance (D-187).
+
+### 5.9 Resource packs per version (wave U6A)
+
+What a collection's resource packs can be depends on its version (D-212 to D-214, read in the game
+code of each era):
+
+| Versions | Packs | Pack format of the version | Selected in `options.txt` by |
+|---|---|---|---|
+| 1.0 – 1.5.2 | None: texture packs, not loaded (D-213) | none | — |
+| 1.6.1 – 1.6.4 | One | 1 | `skin:<file>` |
+| 1.7.2 – 1.12.2 | Up to 32 | 1 (1.7, 1.8), 2 (1.9, 1.10), 3 (1.11, 1.12) | `resourcePacks` (file names, lowest first) and `incompatibleResourcePacks` |
+| 1.13 – 1.13.2 | Up to 32 | 4 | the same options with the ids `vanilla` and `file/<file>` |
+| 1.14 and later | Up to 32 | read from the client jar (`version.json`, `pack_version`) | the same as 1.13 |
+
+How the game judges a pack against that format changed: never compared before 1.8.9 (Cubefolio
+still asks to accept a pack of another format, laid out for another version), equality in 1.8.9 to
+1.12.2, older or newer from 1.13, `supported_formats` ranges from 1.20.2, `min_format` and
+`max_format` with a minor from 1.21.9. Each verdict and its reason are in D-212. The version of 1.14
+and later must be installed before a list of packs is saved (its format is read from its jar). The
+weekly snapshots before 1.14 have no format in the table (unknown, not guessed), and a version whose
+options the engine has not read (1.7, 1.7.1) refuses packs rather than guessing (D-214).
 
 ## 6. Identifiers and historical data
 

@@ -52,7 +52,7 @@ its interface textures (brand usage rules, D-14).
 | Section | Question it answers | Main content |
 |---|---|---|
 | Dashboard | "Where does my library stand?" | Active collection, version, counts per type, last generation, synchronisation state, latest Minecraft version, pending updates, recent operations. One main action depending on the state ("Update", "Resume", "Generate"). |
-| Collections | "Which libraries do I have, and how are they set up?" | List of collections, creation by a four-step wizard (version, content, render, summary), profile, verification. |
+| Collections | "Which libraries do I have, and how are they set up?" | List of collections, creation by a four-step wizard (version, content, render, summary), profile, verification, and each collection's environment (resource packs, conflicts, wave U6A). |
 | Explorer | "Show me this image." | Virtualised grid, search, filters, sheet in the inspector, comparison between versions. |
 | Versions | "Which Minecraft versions are available and supported?" | Installed and available versions, agent family, space used, cleaning. |
 | Rendering Studio | "What is the game doing right now?" | Client state, current category, done and remaining, throughput, errors, journal, latest renders, full or per-category launch. |
@@ -171,7 +171,7 @@ These rules come from the owner's permanent instructions. They are not up for di
    appear.
 6. **Confirmation for every important operation**: generate or regenerate a collection (Generate,
    Generate again), integrate an update, install an application update and restart, empty a cache,
-   change the library folder. The confirmation says what is going to happen and what will not be
+   change the library folder, change a collection's resource packs. The confirmation says what is going to happen and what will not be
    touched.
 7. **Useful errors**: what happened, what was not changed, what can be done, and access to the
    technical detail. Never "An error occurred".
@@ -241,6 +241,62 @@ and the historical timeline:
 - The comparator reads the pixels in a canvas: the image protocol is declared `corsEnabled` for the
   window's pages only (D-84).
 
+### Environment of a collection (wave U6A)
+
+Two routes of the Collections section (`renderer/screens/environment/`, D-210 to D-218):
+`environment`, opened by the **Environment** button of a collection's page, and `environment-asset`,
+the sources of one element.
+
+- **Layout.** A page in five sections, in this order: Game version (pack format and the version's
+  limit), Resource packs, Mods (one note until wave U6B), Rendering (render, sizes, game instance and
+  its size), Conflicts. Lock banners come first: frozen (open the collection, duplicate it), staged
+  (open Updates), busy; then "changed since render" when the integrated images were drawn with
+  another list.
+- **Priority list** (`PackList`): an ordered list, top first, the first wins. Each pack is a card:
+  position, name, move up, move down and remove as icon buttons with a label naming the pack, the
+  verdict badge and its reason (`PackVerdict`), the toggle "Load it even on a version that says it
+  was made for another" on every pack the version can load (`acceptOption`: unticked when added,
+  required for a `partial` pack, "ahead" for a compatible one, with a hint for each case and an
+  accessible name that names the pack), and `<details>`
+  (description, formats declared, overlays, filter, origin, date, size, files, SHA-256). Moves are
+  buttons, the same for keyboard and pointer, no drag and drop; after a move the focus stays on the
+  moved pack's button (the other one when it reached an end), and an `aria-live` region announces
+  the new position. The list is a draft until **Save the list…**; **Undo the changes** drops it.
+- **Packs kept** (`KeptPacks`): each kept pack with **Add to the list** (added at the top) or the
+  reason it cannot be added (locked, texture packs, one pack in 1.6.x, list full, incompatible).
+- **Import** (`PackImport`): **Import a ZIP** and **Import a folder** open the system picker
+  (`dialog.choosePack`, purposes `pack-zip` and `pack-folder`), then a tracked operation
+  `pack-import` (stage `importing`, progress in bytes, also in the activity bar); the result is a
+  banner, kept or kept already, with **Add it to the list**; a refusal shows the engine's code
+  translated (`errors.json`), else its message, and what was not touched.
+- **Confirmation** (rule 6, I-6): `ConfirmDialog` lists the packs added (with their position),
+  removed (still kept), moved, accepted and no longer accepted (needed, or ahead), the files written
+  (`collection.json` and a history line), what the next render does (the first generation renders
+  with these packs; new packs or a new order render every element again; acceptances alone render
+  nothing again), and what is not touched (the images, the packs kept, the user's own Minecraft).
+  The saved banner follows the same rule (`savedLine`). `environment.set` is sent only from it, with
+  `confirm: true`; a refusal is shown with the engine's error.
+- **Conflict view** (`ConflictsSection`): the sources of the integrated images in a `DataList` (wins,
+  files, images changed), then the elements a pack changes in another (element, winner, held by),
+  twenty per page
+  (`Pagination`), filtered by source (`Select`), each opening `environment-asset`. A limits banner
+  states what the view cannot show (OptiFine-only features; no known winner for elements drawn by
+  code).
+- **Sources of an element** (`AssetSourcesScreen`): the final image, base, overridden by and winner
+  ("Not known" with the reason), the files with the sources holding each, top first ("(wins)" on the
+  first), and the vanilla image beside the packed one in `ImageComparator` with the count of pixels
+  that differ, or the offer to create a collection of the same version without packs.
+- **Text rules.** Rows wrap, then stack (`environment.css`); names use `overflow-wrap: break-word;
+  hyphens: manual`; paths and keys break at their separators (`BreakableText`); only the SHA-256,
+  shown as code, may wrap anywhere.
+- **Checks.** `apps/desktop/test/layout/environment.spec.ts` sweeps every state (environment, details
+  open, list changed, confirmation, saved, a pack accepted ahead with its confirmation and saved
+  banner, pack imported, import refused, conflicts and their second
+  page, one element with its vanilla image, 1.6.4, 1.5.2, frozen, staged, version format unknown) at
+  the five screen widths and 100 and 150 % text, plus the focus test; the components page sweeps the
+  `EnvironmentSpecimen` from 280 to 900 px. The simulated engine serves the screen
+  (`testing/simulatedEnvironments.ts`; its pack formats of the 26.x versions are invented).
+
 ### History of an element
 
 A page of its own (`ElementHistoryScreen`, F-514): the element's image in each collection of the
@@ -274,7 +330,8 @@ above. Choosing two points opens their comparison.
   A tile enters only when the engine reports a new answer (`seq`); the tiles of one snapshot enter
   oldest first, spaced by the measured rate, with a 200 ms fade and scale (opacity and transform
   only). Nothing moves while the client is not rendering, nor under reduced motion (system or
-  setting).
+  setting). Each tile names its source: "Vanilla", or "Resource packs over the game" for a
+  collection with packs (`resource-packs`, wave U6A; the simulated studio only shows `vanilla`).
 - Start a render, stop the session cleanly, resume an interrupted session.
 - The last lines of the journal are on the screen; the full journal has its own page
   (`StudioLogScreen`), because a journal that scrolls in a frame is forbidden (rule 2). Only

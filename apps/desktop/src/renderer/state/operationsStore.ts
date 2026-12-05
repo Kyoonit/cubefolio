@@ -47,6 +47,8 @@ export interface OperationsStore extends ReadableStore<OperationsStoreState> {
   cleanCacheConfirmed(selection: CacheSelection): Promise<IpcOutcome<OperationStarted>>
   /** Exports a collection (wave 09); `replace` only after the confirmation that the previous export is moved aside. */
   exportRun(payload: IpcPayload<'exports.run'>): Promise<IpcOutcome<OperationStarted>>
+  /** Keeps a resource pack, a ZIP or a folder the system picker named (wave U6A, D-210). */
+  importPack(payload: IpcPayload<'packs.import'>): Promise<IpcOutcome<OperationStarted>>
   cancel(operationId: string): Promise<IpcOutcome<{ cancelled: boolean }>>
   /** The engine stopped under the running operations: they are marked interrupted at once. */
   markInterrupted(status: NonNullable<EngineStoreState['status']>): void
@@ -128,6 +130,9 @@ export function createOperationsStore(context: StoreContext): OperationsStore {
     },
     async generate(collectionId) {
       return started('collections.generate', await request(context, 'collections.generate', { id: collectionId }))
+    },
+    async importPack(payload) {
+      return started('packs.import', await request(context, 'packs.import', payload))
     },
     async verifyCollection(collectionId) {
       return started('collections.verify', await request(context, 'collections.verify', { id: collectionId }))

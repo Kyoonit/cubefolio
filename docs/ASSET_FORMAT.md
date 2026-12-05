@@ -5,8 +5,10 @@ launcher, Herald and any other software may read. The executable schemas are in
 `packages/contracts`; if the two disagree, the code or this document is fixed in the same commit.
 
 Format versions described: major **1**; each file states its minor (`library.json` and
-`history.json` 1.1, `collection.json` and `export.json` 1.1 when they hold several sizes, the
-others 1.0). Built in waves 06 (library) and 09 (exports, SDK), extended in waves U1 and U3.
+`history.json` 1.1; `collection.json` 1.1 when it holds several sizes or resource packs;
+`export.json` 1.1 when it holds several sizes; `index.json` and `resource-graph.json` 1.1 when the
+collection renders with resource packs; the others 1.0). Built in waves 06 (library) and 09
+(exports, SDK), extended in waves U1, U3 and U6A.
 
 - Part A: the library on disk
 - Part B: the public index
@@ -29,7 +31,6 @@ Cubefolio Library\                 Folder chosen by the user
     │   ├── collection.json              Profile and state of the collection
     │   ├── LIBRARY\                     ← The only part consumers read
     │   │   ├── index.json               Public index (part B)
-    │   │   ├── schema\asset-index-v1.schema.json
     │   │   ├── blocks\                  Block inventory icons
     │   │   ├── items\                   Item inventory icons
     │   │   ├── equipment\               Armor, tools, weapons
@@ -284,7 +285,7 @@ Profile fields (the example values are the defaults of a new collection):
 | `compare.maxChannelDelta` | integer, 0 to 32 | Largest difference of a channel (0-255) still considered equal |
 | `compare.maxDifferentPixelsPercent` | 0 to 5 | Largest share of differing pixels in an equivalent image, in % |
 | `compare.controlSamplePercent` | 0 to 100 | Share of fingerprint-unchanged elements rendered and compared anyway |
-| `resourcePacks` | always empty in 1.0 | Reserved |
+| `resourcePacks` | always empty in 1.0; in 1.1, 0 to 32 packs `{ "sha256", "name", "allowIncompatible" }`, top first, each once | Resource packs the game loads to render the collection (D-210) |
 | `sizes` | optional (1.1): 2 to 9 sizes, ascending, the largest equal to `render.size` | Sizes the collection is wanted at (D-153) |
 
 **Several sizes (format 1.1, D-153).** `profile.sizes` lists the sizes a collection is wanted at,
@@ -296,6 +297,33 @@ one size is still written `1.0`, so the versions that write 1.0 can still change
 version reads a 1.1 collection but refuses to change it (B.3). The sizes are chosen when the
 collection is created; adding a size larger than `render.size` later means rendering the whole
 collection again, which this version does not offer (create a new collection at that size).
+
+**Resource packs (format 1.1, wave U6A, D-210).** `profile.resourcePacks` lists the packs the game
+loads to render the collection, **top first: the first wins**, as in the game's pack screen:
+
+```json
+"resourcePacks": [
+  { "sha256": "0123456789abcdef…", "name": "Faithful 64x", "allowIncompatible": false },
+  { "sha256": "fedcba9876543210…", "name": "Old leaves", "allowIncompatible": true }
+]
+```
+
+- `sha256` is the identity of the pack: the SHA-256 of the ZIP the engine keeps (A.7). A pack
+  appears once; 32 at most; one in 1.6.x; none before 1.6.1 (texture packs, D-213).
+- `name` is the name the pack had when it was chosen (the file or folder name at import); it does not
+  count in the pack's identity.
+- `allowIncompatible`: the user accepted to load the pack even where the version's game says it was
+  made for another version (`partial`, D-212), as the game's own confirmation does. Required for a
+  `partial` pack; on a compatible one it is accepted ahead, for a later version that calls it
+  `partial`. An `incompatible` pack is never loaded. It is a permission, not part of what the game
+  draws: changing it alone renders nothing again (D-216).
+
+A collection.json is written 1.1 when it holds packs (or `sizes`), 1.0 otherwise: a collection
+rendered by the game alone keeps its bytes, and one whose packs are all removed goes back to 1.0.
+The packs are changed only after a confirmation (I-6), never while the collection is frozen, has
+staged images or is busy (D-216), and each change writes a history line `environment` (A.6). **An
+application older than wave U6A refuses a collection that has packs** (its schema allows an empty
+list only): an explicit error, nothing written, as for the `textures` epoch (D-182).
 
 ### A.6 Internal files
 
@@ -311,10 +339,10 @@ file, in `packages/contracts/src/`, also published as a JSON schema
 | `library-journal.json` (library root), then `METADATA\journals\<id>.json` | `mas.library-journal` | `libraryJournal.ts` (`library-journal`) | Folder rename of a collection (A.4, D-139): `collection`, `previousName`, `name`, `fromPath`, `toPath`, `stage` (`prepared`, `moved`, `listed`, `named`), `state` (`open`, `committed`, `rolled-back`); id `<yyyymmdd>-<hhmmss>-folder-rename`. Once closed, filed in the collection's journals |
 | `REPORTS\<id>.json` | `mas.report` | `libraryReport.ts` (`report`) | Report of an operation: counters per class, lists, failures and causes, control sample, alerts, verification findings |
 | `METADATA\fingerprints.json` | `mas.fingerprints` | `libraryMetadata.ts` (`fingerprints`) | Source fingerprint of each key, `codeDriven` and its reason |
-| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch (`textures` for 1.0 to 1.7.10, `legacy`, `flattened`, `item-definitions`: `RESOURCE_EPOCHS`), fingerprint of each jar file used, dependencies of each key |
+| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch (`textures` for 1.0 to 1.7.10, `legacy`, `flattened`, `item-definitions`: `RESOURCE_EPOCHS`), fingerprint of each jar file used (with packs: of the file that wins), dependencies of each key; since 1.1, with resource packs only, `sources` and `providers` (below) |
 | `METADATA\category-overrides.json` | `mas.category-overrides` | `libraryMetadata.ts` (`category-overrides`) | A.3 |
 | `METADATA\id-mappings.json` | `mas.id-mappings` | `libraryMetadata.ts` (`id-mappings`) | Rows `{ "from", "to", "source": "flattening" \| "rename" \| "manual", "note" }`; `from` and `to` are an identifier, followed by `#<variant>` if needed |
-| `METADATA\history.json` | `mas.history` | `libraryMetadata.ts` (`history`) | One row per operation: date, operation, revision, version, report, summary (`summary`, in English); since 1.1, optional `summaryCode` and `summaryParams`, translated by the window; for an unknown code, `summary` is shown as an engine detail (D-121) |
+| `METADATA\history.json` | `mas.history` | `libraryMetadata.ts` (`history`) | One row per operation: date, operation, revision, version, report, summary (`summary`, in English); since 1.1, optional `summaryCode` and `summaryParams`, translated by the window; for an unknown code, `summary` is shown as an engine detail (D-121). Since wave U6A, the operation and code `environment` (the resource packs changed: `packs`, `added`, `removed`, `moved`; D-216) |
 
 All these files follow the rule of B.3: a reader accepts any `1.x` and refuses any other major. A
 writer does not rewrite a file of a minor newer than its own: it would lose fields. It does
@@ -325,6 +353,81 @@ One exception (D-183): the `epoch` of the resource graph may gain a value withou
 (an internal file, read only by the integration of an update). A Cubefolio that does not know
 `textures` (before wave U5B) refuses to integrate a collection that went through 1.0 to 1.7.10,
 which it could not make; nothing is written.
+
+**The resource graph 1.1 (wave U6A, D-211).** A collection rendered with resource packs writes its
+graph 1.1, with two fields given together:
+
+```json
+"sources": [
+  { "id": "pack-0123456789ab", "kind": "resource-pack", "name": "Faithful 64x", "sha256": "0123456789ab…" },
+  { "id": "minecraft", "kind": "game", "name": "Minecraft 1.21.4", "sha256": null }
+],
+"providers": {
+  "assets/minecraft/textures/block/stone.png": ["pack-0123456789ab", "minecraft"]
+}
+```
+
+- `sources`: the same list as the index's (B.1), top first, the game last.
+- `providers`: for each path of `resources` that a pack holds, every source that holds it and is not
+  hidden from above (a pack's `filter`), top first, the game included when its jar holds it. The first
+  is the one whose bytes `resources` hashes. A path that only the game holds is not listed.
+
+The keys are written in the order `format`, `formatVersion`, `minecraftVersion`, `epoch`,
+`resources`, `entries`, `sources`, `providers`. A graph of the game alone is still written 1.0, with
+neither field and the same bytes as before the wave; a collection whose packs are all removed writes
+its next graph 1.0. A history that holds an `environment` line cannot be read by a Cubefolio older
+than wave U6A (an internal file; the collection itself is refused first, A.5).
+
+### A.7 Resource packs kept by the engine
+
+The packs a collection renders with are kept **outside every library**, in the engine's data folder
+(`%LOCALAPPDATA%\Cubefolio` in the installed application, `MAS_DATA_DIR` in development), never in
+Git or in the installer (I-4). Unlike the rest of that folder they cannot be downloaded again: a
+collection whose pack is no longer there cannot render (`pack-missing`) until the same pack is
+imported again.
+
+```text
+<data>\environments\packs\
+├── <sha256>.zip          The pack as Cubefolio keeps it: an imported ZIP byte for byte, or a folder zipped
+├── <sha256>.json         Its record (mas.resource-pack 1.0), written after the ZIP
+└── .import-<hex>.tmp     An import in progress (left only by a cut process; never listed)
+```
+
+`<sha256>` is the SHA-256 of `<sha256>.zip`: the pack's identity, the one `profile.resourcePacks`
+names. A folder is zipped in path order with fixed dates, so the same folder gives the same pack.
+Nothing in this folder is ever deleted by the application (I-5).
+
+The record (`ResourcePackRecordSchema`, `packages/contracts/src/environment.ts`, schema
+`resource-pack`):
+
+```json
+{
+  "format": "mas.resource-pack",
+  "formatVersion": "1.0",
+  "sha256": "0123456789abcdef…",
+  "name": "Faithful 64x",
+  "origin": "zip",
+  "importedAt": "2026-12-05T10:00:00Z",
+  "bytes": 48213377,
+  "files": 3121,
+  "metadata": {
+    "description": "Faithful 64x for 1.21.4",
+    "packFormat": 46,
+    "supportedFormats": null,
+    "formatRange": null,
+    "overlays": [],
+    "filter": []
+  }
+}
+```
+
+`origin` is `zip` or `folder`; `bytes` is the size of the ZIP, `files` its file entries. `metadata` is
+what `pack.mcmeta` declares, read once at import (D-212): the description as plain text, `packFormat`
+(`pack_format`, or null), `supportedFormats` (`supported_formats`, 1.20.2 to 1.21.8) and
+`formatRange` (`min_format` and `max_format`, 1.21.9 on), each a range `{ "min": { "major", "minor" },
+"max": { … } }` or null, the overlay folders with their ranges, and the `filter.block` patterns
+(`namespace`, `path`, Java regular expressions, null for "any"). The file is internal, like those of
+A.6.
 
 ---
 
@@ -359,6 +462,31 @@ which it could not make; nothing is written.
 `byType` and `byCategory` the breakdown. Cubefolio writes all types and all categories, zeros
 included, in the order of B.2 and A.3; a reader accepts a partial list, as in this abridged
 example.
+
+**Sources (format 1.1, wave U6A, D-211).** The index of a collection rendered with resource packs
+(A.5) is written `"formatVersion": "1.1"` and lists, between `render` and `counts`, the sources its
+images are drawn from, highest priority first, the game last:
+
+```json
+"sources": [
+  { "id": "pack-0123456789ab", "kind": "resource-pack", "name": "Faithful 64x", "sha256": "0123456789abcdef…" },
+  { "id": "minecraft", "kind": "game", "name": "Minecraft 26.3", "sha256": null }
+]
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | text | `minecraft` for the game's client jar; `pack-` and the first 12 hexadecimal digits of the pack's SHA-256 for a resource pack. Lowercase letters, digits, `-`, `_`, `.`; unique in the list. |
+| `kind` | text | `game` or `resource-pack`; an open list (wave U6B adds `mod`): read an unknown kind as a source like the others. |
+| `name` | text | The game: `Minecraft <version>`; a pack: the name it was imported under. |
+| `sha256` | text \| null | SHA-256 of the pack file as Cubefolio keeps it (A.7); null for the game. |
+
+There is exactly one `game` source, the last one. The list is the collection's packs at the last
+integration; a pack removed from the collection stays listed, before the game, as long as an image
+of the index still comes from it (a render that failed keeps its pack's image). **An index of a
+collection rendered by the game alone is still written 1.0, without `sources`, byte for byte as
+before the wave**; a collection whose packs are all removed goes back to 1.0 once no image comes from
+a pack any more.
 
 ### B.2 One element
 
@@ -418,6 +546,14 @@ example.
 | `addedIn`, `updatedIn`, `removedIn` | text \| null | History within the collection. `removedIn` is set exactly when `status` is `removed`; an element that reappears becomes `active` again with `removedIn: null`. |
 | `legacy` | object \| null | Before 1.13: `{ "numericId": 35, "meta": 14, "unlocalizedName": "tile.cloth.red" }`. |
 | `entity` | object \| null | For an entity: `{ "group": "animal", "spawnable": true, "camera": "default", "pixelsPerBlock": 212.4 }`. |
+| `source` | text \| null | Format 1.1, present exactly when the index lists `sources` (B.1), after `entity`: the `id` of the source the image is drawn from. Absent in an index 1.0. |
+
+**`source` (D-211).** For each file the image depends on (the collection's resource graph, A.6), the
+source whose file wins; of those, the one listed first in `sources`. `minecraft` when no pack holds
+any of its files. `null` when the collection knows no file for the image: entity portraits and what
+the game draws by code alone; a pack may still change such an image (compare it with a collection of
+the game alone, D-218). An image kept from an earlier integration (a render that failed, an element
+removed from the version) keeps its `source`.
 
 The order of the `assets` array is deterministic: by `render` in the order `inventory`,
 `blockstate`, `entity`; then by creative order (`creative.order`), elements without one after those
@@ -436,7 +572,12 @@ indentation and a final line break.
 | Removing or renaming a field, changing its meaning or type | **Major** (`2.0`) | Refuse to read an unknown major, with a clear message |
 
 Only `category` and `entity.group` are extensible by a minor; a new value of `type`, `render` or
-`status` would be a major. A `1.0` that carries an unknown value is invalid.
+`status` would be a major. A `1.0` that carries an unknown value is invalid. The `kind` of a source
+(B.1) is an open list from its first minor: a reader keeps an unknown kind as it is.
+
+Minor 1.1 (wave U6A) adds the optional `sources` (B.1) and `source` (B.2); a reader of 1.0 ignores
+them and reads the rest unchanged. In a 1.1 index, `sources` and `source` go together: with
+`sources`, every element has a `source` (a listed id, or null); without, none has one.
 
 A major never arrives without: a note in `CHANGELOG.md`, an update of this document, a new SDK
 version able to read both the old and the new format, and a migration tool for existing libraries.
@@ -558,6 +699,12 @@ exported elements (profile filters and user choice), in the order of B.2, with `
 `render` included: it describes the game's rendering (`render.size` is for example 512 in a 256 px
 `launcher` export). The size of the exported images is read from `width` and `height` of each
 element, and from `size` in `export.json` (`profile.size` is `source` for the `archive` profile).
+The `sources` of the library's index and the `source` of each element are kept (D-211): the
+exported index is 1.1 exactly when the library's is, and it lists the sources whole even when the
+exported elements name only some of them. An export of a collection rendered by the game alone
+writes the same `index.json` as before the wave, byte for byte; its copy of
+`schema\asset-index-v1.schema.json` is the schema of 1.1 (with the two optional fields), so that one
+file, and `counts.bytes` of `export.json`, differ from an export made before the wave.
 
 **Layouts** (D-96): `category`, the library path (`blocks/diamond_block.png`); `type`, `blocks/`,
 `blockstates/`, `items/` and `entities/` followed by the library file name; `flat`, the library
@@ -714,7 +861,10 @@ What `openLibrary` does:
 - since SDK 1.1.0 (D-154), reads `sizes` and `contents.sizes` of `export.json` 1.1 and the
   `profile.sizes` of an export profile; given the root of an export of several sizes, which has no
   `index.json`, it throws a message that names the `<N>px` folders to open, each of which opens
-  like an export of one size.
+  like an export of one size;
+- since SDK 1.2.0 (D-211), reads `sources` and each element's `source` of an index 1.1 (`lib.sources`,
+  `asset.source`, `lib.sourceOf(asset)`; a `source` that names no listed source is refused); both are
+  absent for an index 1.0. SDK 1.0.0 and 1.1.0 read an index 1.1 and ignore the two fields.
 
 It does not verify the images' fingerprints (that is the job of `mas library verify`). It never
 leaves the folder, even through a link: the real path (symbolic links and junctions followed) of
@@ -790,3 +940,21 @@ schema and an SDK 2.x.
 (A.5) and `export.json` 1.1 adds the optional `sizes` and `contents.sizes` (C.2); both are written
 1.1 only when they hold several sizes, and 1.0 otherwise, as before (C.2). The schema
 `export-manifest-v1` gains these optional fields; the index and the sprite sheets are unchanged.
+
+**Minor 1.1 of the index (wave U6A, D-210, D-211).** `index.json` 1.1 adds the optional `sources`
+(B.1) and `source` (B.2), written only for a collection rendered with resource packs; an index of
+the game alone stays 1.0, byte for byte. The schema `asset-index-v1` gains these optional fields (so
+the copy every export carries changes, C.2); `@mas/sdk` 1.2.0 reads them, older 1.x SDKs ignore them.
+`collection.json` 1.1 also holds `profile.resourcePacks` (A.5), and the internal files gain
+`resource-graph.json` 1.1 (A.6) and the pack records `mas.resource-pack` 1.0 (A.7). The export
+manifest and the sprite sheets are unchanged.
+
+| File | Versions written | 1.1 when |
+|---|---|---|
+| `collection.json` (A.5) | 1.0, 1.1 | several sizes (D-153) or resource packs (D-210) |
+| `index.json` (B) | 1.0, 1.1 | the images come from resource packs (D-211) |
+| `export.json` (C.2) | 1.0, 1.1 | several sizes (D-154) |
+| `sheets/sprites.json` (C.4) | 1.0 | — |
+| `library.json` (A.4), `history.json` (A.6) | 1.1 (a 1.0 file stays 1.0 until its first change) | at every write (D-139, D-121) |
+| `resource-graph.json` (A.6) | 1.0, 1.1 | resource packs (D-211) |
+| `<data>\environments\packs\<sha256>.json` (A.7) | 1.0 | — |

@@ -1,0 +1,311 @@
+{
+  "title": "Environment of {{name}}",
+  "subtitle": "What Minecraft {{version}} renders this collection with: its resource packs, in order, and what each image takes from them.",
+  "back": "Back to the collection",
+  "loading": "Reading the environment",
+  "error": {
+    "title": "The environment could not be read",
+    "description": "The engine did not answer with the environment of this collection.",
+    "untouched": "Nothing was changed."
+  },
+  "lock": {
+    "frozen": {
+      "title": "This collection is frozen: its packs cannot change",
+      "body": "A frozen collection keeps the images of Minecraft {{version}} exactly as they were integrated. To render it with other packs, duplicate it: the copy has an environment of its own.",
+      "action": "Open the collection"
+    },
+    "staged": {
+      "title": "Images wait in the staging area",
+      "body": "The packs cannot change while images rendered with the current ones wait. Integrate or discard them first, in Updates.",
+      "action": "Open Updates"
+    },
+    "busy": {
+      "title": "An operation works on this collection",
+      "body": "The packs can be changed once it ends.",
+      "action": "Open the collection"
+    }
+  },
+  "rendered": {
+    "label": "Integrated images",
+    "with": "Drawn with {{sources}}, top first.",
+    "game": "Drawn by the game alone, without packs.",
+    "none": "Nothing is integrated yet: the first generation renders with the packs of the list.",
+    "changed": {
+      "title": "The packs changed since the integrated images were drawn",
+      "body": "The next update renders every element again with the packs of the list. Its differences wait for your approval before they enter the collection."
+    }
+  },
+  "version": {
+    "title": "Game version",
+    "sub": "The version decides which resource packs the game can read.",
+    "label": {
+      "version": "Minecraft",
+      "kind": "Collection",
+      "format": "Pack format",
+      "packs": "Resource packs"
+    },
+    "format": {
+      "known": "{{format}}",
+      "unknown": "Not known yet: the game files of Minecraft {{version}} are not installed. Install them in Versions to check the packs.",
+      "texturePacks": "None: Minecraft {{version}} uses texture packs, not resource packs."
+    },
+    "open": "Open Versions"
+  },
+  "limit": {
+    "many": "Up to {{max}} packs, top first: when two packs hold the same file, the higher one wins.",
+    "onePack": "Minecraft {{version}} applies one resource pack at a time: this collection can use one pack.",
+    "texturePacks": "Minecraft 1.0 to 1.5.2 use texture packs, which Cubefolio does not load. Minecraft {{version}} renders this collection with the game alone."
+  },
+  "packs": {
+    "title": "Resource packs",
+    "sub": "Top first, as in Minecraft: when two packs hold the same file, the one higher in the list wins.",
+    "empty": "No pack in the list: the collection renders with the game's own resources.",
+    "caption": "Resource packs of the collection, top first",
+    "position": "Position {{position}}",
+    "up": "Move {{name}} up",
+    "down": "Move {{name}} down",
+    "remove": "Remove {{name}} from the list",
+    "accept": "Load it even on a version that says it was made for another",
+    "acceptName": "Load {{name}} even on a version that says it was made for another",
+    "acceptRequired": "Needed here: this version says it was made for another version and loads it only once accepted. Some of its files may not apply.",
+    "acceptAhead": "Not needed for this version, which takes it as made for it. Tick it so that an update to a later version that says otherwise still renders with it, instead of stopping.",
+    "details": "Details",
+    "moved": "{{name}} is now at position {{position}} of {{total}}.",
+    "removed": "{{name}} was removed from the list.",
+    "added": "{{name}} was added at the top of the list."
+  },
+  "details": {
+    "description": "Description",
+    "noDescription": "No description.",
+    "declared": {
+      "label": "Formats declared",
+      "packFormat": "pack_format {{format}}",
+      "supported": "supported_formats {{min}} to {{max}}",
+      "range": "min_format {{min}}, max_format {{max}}",
+      "none": "No pack format"
+    },
+    "overlays": "Overlays",
+    "noOverlay": "None",
+    "overlay": "{{directory}}: formats {{min}} to {{max}}",
+    "overlayAlways": "{{directory}}: every format",
+    "filter_one": "Hides {{count, number}} pattern of files of the packs below",
+    "filter_other": "Hides {{count, number}} patterns of files of the packs below",
+    "filterLabel": "Filter",
+    "noFilter": "None",
+    "origin": "Imported from",
+    "originZip": "A ZIP file, kept as it is",
+    "originFolder": "A folder, zipped by Cubefolio",
+    "imported": "Imported",
+    "size": "Size",
+    "files": "Files",
+    "filesValue_one": "{{count, number}} file",
+    "filesValue_other": "{{count, number}} files",
+    "sha256": "SHA-256"
+  },
+  "verdict": {
+    "compatible": "Compatible",
+    "partial": "Partially compatible",
+    "incompatible": "Incompatible",
+    "missing": "No longer kept",
+    "unchecked": "Not checked"
+  },
+  "reason": {
+    "missing": "This pack is no longer kept by Cubefolio: import it again, or remove it from the list.",
+    "unchecked": "The pack format of Minecraft {{version}} is not known until its game files are installed.",
+    "same-format": {
+      "one": "Made for pack format {{min}}, the format of Minecraft {{version}}.",
+      "range": "Declares pack formats {{min}} to {{max}}; Minecraft {{version}} reads format {{format}}.",
+      "none": "Made for the pack format of Minecraft {{version}} ({{format}})."
+    },
+    "declared-range": {
+      "one": "Declares pack format {{min}}, which Minecraft {{version}} reads (format {{format}}).",
+      "range": "Declares pack formats {{min}} to {{max}}, which include {{format}}, the format of Minecraft {{version}}.",
+      "none": "Declares a range of formats that includes {{format}}, the format of Minecraft {{version}}."
+    },
+    "older-format": {
+      "one": "Made for pack format {{min}}, older than {{format}} (Minecraft {{version}}). The game loads it only once accepted, and some of its files may not apply.",
+      "range": "Made for pack formats {{min}} to {{max}}, older than {{format}} (Minecraft {{version}}). The game loads it only once accepted, and some of its files may not apply.",
+      "none": "Made for a version older than Minecraft {{version}} (format {{format}}). The game loads it only once accepted, and some of its files may not apply."
+    },
+    "newer-format": {
+      "one": "Made for pack format {{min}}, newer than {{format}} (Minecraft {{version}}). The game loads it only once accepted, and some of its files may not apply.",
+      "range": "Made for pack formats {{min}} to {{max}}, newer than {{format}} (Minecraft {{version}}). The game loads it only once accepted, and some of its files may not apply.",
+      "none": "Made for a version newer than Minecraft {{version}} (format {{format}}). The game loads it only once accepted, and some of its files may not apply."
+    },
+    "unknown-format": {
+      "one": "Its pack.mcmeta does not follow the rules on pack formats of Minecraft {{version}} (format {{format}}): the game cannot tell which versions it is made for and loads it only once accepted.",
+      "range": "Its pack.mcmeta does not follow the rules on pack formats of Minecraft {{version}} (format {{format}}): the game cannot tell which versions it is made for and loads it only once accepted.",
+      "none": "Its pack.mcmeta does not follow the rules on pack formats of Minecraft {{version}} (format {{format}}): the game cannot tell which versions it is made for and loads it only once accepted."
+    },
+    "no-format": {
+      "one": "Its pack.mcmeta declares no pack format that Minecraft {{version}} reads: the game cannot use it.",
+      "range": "Its pack.mcmeta declares no pack format that Minecraft {{version}} reads: the game cannot use it.",
+      "none": "Its pack.mcmeta declares no pack format that Minecraft {{version}} reads: the game cannot use it."
+    },
+    "texture-packs": {
+      "one": "Minecraft {{version}} uses texture packs, not resource packs, and Cubefolio does not load texture packs.",
+      "range": "Minecraft {{version}} uses texture packs, not resource packs, and Cubefolio does not load texture packs.",
+      "none": "Minecraft {{version}} uses texture packs, not resource packs, and Cubefolio does not load texture packs."
+    }
+  },
+  "kept": {
+    "title": "Packs kept",
+    "sub": "Imported once, kept by their fingerprint and never deleted. Add one to the list, or import a new one.",
+    "empty": "No other pack is kept. Import a ZIP or a folder.",
+    "add": "Add to the list",
+    "addName": "Add {{name}} to the list",
+    "blocked": {
+      "locked": "The list cannot change now.",
+      "texture-packs": "Minecraft {{version}} takes no resource pack.",
+      "one-pack": "Minecraft {{version}} takes one pack: remove the one in the list first.",
+      "full": "The list holds {{max}} packs, the most a collection takes.",
+      "incompatible": "Minecraft {{version}} cannot use this pack."
+    }
+  },
+  "import": {
+    "zip": "Import a ZIP",
+    "folder": "Import a folder",
+    "note": "A pack is read as untrusted input: every file is checked before it is kept, and nothing in it is ever run.",
+    "running": "Importing {{path}}",
+    "done": "{{name}} is kept",
+    "present": "{{name}} was kept already: nothing was written",
+    "doneBody": "It is in the packs kept below, ready to be added to this collection or any other.",
+    "addIt": "Add it to the list",
+    "refused": "The pack was not imported",
+    "untouched": "Nothing was kept: the packs kept and the collections are as they were.",
+    "pickerFailed": "The system picker could not be opened",
+    "stopped": "The import was stopped before the pack was kept."
+  },
+  "save": {
+    "changed": "The list has changes that are not saved.",
+    "save": "Save the list…",
+    "undo": "Undo the changes",
+    "problems": "To fix before saving or rendering",
+    "problemsSaved": "This collection cannot render with its list until this is fixed",
+    "refused": "The list was not saved",
+    "untouched": "The collection was not changed.",
+    "saved": "The list is saved",
+    "savedBody": "Nothing is rendered now. The next generation or update renders every element with these packs, and its differences wait for your approval.",
+    "savedAcceptance": "Nothing is rendered now, and nothing will be rendered again for this change: an acceptance decides which packs may load, not what the game draws."
+  },
+  "problem": {
+    "texturePacks": "Minecraft {{version}} uses texture packs: the list must stay empty.",
+    "onePack": "Minecraft {{version}} applies one pack at a time: keep one pack in the list.",
+    "tooMany": "A collection takes {{max}} packs at most.",
+    "versionFormatUnknown": "The pack format of Minecraft {{version}} is not known: install the version in Versions first.",
+    "missing": "{{name}} is no longer kept: remove it, or import it again.",
+    "incompatible": "{{name}} cannot be used with this version: remove it.",
+    "notAccepted": "{{name}} was made for another version: accept it with the box under its name, or remove it."
+  },
+  "confirm": {
+    "title": "Save the resource packs of {{name}}?",
+    "description": "The list of packs of {{name}} (Minecraft {{version}}) changes as below. Nothing is rendered now.",
+    "added": "{{name}} added at position {{position}}",
+    "removed": "{{name}} removed from the list (it stays kept in Cubefolio)",
+    "moved": "{{name}} moved from position {{from}} to {{to}}",
+    "accepted": "{{name}} loaded although it was made for another version of the game",
+    "unaccepted": "{{name}} no longer accepted: it must be accepted again, or removed, before the next render",
+    "acceptedAhead": "{{name}} accepted ahead: Minecraft {{version}} takes it as it is, and a later version that says it was made for another version will load it too",
+    "unacceptedAhead": "{{name}} no longer accepted ahead: an update to a version that says it was made for another version stops until it is accepted again",
+    "file": "collection.json of the collection, and a line in its history",
+    "rerender": "The next generation or update renders every element again; its differences wait for your approval before they enter the collection",
+    "rerenderFirst": "The first generation renders with these packs; its images wait for your approval before they enter the collection",
+    "noRerender": "No element is rendered again for this change: an acceptance decides which packs may load, not what the game draws",
+    "untouched": {
+      "images": "The images of the collection: nothing is rendered or replaced now",
+      "packs": "The packs kept in Cubefolio: none is deleted",
+      "minecraft": "Your own Minecraft installation"
+    },
+    "confirm": "Save the list"
+  },
+  "mods": {
+    "title": "Mods",
+    "body": "Mods come with a later update of Cubefolio. Until then, a collection renders with Minecraft and its resource packs only."
+  },
+  "rendering": {
+    "title": "Rendering",
+    "sub": "The same settings for every pack: only the files the game reads change.",
+    "render": "Render",
+    "sizes": "Sizes",
+    "instance": "Game instance",
+    "instanceValue": "{{id}} · {{size}}",
+    "noInstance": "Not prepared yet: made at the first generation, apart from your own Minecraft.",
+    "where": "Chosen when the collection was created. The settings of new collections are in Settings › Rendering.",
+    "open": "Open Settings"
+  },
+  "conflicts": {
+    "title": "Conflicts",
+    "sub": "Which source each integrated image takes its files from.",
+    "none": "The integrated images were drawn by the game alone: nothing to compare yet.",
+    "caption": "Sources of the integrated images, top first",
+    "source": "Source",
+    "game": "game",
+    "pack": "resource pack",
+    "wins": "Images it wins",
+    "files": "Files it holds",
+    "overrides": "Files it overrides",
+    "overridden": "Elements a pack changes",
+    "overriddenSub_one": "{{count, number}} element.",
+    "overriddenSub_other": "{{count, number}} elements.",
+    "filter": "Source",
+    "allSources": "Every pack",
+    "elements": "Elements a pack changes",
+    "element": "Element",
+    "winner": "Winner",
+    "holders": "Held by",
+    "noWinner": "Not known",
+    "empty": "No element takes a file from this source.",
+    "loading": "Reading the elements",
+    "failed": "The elements could not be read",
+    "pages": "Pages of the elements",
+    "limits": {
+      "title": "What this view cannot show",
+      "optifine": "Connected textures, CIT and emissive textures are OptiFine features: the game alone does not draw them, so the images do not show them.",
+      "unknown": "An image whose files the resource graph cannot name (an entity portrait, drawn by code) has no known winner."
+    }
+  },
+  "asset": {
+    "title": "Sources of {{key}}",
+    "subtitle": "{{name}} · Minecraft {{version}}",
+    "back": "Back to the environment",
+    "loading": "Reading the sources of the element",
+    "error": {
+      "title": "The sources of this element could not be read",
+      "description": "The engine did not answer with this element.",
+      "untouched": "Nothing was changed."
+    },
+    "final": "Final image",
+    "finalSub": "The image of the collection, as the game drew it with the packs.",
+    "noImage": "This element has no image in the collection.",
+    "facts": {
+      "base": "Base",
+      "overriding": "Overridden by",
+      "none": "No pack",
+      "winner": "Winner",
+      "noWinner": "Not known"
+    },
+    "files": {
+      "title": "Files of the image",
+      "sub": "Each file the image depends on, with the sources that hold it, top first: the first wins.",
+      "caption": "Files of the image and the sources that hold them",
+      "file": "File",
+      "providers": "Held by, top first",
+      "wins": "{{name}} (wins)",
+      "none": "The resource graph names no file for this image."
+    },
+    "vanilla": {
+      "title": "Vanilla compared with the packs",
+      "sub": "The same element in {{name}}, a collection of Minecraft {{version}} drawn by the game alone.",
+      "before": "{{name}} (game alone)",
+      "after": "{{name}} (with packs)",
+      "none": "No collection of Minecraft {{version}} without packs: create a collection of the same version without packs to compare.",
+      "create": "Create a collection"
+    }
+  },
+  "vanilla": {
+    "notCompared": "Not compared: one of the two images is missing.",
+    "same": "Identical to the image drawn by the game alone ({{pixels}} pixels).",
+    "different_one": "{{count, number}} pixel of {{pixels}} differs ({{percent}}).",
+    "different_other": "{{count, number}} pixels of {{pixels}} differ ({{percent}})."
+  }
+}

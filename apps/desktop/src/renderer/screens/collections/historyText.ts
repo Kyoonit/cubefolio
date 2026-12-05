@@ -43,6 +43,12 @@ const RENDER_COUNTS = ['new', 'updated', 'removed', 'failed'] as const
 const INTEGRATION_COUNTS = ['added', 'replaced', 'removed', 'failed', 'rejected', 'pending'] as const
 const INTEGRATION_MODES: ReadonlySet<string> = new Set(UPDATE_MODES)
 const MAPPING_SOURCES: ReadonlySet<string> = new Set(ID_MAPPING_SOURCES)
+/** The counts of an `environment` line and their keys: packs added, removed and moved, not images. */
+const ENVIRONMENT_COUNTS = [
+  ['added', 'packsAdded'],
+  ['removed', 'packsRemoved'],
+  ['moved', 'packsMoved'],
+] as const
 /** Said when a render or an integration changed nothing. */
 const NOTHING = line('historySummary.part.nothing')
 
@@ -117,6 +123,20 @@ const BUILDERS: { readonly [C in HistorySummaryCode]: Builder } = {
   },
   'mapping-added': mapping('mapping-added'),
   'mapping-removed': mapping('mapping-removed'),
+  // Wave U6A (D-216): the resource packs changed; packs is how many the collection now renders with.
+  environment: (params) => {
+    const packs = count(params, 'packs')
+    const changes = ENVIRONMENT_COUNTS.map(([name, key]) => [count(params, name), key] as const)
+    if (packs === null || changes.some(([value]) => value === null)) return null
+    return lines(
+      packs === 0
+        ? line('historySummary.head.environmentNone')
+        : line('historySummary.head.environment', { count: packs }),
+      changes.flatMap(([value, key]) =>
+        value === null || value === 0 ? [] : [line(`historySummary.part.${key}`, { count: value })],
+      ),
+    )
+  },
 }
 
 const isKnown = (code: string): code is HistorySummaryCode => Object.hasOwn(BUILDERS, code)

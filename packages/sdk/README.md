@@ -11,7 +11,8 @@ and D), which is authoritative.
 - **Read-only**: the SDK never writes anything and never reads outside the folder it is given, even
   through a symbolic link or a junction (see "Checks on opening").
 - **Formats read**: `mas.asset-index`, `mas.sprite-sheets` and `mas.export`, major 1 (any minor
-  `1.x`). SDK version: **1.1.0** (1.1: exports of several sizes, D-154). The SDK's major follows the major of the formats it reads:
+  `1.x`). SDK version: **1.2.0** (1.1: exports of several sizes, D-154; 1.2: the sources of the
+  images, index 1.1, D-211). The SDK's major follows the major of the formats it reads:
   `@mas/sdk 2.x` will read `2.x` formats.
 
 ## Installation
@@ -65,6 +66,8 @@ lib.filter({ type: 'item', creativeTab: 'minecraft:combat' })
 lib.filter({ entityGroup: ['animal', 'aquatic'], status: 'active' })
 lib.resolve(asset)                            // absolute path of the PNG, always inside the folder
 await lib.sprites()                           // sheets/sprites.json, absolute paths of the sheets, or null
+lib.sources                                   // index 1.1: the packs, then the game; null for the game alone
+lib.sourceOf(asset)                           // the source its image is drawn from, or null
 ```
 
 `filter` accepts `type`, `render`, `category`, `creativeTab`, `status` and `entityGroup`; each
@@ -74,7 +77,7 @@ decides whether to hide them (`filter({ status: 'active' })`).
 
 Elements, lists and returned objects are frozen (`Object.freeze`). Public types: `AssetIndex`,
 `Asset`, `SpriteSheets`, `ExportManifest`, and their parts (`AssetCreative`, `AssetEntity`,
-`SpriteSheet`, `Sprite`, `ExportProfile`, `ResolvedSpriteSheets`…). The functions `readAssetIndex`,
+`AssetSource`, `SpriteSheet`, `Sprite`, `ExportProfile`, `ResolvedSpriteSheets`…). The functions `readAssetIndex`,
 `readSpriteSheets` and `readExportManifest` validate a value that was already read.
 
 ## Reading rules (D.2, B.3)
@@ -128,6 +131,27 @@ const icons16 = await openLibrary(path.join(root, '16px'))
 entry per size, in the same order, safe paths) and `profile.sizes` when they are present; an export of
 one size keeps the 1.0 layout and has none of them (the properties are absent, not null).
 
+## Collections rendered with resource packs (mas.asset-index 1.1)
+
+A collection rendered with resource packs (wave U6A, D-211) writes an `index.json` 1.1: `sources`
+lists the sources of its images, highest priority first, the game last (`id`, `kind`, `name`,
+`sha256`; kinds `resource-pack` and `game`, an open list), and each element names its `source`: the
+id of the source whose file wins among the files its image depends on, or null when the collection
+knows no file for it (entity portraits, what the game draws by code alone; a pack may still change
+it). A collection rendered by the game alone keeps an index 1.0, with neither field.
+
+```ts
+lib.sources                                   // [{ id: 'pack-0123456789ab', kind: 'resource-pack', name, sha256 }, …, { id: 'minecraft', kind: 'game', … }]
+lib.get('inventory/minecraft:stone')?.source  // 'pack-0123456789ab'
+lib.sourceOf(asset)?.name                     // 'Magenta', or null
+```
+
+`readAssetIndex` reads `sources` (at least one, each id once, the kind kept as written) and, when
+they are present, the `source` of every element (null or a listed id; otherwise
+`SdkValidationError`). In an index without `sources`, a `source` field is unknown and ignored, and
+neither property is on the returned objects (absent, not null). An older SDK (1.1.0 or 1.0.0) reads
+an index 1.1 as well: it ignores both fields, as it ignores any unknown field.
+
 ## Example: the launcher's icon chain
 
 `examples/hemisphere-sd.ts` produces, from an export of the `sprites-64` profile, the Shopping
@@ -158,8 +182,11 @@ On a library without sheets, the example stops and says what to do:
 
 The older SDK tests were retired (D-137) and are archived in the private repository
 `Kyoonit/minecraft-asset-studio` (commit 01b9ab9). `test/exportSizes.test.ts` (wave U3) checks the
-reading of `export.json` 1.1 and the opening of an export of several sizes, on synthetic JSON written
-by the `@mas/contracts` functions: no image of the game.
+reading of `export.json` 1.1 and the opening of an export of several sizes; `test/indexSources.test.ts`
+(wave U6A) the reading of `index.json` 1.1 (`sources`, `source`), the schema copies against
+`packages/contracts/schemas/` byte for byte, and that the index type of `@mas/contracts` is readable
+through the SDK's (checked by the compiler). Synthetic JSON written by the `@mas/contracts`
+functions: no image of the game.
 
 ## Limits
 

@@ -71,6 +71,7 @@ import { Rail } from '../layout/Rail.tsx'
 import { type SectionId } from '../layout/sections.ts'
 import { TitleBar } from '../layout/TitleBar.tsx'
 import { applyTheme } from '../styles/theme.ts'
+import { EnvironmentSpecimen } from './EnvironmentSpecimen.tsx'
 import {
   comparisonImages,
   dataUrlBytes,
@@ -346,6 +347,9 @@ function Specimens({ width }: { readonly width: string }) {
       </Specimen>
       <Specimen id="sizes" title={t('collections:wizard.render.sizes')} width={width}>
         <SizesSpecimen />
+      </Specimen>
+      <Specimen id="environment" title={t('environment:packs.title')} width={width}>
+        <EnvironmentSpecimen />
       </Specimen>
       <Specimen id="grid" title={t('sections.grid')} width={width}>
         <GridSpecimen />

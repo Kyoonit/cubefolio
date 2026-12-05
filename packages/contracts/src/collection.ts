@@ -12,6 +12,7 @@ import {
 import { FILE_FORMATS, formatVersionSchema, IsoDateSchema, MinecraftVersionSchema } from './assetFormat.ts'
 import { ASSET_CATEGORIES, type AssetCategory } from './assetIndex.ts'
 import { ReportPathSchema } from './collectionLayout.ts'
+import { ResourcePackListSchema } from './environment.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
 import { ENTITY_SCALE_MODES, MAX_PADDING_PERCENT } from './renderSettings.ts'
 import { SizeListSchema } from './sizes.ts'
@@ -93,8 +94,12 @@ export const CollectionProfileSchema = z
     /** Languages of the names, besides en_us which is always there. */
     languages: z.array(LanguageCodeSchema).min(1).refine(unique, { message: 'a language is listed twice' }),
     compare: ProfileCompareSchema,
-    /** Always empty in format 1.0: a collection renders the game's own resources only. */
-    resourcePacks: z.array(z.unknown()).max(0, { message: 'resource packs are not supported in format 1.0' }),
+    /**
+     * The resource packs the game loads to render the collection, top first: the first wins
+     * (Minecraft's rule). Empty: the game's own resources only, as in format 1.0, where the list was
+     * always empty. mas.collection 1.1 (wave U6A, D-210): a collection with packs is written 1.1.
+     */
+    resourcePacks: ResourcePackListSchema,
     /**
      * mas.collection 1.1 (D-153): the sizes the collection is wanted at, ascending, the largest being
      * `render.size` (the master image the game renders); the smaller ones are derived by the exports
@@ -123,12 +128,17 @@ export function collectionSizes(profile: Pick<CollectionProfile, 'render' | 'siz
 }
 
 /**
- * The `formatVersion` a collection.json is written with (D-153): `1.1` only when it uses a field of
- * 1.1 (`profile.sizes`), `1.0` otherwise, so that a collection of one size stays readable and
- * writable by the versions that write 1.0.
+ * The `formatVersion` a collection.json is written with (D-153, D-210): `1.1` only when it uses a field
+ * of 1.1 (`profile.sizes`, or resource packs), `1.0` otherwise, so that a collection of one size
+ * rendered by the game alone stays readable and writable by the versions that write 1.0.
  */
-export function collectionFormatVersion(profile: Pick<CollectionProfile, 'sizes'>): '1.0' | '1.1' {
-  return profile.sizes === undefined ? '1.0' : '1.1'
+export function collectionFormatVersion(profile: Pick<CollectionProfile, 'sizes' | 'resourcePacks'>): '1.0' | '1.1' {
+  return profile.sizes === undefined && profile.resourcePacks.length === 0 ? '1.0' : '1.1'
+}
+
+/** True when the collection renders with resource packs (its environment is not the game alone). */
+export function hasResourcePacks(profile: Pick<CollectionProfile, 'resourcePacks'>): boolean {
+  return profile.resourcePacks.length > 0
 }
 
 /** The profile of A.5: what a new collection gets unless told otherwise. */

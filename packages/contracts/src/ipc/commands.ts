@@ -8,8 +8,16 @@ import { z } from 'zod'
 import { GameIdSchema, RENDER_TYPES, VariantKeySchema } from '../agentProtocol.ts'
 import { IsoDateSchema, MinecraftVersionSchema, Sha256Schema } from '../assetFormat.ts'
 import { ASSET_CATEGORIES, AssetKeySchema } from '../assetIndex.ts'
+import { AssetSourceIdSchema } from '../assetSources.ts'
 import { CACHE_PARTS, CacheStatusSchema, VersionStatusSchema, VersionsListSchema } from '../cliOutput.ts'
 import { CollectionProfileSchema, ProfileRenderSchema } from '../collection.ts'
+import { PACK_ORIGINS, ResourcePackListSchema } from '../environment.ts'
+import {
+  AssetSourcesViewSchema,
+  EnvironmentOverridesSchema,
+  EnvironmentViewSchema,
+  PacksListSchema,
+} from '../environmentViews.ts'
 import { OperationIdSchema, RelativePathSchema } from '../collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema, CollectionPathSchema } from '../library.ts'
 import {
@@ -333,6 +341,11 @@ export const IPC_COMMANDS = {
     z.object({ purpose: z.enum(['library', 'export']) }),
     z.object({ path: folder.nullable() }),
   ),
+  /**
+   * Wave U6A: chooses a resource pack to import: a .zip file (`zip`) or a folder (`folder`). Null when
+   * the dialog was cancelled.
+   */
+  'dialog.choosePack': main(z.object({ origin: z.enum(PACK_ORIGINS) }), z.object({ path: folder.nullable() })),
   'shell.openFolder': main(FolderRequestSchema, z.object({ opened: z.boolean() })),
   'shell.openExternal': main(z.object({ link: z.enum(EXTERNAL_LINKS) }), z.object({ opened: z.boolean() })),
   /** Colours of the title bar buttons follow the theme (Windows title bar overlay). */
@@ -441,6 +454,38 @@ export const IPC_COMMANDS = {
   'collections.verify': operation(z.object({ id: CollectionIdSchema })),
   /** Wave 08: renders chosen elements again in the collection's version; staged, then decided and integrated like a preview. */
   'collections.regenerate': operation(RegenerateRequestSchema),
+
+  // ---- engine: environments (wave U6A)
+  /** The resource packs kept under <data>/environments/, newest import first. */
+  'packs.list': engine(empty, PacksListSchema),
+  /** Checks a pack (ZIP or folder) as untrusted input and keeps it by its SHA-256; the result is PackImport. */
+  'packs.import': operation(z.object({ path: folder, origin: z.enum(PACK_ORIGINS) })),
+  /** A collection's environment: its version, its packs and their compatibility, the packs kept, its instance. */
+  'environment.get': engine(z.object({ collectionId: CollectionIdSchema }), EnvironmentViewSchema),
+  /**
+   * Sets the packs of a collection, top first (I-6: sent only after a confirmation that says the next
+   * generation or update renders every element again). Refused when frozen, staged or busy, for a pack
+   * not kept or incompatible, for a partial pack not accepted, and beyond the version's limit.
+   */
+  'environment.set': engine(
+    z.object({ collectionId: CollectionIdSchema, resourcePacks: ResourcePackListSchema, confirm }),
+    EnvironmentViewSchema,
+  ),
+  /** Elements of the last generation whose files a pack holds (`source` null: every pack), one page. */
+  'environment.overrides': engine(
+    z.object({
+      collectionId: CollectionIdSchema,
+      source: AssetSourceIdSchema.nullable(),
+      offset: count,
+      limit: z.int().min(1).max(500),
+    }),
+    EnvironmentOverridesSchema,
+  ),
+  /** The conflict view of one element: base and overriding sources, winner, final image, vanilla image. */
+  'environment.asset': engine(
+    z.object({ collectionId: CollectionIdSchema, key: AssetKeySchema }),
+    AssetSourcesViewSchema,
+  ),
 
   // ---- engine: explorer (wave 08)
   /** Search, filters and one page of the grid, over the index the engine keeps in memory. */

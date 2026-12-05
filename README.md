@@ -32,6 +32,9 @@ differences, and updates your collection once you approve them.
 - **Collections.** Historical collections are frozen on one version; the **Current** collection
   follows the latest stable release; **Snapshot** and **Custom** collections keep the version you
   pick.
+- **Resource packs.** Render a collection with your resource packs, in the order you choose (from
+  Minecraft 1.6.1), see which pack each image takes its files from, and compare an element with
+  the same version drawn without packs.
 - **Differential updates.** Preview what a new version changes (new, modified and removed
   elements), compare images side by side, then accept or reject before anything is written.
 - **Safe library.** Every write is transactional; nothing is ever deleted automatically; an
@@ -138,7 +141,7 @@ pre-releases too; until you choose, a pre-release follows Beta and a stable vers
 
 Uninstalling removes the application and its shortcuts. Your settings, downloaded data and library
 are kept; the uninstaller offers, with **No** as the default, to delete the settings and downloaded
-data. Your library is never deleted.
+data (which hold the resource packs you imported). Your library is never deleted.
 
 ## Build from source
 
@@ -197,6 +200,8 @@ supported versions
 - 93 Minecraft versions render today, from 1.0 to the 26.4 snapshots; the other versions are
   listed but refused.
 - The installer is not code-signed, hence the SmartScreen warning.
+- Resource packs from Minecraft 1.6.1 only (the texture packs of 1.0 to 1.5.2 are not loaded), and
+  what only OptiFine draws is not drawn; mods are not loaded yet.
 - More known limitations are listed in the [changelog](CHANGELOG.md).
 
 ## Contributing and security

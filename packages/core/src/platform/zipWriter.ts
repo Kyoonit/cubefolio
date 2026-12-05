@@ -1,4 +1,6 @@
-// ZIP archive of an export (D-94), written as it goes: each entry is written when it is added,
+// ZIP archive of an export (D-94), and of a resource pack folder imported into the pack store
+// (environments/packStore.ts, wave U6A, D-210: moved from export/ to platform/ for that reason),
+// written as it goes: each entry is written when it is added,
 // with its local header already complete (CRC-32 and sizes known, the data being in memory), and
 // only the central directory waits for close. PNG files are stored (method 0), other files may be
 // deflated (method 8, raw deflate); names are UTF-8 (general purpose bit 11); times are DOS times

@@ -9,6 +9,7 @@ import {
   type Logger,
   type MinecraftServices,
   type PathContext,
+  type prepareVersion,
   type Recycler,
   type SessionLauncher,
 } from '@mas/core'
@@ -43,7 +44,12 @@ export interface CliDependencies {
   pathContext(): PathContext
   /** The engine over one data folder (official downloader, built agents). */
   createServices(request: ServicesRequest): Promise<MinecraftServices>
-  /** How `session smoke`, `render run` and `bench render` start their game. */
+  /**
+   * The version, its loader, its agent and its Java runtime (prepareVersion of @mas/core when absent);
+   * the tests give a fake that prepares nothing.
+   */
+  readonly prepareVersion?: typeof prepareVersion
+  /** How `session smoke`, `render run`, `bench render` and the update commands start their game. */
   createLauncher(options: GameLauncherOptions): SessionLauncher
   /** The engine functions of the render commands (render run, checks, comparison, expectations). */
   readonly render: RenderEngine

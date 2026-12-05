@@ -2,7 +2,8 @@
 // are new, the entry rhythm from the measured rate, the stages, the sources, the reduced-motion
 // decision, and the simulated studio that feeds the development pages (seq, render, category,
 // source, stages, answers spread over time at a measured rate, at most STUDIO_RECENT_MAX tiles).
-import { IPC_EVENTS, STUDIO_RECENT_MAX, type StudioSnapshot } from '@mas/contracts/ipc'
+import { readFileSync } from 'node:fs'
+import { IMAGE_SOURCES, IPC_EVENTS, STUDIO_RECENT_MAX, type StudioSnapshot } from '@mas/contracts/ipc'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_FEED,
@@ -21,6 +22,12 @@ import { createSimulatedEngine } from '../../src/renderer/testing/simulatedEngin
 import { SIM_STUDIO_INTERVAL_MS, SimStudio, type StudioJob } from '../../src/renderer/testing/simulatedStudio.ts'
 
 const AT = '2026-12-04T10:00:00.000Z'
+
+/** The strings of the studio (studio.json), read as the window ships them. */
+const studioStrings = (): { source: Record<string, unknown> } =>
+  JSON.parse(readFileSync(new URL('../../src/renderer/i18n/locales/en/studio.json', import.meta.url), 'utf8')) as {
+    source: Record<string, unknown>
+  }
 
 function tile(seq: number, sessionId = 'render-1'): RecentTile {
   return {
@@ -146,6 +153,12 @@ describe('feed: stages, sources and counters', () => {
   it('names the sources of the tiles shown', () => {
     expect(feedSources([])).toEqual([])
     expect(feedSources(recentOf(1, 3))).toEqual(['vanilla'])
+    // Wave U6A: a collection rendered with resource packs; each source has its words.
+    const packed = recentOf(4, 5).map((item): RecentTile => ({ ...item, source: 'resource-packs' }))
+    expect(feedSources(packed)).toEqual(['resource-packs'])
+    expect(feedSources([...packed, ...recentOf(1, 3)])).toEqual(['vanilla', 'resource-packs'])
+    const studio = studioStrings()
+    for (const source of IMAGE_SOURCES) expect(typeof studio.source[source], source).toBe('string')
   })
 
   it('counts planned, rendered, failed, remaining, rate and time left', () => {

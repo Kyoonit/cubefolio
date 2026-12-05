@@ -147,6 +147,48 @@ export function assertGameVersion(manifest: CollectionManifest, game: GameAccess
   }
 }
 
+/** `none`, or the packs top first, as `<name> (<12 hex>[, accepted])`. */
+function packsText(packs: readonly { name: string; sha256: string; allowIncompatible: boolean }[]): string {
+  if (packs.length === 0) return 'no resource pack'
+  return packs
+    .map((pack) => `${pack.name} (${pack.sha256.slice(0, 12)}${pack.allowIncompatible ? ', accepted' : ''})`)
+    .join(', ')
+}
+
+/**
+ * Refuses a game prepared with another environment than the collection's, before anything is
+ * launched or written (wave U6A, D-216): the packs of `game.environment` must be the profile's, in
+ * the same order, with the same acceptance, resolved for the version prepared; a collection without
+ * packs takes the game alone. The window or the command line prepares the game again from
+ * `profile.resourcePacks`. Names do not count (a renamed pack is the same pack).
+ */
+export function assertEnvironment(manifest: CollectionManifest, game: GameAccess): void {
+  const wanted = manifest.profile.resourcePacks
+  const environment = game.environment ?? null
+  const given = environment?.packs.map((pack) => pack.ref) ?? []
+  const same =
+    environment === null
+      ? wanted.length === 0
+      : wanted.length > 0 &&
+        environment.version === game.version &&
+        given.length === wanted.length &&
+        wanted.every(
+          (ref, position) =>
+            ref.sha256 === given[position]?.sha256 && ref.allowIncompatible === given[position]?.allowIncompatible,
+        )
+  if (same) return
+  const prepared =
+    environment === null
+      ? packsText([])
+      : `${packsText(given)}${environment.version === game.version ? '' : ` for ${environment.version}`}`
+  throw new WorkflowError(
+    'invalid-input',
+    `the collection "${manifest.id}" renders with ${packsText(wanted)} and the game ${game.version} was prepared ` +
+      `with ${prepared}: its environment changed, prepare the game again`,
+    [game.version],
+  )
+}
+
 // ---- Reading -------------------------------------------------------------------------------------
 
 /** The JSON of a file of the collection, or null when it does not exist. */

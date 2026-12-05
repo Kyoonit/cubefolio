@@ -136,7 +136,8 @@
     "source": "Source:"
   },
   "source": {
-    "vanilla": "Vanilla"
+    "vanilla": "Vanilla",
+    "resource-packs": "Resource packs over the game"
   },
   "failures": {
     "title": "Failures",

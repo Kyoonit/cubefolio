@@ -1,9 +1,11 @@
-// Isolated game instances: one folder per (version, family) under <data>/instances/. The engine
-// owns these folders and never reads or writes %APPDATA%\.minecraft or another launcher (I-3).
-// Every launch starts by locking the instance, emptying mods/ down to the agent jar and rewriting
-// options.txt for the family.
+// Isolated game instances under <data>/instances/: one folder per (version, family) for the game
+// alone, and one per environment of a collection, <version>__<family>__<env-id> (wave U6A, D-215).
+// The engine owns these folders and never reads or writes %APPDATA%\.minecraft or another launcher
+// (I-3). Every launch starts by locking the instance, emptying mods/ down to the agent jar, laying
+// resourcepacks/ out to the environment's packs and rewriting options.txt for the family and the packs.
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import { ArchiveError, readArchiveEntry } from '../platform/archive.ts'
@@ -13,10 +15,17 @@ import type { Logger } from '../platform/logger.ts'
 import { DATA_SUBFOLDERS } from '../platform/paths.ts'
 import { safeJoin } from '../platform/safePath.ts'
 import { storePaths } from './installer.ts'
-import { GRAPHICS_BACKENDS, InstanceLockedError, type GraphicsBackend } from './types.ts'
-import type { InstanceManager, InstanceSpec, PreparedInstance } from './types.ts'
+import { instancePackFileName, resourcePackOptions } from './resourcePackOptions.ts'
+import { GRAPHICS_BACKENDS, InstanceError, InstanceLockedError, type GraphicsBackend } from './types.ts'
+import type {
+  InstanceEnvironment,
+  InstanceManager,
+  InstanceResourcePack,
+  InstanceSpec,
+  OptionsPreset,
+  PreparedInstance,
+} from './types.ts'
 
-export type OptionsPreset = Readonly<Record<string, string>>
 type Env = Readonly<Record<string, string | undefined>>
 
 /** Chooses the graphics backend of the versions that offer one (fabric-26): default, opengl, vulkan. */
@@ -144,13 +153,6 @@ export class UnknownFamilyError extends Error {
     )
     this.name = 'UnknownFamilyError'
     this.family = family
-  }
-}
-
-export class InstanceError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'InstanceError'
   }
 }
 
@@ -292,6 +294,128 @@ async function copyVerified(source: string, target: string): Promise<void> {
     throw new InstanceError(`the copy of ${basename(source)} does not match its source (SHA-256)`)
 }
 
+/**
+ * mods/ holds the agent jar alone. Wave U6B synchronises the environment's mods here, next to the
+ * agent, instead of emptying the folder (D-215).
+ */
+async function layOutMods(modsDir: string, agentJar: string, jarName: string): Promise<void> {
+  await emptyDirectory(modsDir)
+  await copyVerified(agentJar, safeJoin(modsDir, jarName))
+}
+
+/** `env-<12 hex>`: environmentId of environments/environment.ts, part of the folder name. */
+const ENVIRONMENT_ID = /^env-[0-9a-f]{12}$/
+
+/** The folder of an instance under <data>/instances/: shared by the game alone, its own for an environment. */
+export function instanceFolderName(spec: Pick<InstanceSpec, 'gameVersion' | 'family' | 'environment'>): string {
+  const shared = `${spec.gameVersion}__${spec.family}`
+  return spec.environment === undefined ? shared : `${shared}__${spec.environment.id}`
+}
+
+interface PackCopy {
+  readonly pack: InstanceResourcePack
+  /** Its name in game/resourcepacks/ (instancePackFileName). */
+  readonly fileName: string
+}
+
+/** The environment's packs and the names of their copies. InstanceError for an id or a list it cannot use. */
+function packCopiesOf(environment: InstanceEnvironment): PackCopy[] {
+  if (!ENVIRONMENT_ID.test(environment.id)) {
+    throw new InstanceError(`invalid environment id for an instance folder: ${JSON.stringify(environment.id)}`)
+  }
+  if (environment.resourcePacks.length === 0) {
+    throw new InstanceError(
+      `environment ${environment.id} has no resource pack: the game alone uses the shared instance`,
+    )
+  }
+  const copies = environment.resourcePacks.map((pack) => ({ pack, fileName: instancePackFileName(pack.sha256) }))
+  const names = new Set<string>()
+  for (const { pack, fileName } of copies) {
+    if (names.has(fileName)) {
+      throw new InstanceError(
+        `environment ${environment.id} lists the resource pack ${pack.sha256} twice, or two packs named ${fileName}`,
+      )
+    }
+    names.add(fileName)
+  }
+  return copies
+}
+
+async function sha256OfFile(file: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer)
+  return hash.digest('hex')
+}
+
+/** A regular file (not a link, not a folder) whose content has this SHA-256. */
+async function isCopyOf(file: string, expected: string): Promise<boolean> {
+  const info = await lstat(file).catch((error: unknown) => {
+    if (errorCode(error) === 'ENOENT') return null
+    throw error
+  })
+  return info !== null && info.isFile() && (await sha256OfFile(file)) === expected
+}
+
+/**
+ * Copies a kept pack to `target`, streamed, atomically, then checks the copy. InstanceError, the
+ * copy removed, when the kept pack is missing or no longer matches its SHA-256, or the copy differs.
+ */
+async function copyPack(pack: InstanceResourcePack, target: string): Promise<void> {
+  if (!(await stat(pack.path).catch(() => null))?.isFile()) {
+    throw new InstanceError(`the resource pack ${pack.sha256} is not kept any more: ${pack.path} is missing`)
+  }
+  const source = createHash('sha256')
+  async function* chunks(): AsyncGenerator<Uint8Array> {
+    for await (const chunk of createReadStream(pack.path)) {
+      source.update(chunk as Buffer)
+      yield chunk as Buffer
+    }
+  }
+  await atomicWriteFile(target, chunks())
+  let problem: string | null = null
+  if (source.digest('hex') !== pack.sha256)
+    problem = `the kept pack ${pack.path} does not match its SHA-256 ${pack.sha256}`
+  else if ((await sha256OfFile(target)) !== pack.sha256)
+    problem = `the copy of ${basename(pack.path)} does not match its source (SHA-256)`
+  if (problem !== null) {
+    await rm(target, { force: true })
+    throw new InstanceError(problem)
+  }
+}
+
+/**
+ * game/resourcepacks/ holds exactly the environment's packs (D-215): every other entry goes (the
+ * instance is Cubefolio's own folder), a copy is kept when it matches its SHA-256 and copied again
+ * otherwise. Says what it did.
+ */
+async function layOutResourcePacks(
+  dir: string,
+  copies: readonly PackCopy[],
+): Promise<{ copied: number; kept: number; removed: number }> {
+  await mkdir(dir, { recursive: true })
+  const wanted = new Set(copies.map((copy) => copy.fileName))
+  let removed = 0
+  for (const entry of await readdir(dir)) {
+    if (wanted.has(entry)) continue
+    await rm(safeJoin(dir, entry), { recursive: true, force: true })
+    removed++
+  }
+  let copied = 0
+  let kept = 0
+  for (const { pack, fileName } of copies) {
+    const target = safeJoin(dir, fileName)
+    if (await isCopyOf(target, pack.sha256)) {
+      kept++
+      continue
+    }
+    // A folder or a link of that name is removed as such, never followed.
+    await rm(target, { recursive: true, force: true })
+    await copyPack(pack, target)
+    copied++
+  }
+  return { copied, kept, removed }
+}
+
 export interface InstanceManagerOptions {
   /** The engine data folder; instances live in <dataDir>/instances/, client jars in <dataDir>/minecraft/. */
   readonly dataDir: string
@@ -320,14 +444,28 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
     async prepare(spec: InstanceSpec): Promise<PreparedInstance> {
       checkId('game version', spec.gameVersion)
       checkId('family', spec.family)
+      const { environment } = spec
       const env = options.env ?? process.env
       const graphicsBackend = graphicsBackendForFamily(spec.family, env)
       const preset = optionsForInstance(spec.family, spec.gameVersion, env)
+      // D-214: the packs in the version's own option names, refused here (texture packs, two packs in
+      // 1.6.x) before anything is written. The game alone keeps the preset alone, byte for byte.
+      const packCopies = environment === undefined ? [] : packCopiesOf(environment)
+      const wanted: OptionsPreset =
+        environment === undefined
+          ? preset
+          : {
+              ...preset,
+              ...resourcePackOptions(
+                spec.gameVersion,
+                packCopies.map(({ pack, fileName }) => ({ fileName, acceptIncompatible: pack.acceptIncompatible })),
+              ),
+            }
       const jarName = basename(spec.agentJar)
       if (!jarName.toLowerCase().endsWith('.jar'))
         throw new InstanceError(`the agent file is not a jar: ${spec.agentJar}`)
 
-      const dir = safeJoin(instancesDir, `${spec.gameVersion}__${spec.family}`)
+      const dir = safeJoin(instancesDir, instanceFolderName(spec))
       const gameDir = safeJoin(dir, 'game')
       const modsDir = safeJoin(gameDir, 'mods')
       const savesDir = safeJoin(gameDir, 'saves')
@@ -344,7 +482,7 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
           throw new InstanceLockedError(
             dir,
             error.holderPid,
-            `instance ${spec.gameVersion} (${spec.family}) is in use${error.holderPid === null ? '' : ` by process ${error.holderPid}`}: ${dir}`,
+            `instance ${spec.gameVersion} (${spec.family}${environment === undefined ? '' : `, ${environment.id}`}) is in use${error.holderPid === null ? '' : ` by process ${error.holderPid}`}: ${dir}`,
           )
         }
         throw error
@@ -360,8 +498,9 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
         ]) {
           await mkdir(folder, { recursive: true })
         }
-        await emptyDirectory(modsDir)
-        await copyVerified(spec.agentJar, safeJoin(modsDir, jarName))
+        await layOutMods(modsDir, spec.agentJar, jarName)
+        const packs =
+          environment === undefined ? null : await layOutResourcePacks(safeJoin(gameDir, 'resourcepacks'), packCopies)
 
         const optionsFile = safeJoin(gameDir, 'options.txt')
         let existing = ''
@@ -370,7 +509,7 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
         } catch (error) {
           if (errorCode(error) !== 'ENOENT') throw error
         }
-        let text = applyOptions(existing, preset)
+        let text = applyOptions(existing, wanted)
         let dataVersion: number | null = null
         if (!hasVersionLine(existing)) {
           dataVersion = await dataVersionOf(spec.gameVersion)
@@ -389,6 +528,9 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
           agent: jarName,
           ...(graphicsBackend === null ? {} : { graphicsBackend }),
           ...(dataVersion === null ? {} : { dataVersionWritten: dataVersion }),
+          ...(environment === undefined || packs === null
+            ? {}
+            : { environment: environment.id, resourcePacks: packCopies.length, packCopies: packs }),
         })
       } catch (error) {
         await lock.release()

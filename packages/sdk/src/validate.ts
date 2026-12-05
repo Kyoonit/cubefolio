@@ -11,6 +11,7 @@ import type {
   AssetEntity,
   AssetIndex,
   AssetLegacy,
+  AssetSource,
   CollectionInfo,
   ContentBox,
   ExportInclude,
@@ -232,7 +233,46 @@ function readEntity(r: FieldReader, value: Json, where: string): AssetEntity {
   })
 }
 
-function readAsset(r: FieldReader, value: unknown, where: string): Asset {
+/**
+ * `sources` of an index 1.1 (B.1, D-211), when present: one source or more, each with an id given
+ * once; null when absent (an index 1.0, or the game alone). The kind is open (wave U6B adds `mod`).
+ */
+function readSources(r: FieldReader, record: Json): readonly AssetSource[] | null {
+  if (r.get(record, 'sources') === undefined) return null
+  const list = r.array(record, 'sources', '')
+  if (list.length === 0) r.fail('sources', 'a list of at least one source', list)
+  const ids = new Set<string>()
+  return Object.freeze(
+    list.map((value, i): AssetSource => {
+      const w = at('sources', i)
+      const source = r.object(value, w)
+      const id = r.string(source, 'id', w)
+      if (ids.has(id)) throw new SdkValidationError(r.file, at(w, 'id'), `lists ${id} twice`)
+      ids.add(id)
+      return Object.freeze({
+        id,
+        kind: r.string(source, 'kind', w),
+        name: r.string(source, 'name', w),
+        sha256: r.nullableString(source, 'sha256', w),
+      })
+    }),
+  )
+}
+
+/**
+ * `source` of an element of an index that lists `sources`: required, null or the id of one of them.
+ * Without `sources` the field is not read (an unknown field, B.3).
+ */
+function readAssetSource(r: FieldReader, record: Json, where: string, ids: ReadonlySet<string>): string | null {
+  const value = r.get(record, 'source')
+  if (value === null) return null
+  if (typeof value !== 'string' || !ids.has(value)) {
+    r.fail(at(where, 'source'), 'null or the id of a source listed in sources', value)
+  }
+  return value
+}
+
+function readAsset(r: FieldReader, value: unknown, where: string, sourceIds: ReadonlySet<string> | null): Asset {
   const record = r.object(value, where)
   const path = r.get(record, 'path')
   if (!isSafeRelativePath(path)) {
@@ -281,6 +321,7 @@ function readAsset(r: FieldReader, value: unknown, where: string): Asset {
     removedIn: r.nullableString(record, 'removedIn', where),
     legacy: r.nullable(record, 'legacy', where, (v, w) => readLegacy(r, v, w)),
     entity: r.nullable(record, 'entity', where, (v, w) => readEntity(r, v, w)),
+    ...(sourceIds === null ? {} : { source: readAssetSource(r, record, where, sourceIds) }),
   })
 }
 
@@ -307,7 +348,7 @@ function readRender(r: FieldReader, record: Json): RenderSettings {
   })
 }
 
-/** Reads the value of an index.json: any 1.x (B.3). */
+/** Reads the value of an index.json: any 1.x (B.3); `sources` and each element's `source` of 1.1 when present. */
 export function readAssetIndex(value: unknown, file: string): AssetIndex {
   const formatVersion = checkHeader(value, file, 'assetIndex')
   const r: FieldReader = new FieldReader(file)
@@ -316,8 +357,12 @@ export function readAssetIndex(value: unknown, file: string): AssetIndex {
   const generatedAt = r.string(record, 'generatedAt', '')
   const collection = readCollection(r, record, '')
   const render = readRender(r, record)
+  const sources = readSources(r, record)
+  const sourceIds = sources === null ? null : new Set(sources.map((source) => source.id))
   const counts = readCounts(r, record)
-  const assets = Object.freeze(r.array(record, 'assets', '').map((asset, i) => readAsset(r, asset, at('assets', i))))
+  const assets = Object.freeze(
+    r.array(record, 'assets', '').map((asset, i) => readAsset(r, asset, at('assets', i), sourceIds)),
+  )
   const keys = new Set<string>()
   assets.forEach((asset, i) => {
     if (keys.has(asset.key)) throw new SdkValidationError(file, at(at('assets', i), 'key'), `lists ${asset.key} twice`)
@@ -330,6 +375,7 @@ export function readAssetIndex(value: unknown, file: string): AssetIndex {
     generatedAt,
     collection,
     render,
+    ...(sources === null ? {} : { sources }),
     counts,
     assets,
   })

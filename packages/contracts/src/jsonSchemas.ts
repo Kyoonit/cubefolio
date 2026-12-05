@@ -22,6 +22,14 @@ import {
 } from './cliOutput.ts'
 import { CollectionManifestSchema } from './collection.ts'
 import { DoctorReportSchema } from './doctor.ts'
+import { ResourcePackRecordSchema } from './environment.ts'
+import {
+  AssetSourcesViewSchema,
+  EnvironmentOverridesSchema,
+  EnvironmentViewSchema,
+  PackImportSchema,
+  PacksListSchema,
+} from './environmentViews.ts'
 import {
   ExportPlanSchema,
   ExportProfileShowSchema,
@@ -98,6 +106,9 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   collectionShow: CollectionShowSchema,
   contactSheet: ContactSheetSchema,
   doctorReport: DoctorReportSchema,
+  environmentAsset: AssetSourcesViewSchema,
+  environmentOverrides: EnvironmentOverridesSchema,
+  environmentShow: EnvironmentViewSchema,
   find: FindSchema,
   fingerprints: FingerprintsSchema,
   history: HistorySchema,
@@ -110,6 +121,8 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   libraryVerify: LibraryVerifySchema,
   mappingsChange: MappingsChangeSchema,
   mappingsList: MappingsListSchema,
+  packImport: PackImportSchema,
+  packsList: PacksListSchema,
   referenceBless: ReferenceBlessSchema,
   referenceCompare: ReferenceCompareSchema,
   referenceGallery: ReferenceGallerySchema,
@@ -117,6 +130,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   renderRun: RenderRunSchema,
   report: LibraryReportSchema,
   'resource-graph': ResourceGraphSchema,
+  'resource-pack': ResourcePackRecordSchema,
   sessionManifest: SessionManifestSchema,
   sessionSmoke: SessionSmokeSchema,
   settings: SettingsSchema,

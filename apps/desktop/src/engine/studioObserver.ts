@@ -380,7 +380,8 @@ export class StudioObserver {
             seq: current.answers,
             render: job.target.render,
             category: current.targets?.get(key)?.category ?? null,
-            source: 'vanilla',
+            // Wave U6A (D-211): a collection with packs renders with them over the game's jar.
+            source: current.info.profile.resourcePacks.length > 0 ? 'resource-packs' : 'vanilla',
           })
           if (this.#recent.length > RECENT_MAX) this.#recent.length = RECENT_MAX
         } else {

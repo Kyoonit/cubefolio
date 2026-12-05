@@ -50,12 +50,14 @@ section 6).
 | `versions/` | Minecraft versions, installation, verification, cache removal |
 | `reports/` | Report list and the open report |
 | `exports/` | Export panel (collection page, explorer), summary, result, export profiles in the settings |
+| `environment/` | A collection's environment (wave U6A): resource packs in priority order, import, confirmation, conflict view, the sources of one element compared with a vanilla collection |
 
 Components specific to wave 08 in `components/`: `VirtualGrid`, `Thumbnail`, `ImageViewer`,
 `ImageComparator`, `FilterChips`, `Timeline`, `SegmentedControl`, `Pagination`, `ZoomControls`,
 `ShortcutsHelp`. The screens' images come from a single service (`appState.images`); the shortcut
 list is `shell/shortcutList.ts`. Engine side: `src/engine/` (`explorerCommands`, `updateCommands`,
-`studioCommands`, `studioObserver`, `reportCommands`, `versionCommands`, `operations`).
+`studioCommands`, `studioObserver`, `reportCommands`, `versionCommands`, `operations`;
+`environmentCommands` since wave U6A).
 
 ## Export
 
@@ -98,7 +100,7 @@ the scenario is chosen with `?scenario=…` (`src/renderer/dev/appMain.ts`):
 
 | Scenario | Content |
 |---|---|
-| `populated` (default) | Collections of every status, a preview to review, reports |
+| `populated` (default) | Collections of every status, a preview to review, reports, collections with resource packs (simulated packs, `testing/simulatedEnvironments.ts`) |
 | `first-run`, `empty-library`, `library-missing` | First run, empty library, missing folder |
 | `generating`, `engine-crash`, `recovery` | A generation being followed, a crashing engine, recovery after an interruption |
 | `long-text` | Names, paths and messages as long as the contract allows |
@@ -127,8 +129,8 @@ The simulated engine's images are synthetic drawings, never a texture or a rende
 - **An IPC command**: the contract first, in `packages/contracts/src/ipc/commands.ts` (request schema,
   result schema, owner `main` or `engine`), then its execution (main: `src/main/commands/`; engine:
   `src/engine/`), then its use by the window (`src/renderer/ipc/`) and the simulated engine
-  (`src/renderer/testing/`). A command that integrates, rejects, cleans the cache or changes folder
-  requires `confirm: true`, sent after a dialog; creating, renaming, duplicating or generating does
+  (`src/renderer/testing/`). A command that integrates, rejects, cleans the cache, changes folder or
+  changes a collection's resource packs requires `confirm: true`, sent after a dialog; creating, renaming, duplicating or generating does
   not ask for it (like the command line).
 
 ## Tests

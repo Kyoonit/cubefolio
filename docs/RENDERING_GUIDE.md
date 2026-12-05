@@ -19,6 +19,12 @@ and turn the result into a transparent PNG.
 The agent never reproduces a render by its own means. If it cannot get the game to draw an
 element, it answers `failed` (I-1).
 
+A collection with resource packs (wave U6A, D-210 to D-217) is drawn the same way: the engine copies
+its packs into an instance of their own and selects them in `options.txt`, in the version's own
+option names, and the game loads them as its pack screen would. The agent does nothing different:
+what changes is only the files the game reads. What only OptiFine draws (connected textures, CIT,
+emissive textures) is not drawn.
+
 ## 2. The three render types
 
 | Type | What it is | Fidelity reference |
@@ -515,6 +521,12 @@ The analysis follows the era of the version:
 - **`legacy`, 1.8 to 1.12.2**: the model named by the agent (`renderHints.model`) and its variants.
 - **`flattened`, 1.13 to 1.21.3**: `models/item/<id>.json` and what it inherits.
 - **`item-definitions`, 1.21.4 and 26.x**: `items/<id>.json`.
+
+With resource packs (D-217) the same analysis reads the packs above the jar, as the game does: for
+each file the highest pack that holds it wins (with its overlays and filters as the version applies
+them), the fingerprint hashes the winning file, and the render settings' fingerprint covers the packs
+in their order. An element whose files no pack holds keeps the fingerprint of the game alone; a
+change of packs or of their order renders every element again, then compares it by pixels.
 
 **Wave 06 calibration** (2026-11-28, same machine as wave 01, default profile settings: 512 px,
 supersampling 4, glint `off`, icons, block views and portraits): two successive full generations of

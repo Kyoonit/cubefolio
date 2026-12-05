@@ -22,6 +22,7 @@ import {
   type LibraryReport,
   type LibraryVerifyOutput,
   type ReportKind,
+  type ResourcePackRef,
   type Settings,
   type UpdateDiscardOutput,
   type UpdateIntegrateOutput,
@@ -134,6 +135,11 @@ export interface SimCollection {
   folder?: string
   /** A scenario where Windows keeps a file of this folder open: every rename is refused (`folder-in-use`). */
   renameRefusal?: 'folder-in-use'
+  /**
+   * The packs the integrated images were drawn with (wave U6A, D-216); absent: those of the profile.
+   * An integration removes it (simulatedEnvironments.ts).
+   */
+  renderedPacks?: readonly ResourcePackRef[]
 }
 
 /** The folder name of a collection under collections/. */

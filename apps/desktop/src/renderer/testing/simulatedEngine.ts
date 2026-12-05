@@ -34,6 +34,7 @@ import { PRODUCT } from '../../shared/product.ts'
 import { type ImageUrls } from '../ipc/imageUrls.ts'
 import { createSimAppUpdate, type SimAppUpdateControl } from './simulatedAppUpdate.ts'
 import { SimError } from './simulatedErrors.ts'
+import { createSimulatedEnvironments } from './simulatedEnvironments.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
 import { buildScenario, DEFAULT_SCENARIO, type SimulatedScenario } from './simulatedScenarios.ts'
@@ -103,6 +104,8 @@ const CONFIRMED_COMMANDS: ReadonlySet<string> = new Set([
   'cache.clean',
   'exports.deleteProfile',
   'exports.forget',
+  // Wave U6A (I-6, D-216): sent only after the confirmation that says what changes.
+  'environment.set',
 ])
 
 function isConfirmed(payload: unknown): boolean {
@@ -424,6 +427,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       // output; the studio's shown run follows both (`integrate`, then `export`).
       const { kind, collectionId } = operation.snapshot
       if (kind === 'integrate' && collectionId !== null) {
+        environments.integrated(collectionId)
         studio.followUp(collectionId, 'integrate', 'done', at)
         later(0, () =>
           exports.refreshKept(collectionId, (state) => studio.followUp(collectionId, 'export', state, iso())),
@@ -497,6 +501,17 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     history,
   })
   const exports = createSimulatedExports({ world, now, libraryDir, open, running: runningInfo, start: startOperation })
+  const environments = createSimulatedEnvironments({
+    world,
+    now,
+    library,
+    find,
+    open,
+    busyOn,
+    history,
+    changed,
+    start: startOperation,
+  })
   const imageUrls = createSimulatedImages(workflows.images)
 
   function startCacheClean(selection: IpcPayload<'cache.clean'>['selection']): { operationId: string } {
@@ -607,6 +622,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
 
   const handlers: Handlers = {
     ...appUpdate.handlers,
+    ...environments.handlers,
     'app.info': () => ({
       productName: PRODUCT.name,
       version: '0.9.0',

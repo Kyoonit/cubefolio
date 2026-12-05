@@ -237,6 +237,13 @@ function describeProfile(profile: CollectionProfile): string {
       `cameras ${render.cameras.join(', ')}, scale ${render.entityScale}, babies ${yesNo(include.includeBabies)}, tropical fish ${include.tropicalFish}`,
     ],
     ['Languages', profile.languages.join(', ')],
+    // Wave U6A (D-210): top first; the detail is `mas environment show`.
+    [
+      'Resource packs',
+      profile.resourcePacks.length === 0
+        ? 'none, the game alone'
+        : `${profile.resourcePacks.map((ref) => `${ref.name} (pack-${ref.sha256.slice(0, 12)}${ref.allowIncompatible ? ', accepted' : ''})`).join(', ')}, top first`,
+    ],
     [
       'Comparison',
       `at most ${compare.maxChannelDelta} per channel, ${compare.maxDifferentPixelsPercent} % of the pixels; control sample ${compare.controlSamplePercent} %`,

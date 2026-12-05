@@ -56,6 +56,10 @@ export type Route =
   | { readonly screen: 'collections' }
   | { readonly screen: 'collection-new' }
   | { readonly screen: 'collection'; readonly id: string }
+  /** The resource packs of a collection, their compatibility and their conflicts (wave U6A). */
+  | { readonly screen: 'environment'; readonly collectionId: string }
+  /** The sources of one element of a collection drawn with packs, and its vanilla twin (wave U6A, D-218). */
+  | { readonly screen: 'environment-asset'; readonly collectionId: string; readonly key: string }
   /** Settings; with a section, the page opens on it (the title bar's update indicator, wave U2). */
   | { readonly screen: 'settings'; readonly section?: SettingsSectionId }
   /** The explorer of a collection; null opens the current collection (or the first one). */
@@ -100,6 +104,8 @@ export function sectionOf(route: Route): SectionId {
     case 'collections':
     case 'collection-new':
     case 'collection':
+    case 'environment':
+    case 'environment-asset':
       return 'collections'
     case 'settings':
       return 'settings'

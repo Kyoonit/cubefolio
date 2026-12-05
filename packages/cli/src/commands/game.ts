@@ -2,6 +2,7 @@
 // preparation of the version, the game sessions they open, and Ctrl+C.
 import {
   prepareVersion,
+  type InstanceEnvironment,
   type Logger,
   type ManagedRenderSession,
   type MinecraftServices,
@@ -76,7 +77,7 @@ export async function prepareGame(
   const logger = cliLogger(io)
   const services = await deps.createServices({ dataDir: where.dataDir, env: where.env, logger })
   io.stderr(`Preparing Minecraft ${version}...\n`)
-  const prepared = await prepareVersion(services, version, {
+  const prepared = await (deps.prepareVersion ?? prepareVersion)(services, version, {
     signal,
     onProgress: progressPrinter(io, () => deps.now()),
   })
@@ -87,11 +88,20 @@ export async function prepareGame(
   return { services, prepared, logger, prepareMs: prepared.durationMs }
 }
 
-/** A new game session writing into the session folder (not started). */
+/**
+ * A new game session writing into the session folder (not started). With an environment (wave U6A,
+ * D-215) the game runs in its own instance with the environment's packs; without one, in the shared
+ * instance of the version, exactly as before (the launcher gets no `environment` key at all).
+ */
 export function openGameSession(
   ctx: CommandContext,
   game: PreparedGame,
-  options: { readonly sessionDir: string; readonly sessionId: string; readonly events?: SessionEvents },
+  options: {
+    readonly sessionDir: string
+    readonly sessionId: string
+    readonly events?: SessionEvents
+    readonly environment?: InstanceEnvironment
+  },
 ): ManagedRenderSession {
   const { prepared, services, logger } = game
   const launcher = ctx.deps.createLauncher({
@@ -100,6 +110,7 @@ export function openGameSession(
     agent: prepared.agent,
     game: prepared.game,
     java: prepared.java,
+    ...(options.environment === undefined ? {} : { environment: options.environment }),
     logDir: options.sessionDir,
     logger,
   })

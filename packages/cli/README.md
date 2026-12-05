@@ -227,7 +227,7 @@ code `1` and says what to do (`mas library init` or `--library`).
 | `mas library verify [--collection <id>]` | Verifies each collection (or one): index files, readable PNGs, SHA-256 and pixels, dimensions and profile resolution, images outside the index, duplicate keys and paths, inconsistent entries, transactions left open. Repairs nothing: lists the findings, writes the report (`REPORTS/<id>.json` and `.html`) and a history line, frozen collection included, and suggests the actions | `LibraryVerifySchema` |
 | `mas collection create <id> --type current\|historical\|snapshot\|custom --version <v> [profile options]` | Creates an empty collection (revision 0) with its profile, validated first, in the folder `collections/<name>` named after its display name (`--name`, the id by default); refused with `name-taken` and a free name suggested when another collection or folder has it (case ignored) | `CollectionCreateSchema` |
 | `mas collection list` | The collections: kind, version, revision, frozen, staging area, name; undeclared folders | `CollectionListSchema` |
-| `mas collection show <id>` | `collection.json`, the profile, the index elements (active, removed), the staging area, the last 10 operations of the history | `CollectionShowSchema` |
+| `mas collection show <id>` | `collection.json`, the profile (its resource packs too, wave U6A), the index elements (active, removed), the staging area, the last 10 operations of the history | `CollectionShowSchema` |
 | `mas collection rename <id> <name>` | Changes the displayed name and moves the folder to the one the new name gives (`collections/<name>`), never the identifier; refused on a frozen collection, with `name-taken` (free name suggested) or `folder-in-use` (a window or program keeps a file of the folder open; nothing changed). Journaled in `library-journal.json`: a cut rename is finished or undone when the library is next opened. The output gives `previousPath` and `path` | `CollectionRenameSchema` |
 | `mas collection duplicate <source> <new-id> [--name <name>] [--type <kind>]` | Copies file by file into a folder named after the copy's display name; the copy of a frozen collection stays frozen unless it becomes `current` or `snapshot` | `CollectionDuplicateSchema` |
 | `mas collection regenerate --collection <id> (--keys <key,…> \| --category <category,…>) [--accept-license-ownership]` | Renders the requested elements again (keys and categories add up), with the collection's version, into its staging area; the rest is that of an update (`show`, `accept`, `integrate`). Refused on a collection never integrated (revision 0) | `UpdatePreviewSchema` (`operation: regenerate`) |
@@ -310,6 +310,70 @@ element found gives its key, its status, its versions and the absolute path of i
 is invented: without a line, the answer is "no known mapping". `mappings add` of a line already
 present writes nothing (`changed: false`); the same pair with another source or note is refused
 (remove it first).
+
+## Resource packs and environments (wave U6A)
+
+A collection may render with resource packs: its environment (`profile.resourcePacks` of
+`collection.json` 1.1, top first, the first wins; D-210). The packs are kept in the data folder,
+`<data>/environments/packs/<sha256>.zip` and `.json`, never in a library, never deleted. A collection
+without packs renders exactly as before, with the game alone, and keeps its files 1.0 (D-211).
+
+| Command | Effect | `--json` schema |
+|---|---|---|
+| `mas packs list` | The packs kept, newest import first: name, SHA-256, source id (`pack-<12 hex>`), origin, files and size, what `pack.mcmeta` declares (formats, overlays, filter). A record that cannot be read is named on standard error, code `1` | `PacksListSchema` |
+| `mas packs import <path> [--folder]` | Checks a pack as untrusted input and keeps it by its SHA-256: a ZIP file byte for byte; a folder (the path is one, or `--folder`) zipped. A pack already kept writes nothing (`alreadyPresent`). Refusals carry their code in brackets and what to do: `not-found`, `not-a-zip`, `not-a-folder`, `unreadable`, `unsafe-entry`, `encrypted`, `link`, `device-name`, `too-many-entries`, `too-large`, `corrupt`, `nested-folder`, `no-pack-mcmeta`, `invalid-pack-mcmeta`, `cancelled` (Ctrl+C, code `130`) | `PackImportSchema` |
+| `mas environment show --collection <id>` | The pack format of the collection's version (`not known` until it is installed, from 1.14), how many packs it applies, its packs with their compatibility (`compatible`, `partial`: made for another version, loaded only once accepted, `incompatible`), the packs kept it does not use, whether it can change now (`frozen`, `staged`), its instance and disk use, what the integrated images were drawn with, and per source the elements it wins and the files it holds | `EnvironmentViewSchema` |
+| `mas environment set --collection <id> --packs <sha256>[:accept],... [--yes]` | Sets the packs, top first. Without `--yes`: what would change (packs added, removed, moved; a refusal it would meet), nothing written, code `1` (with `--json`, that text goes to standard error). With `--yes`: one transaction (`collection.json` and a history line `environment`, D-216). New packs or a new order: the next generation or update renders every element again, then compares each image; acceptances alone: nothing is rendered again (the dry run's `then:` line and the `Next:` line say which) | `EnvironmentViewSchema` (after the change) |
+| `mas environment overrides --collection <id> [--source <id>] [--offset 0] [--limit 50]` | The integrated elements whose image depends on a file a pack holds (or the source given), sorted by key, one page (limit 1 to 500) | `EnvironmentOverridesSchema` |
+| `mas environment asset --collection <id> --key <key>` | One element: each file its image depends on with the sources holding it (top first), the winner, the code-driven reason, and the same element in a collection of the same version drawn by the game alone, compared pixel by pixel (D-218) | `AssetSourcesViewSchema` |
+
+```text
+npm run mas -- packs import "C:\packs\Faithful 32x.zip"
+npm run mas -- packs import "C:\packs\my-pack"
+npm run mas -- packs list
+npm run mas -- environment show --collection current
+npm run mas -- environment set --collection current --packs 0123456789ab,fedcba987654:accept
+npm run mas -- environment set --collection current --packs 0123456789ab,fedcba987654:accept --yes
+npm run mas -- update preview --collection current --accept-license-ownership
+npm run mas -- environment overrides --collection current
+npm run mas -- environment asset --collection current --key inventory/minecraft:diamond_sword
+npm run mas -- environment set --collection current --packs none --yes
+```
+
+**`--packs`.** Top first, separated by commas. A pack is named by its SHA-256 or its first digits (at
+least 8; `pack-<12 hex>` as `packs list` and the sources show it); digits that start two packs are
+refused. `:accept` lets the game load the pack on a version that says it was made for another
+(`partial`, then written to `incompatibleResourcePacks`, D-214). It is needed on a partial pack and
+allowed on any pack the version can load: on a compatible one it is accepted ahead, so that an update
+to a later version that calls the pack partial still renders with it (D-216). `none` (or an empty value) leaves the game alone:
+Windows PowerShell 5.1 drops an empty argument, so write `none` there. Refusals, nothing written:
+frozen collection; images waiting in the staging area (integrate or discard them first,
+`staging-not-empty`); a pack not kept (`pack-missing`), one the version cannot use
+(`pack-incompatible`), a partial one not accepted (`pack-not-accepted`); more packs than the version
+applies (`too-many-packs`: one in 1.6.x, at most 32); 1.0 to 1.5.2 (`texture-packs`, D-213); the
+version not installed, from 1.14 (`version-format-unknown`). The same packs with the same acceptances
+write nothing (`Nothing to change`, code `0`).
+
+**Generation, update and regeneration with packs.** `update preview` and `collection regenerate`
+prepare each version once, then resolve each collection's environment for that version: every pack
+kept, accepted when partial, within the limit, then opened once (filter patterns and overlays read).
+A problem stops that collection before any game is launched, with its code in brackets in the text
+and in `error.code` of the JSON; the queue goes on with the next collection. The codes are the ones
+the window shows: the environment problems (`pack-missing`, `pack-incompatible`,
+`pack-not-accepted`, `texture-packs`, `too-many-packs`, `version-format-unknown`), `pack-unreadable`
+(a pack whose kept ZIP, filter or overlays cannot be read; the pack named), `pack-pattern`,
+`version-format-unreadable` (a damaged client jar) and `pack-record-unreadable` (a pack record that
+cannot be read, or a kept ZIP whose size changed: import the pack again). A pack partial for the
+target version and not accepted (a current collection moving to a later version) gives
+`pack-not-accepted`, naming the pack and the version, with the full `mas environment set
+--collection <id> --packs <every pack, this one :accept> --yes` that accepts it (the same packs, so
+nothing is rendered again for it). Otherwise standard error says what the game renders with (`renders with A
+(pack-…), B (pack-…, accepted for another version), then Minecraft 1.21.4; instance of environment
+env-…`) and the game runs in the environment's own instance, `<data>/instances/<version>__<family>__<env-id>/`,
+its packs copied into `game/resourcepacks/` and checked by SHA-256, written in `options.txt` in the
+version's own option names (D-215). A pack is written in `incompatibleResourcePacks` only when the
+version's game itself calls it `partial`: from 1.13 the game skips a compatible pack listed there.
+Without packs, the shared instance `<version>__<family>/` exactly as before.
 
 ## Export (wave 09)
 

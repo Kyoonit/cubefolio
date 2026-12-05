@@ -87,7 +87,8 @@
       "rename": "Rename",
       "duplicate": "Duplicate",
       "folder": "Open the folder",
-      "logs": "Open the logs folder"
+      "logs": "Open the logs folder",
+      "environment": "Environment"
     },
     "folderFailed": "The folder could not be opened",
     "folderNotOpened": "Windows did not open the folder.",
@@ -136,7 +137,11 @@
       "kind": "Kind",
       "created": "Created",
       "generated": "Last generation",
-      "folder": "Folder"
+      "folder": "Folder",
+      "packs": "Resource packs",
+      "packsNone": "None: the game alone",
+      "packsList_one": "{{count, number}} pack: {{names}}",
+      "packsList_other": "{{count, number}} packs, top first: {{names}}"
     },
     "history": {
       "title": "History",
@@ -192,7 +197,8 @@
     "create": "Creation",
     "rename": "Rename",
     "duplicate": "Duplicate",
-    "mappings": "Identifier mappings"
+    "mappings": "Identifier mappings",
+    "environment": "Environment"
   },
   "historySummary": {
     "withParts": "{{head}}: {{parts}}",
@@ -210,7 +216,10 @@
       "verification_one": "{{count, number}} anomaly found",
       "verification_other": "{{count, number}} anomalies found",
       "mappingAdded": "Mapping {{from}} → {{to}} added",
-      "mappingRemoved": "Mapping {{from}} → {{to}} removed"
+      "mappingRemoved": "Mapping {{from}} → {{to}} removed",
+      "environment_one": "Environment changed: {{count, number}} resource pack",
+      "environment_other": "Environment changed: {{count, number}} resource packs",
+      "environmentNone": "Environment changed: the game alone, no resource pack"
     },
     "part": {
       "new_one": "{{count, number}} new",
@@ -238,7 +247,13 @@
       "elements_other": "{{count, number}} elements checked",
       "checkedFiles_one": "{{count, number}} file read",
       "checkedFiles_other": "{{count, number}} files read",
-      "note": "note: {{note}}"
+      "note": "note: {{note}}",
+      "packsAdded_one": "{{count, number}} pack added",
+      "packsAdded_other": "{{count, number}} packs added",
+      "packsRemoved_one": "{{count, number}} pack removed",
+      "packsRemoved_other": "{{count, number}} packs removed",
+      "packsMoved_one": "{{count, number}} pack moved",
+      "packsMoved_other": "{{count, number}} packs moved"
     },
     "source": {
       "flattening": "after the flattening of 1.13",
@@ -290,7 +305,8 @@
     "regenerate": "Regeneration",
     "install": "Version installation",
     "export": "Export",
-    "scan": "Asset change check"
+    "scan": "Asset change check",
+    "pack-import": "Resource pack import"
   },
   "stage": {
     "queued": "Waiting to start",
@@ -307,7 +323,8 @@
     "verifying": "Verifying",
     "cleaning": "Cleaning",
     "stopping": "Stopping",
-    "exporting": "Exporting"
+    "exporting": "Exporting",
+    "importing": "Importing the pack"
   },
   "step": {
     "preparing": "Prepare",

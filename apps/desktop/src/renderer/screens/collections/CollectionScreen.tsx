@@ -2,13 +2,14 @@
 // with its reason), the operation running on it followed live, the staged images to integrate or
 // discard, and its history. A frozen collection says so; a collection already filled says, honestly,
 // that its update goes through the command line in this wave. Wave U3: its sizes (in the profile)
-// and the exports kept in step with it.
+// and the exports kept in step with it. Wave U6A: its resource packs, and the way to its Environment.
 import { type CollectionDetail, type FolderTarget, type IpcError } from '@mas/contracts/ipc'
 import {
   ArrowLeft,
   Copy as Duplicate,
   Download,
   FolderOpen,
+  Layers,
   Pencil,
   Play,
   RefreshCw,
@@ -44,7 +45,7 @@ import {
 import { statusView } from './collectionStatus.ts'
 import { DuplicateForm, RenameForm } from './CollectionForms.tsx'
 import { detailProps, errorProps } from './errorProps.ts'
-import { formatDate, formatNumber } from './format.ts'
+import { formatDate, formatList, formatNumber } from './format.ts'
 import { latestGeneration, stagedSummary } from './generationLogic.ts'
 import { historySentence, historyText } from './historyText.ts'
 import { KeptOutputsSection } from './KeptOutputsSection.tsx'
@@ -281,6 +282,9 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                 {t('exports:action')}
               </Button>
             )}
+            <Button icon={Layers} onClick={() => navigation.navigate({ screen: 'environment', collectionId: id })}>
+              {t('detail.actions.environment')}
+            </Button>
             <Button icon={FolderOpen} onClick={() => void openFolder('collection')}>
               {t('detail.actions.folder')}
             </Button>
@@ -426,6 +430,20 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                     },
                   ]),
               ...profileProperties(t, language, manifest.profile),
+              {
+                id: 'packs',
+                label: t('detail.profile.packs'),
+                value:
+                  manifest.profile.resourcePacks.length === 0
+                    ? t('detail.profile.packsNone')
+                    : t('detail.profile.packsList', {
+                        count: manifest.profile.resourcePacks.length,
+                        names: formatList(
+                          language,
+                          manifest.profile.resourcePacks.map((pack) => pack.name),
+                        ),
+                      }),
+              },
               { id: 'folder', label: t('detail.profile.folder'), value: data.show.dir, mono: true },
             ]}
           />

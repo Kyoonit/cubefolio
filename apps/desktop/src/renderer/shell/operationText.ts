@@ -16,6 +16,8 @@ export function operationSubject(i18n: I18n, operation: OperationSnapshot, nameO
       return i18n.t('shell:operation.subject.dataFolder')
     case 'scan':
       return i18n.t('shell:operation.subject.versions')
+    case 'pack-import':
+      return i18n.t('shell:operation.subject.packs')
     default:
       return i18n.t('shell:operation.subject.library')
   }
@@ -58,5 +60,7 @@ export function operationTarget(operation: OperationSnapshot): Route {
   if (operation.collectionId !== null) return { screen: 'collection', id: operation.collectionId }
   if (operation.kind === 'cache-clean') return { screen: 'settings' }
   if (operation.kind === 'scan') return { screen: 'versions' }
+  // Packs are added to a collection from its Environment screen, reached from Collections (wave U6A).
+  if (operation.kind === 'pack-import') return { screen: 'collections' }
   return { screen: 'dashboard' }
 }

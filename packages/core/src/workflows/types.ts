@@ -14,6 +14,7 @@ import type {
 import type { IntegrationCounts } from '../diff/integrationPlan.ts'
 import type { ReportLanguage } from '../diff/reportWriter.ts'
 import type { DecisionSelection, PlanAlert } from '../diff/updatePlanner.ts'
+import type { ResolvedEnvironment } from '../environments/types.ts'
 import type { LibraryHandle } from '../library/library.ts'
 import type { RecoveryResult } from '../library/transaction.ts'
 import type { Logger } from '../platform/logger.ts'
@@ -36,6 +37,13 @@ export interface GameAccess {
   readonly clientJar: string
   /** The agent the sessions load; every session's `hello` must announce the same. */
   readonly agent: AgentRevision
+  /**
+   * Wave U6A (D-217): the environment the sessions launch the game with, resolved by the caller from
+   * the collection's `profile.resourcePacks` for `version`; absent or null for the game alone. A
+   * workflow refuses a collection whose packs are not exactly these (same packs, same order), and
+   * reads its resource graph and fingerprints through the same packs.
+   */
+  readonly environment?: ResolvedEnvironment | null | undefined
   /**
    * Where render sessions are kept, outside any library (the CLI's `<data>/sessions`, emptied by
    * `mas cache clean --sessions`). Each workflow uses folders named after the collection.

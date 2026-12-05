@@ -179,5 +179,12 @@ describe('studio snapshot (wave U3)', () => {
     expect(
       StudioSnapshotSchema.safeParse({ ...snapshot, stages: { ...snapshot.stages, check: 'later' } }).success,
     ).toBe(false)
+    // Wave U6A: a tile of a collection rendered with resource packs; an unknown source is refused.
+    const tileWith = (source: string) => ({
+      ...snapshot,
+      recent: snapshot.recent.map((tile) => ({ ...tile, source })),
+    })
+    expect(StudioSnapshotSchema.safeParse(tileWith('resource-packs')).success).toBe(true)
+    expect(StudioSnapshotSchema.safeParse(tileWith('mods')).success).toBe(false)
   })
 })

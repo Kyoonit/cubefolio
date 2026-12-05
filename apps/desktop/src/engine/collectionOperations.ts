@@ -2,7 +2,8 @@
 // the integration and the discarding of what waits in the staging area, the verification. Each is
 // refused at once when it cannot run (frozen, licence, busy…), then runs as an operation whose
 // result has the schema of the matching `mas … --json` output. Wave 08: the generation is shown by
-// the rendering studio (studioObserver.ts); updates and regenerations are in updateCommands.ts.
+// the rendering studio (studioObserver.ts); updates and regenerations are in updateCommands.ts. Wave
+// U6A: the game of a generation is prepared with the collection's resource packs (D-215, D-216).
 import { CLI_OUTPUT_SCHEMA_VERSION, type CollectionManifest } from '@mas/contracts'
 import type { OperationProgress } from '@mas/contracts/ipc'
 import {
@@ -26,6 +27,7 @@ import {
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
 import { isIntegrable, waitingPreview } from './collectionCommands.ts'
+import { assertEnvironmentReady } from './environmentCommands.ts'
 import { assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
 import { pregenerateInBackground } from './explorerCommands.ts'
 import { collectionDir, openReadyLibrary, summaryOf } from './libraryAccess.ts'
@@ -98,6 +100,8 @@ export const collectionOperations = {
       )
     }
     assertVersionFree(ctx, version, `generate "${id}"`, downloadsVersion)
+    // Wave U6A: packs the version cannot take are refused now when the version is installed.
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile.resourcePacks, version)
     const hasKeptOutputs = await collectionHasKeptOutputs(settings, root, id)
     const started = startWithVersion(ctx, version, {
       kind: 'generate',
@@ -123,6 +127,8 @@ export const collectionOperations = {
             const game = await ctx.backend.prepareGame({
               dataDir,
               version,
+              // Read once the operation holds the collection: its packs can no longer change (D-216).
+              resourcePacks: (await readCollectionManifest(dir)).profile.resourcePacks,
               memoryMb: gameMemoryMb(settings),
               signal: op.signal,
               onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),

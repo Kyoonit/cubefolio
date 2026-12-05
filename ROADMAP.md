@@ -13,7 +13,8 @@ repository; the decisions they took are in [`docs/TECHNICAL_DECISIONS.md`](docs/
 Since then, wave U4 added eleven 26.4 snapshots, wave U5A every release from 1.13 to 1.21.11 and
 the last patches of 1.8 to 1.12, and wave U5B the releases from 1.0 to 1.7.10: 93 versions in
 fourteen families
-([`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md)).
+([`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md)). Wave U6A renders a collection with
+resource packs, chosen and ordered on its Environment screen (D-210 to D-218).
 
 ## Milestones
 
@@ -35,7 +36,7 @@ to them: [`docs/MAJOR_UPDATE_PLAN.md`](docs/MAJOR_UPDATE_PLAN.md).
 |---|---|
 | P1 | **More Minecraft versions.** Eleven 26.4 snapshots render since wave U4, chosen by their asset changes, 47 historical versions since wave U5A and 28 more, 1.0 to 1.7.10, since wave U5B. Every version without a capture agent is refused. |
 | P1 | Windows 11 trial of the installer and of real rendering |
-| P2 | Resource packs: a library rendered with a pack, vanilla compared with a pack |
+| P2 | Resource packs: a collection rendered with packs and vanilla compared with a pack per element since wave U6A; the comparator of any two collections and the sources in an element's sheet come in wave U7 |
 | P2 | Equipped entities: armour, saddles, held items |
 | P2 | Rename suggestions between versions |
 | P3 | Entity poses and animations |

@@ -36,7 +36,7 @@ export interface DataFolders {
   readonly store: string
   /** Mojang Java runtimes, one folder per component. */
   readonly runtimes: string
-  /** One folder per version and family: <version>__<family>/. */
+  /** One folder per version and family, <version>__<family>/, and per environment, <version>__<family>__<env-id>/. */
   readonly instances: string
   /** One folder per session: session.log, game.log, the agent's output. */
   readonly sessions: string

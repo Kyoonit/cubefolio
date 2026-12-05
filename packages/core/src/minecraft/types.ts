@@ -223,11 +223,41 @@ export interface InstanceSpec {
   readonly family: string
   /** The verified agent jar copied alone into mods/. */
   readonly agentJar: string
+  /**
+   * Wave U6A (D-215): the environment of the collection; absent for the game alone, which keeps the
+   * shared instance <version>__<family>.
+   */
+  readonly environment?: InstanceEnvironment | undefined
+}
+
+/** A resource pack the instance loads, kept by Cubefolio (<data>/environments/packs/<sha256>.zip). */
+export interface InstanceResourcePack {
+  readonly path: string
+  /** SHA-256 of the file: the copy in the instance is checked against it. */
+  readonly sha256: string
+  /**
+   * Loaded although the version's game says it was made for another version (a `partial` pack the
+   * user accepted): listed in `incompatibleResourcePacks` where the version reads that option.
+   */
+  readonly acceptIncompatible: boolean
+}
+
+/**
+ * What a collection's environment asks of its instance (D-215). The instance folder is
+ * <version>__<family>__<id>; the packs are copied into game/resourcepacks/ and written in
+ * options.txt in the version's own option names, lowest priority first as the game stores them.
+ * Wave U6B adds the mods synchronised into mods/ next to the agent.
+ */
+export interface InstanceEnvironment {
+  /** environmentId (environments/environment.ts): `env-<12 hex>`. */
+  readonly id: string
+  /** Top first: the first wins. At least one. */
+  readonly resourcePacks: readonly InstanceResourcePack[]
 }
 
 /** An instance prepared and locked for one launch. Release the lock with release(). */
 export interface PreparedInstance {
-  /** <data>/instances/<version>__<family>/ */
+  /** <data>/instances/<version>__<family>/, or <version>__<family>__<env-id>/ for an environment (D-215). */
   readonly dir: string
   /** Game folder handed to Minecraft (options.txt, mods/, saves/, logs/, crash-reports/). */
   readonly gameDir: string
@@ -240,6 +270,17 @@ export interface PreparedInstance {
    */
   readonly graphicsBackend?: GraphicsBackend
   release(): Promise<void>
+}
+
+/** options.txt values forced at a launch, key → value as written (instanceManager.ts, resourcePackOptions.ts). */
+export type OptionsPreset = Readonly<Record<string, string>>
+
+/** An instance that cannot be prepared as asked (an unknown version, a pack the era cannot take). */
+export class InstanceError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'InstanceError'
+  }
 }
 
 /** Another command is using this instance. */
@@ -257,7 +298,8 @@ export class InstanceLockedError extends Error {
 
 export interface InstanceManager {
   /**
-   * Locks the instance, then rewrites mods/ (the agent only) and options.txt for the family, with
+   * Locks the instance, then rewrites mods/ (the agent only), resourcepacks/ (an environment's packs,
+   * checked by SHA-256; untouched without an environment) and options.txt for the family and the packs, with
    * the data version of the game when the file has none (COMP-04).
    */
   prepare(spec: InstanceSpec): Promise<PreparedInstance>
