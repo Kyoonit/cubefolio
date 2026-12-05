@@ -15,7 +15,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Delivered on 5 December 2026 (branch `feature/u5-historical-versions`), validated by the owner on 5 December 2026; see section 13 |
-| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), validated by the owner on 5 December 2026; see section 15. U6C planned |
+| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), validated by the owner on 5 December 2026; see section 15. U6C (NeoForge; Forge not supported, D-229) delivered on 5 December 2026 (branch `feature/u6c-neoforge`), awaiting the owner's validation; see section 16 |
 | U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
 
 ## 2. Audit
@@ -1261,3 +1261,146 @@ Gems registers from a mixin at the head of `BuiltInRegistries.freeze()`.
   read (the game cache was copied out of `u5-trial`).
 
 **Validated** by the owner on 5 December 2026. **Next.** U6C (NeoForge, Forge), in a new session.
+
+## 16. U6C report (5 December 2026)
+
+Branch `feature/u6c-neoforge`, from `4c56fee` (U6B validated). Commits: `0645bc8` (the code, the
+tests, the decisions D-228 to D-234 and the documentation), then this report. Not pushed, not merged into `main`.
+
+**Delivered.** A collection can now render with NeoForge mods on eleven versions: 1.20.6, 1.21,
+1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.2 and 26.3, each proved by a real
+capture. The user imports NeoForge jars as Fabric jars before them, sees the loader of each mod and
+the checks made with FancyModLoader's own rules, and accepts the mods behind the same warning
+(D-225). The first mod added decides the collection's loader. The next generation installs NeoForge
+in Cubefolio's own data folder (never in the user's Minecraft, I-3) and runs the real game with
+NeoForge and the version's NeoForge capture agent. Forge is not supported (D-229): its jars are
+refused with a sentence. Nothing is downloaded but NeoForge itself and the game's own files (D-37).
+
+| Item | Result | Decision |
+|---|---|---|
+| Versions and agents | Four NeoForge adapter builds (`neoforge-1.20.5-1.21.1`, `neoforge-1.21.2-1.21.4`, `neoforge-1.21.5-1.21.11`, `neoforge-26`, ModDevGradle 2.0.149), sharing the Fabric families' sources with a NeoForge entry point and a NeoForge-only `ChristmasChestMixin`; one NeoForge release pinned per version, read from NeoForge's own version list; `agents.json` lists at most one agent per loader for a version, `AGENT_LOADERS` gains `neoforge`; 104 agents, the 93 Fabric and Ornithe entries unchanged byte for byte | D-228 |
+| Forge | Not supported: the reasons of D-02 still hold after reading; a `mods.toml` jar is refused `loader-not-supported` with its mod id | D-229 |
+| Import | `META-INF/neoforge.mods.toml` read by a safe TOML reader (modId, version, displayName, dependencies with type, versionRange, side and ordering, mixins, access transformers); Jar-in-Jar `META-INF/jarjar/metadata.json` at any depth; class version; the U6B store (one file per SHA-256, never deleted, Transaction); `mas.mod` 1.1 for a NeoForge record, Fabric records still 1.0 byte for byte; a jar with both loaders' metadata refused `several-loaders` | D-230 |
+| Checks and one loader | Dependencies, versions (Maven ranges as maven-artifact 3.8 and 3.9, proved on 6,000 cases), `incompatible`, `discouraged`, sides, ordering cycles per mod, mod ids, `loaderVersion` against the FML of the pinned release, Java; a Fabric mod on a NeoForge collection (or the reverse) refused with `wrong-loader`; `collection.json` 1.3 (`profile.modLoader`) only with NeoForge mods, Fabric collections keep 1.2 | D-231 |
+| Renderer-replacing mods | Embeddium, Oculus, Sodium, Iris, Xenon, Celeritas and others by mod id, also nested: the generation is refused before any launch | D-232 |
+| Installation and launch | The installer runs only the known processors of the three installer eras, in our store, with `maven.neoforged.net` added to the official hosts (eleventh) and every output fingerprinted; a second installation downloads nothing; the config files are written as NeoForge saves them for each version (no "Correcting", no `.bak`); a launch FML refuses ends by itself with NeoForge's sentence and evidence `neoforge-loader` | D-233 |
+| Mod resources | The mods' resources are layers in FancyModLoader's load order (its HashMap order and `BEFORE`/`AFTER`), resource packs stay above the mods; the vanilla images that NeoForge's engine draws differently are its own render | D-234 |
+| Window, engine, command line | The Environment page names the loaders a version offers and the one the collection starts with, badges per mod, NeoForge dependencies and Jar-in-Jar, the new check sentences; `mas mods list`, `environment show/set/checks/diagnostics` and `versions list` name the loader; diagnostics read NeoForge's log | D-228 to D-234 |
+
+`docs/MAINTENANCE.md` gains section 11, "NeoForge: a new version, a new release, the installer eras".
+The SDK is unchanged (the export format `asset-index-v1` did not change).
+
+Work method. Shared contracts first (`mods.ts` NeoForge schemas and the record union, `collection.ts`
+1.3, `agentsManifest.ts`, `environmentViews.ts`), written and tested by this session; then Opus
+sub-agents only, each on its own files: N0 (NeoForge research), P (the "before" half of the proof), A
+(agents), D (window), T (test mods), I1 (installer), M1 (TOML, versions, checks), M2 (store, layers),
+B (workflows), I2 (launch), E1 (engine), E2 (command line), F (documentation), R (real trials), FX-core,
+FX-apps and FX2 (the fixes). Every report went into a ledger kept by this session. No Sonnet agent was
+used.
+
+**Independent review.** Two read-only reviews by Opus agents that wrote none of the code: contracts and
+core (0 critical, 4 important, 6 minor), and agents, scripts, window, engine and command line (0
+blocking, 2 major, 7 minor). Then a scoped review of the fixes. Each point was fixed test first, or
+written as a limit:
+
+- **Fixed.** A NeoForge refusal read "Fabric Loader refuses to start". Ordering cycles were searched
+  per file, while FML sorts mods: a false cycle was refused and a real one accepted. A Jar-in-Jar mod
+  next to the same mod at the root was refused as a duplicate, while FML keeps the root copy. An empty
+  version range (no version matches) showed as "any version". The mappings download was not checked to
+  stay in `libraries\`. The version lists ignored a broken NeoForge agent jar. Two test fixtures failed
+  Prettier. The window kept a sentence for a mixed list that blamed one side. `build-agents.mjs` and the
+  release scripts did nothing and exited 0 when started through a junction (`scripts/isScript.mjs`).
+  A test now ties every pinned NeoForge release to the FML table of the checks.
+- **Found by the trials and fixed.** NeoForge rewrote the config files we wrote at every launch and
+  left `.bak` files; on 1.20.6 `showLoadWarnings` was ignored outside its `[client]` table. The
+  wrong-loader card said "Found: Nothing in the list".
+- **Major, answered by the trials.** The eleven versions were declared before any real capture: lot R
+  then captured each one; none had to be removed.
+- **Written as limits** (below).
+
+**Checks** (5 December 2026, on the tree of the commit):
+
+- `npm run check`: exit 0. ESLint without warning, Prettier, `tsc --build`, then "Repository
+  hygiene: 1626 files inspected, no game file, no image outside the allow-list, no secret.", "Docs
+  check: 29 Markdown files, 97 relative links, all resolve.", "Product check: electron-builder.yml
+  agrees with product.ts".
+- `npm test`: exit 0. Vitest "Test Files 126 passed (126)", "Tests 1307 passed | 1 skipped (1308)";
+  Playwright "267 passed (5.3m)" (the Mods part with NeoForge at 375, 768, 1024, 1280 and 1440 px,
+  text 100 % and 150 %, and its specimen from 280 to 900 px: no internal scroll, no broken word, no
+  missing key, no focus outline).
+- `npm run build`: exit 0 (main, preload and renderer "✓ built").
+- `npm run agents:build`: exit 0, 105 Gradle builds "BUILD SUCCESSFUL", none failed, "Agents manifest:
+  104 agent(s) in agents/dist/agents.json", "Agents: build succeeded." The 93 Fabric and Ornithe entries
+  are identical (SHA-256 included); the eleven NeoForge jars add 3,072,929 bytes to the installer.
+
+**Trials** (real game, data isolated under `.mas-data/u6c-trial/` with `MAS_CONFIG_DIR`,
+`MAS_DATA_DIR`, `MAS_LIBRARY_DIR`; game caches copied, not linked, from the U5 trial; the owner's
+library and data were not opened). The test mods were built from our own source in the trial folder
+(no third-party mod): a probe mod per version (its own item, the diamond block texture overridden), the
+same jar without assets, two order mods, and small jars for each check and refusal (a Fabric jar, a
+`mods.toml` jar, `embeddium` by its id and nested, a missing dependency, a too-new loader, Java 99
+classes, a cycle, `incompatible`, `discouraged`, a mixin on a missing method, a hostile Jar-in-Jar path).
+
+- **Vanilla, pack and Fabric collections unchanged.** The code before the wave (`4c56fee`, in a
+  temporary worktree under `.claude/worktrees/`) generated "Vanilla 1.21.4", "Packs 1.21.4" and
+  "Fabric 1.21.4"; the library was copied and updated by the U6C code. Of 7,214 files, 7,202 are
+  identical byte for byte (every image: 2,384, 2,384 and 2,386), 51 differ only by what the run itself
+  writes (dates, sessions, reports, revision and history lines); the three settings fingerprints and
+  the formats (1.0, 1.1, 1.2) are unchanged: "RESULT: IDENTICAL", 0 unexpected. A 13-fault negative
+  test proved the comparison catches changes.
+- **Every version, real capture** (`mas update preview`, 64 px, icons, block views and entities; three
+  collections per version: no mods, the probe, the probe without assets). With the probe: the overridden
+  texture shows and the mod's own item renders; the rest is byte-identical to the run without assets.
+  The agent's fixed states (compass and clock needles, light, chests) are byte-identical to vanilla on
+  every version. Against vanilla, 11 to 24 images per version differ, all from NeoForge's engine:
+  NeoForge lights tilted faces by their true normal (`FaceBakery` calls `fillNormal`: fire, sunflower,
+  wall torch, lectern…), and NeoForge 21.6 to 21.11 ship a `BlazeModel` rebuilt from decompiled source
+  whose rods sit 1 radian apart instead of 90°. These images are stable across launches.
+- **Installation.** First installation 4.2 to 30.2 s, 9 to 83 requests, 55 to 114 MB added to the
+  store (eras: five processors up to 1.21.8, one from 1.21.10); the second 0.9 to 1.3 s, no request.
+  Hosts used: `maven.neoforged.net`, `piston-data.mojang.com`, `libraries.minecraft.net`.
+- **Disk use per instance.** 8.2 MB (1.20.6 to 1.21.8) to 34 MB (26.3), of which the studio world is
+  4 to 14 MB and the rest natives: a NeoForge environment keeps no remapped game jar (a Fabric one
+  keeps about 29 MB).
+- **Command line, 1.21.1.** The order mods load in FML's order (the later one wins on stone) and a
+  resource pack stays above them: the game's reload line and the pixels show both. A Fabric mod with a
+  NeoForge mod refused in 1.3 s, nothing written; `embeddium` (direct or nested) and a missing
+  dependency refused before any launch; a mixin on a missing method stopped the game by itself 7.5 s
+  after its start with NeoForge's sentence and "fix the mods of the environment". The config files
+  were checked on 1.20.6, 1.21.1 and 26.3: no "Correcting" for our files, no `.bak`, the warnings
+  screen does not wait.
+- **The application** (`npm run build`, then `npx electron .` in `apps/desktop` with the trial
+  folders, driven over the remote debugging port): a NeoForge and a Fabric jar dropped, each with its
+  loader; "NeoForge mods: the game starts with NeoForge."; the D-225 warning; NeoForge installed by the
+  application in about 21 s and a preview of 2,541 new images, 17 failed (as with `mas`); the Fabric
+  mod added by hand is a `wrong-loader` error and Save is disabled.
+
+**Limits and points for the owner.**
+
+- **Older applications.** A version before U6C refuses to change a collection with NeoForge mods
+  (format 1.3) with an explicit error and nothing written (D-231).
+- **Vanilla images under NeoForge.** Moving a collection from no mods or Fabric mods to NeoForge mods
+  changes the images NeoForge's engine draws differently (above); `experience_bottle` and
+  `sculk_shrieker` differ slightly for a reason not traced (D-234).
+- **Checks.** The FML version is taken from a table pinned per release, not read from the installed
+  jar. Import is stricter than FML 5 and later: a dotted mod id is refused (D-230). FML 4 (1.21.1)
+  itself accepts a duplicate mod id and a too-new class version: our checks are the only guard. The
+  layer order leaves out NeoForge's own nested jars (D-234).
+- **Agents.** The `render_type` path of `Draw.java` on 1.21.10 and 1.21.11 was not exercised by a
+  translucent mod block. FML 10 and later write no `debug.log`: on those versions the agent's mixins
+  are proved by the pixels and by being required, not by a log line.
+- **Interface.** The version list has no NeoForge field in its contract: the window cannot show a
+  broken NeoForge agent per row and `mas versions list --json` does not list NeoForge offers (the text
+  output does). NeoForge is installed at the first generation of a NeoForge collection, not by
+  `versions.install`. A refused launch and the mod order were tried through `mas`, not in the window.
+- **Performance (not NeoForge's).** In a trial library of 45 collections with staged generations,
+  every library command took about 17 s; an empty library 1.1 s.
+- **Trial leftovers outside Git**, for the owner to delete (recursive deletions are refused to
+  Claude): `.mas-data\u6c-trial` (about 17 GB: installations of lots I1, I2, FX2 and R, the libraries of
+  the proof, the test mods and their sources, scripts, screenshots and logs), and the temporary
+  worktree of the proof: `node .mas-data/u6c-trial/tools/link-head-worktree.cjs --unlink`, then
+  `git worktree remove --force .claude/worktrees/u6c-head`. `.mas-data\u6a-trial`, `u6b-trial` and the
+  U6A worktree `.claude/worktrees/u6a-head` are still there from earlier waves. `.mas-data\u5-trial`
+  was only read.
+
+**Next.** The owner's validation, then U7 in a new session.
