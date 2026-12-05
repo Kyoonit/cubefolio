@@ -2,6 +2,7 @@
 // A word never splits over two lines (docs/UI_DESIGN.md), so the line may only break right after a
 // separator (`\`, `/`, `-`, `.`, `_`, `:`): `<wbr>` marks each of these places.
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
+import { prosePieces } from './breakableProse.ts'
 import { classNames } from './classNames.ts'
 
 const SEPARATOR_RUN = /[\\/\-._:]+/g
@@ -49,6 +50,20 @@ export function BreakableText({ text, className, mono = false, fit = false }: Br
         </Fragment>
       ))}
     </span>
+  )
+}
+
+/**
+ * Prose that holds paths or ids (U6B R-3): its words stay whole, its paths and ids may break after their
+ * separators only, so a long texture path wraps inside a narrow card instead of widening the page.
+ */
+export function BreakableProse({ text }: { readonly text: string }) {
+  return (
+    <>
+      {prosePieces(text).map((piece, index) =>
+        piece.path ? <BreakableText key={index} text={piece.text} /> : <Fragment key={index}>{piece.text}</Fragment>,
+      )}
+    </>
   )
 }
 

@@ -171,8 +171,8 @@ These rules come from the owner's permanent instructions. They are not up for di
    appear.
 6. **Confirmation for every important operation**: generate or regenerate a collection (Generate,
    Generate again), integrate an update, install an application update and restart, empty a cache,
-   change the library folder, change a collection's resource packs. The confirmation says what is going to happen and what will not be
-   touched.
+   change the library folder, change a collection's resource packs or mods. The confirmation says what is going to happen and what will not be
+   touched; the first launch of a mod also says that it runs its own code with the user's rights.
 7. **Useful errors**: what happened, what was not changed, what can be done, and access to the
    technical detail. Never "An error occurred".
 8. **Complete states**: every screen has its empty, loading, error and work-in-progress states,
@@ -247,11 +247,11 @@ Two routes of the Collections section (`renderer/screens/environment/`, D-210 to
 `environment`, opened by the **Environment** button of a collection's page, and `environment-asset`,
 the sources of one element.
 
-- **Layout.** A page in five sections, in this order: Game version (pack format and the version's
-  limit), Resource packs, Mods (one note until wave U6B), Rendering (render, sizes, game instance and
-  its size), Conflicts. Lock banners come first: frozen (open the collection, duplicate it), staged
-  (open Updates), busy; then "changed since render" when the integrated images were drawn with
-  another list.
+- **Layout.** A page in sections, in this order: Game version (pack format and the version's
+  limit), Resource packs, Mods (wave U6B, below), Rendering (render, sizes, game instance and its
+  size), Conflicts, then Classes of the elements and Diagnostics (wave U6B). Lock banners come
+  first: frozen (open the collection, duplicate it), staged (open Updates), busy; then "changed since
+  render" when the integrated images were drawn with another list of packs or mods.
 - **Priority list** (`PackList`): an ordered list, top first, the first wins. Each pack is a card:
   position, name, move up, move down and remove as icon buttons with a label naming the pack, the
   verdict badge and its reason (`PackVerdict`), the toggle "Load it even on a version that says it
@@ -296,6 +296,69 @@ the sources of one element.
   the five screen widths and 100 and 150 % text, plus the focus test; the components page sweeps the
   `EnvironmentSpecimen` from 280 to 900 px. The simulated engine serves the screen
   (`testing/simulatedEnvironments.ts`; its pack formats of the 26.x versions are invented).
+
+### Mods of a collection (wave U6B)
+
+The Mods section of the `environment` route (D-219 to D-227), with the same rules as the packs; what
+differs:
+
+- **Support first.** The section opens with the loader (the Fabric Loader of the capture agent), the
+  Java of the version and the agent family. A version that takes no mod (an Ornithe family, or no
+  agent) shows why and offers nothing else: no list, no import, no disabled button (rule 5).
+- **A set, not a priority list.** Fabric Loader orders the mods: the list is sorted by mod id, with
+  no move buttons and no position. Each mod is a card: name, version, mod id, file, nested jars
+  (mods and libraries counted apart), Java needed, namespaces, elements of the last generation, a
+  badge (Accepted, Never launched, No longer kept) with its reason, a remove button whose label names
+  the mod, and `<details>` (description, side, the five kinds of dependencies, provides, entry
+  points, mixin configurations, imported, size, files, SHA-256, accepted). **Mods kept** offers
+  **Add to the list** or the reason it cannot (locked, version takes no mod, list full).
+- **Import.** **Import mods (.jar)** opens the system picker (`dialog.chooseMods`, several files),
+  and the section takes `.jar` files dropped on it (`pathForFile`; a file that is not a `.jar` or has
+  no path on this computer is named in a banner, beyond 64 the rest is left out and counted). One
+  tracked operation `mod-import` (stage `importing`, progress per file, in the activity bar); the
+  result lists each mod kept and each jar refused with its translated code. The note under the
+  button says that nothing is downloaded and nothing runs before it is accepted. Drag and drop is an
+  extra path only: the picker does the same with the keyboard.
+- **Checks before a launch.** A table of the checks of the list as it stands (the saved one, or the
+  draft once changed, `environment.modChecks`): level, mod, file, expected, found, effect on the
+  images, solution; counts of errors, warnings and notes above it, and one sentence when nothing is
+  found. Levels are told by their word, never by colour alone.
+- **Save and accept.** **Save the mods…** (or **Review and accept…** when only acceptance is
+  missing) opens one `ConfirmDialog` for the environment, packs and mods together: mods added,
+  removed (still kept), accepted from the next launch, the count of errors the checks find, the files
+  written and what is not touched (the images, the packs and mods kept, the user's own Minecraft).
+  When a mod was never launched, the dialog shows the warning before the first launch (its own code,
+  the user's rights, not a sandbox, sources you trust) and its button reads **Accept and save**
+  (D-225). `environment.set` is sent only from it, with `confirm: true`.
+- **Classes of the elements** (`ElementClasses`, `environment.elements`): a count per class, then
+  the elements (`ElementItems`) filtered by namespace and class, twenty at a time with **Show more**,
+  each with its class, mod, reason and the file's winner. The namespace filter offers only the
+  namespaces that have elements (each candidate is probed with `limit: 1`, again on
+  `library.changed`). Reasons hold long texture paths: `BreakableProse` keeps prose words whole and
+  lets a token holding `/`, `\` or an id separator break after its separators (`<wbr>`), never inside a
+  word, without `overflow-wrap: anywhere` or hyphenation (the real trial had found the page
+  overflowing at 375 px, R-3).
+- **Diagnostics** (`DiagnosticsSection`, `environment.diagnostics`): **Copy diagnostics** writes the
+  text to the clipboard and says so; **Open logs** opens the instance's `logs/` (`environment-logs`),
+  and is disabled, with the reason, before the first launch.
+- **Mod names are untrusted text.** Each name is isolated (first strong isolate … pop directional
+  isolate, the text form of `<bdi>`) in the confirmation lines, the warning's title, the checks, the
+  import result, the winner and the profile lines, and in `<bdi>` in the cards, so that a
+  right-to-left override in a name cannot reorder the sentence around it.
+- **Elsewhere.** The collection's page shows a "Fabric mods" profile line, and the confirmations of
+  Generate (collection page, Dashboard, Studio) and of an update preview name the packs and the mods,
+  saying that the mods run their own code (`collections/profileText.ts`,
+  `launchEnvironmentLines`). A save that changes mods says "The first generation starts the game with these
+  packs and mods", not "with these packs".
+- **Checks.** `environment.spec.ts`, test "mods", sweeps at the five widths and 100 and 150 % text:
+  no support, empty, list, checks at the three levels, the first-launch warning, save, an import with
+  refusals, a drop of a jar and a `.txt`, the elements with **Show more**, the filters and a
+  `registered` reason with long paths, and the diagnostics. The components page sweeps
+  `dev/ModsSpecimen.tsx` (specimen `mods`, with the long paths) from 280 to 900 px. The components:
+  `ModsSection`, `ModList` (and `KeptMods`), `ModImport`, `ModChecks` (and `FirstLaunchWarning`),
+  `ElementClasses`, `DiagnosticsSection`; pure logic in `modsLogic.ts` and `environmentLogic.ts`.
+  The simulated engine's mods are synthetic (`testing/simulatedMods.ts`): its checks are a subset of
+  Fabric Loader's predicates, and it reads no real jar.
 
 ### History of an element
 

@@ -70,7 +70,8 @@ describe('collection sizes (collection.json 1.1)', () => {
     const parsed = CollectionProfileSchema.parse(profile(128, [16, 32, 64, 128]))
     expect(collectionSizes(parsed)).toEqual([16, 32, 64, 128])
     expect(collectionFormatVersion(parsed)).toBe('1.1')
-    expect(FILE_FORMATS.collection.version).toBe('1.1')
+    // The latest collection.json is 1.2 since wave U6B (mods, D-219); sizes alone still write 1.1.
+    expect(FILE_FORMATS.collection.version).toBe('1.2')
   })
 
   it('refuses sizes whose largest is not the render size', () => {

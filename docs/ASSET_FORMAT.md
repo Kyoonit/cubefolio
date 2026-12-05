@@ -5,10 +5,10 @@ launcher, Herald and any other software may read. The executable schemas are in
 `packages/contracts`; if the two disagree, the code or this document is fixed in the same commit.
 
 Format versions described: major **1**; each file states its minor (`library.json` and
-`history.json` 1.1; `collection.json` 1.1 when it holds several sizes or resource packs;
-`export.json` 1.1 when it holds several sizes; `index.json` and `resource-graph.json` 1.1 when the
-collection renders with resource packs; the others 1.0). Built in waves 06 (library) and 09
-(exports, SDK), extended in waves U1, U3 and U6A.
+`history.json` 1.1; `collection.json` 1.2 when it holds Fabric mods, 1.1 when it holds several
+sizes or resource packs; `export.json` 1.1 when it holds several sizes; `index.json` and
+`resource-graph.json` 1.1 when the collection renders with resource packs or mods; the others 1.0).
+Built in waves 06 (library) and 09 (exports, SDK), extended in waves U1, U3, U6A and U6B.
 
 - Part A: the library on disk
 - Part B: the public index
@@ -287,6 +287,7 @@ Profile fields (the example values are the defaults of a new collection):
 | `compare.controlSamplePercent` | 0 to 100 | Share of fingerprint-unchanged elements rendered and compared anyway |
 | `resourcePacks` | always empty in 1.0; in 1.1, 0 to 32 packs `{ "sha256", "name", "allowIncompatible" }`, top first, each once | Resource packs the game loads to render the collection (D-210) |
 | `sizes` | optional (1.1): 2 to 9 sizes, ascending, the largest equal to `render.size` | Sizes the collection is wanted at (D-153) |
+| `mods` | optional (1.2): at most 256 mods `{ "sha256", "name" }`, in SHA-256 order, each once; absent rather than empty | Fabric mods the game loads to render the collection (D-219) |
 
 **Several sizes (format 1.1, D-153).** `profile.sizes` lists the sizes a collection is wanted at,
 for example `[16, 32, 64, 128]`. The game renders each element **once**, at the largest size, which
@@ -325,6 +326,32 @@ staged images or is busy (D-216), and each change writes a history line `environ
 application older than wave U6A refuses a collection that has packs** (its schema allows an empty
 list only): an explicit error, nothing written, as for the `textures` epoch (D-182).
 
+**Fabric mods (format 1.2, wave U6B, D-219).** `profile.mods` lists the Fabric mods the game loads
+to render the collection. It is a **set**: Fabric Loader orders the mods itself, so the list has no
+priority and is written in SHA-256 order:
+
+```json
+"mods": [
+  { "sha256": "3f9a5c0e1b7d24a68c13e5f70b29d4a6e8c1f3b5d7092a4c6e8f1a3b5c7d9e0f", "name": "Fabric API" },
+  { "sha256": "a1c2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f80912", "name": "Example Blocks" }
+]
+```
+
+- `sha256` is the identity of the mod: the SHA-256 of the jar the engine keeps, byte for byte as
+  imported (A.8). A mod appears once; 256 at most.
+- `name` is the name the mod had when it was chosen (`name` of its `fabric.mod.json`, else its
+  `id`); it does not count in the mod's identity.
+- The list is never written empty: a collection without mods has no `mods` field.
+
+A collection.json is written **1.2 exactly when it holds mods**; otherwise 1.1 or 1.0 as above, so a
+collection rendered by the game alone or with packs alone keeps its bytes, and one whose mods are all
+removed goes back to 1.1 or 1.0. Mods are only available on the versions whose capture agent runs
+Fabric Loader (1.15 and later, D-222). They change only after a confirmation that also warns that
+mods run their own code (D-225), under the same locks as the packs, with the same history line
+`environment` (A.6). **An application that writes 1.1 or 1.0 reads a 1.2 collection without its mods
+but refuses to change it** (`newer-format`, "update Cubefolio"): it can neither generate nor update it,
+so it never renders it without its mods nor writes it back without them; it can still export it.
+
 ### A.6 Internal files
 
 Outside `LIBRARY\`, files are internal (A.1): they may change without notice and are described
@@ -339,10 +366,10 @@ file, in `packages/contracts/src/`, also published as a JSON schema
 | `library-journal.json` (library root), then `METADATA\journals\<id>.json` | `mas.library-journal` | `libraryJournal.ts` (`library-journal`) | Folder rename of a collection (A.4, D-139): `collection`, `previousName`, `name`, `fromPath`, `toPath`, `stage` (`prepared`, `moved`, `listed`, `named`), `state` (`open`, `committed`, `rolled-back`); id `<yyyymmdd>-<hhmmss>-folder-rename`. Once closed, filed in the collection's journals |
 | `REPORTS\<id>.json` | `mas.report` | `libraryReport.ts` (`report`) | Report of an operation: counters per class, lists, failures and causes, control sample, alerts, verification findings |
 | `METADATA\fingerprints.json` | `mas.fingerprints` | `libraryMetadata.ts` (`fingerprints`) | Source fingerprint of each key, `codeDriven` and its reason |
-| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch (`textures` for 1.0 to 1.7.10, `legacy`, `flattened`, `item-definitions`: `RESOURCE_EPOCHS`), fingerprint of each jar file used (with packs: of the file that wins), dependencies of each key; since 1.1, with resource packs only, `sources` and `providers` (below) |
+| `METADATA\resource-graph.json` | `mas.resource-graph` | `libraryMetadata.ts` (`resource-graph`) | Format epoch (`textures` for 1.0 to 1.7.10, `legacy`, `flattened`, `item-definitions`: `RESOURCE_EPOCHS`), fingerprint of each jar file used (with packs or mods: of the file that wins), dependencies of each key; since 1.1, with resource packs or mods only, `sources` and `providers` (below) |
 | `METADATA\category-overrides.json` | `mas.category-overrides` | `libraryMetadata.ts` (`category-overrides`) | A.3 |
 | `METADATA\id-mappings.json` | `mas.id-mappings` | `libraryMetadata.ts` (`id-mappings`) | Rows `{ "from", "to", "source": "flattening" \| "rename" \| "manual", "note" }`; `from` and `to` are an identifier, followed by `#<variant>` if needed |
-| `METADATA\history.json` | `mas.history` | `libraryMetadata.ts` (`history`) | One row per operation: date, operation, revision, version, report, summary (`summary`, in English); since 1.1, optional `summaryCode` and `summaryParams`, translated by the window; for an unknown code, `summary` is shown as an engine detail (D-121). Since wave U6A, the operation and code `environment` (the resource packs changed: `packs`, `added`, `removed`, `moved`; D-216) |
+| `METADATA\history.json` | `mas.history` | `libraryMetadata.ts` (`history`) | One row per operation: date, operation, revision, version, report, summary (`summary`, in English); since 1.1, optional `summaryCode` and `summaryParams`, translated by the window; for an unknown code, `summary` is shown as an engine detail (D-121). Since wave U6A, the operation and code `environment` (the resource packs changed: `packs`, `added`, `removed`, `moved`; D-216); since wave U6B, also `mods`, `modsAdded` and `modsRemoved` when the collection has or had mods (D-219) |
 
 All these files follow the rule of B.3: a reader accepts any `1.x` and refuses any other major. A
 writer does not rewrite a file of a minor newer than its own: it would lose fields. It does
@@ -354,29 +381,36 @@ One exception (D-183): the `epoch` of the resource graph may gain a value withou
 `textures` (before wave U5B) refuses to integrate a collection that went through 1.0 to 1.7.10,
 which it could not make; nothing is written.
 
-**The resource graph 1.1 (wave U6A, D-211).** A collection rendered with resource packs writes its
-graph 1.1, with two fields given together:
+**The resource graph 1.1 (wave U6A, D-211; mods since wave U6B, D-224).** A collection rendered with
+resource packs or mods writes its graph 1.1, with two fields given together:
 
 ```json
 "sources": [
   { "id": "pack-0123456789ab", "kind": "resource-pack", "name": "Faithful 64x", "sha256": "0123456789ab…" },
+  { "id": "mod-a1c2e3f40516", "kind": "mod", "name": "Example Blocks", "sha256": "a1c2e3f40516…" },
   { "id": "minecraft", "kind": "game", "name": "Minecraft 1.21.4", "sha256": null }
 ],
 "providers": {
-  "assets/minecraft/textures/block/stone.png": ["pack-0123456789ab", "minecraft"]
+  "assets/minecraft/textures/block/stone.png": ["pack-0123456789ab", "minecraft"],
+  "assets/exampleblocks/textures/block/marble.png": ["mod-a1c2e3f40516"]
 }
 ```
 
 - `sources`: the same list as the index's (B.1), top first, the game last.
-- `providers`: for each path of `resources` that a pack holds, every source that holds it and is not
-  hidden from above (a pack's `filter`), top first, the game included when its jar holds it. The first
-  is the one whose bytes `resources` hashes. A path that only the game holds is not listed.
+- `providers`: for each path of `resources` that a pack or a mod holds, every source that holds it
+  and is not hidden from above (a pack's `filter`), top first, the game included when its jar holds
+  it. The first is the one whose bytes `resources` hashes. A path that only the game holds is not
+  listed.
+
+A mod's files are layers only when a mod of the environment loads mod resources (Fabric API's
+`fabric-resource-loader-v0`, D-224): the game reads no mod's `assets/` otherwise, and neither does
+the graph. The mods' layers sit below the packs and above the jar.
 
 The keys are written in the order `format`, `formatVersion`, `minecraftVersion`, `epoch`,
 `resources`, `entries`, `sources`, `providers`. A graph of the game alone is still written 1.0, with
-neither field and the same bytes as before the wave; a collection whose packs are all removed writes
-its next graph 1.0. A history that holds an `environment` line cannot be read by a Cubefolio older
-than wave U6A (an internal file; the collection itself is refused first, A.5).
+neither field and the same bytes as before the wave; a collection whose packs and mods are all
+removed writes its next graph 1.0. A history that holds an `environment` line cannot be read by a
+Cubefolio older than wave U6A (an internal file; the collection itself is refused first, A.5).
 
 ### A.7 Resource packs kept by the engine
 
@@ -429,6 +463,87 @@ what `pack.mcmeta` declares, read once at import (D-212): the description as pla
 (`namespace`, `path`, Java regular expressions, null for "any"). The file is internal, like those of
 A.6.
 
+### A.8 Mods kept by the engine
+
+The Fabric mods a collection renders with (wave U6B, D-220) are kept beside the packs, in the
+engine's data folder, never in a library, in Git or in the installer (I-4), and are never downloaded:
+a collection whose mod is no longer there cannot render (`mod-missing`) until the same jar is
+imported again.
+
+```text
+<data>\environments\mods\
+├── <sha256>.jar          The jar as imported, byte for byte
+├── <sha256>.json         Its record (mas.mod 1.0), written after the jar
+└── nested\
+    └── <sha256>.jar      A jar the imported jar nests (fabric.mod.json "jars"), extracted once
+```
+
+`<sha256>` is the SHA-256 of `<sha256>.jar`: the mod's identity, the one `profile.mods` names. A
+nested jar is kept by its own SHA-256, so two mods that nest the same library share one file. Nothing
+in this folder is ever deleted by the application (I-5). A NeoForge or Forge jar is not kept: its
+import is refused with the loader it was made for (`loader-not-supported`, wave U6C).
+
+The record (`ModRecordSchema`, `packages/contracts/src/mods.ts`, schema `mod`):
+
+```json
+{
+  "format": "mas.mod",
+  "formatVersion": "1.0",
+  "sha256": "a1c2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f80912",
+  "fileName": "example-blocks-1.2.0+1.21.4.jar",
+  "name": "Example Blocks",
+  "importedAt": "2026-12-05T10:00:00Z",
+  "bytes": 184233,
+  "files": 212,
+  "loader": "fabric",
+  "fabric": {
+    "id": "exampleblocks",
+    "version": "1.2.0+1.21.4",
+    "name": "Example Blocks",
+    "description": "Adds marble and a few other blocks.",
+    "environment": "*",
+    "depends": {
+      "fabric-api": ["*"],
+      "fabricloader": [">=0.16.0"],
+      "java": [">=21"],
+      "minecraft": ["~1.21.4"]
+    },
+    "recommends": {},
+    "suggests": {},
+    "breaks": {},
+    "conflicts": {},
+    "provides": [],
+    "jars": ["META-INF/jars/example-lib-1.0.0.jar"],
+    "entrypoints": ["client", "main"],
+    "mixins": 1
+  },
+  "nested": [
+    {
+      "path": ["META-INF/jars/example-lib-1.0.0.jar"],
+      "sha256": "5b7d9f1a3c5e7092b4d6f8a0c2e4f6081a3c5e7f9b1d3f5a7c9e0b2d4f6a8c0e",
+      "bytes": 10422,
+      "fabric": null
+    }
+  ],
+  "classVersion": { "classMajor": 65, "java": 21, "file": "com/example/blocks/ExampleBlocks.class" },
+  "assetNamespaces": ["exampleblocks"],
+  "approvedAt": null
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `fileName`, `name` | The file name it was imported from; the name shown (`fabric.name`, else `fabric.id`) |
+| `bytes`, `files` | Size of the jar; its file entries (folders not counted) |
+| `loader` | `fabric`, the only loader kept in 1.0 |
+| `fabric` | What `fabric.mod.json` (schema version 1) declares, read once at import: `id`, `version` as written, `name` (null when absent), `description` as plain text, `environment` (`*`, `client`, `server`), the dependency maps (`depends`, `recommends`, `suggests`, `breaks`, `conflicts`: mod id to the version predicates as written, any of which may match), `provides`, the nested `jars`, the kinds of `entrypoints` (sorted) and the number of mixin configurations |
+| `nested` | Every nested jar, all levels, in the order the metadata lists them (depth first): the jar paths from the imported jar down to it, its SHA-256 and size, and its own `fabric` metadata, or null for a library without `fabric.mod.json` |
+| `classVersion` | The highest class-file major version among the classes of the jar and of its nested jars, the Java release that reads it (major − 44) and a class that needs it (D-221); null without any class |
+| `assetNamespaces` | The namespaces under `assets/` of the jar and of its nested jars, sorted |
+| `approvedAt` | When the user accepted that this mod runs its own code on this computer (D-225); null until then, and a mod is never launched before |
+
+The file is internal, like those of A.6 and A.7.
+
 ---
 
 ## Part B — The public index (`LIBRARY\index.json`)
@@ -463,30 +578,36 @@ A.6.
 included, in the order of B.2 and A.3; a reader accepts a partial list, as in this abridged
 example.
 
-**Sources (format 1.1, wave U6A, D-211).** The index of a collection rendered with resource packs
-(A.5) is written `"formatVersion": "1.1"` and lists, between `render` and `counts`, the sources its
-images are drawn from, highest priority first, the game last:
+**Sources (format 1.1, wave U6A, D-211; mods since wave U6B, D-224).** The index of a collection
+rendered with resource packs or Fabric mods (A.5) is written `"formatVersion": "1.1"` and lists,
+between `render` and `counts`, the sources its images are drawn from, highest priority first: the
+packs, then the mods, then the game:
 
 ```json
 "sources": [
   { "id": "pack-0123456789ab", "kind": "resource-pack", "name": "Faithful 64x", "sha256": "0123456789abcdef…" },
+  { "id": "mod-a1c2e3f40516", "kind": "mod", "name": "Example Blocks", "sha256": "a1c2e3f405162738…" },
   { "id": "minecraft", "kind": "game", "name": "Minecraft 26.3", "sha256": null }
 ]
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | text | `minecraft` for the game's client jar; `pack-` and the first 12 hexadecimal digits of the pack's SHA-256 for a resource pack. Lowercase letters, digits, `-`, `_`, `.`; unique in the list. |
-| `kind` | text | `game` or `resource-pack`; an open list (wave U6B adds `mod`): read an unknown kind as a source like the others. |
-| `name` | text | The game: `Minecraft <version>`; a pack: the name it was imported under. |
-| `sha256` | text \| null | SHA-256 of the pack file as Cubefolio keeps it (A.7); null for the game. |
+| `id` | text | `minecraft` for the game's client jar; `pack-` and the first 12 hexadecimal digits of the pack's SHA-256 for a resource pack; `mod-` and the first 12 hexadecimal digits of the jar's SHA-256 for a mod. Lowercase letters, digits, `-`, `_`, `.`; unique in the list. |
+| `kind` | text | `game`, `resource-pack` or `mod` (wave U6B); an open list: read an unknown kind as a source like the others. |
+| `name` | text | The game: `Minecraft <version>`; a pack: the name it was imported under; a mod: its name (`name` of its `fabric.mod.json`, else its id). |
+| `sha256` | text \| null | SHA-256 of the pack file (A.7) or of the mod's jar (A.8) as Cubefolio keeps it; null for the game. |
 
-There is exactly one `game` source, the last one. The list is the collection's packs at the last
-integration; a pack removed from the collection stays listed, before the game, as long as an image
-of the index still comes from it (a render that failed keeps its pack's image). **An index of a
-collection rendered by the game alone is still written 1.0, without `sources`, byte for byte as
-before the wave**; a collection whose packs are all removed goes back to 1.0 once no image comes from
-a pack any more.
+There is exactly one `game` source, the last one. The list is the collection's packs and mods at the
+last integration; a pack or a mod removed from the collection stays listed, before the game, as long
+as an image of the index still comes from it (a render that failed keeps its image). A file of a jar
+that a mod nests is named by the jar the user imported. **An index of a collection rendered by the
+game alone is still written 1.0, without `sources`, byte for byte as before the wave**; a collection
+whose packs and mods are all removed goes back to 1.0 once no image comes from them any more.
+
+The mods come after the packs, by descending Fabric mod id. **Every mod of the environment is
+listed, with or without a resource loader** (D-224): without one the game reads no mod's files, so no
+element's `source` names a mod, and a mod source then says only that the game ran with that mod.
 
 ### B.2 One element
 
@@ -549,11 +670,17 @@ a pack any more.
 | `source` | text \| null | Format 1.1, present exactly when the index lists `sources` (B.1), after `entity`: the `id` of the source the image is drawn from. Absent in an index 1.0. |
 
 **`source` (D-211).** For each file the image depends on (the collection's resource graph, A.6), the
-source whose file wins; of those, the one listed first in `sources`. `minecraft` when no pack holds
-any of its files. `null` when the collection knows no file for the image: entity portraits and what
-the game draws by code alone; a pack may still change such an image (compare it with a collection of
-the game alone, D-218). An image kept from an earlier integration (a render that failed, an element
-removed from the version) keeps its `source`.
+source whose file wins; of those, the one listed first in `sources`. `minecraft` when no pack or mod
+holds any of its files. `null` when the collection knows no file for the image: entity portraits and
+what the game draws by code alone; a pack may still change such an image (compare it with a
+collection of the game alone, D-218). An image kept from an earlier integration (a render that
+failed, an element removed from the version) keeps its `source`.
+
+**Elements of mods (wave U6B).** A collection rendered with Fabric mods holds their elements beside
+the game's: their `id` keeps the mod's namespace (`exampleblocks:marble`), their `key` and `path`
+follow the same rules (a namespace other than `minecraft` is a subfolder, A.2), and their `source`
+follows the rule above: the pack, mod or game whose file wins, a mod's files counting only when the
+game loads the mods' resources (D-224). Nothing else in the record changes.
 
 The order of the `assets` array is deterministic: by `render` in the order `inventory`,
 `blockstate`, `entity`; then by creative order (`creative.order`), elements without one after those
@@ -577,7 +704,8 @@ Only `category` and `entity.group` are extensible by a minor; a new value of `ty
 
 Minor 1.1 (wave U6A) adds the optional `sources` (B.1) and `source` (B.2); a reader of 1.0 ignores
 them and reads the rest unchanged. In a 1.1 index, `sources` and `source` go together: with
-`sources`, every element has a `source` (a listed id, or null); without, none has one.
+`sources`, every element has a `source` (a listed id, or null); without, none has one. Wave U6B adds
+the source kind `mod` without a new minor: the kind was open from 1.1.
 
 A major never arrives without: a note in `CHANGELOG.md`, an update of this document, a new SDK
 version able to read both the old and the new format, and a migration tool for existing libraries.
@@ -864,7 +992,9 @@ What `openLibrary` does:
   like an export of one size;
 - since SDK 1.2.0 (D-211), reads `sources` and each element's `source` of an index 1.1 (`lib.sources`,
   `asset.source`, `lib.sourceOf(asset)`; a `source` that names no listed source is refused); both are
-  absent for an index 1.0. SDK 1.0.0 and 1.1.0 read an index 1.1 and ignore the two fields.
+  absent for an index 1.0. SDK 1.0.0 and 1.1.0 read an index 1.1 and ignore the two fields;
+- since SDK 1.3.0 (D-224), lists the source kind `mod` among the known kinds (`ASSET_SOURCE_KINDS`);
+  SDK 1.2.0 already reads a mod source, as any source of an unknown kind.
 
 It does not verify the images' fingerprints (that is the job of `mas library verify`). It never
 leaves the folder, even through a link: the real path (symbolic links and junctions followed) of
@@ -949,12 +1079,20 @@ the copy every export carries changes, C.2); `@mas/sdk` 1.2.0 reads them, older 
 `resource-graph.json` 1.1 (A.6) and the pack records `mas.resource-pack` 1.0 (A.7). The export
 manifest and the sprite sheets are unchanged.
 
-| File | Versions written | 1.1 when |
+**Minor 1.2 of collection.json (wave U6B, D-219 to D-224).** `collection.json` 1.2 adds the optional
+`profile.mods` (A.5), written only for a collection rendered with Fabric mods; a version that writes
+1.1 reads it and refuses to change it (`newer-format`). The index and the resource graph keep their
+1.1, written for packs or mods, and gain the source kind `mod` (B.1); the schema `asset-index-v1` is
+unchanged. The internal files gain the mod records `mas.mod` 1.0 (A.8). The export manifest and the
+sprite sheets are unchanged.
+
+| File | Versions written | Newer minor when |
 |---|---|---|
-| `collection.json` (A.5) | 1.0, 1.1 | several sizes (D-153) or resource packs (D-210) |
-| `index.json` (B) | 1.0, 1.1 | the images come from resource packs (D-211) |
-| `export.json` (C.2) | 1.0, 1.1 | several sizes (D-154) |
+| `collection.json` (A.5) | 1.0, 1.1, 1.2 | 1.1: several sizes (D-153) or resource packs (D-210); 1.2: Fabric mods (D-219) |
+| `index.json` (B) | 1.0, 1.1 | 1.1: the images come from resource packs or mods (D-211, D-224) |
+| `export.json` (C.2) | 1.0, 1.1 | 1.1: several sizes (D-154) |
 | `sheets/sprites.json` (C.4) | 1.0 | — |
 | `library.json` (A.4), `history.json` (A.6) | 1.1 (a 1.0 file stays 1.0 until its first change) | at every write (D-139, D-121) |
-| `resource-graph.json` (A.6) | 1.0, 1.1 | resource packs (D-211) |
+| `resource-graph.json` (A.6) | 1.0, 1.1 | 1.1: resource packs or mods (D-211, D-224) |
 | `<data>\environments\packs\<sha256>.json` (A.7) | 1.0 | — |
+| `<data>\environments\mods\<sha256>.json` (A.8) | 1.0 | — |

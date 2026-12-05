@@ -1,6 +1,6 @@
 {
   "title": "Environment of {{name}}",
-  "subtitle": "What Minecraft {{version}} renders this collection with: its resource packs, in order, and what each image takes from them.",
+  "subtitle": "What Minecraft {{version}} renders this collection with: its resource packs, in order, its mods, and what each image takes from them.",
   "back": "Back to the collection",
   "loading": "Reading the environment",
   "error": {
@@ -31,8 +31,8 @@
     "game": "Drawn by the game alone, without packs.",
     "none": "Nothing is integrated yet: the first generation renders with the packs of the list.",
     "changed": {
-      "title": "The packs changed since the integrated images were drawn",
-      "body": "The next update renders every element again with the packs of the list. Its differences wait for your approval before they enter the collection."
+      "title": "The packs or mods changed since the integrated images were drawn",
+      "body": "The next update renders every element again with the packs and mods of the lists. Its differences wait for your approval before they enter the collection."
     }
   },
   "version": {
@@ -186,6 +186,7 @@
     "untouched": "The collection was not changed.",
     "saved": "The list is saved",
     "savedBody": "Nothing is rendered now. The next generation or update renders every element with these packs, and its differences wait for your approval.",
+    "savedBodyMods": "Nothing is rendered or launched now. The next generation or update starts the game with these mods and renders every element again; its differences wait for your approval.",
     "savedAcceptance": "Nothing is rendered now, and nothing will be rendered again for this change: an acceptance decides which packs may load, not what the game draws."
   },
   "problem": {
@@ -200,6 +201,22 @@
   "confirm": {
     "title": "Save the resource packs of {{name}}?",
     "description": "The list of packs of {{name}} (Minecraft {{version}}) changes as below. Nothing is rendered now.",
+    "titleEnvironment": "Save the environment of {{name}}?",
+    "descriptionEnvironment": "The resource packs and mods of {{name}} (Minecraft {{version}}) change as below. Nothing is rendered or launched now.",
+    "modAdded": "{{name}} added to the mods",
+    "modRemoved": "{{name}} removed from the mods (its jar stays kept in Cubefolio)",
+    "modApproved": "{{name}} accepted to run its own code on this computer, from the next launch",
+    "modErrors_one": "The checks find {{count, number}} error: the next generation or update is refused until it is solved",
+    "modErrors_other": "The checks find {{count, number}} errors: the next generation or update is refused until they are solved",
+    "warning": {
+      "title_one": "Before the first launch of {{names}}",
+      "title_other": "Before the first launch of {{names}}",
+      "code": "A mod runs its own code with the rights of your Windows account: it can read and change your files like any program you start.",
+      "sandbox": "Cubefolio starts the game in a separate folder, which keeps your own Minecraft apart, but that folder is not a sandbox: it does not stop a mod from reaching the rest of this computer.",
+      "trust": "Add only mods from sources you trust."
+    },
+    "confirmEnvironment": "Save the environment",
+    "confirmAccept": "Accept and save",
     "added": "{{name}} added at position {{position}}",
     "removed": "{{name}} removed from the list (it stays kept in Cubefolio)",
     "moved": "{{name}} moved from position {{from}} to {{to}}",
@@ -210,17 +227,344 @@
     "file": "collection.json of the collection, and a line in its history",
     "rerender": "The next generation or update renders every element again; its differences wait for your approval before they enter the collection",
     "rerenderFirst": "The first generation renders with these packs; its images wait for your approval before they enter the collection",
+    "rerenderFirstEnvironment": "The first generation starts the game with these packs and mods; its images wait for your approval before they enter the collection",
     "noRerender": "No element is rendered again for this change: an acceptance decides which packs may load, not what the game draws",
     "untouched": {
       "images": "The images of the collection: nothing is rendered or replaced now",
       "packs": "The packs kept in Cubefolio: none is deleted",
+      "mods": "The mods kept in Cubefolio: none is deleted",
       "minecraft": "Your own Minecraft installation"
     },
     "confirm": "Save the list"
   },
   "mods": {
     "title": "Mods",
-    "body": "Mods come with a later update of Cubefolio. Until then, a collection renders with Minecraft and its resource packs only."
+    "sub": "Fabric mods the game loads to render this collection. Fabric Loader decides their load order: the list is a set, sorted by mod id.",
+    "support": {
+      "title": "This version takes no mod",
+      "ornithe": "The capture agent of Minecraft {{version}} ({{family}}) runs on Ornithe, not on Fabric Loader: this version takes no mod. Fabric mods need a version whose capture agent runs Fabric Loader, from Minecraft 1.15 on.",
+      "noAgent": "Minecraft {{version}} has no capture agent that runs Fabric Loader: this version takes no mod. Fabric mods need a version whose capture agent runs Fabric Loader, from Minecraft 1.15 on.",
+      "loaderLabel": "Loader",
+      "javaLabel": "Java",
+      "familyLabel": "Agent family",
+      "loader": "Fabric Loader {{version}}, the loader of the capture agent",
+      "loaderUnknown": "Fabric Loader, version not known yet",
+      "java": "Java {{java}}, the runtime of Minecraft {{version}}",
+      "javaUnknown": "Not known yet: the game files of Minecraft {{version}} are not installed."
+    },
+    "empty": "No mod in the list: the collection renders with Minecraft and its resource packs only.",
+    "caption": "Mods of the collection, by mod id",
+    "remove": "Remove {{name}} from the list",
+    "removed": "{{name}} was removed from the list.",
+    "badge": {
+      "missing": "No longer kept",
+      "notApproved": "Never launched",
+      "approved": "Accepted"
+    },
+    "reason": {
+      "missing": "This mod is no longer kept by Cubefolio: import its jar again, or remove it from the list.",
+      "notApproved": "Never launched on this computer: saving the list asks you to accept it first."
+    },
+    "field": {
+      "version": "Version",
+      "id": "Mod id",
+      "file": "File",
+      "nested": "Nested jars",
+      "java": "Java needed",
+      "namespaces": "Namespaces",
+      "elements": "Elements of the last generation"
+    },
+    "nestedNone": "None",
+    "nestedMods_one": "{{count, number}} mod",
+    "nestedMods_other": "{{count, number}} mods",
+    "nestedLibraries_one": "{{count, number}} library",
+    "nestedLibraries_other": "{{count, number}} libraries",
+    "javaValue": "Java {{java}} (class file {{major}})",
+    "noClass": "No class: any Java reads it",
+    "noNamespace": "None",
+    "elementsNone": "Not in the integrated images yet: the next generation or update draws them.",
+    "elementsEmpty": "No element of its own in the integrated images.",
+    "elementsValue": "{{label}}: {{count, number}}",
+    "details": "Details",
+    "detail": {
+      "name": "Name",
+      "description": "Description",
+      "noDescription": "No description.",
+      "environment": "Side",
+      "depends": "Depends on",
+      "recommends": "Recommends",
+      "suggests": "Suggests",
+      "breaks": "Breaks",
+      "conflicts": "Conflicts with",
+      "none": "None",
+      "dependency": "{{id}} {{versions}}",
+      "provides": "Provides",
+      "entrypoints": "Entry points",
+      "mixins": "Mixin configurations",
+      "imported": "Imported",
+      "size": "Size",
+      "files": "Files",
+      "filesValue_one": "{{count, number}} file",
+      "filesValue_other": "{{count, number}} files",
+      "sha256": "SHA-256",
+      "approved": "Accepted to run",
+      "approvedNever": "Not yet: the warning comes before its first launch",
+      "classFile": "Class needing it"
+    },
+    "side": {
+      "both": "Client and server",
+      "client": "Client only",
+      "server": "Server only"
+    },
+    "kept": {
+      "title": "Mods kept",
+      "sub": "Imported once, kept by their fingerprint and never deleted. Add one to the list, or import new jars.",
+      "empty": "No other mod is kept. Import .jar files.",
+      "add": "Add to the list",
+      "addName": "Add {{name}} to the list",
+      "blocked": {
+        "locked": "The list cannot change now.",
+        "not-supported": "Minecraft {{version}} takes no mod.",
+        "full": "The list holds {{max}} mods, the most a collection takes."
+      }
+    },
+    "import": {
+      "button": "Import mods (.jar)",
+      "drop": "Or drop .jar files on this section.",
+      "dropping": "Drop the files to import them",
+      "note": "A jar is read as untrusted input: its files are checked before it is kept, and nothing in it runs before you accept it. Cubefolio never downloads a mod or a dependency: you import each jar.",
+      "running_one": "Importing {{count, number}} jar",
+      "running_other": "Importing {{count, number}} jars",
+      "done": "The import is done",
+      "kept_one": "{{count, number}} mod kept",
+      "kept_other": "{{count, number}} mods kept",
+      "keptLine": "{{name}} {{version}} ({{id}}), from {{file}}",
+      "present": "kept already: nothing was written",
+      "refused_one": "{{count, number}} jar refused",
+      "refused_other": "{{count, number}} jars refused",
+      "addedToList": "The mods kept are added to the list: save it to render with them.",
+      "notAdded": "The list of this collection cannot change now: the mods stay kept for later.",
+      "failed": "The import did not run",
+      "untouched": "Nothing was kept: the mods kept and the collections are as they were.",
+      "pickerFailed": "The system picker could not be opened",
+      "stopped": "The import was stopped before the jars were kept.",
+      "tooMany": "At most {{max}} jars can be imported at once: choose fewer.",
+      "dropTitle": "Some files were not imported",
+      "notJar_one": "{{names}} is not a .jar file: only Fabric mod jars can be imported.",
+      "notJar_other": "{{names}} are not .jar files: only Fabric mod jars can be imported.",
+      "noPath_one": "{{names}} is not a file of this computer: save it to a folder first, then import it.",
+      "noPath_other": "{{names}} are not files of this computer: save them to a folder first, then import them.",
+      "beyond_one": "{{count, number}} more jar was left out: one import takes {{max}} jars at most.",
+      "beyond_other": "{{count, number}} more jars were left out: one import takes {{max}} jars at most."
+    },
+    "refusal": {
+      "not-found": "{{file}} does not exist any more.",
+      "not-a-jar": "{{file}} is not a .jar archive.",
+      "unreadable": "{{file}} could not be read.",
+      "unsafe-entry": "{{file}} holds an entry whose name could leave its folder, or a link: it is refused as unsafe.",
+      "encrypted": "{{file}} holds encrypted entries, which Cubefolio does not read.",
+      "too-many-entries": "{{file}} holds more entries than a mod jar may.",
+      "too-large": "{{file}} is larger than a mod jar may be.",
+      "corrupt": "{{file}} is damaged: its archive cannot be read to the end.",
+      "no-mod-metadata": "{{file}} is not a mod: it has no fabric.mod.json, neoforge.mods.toml or mods.toml at its root.",
+      "invalid-mod-metadata": "The fabric.mod.json of {{file}} cannot be read.",
+      "loader-not-supported": {
+        "neoforge": "{{file}} is a NeoForge mod ({{modId}}): Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
+        "neoforge-unnamed": "{{file}} is a NeoForge mod: Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
+        "forge": "{{file}} is a Forge mod ({{modId}}): Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
+        "forge-unnamed": "{{file}} is a Forge mod: Cubefolio loads Fabric mods only for now. NeoForge and Forge mods come in a later update.",
+        "unknown": "{{file}} is made for another loader ({{modId}}): Cubefolio loads Fabric mods only for now.",
+        "unknown-unnamed": "{{file}} is made for another loader: Cubefolio loads Fabric mods only for now."
+      },
+      "nested-jar": "A jar inside {{file}} that its fabric.mod.json lists is missing or cannot be read.",
+      "cancelled": "The import was stopped before {{file}} was read.",
+      "detail": "Detail: {{detail}}"
+    },
+    "checks": {
+      "title": "Checks before a launch",
+      "sub": "What Cubefolio checks before it starts the game with these mods, with Fabric Loader's own rules. Nothing is launched to check.",
+      "draft": "Checks of the list as you changed it.",
+      "checking": "Checking the list…",
+      "failed": "The checks could not be run",
+      "none": "No problem found: the game can start with these mods.",
+      "errors_one": "{{count, number}} error",
+      "errors_other": "{{count, number}} errors",
+      "warnings_one": "{{count, number}} warning",
+      "warnings_other": "{{count, number}} warnings",
+      "notes_one": "{{count, number}} note",
+      "notes_other": "{{count, number}} notes",
+      "refused": "The next generation or update is refused until the errors are solved.",
+      "approvalOnly": "The mods never launched must be accepted first: save the list, and its confirmation asks you.",
+      "mod": "Mod",
+      "file": "File",
+      "expected": "Expected",
+      "found": "Found",
+      "nothingFound": "Nothing in the list",
+      "effect": "Effect on the images",
+      "solution": "Solution",
+      "modValue": "{{name}} {{version}} ({{id}})",
+      "level": {
+        "error": "Error",
+        "warning": "Warning",
+        "info": "Note"
+      }
+    },
+    "check": {
+      "mods-not-supported": {
+        "problem": "Minecraft {{minecraft}} takes no mod: its capture agent does not run Fabric Loader.",
+        "solution": "Remove the mods from this list, or use them in a collection of a version whose capture agent runs Fabric Loader (Minecraft 1.15 and later)."
+      },
+      "mod-missing": {
+        "problem": "{{name}} is no longer kept by Cubefolio: its jar is not among the mods kept.",
+        "solution": "Import its jar again, or remove it from the list."
+      },
+      "not-approved": {
+        "problem": "{{name}} has never been launched: you have not yet accepted that it runs on this computer.",
+        "solution": "Save the list: its confirmation shows the warning and asks you to accept the mod."
+      },
+      "renderer-replaced": {
+        "problem": "{{name}} replaces the game's renderer ({{subject}}): the images would no longer be drawn by Minecraft's own engine.",
+        "solution": "Remove it from the list: Cubefolio captures only what the game itself draws."
+      },
+      "duplicate-mod": {
+        "problem": "The mod id {{subject}} is given twice, by {{name}} and by another jar, Fabric Loader or the capture agent: Fabric Loader refuses to start.",
+        "solution": "Keep a single jar that gives {{subject}}, and remove the others from the list."
+      },
+      "missing-dependency": {
+        "problem": "{{name}} needs {{subject}}, and no mod of the list gives it.",
+        "solution": "Import the jar of {{subject}} at a version it accepts (see Expected), then add it to the list. Cubefolio never fetches a dependency for you."
+      },
+      "dependency-version": {
+        "problem": "{{name}} needs {{subject}} at another version than the one in the list.",
+        "solution": "Import a version of {{subject}} that matches Expected, or a version of {{name}} made for the {{subject}} you have."
+      },
+      "minecraft-version": {
+        "problem": "{{name}} is not made for Minecraft {{minecraft}}.",
+        "solution": "Import the version of {{name}} made for Minecraft {{minecraft}}, or remove it."
+      },
+      "loader-version": {
+        "problem": "{{name}} needs another version of Fabric Loader than the one the capture agent runs.",
+        "solution": "Import a version of {{name}} that accepts the Fabric Loader found, or remove it."
+      },
+      "java-version": {
+        "problem": "{{name}} asks for another Java than the one Minecraft {{minecraft}} runs on.",
+        "solution": "Import a version of {{name}} made for Minecraft {{minecraft}}, or remove it."
+      },
+      "class-version": {
+        "problem": "The classes of {{name}} need a later Java than the one Minecraft {{minecraft}} runs on: the game cannot load them.",
+        "solution": "Import a version of {{name}} made for Minecraft {{minecraft}}, or remove it."
+      },
+      "breaks": {
+        "problem": "{{name}} declares that it breaks {{subject}} at the version in the list.",
+        "solution": "Remove one of the two, or use versions of them that work together."
+      },
+      "server-only": {
+        "problem": "{{name}} is a server mod: the game client does not load it.",
+        "solution": "Remove it: its elements cannot appear in images drawn by the client."
+      },
+      "conflicts": {
+        "problem": "{{name}} declares a conflict with {{subject}}: Fabric Loader warns and loads both.",
+        "solution": "Check the images of both mods, or keep one of them."
+      },
+      "missing-recommended": {
+        "problem": "{{name}} recommends {{subject}}, which the list lacks or holds at another version.",
+        "solution": "Add {{subject}} at a version it accepts if you want the mod as its author intends it."
+      },
+      "no-resource-loader": {
+        "problem": "Some mods hold textures or models, and no mod of the list loads the resources of mods (the resource loader of Fabric API).",
+        "solution": "Import Fabric API for this version and add it to the list, or their elements are drawn without their files."
+      },
+      "version-not-checked": {
+        "problem": "{{name}} sets a condition on the version of Minecraft that Cubefolio cannot check for the id {{minecraft}}: the game checks it at launch.",
+        "solution": "Nothing to do now. If the launch fails, the diagnostics and the logs below say why."
+      },
+      "missing-suggested": {
+        "problem": "{{name}} suggests {{subject}}, which the list does not hold.",
+        "solution": "Nothing to do; add {{subject}} only if you want it."
+      }
+    },
+    "effect": {
+      "no-launch": "The generation is refused before the game starts.",
+      "not-loaded": "The game does not load this mod: its elements are absent from the images.",
+      "missing-files": "The elements of these mods are drawn without their models or textures.",
+      "may-differ": "The images may differ from what the game draws with the whole set.",
+      "none": "No effect on the images."
+    },
+    "problem": {
+      "notSupported": "Minecraft {{version}} takes no mod: remove the mods from the list.",
+      "missing": "{{name}} is no longer kept: remove it, or import its jar again.",
+      "tooMany": "A collection takes {{max}} mods at most."
+    },
+    "save": {
+      "changed": "The mods have changes that are not saved.",
+      "approval": "Mods of this list were never launched on this computer: accept them before the next generation.",
+      "save": "Save the mods…",
+      "accept": "Review and accept…",
+      "undo": "Undo the changes to the mods",
+      "problems": "To fix before saving",
+      "checking": "The checks of the new list are running: saving waits for them."
+    }
+  },
+  "elements": {
+    "title": "Classes of the elements",
+    "sub": "What each element of the last generation is drawn from, read from its integration.",
+    "none": "Nothing is integrated yet: the classes come from the last generation.",
+    "caption": "Elements of the last generation by class",
+    "class": "Class",
+    "count": "Elements",
+    "filterNamespace": "Namespace",
+    "allNamespaces": "Every namespace",
+    "filterOrigin": "Class",
+    "allOrigins": "Every class",
+    "total_one": "{{count, number}} element.",
+    "total_other": "{{count, number}} elements.",
+    "shown": "{{shown}} of {{total}} shown.",
+    "more": "Show more",
+    "empty": "No element of this class in this namespace.",
+    "failed": "The elements could not be read",
+    "list": "Elements and their class",
+    "element": "Element",
+    "origin": "Class",
+    "mod": "Mod",
+    "game": "The game",
+    "noMod": "No mod",
+    "reason": "Why",
+    "winner": "File won by {{name}}",
+    "failure": "Failure: {{code}}",
+    "origins": {
+      "in-files": {
+        "label": "In the files",
+        "description": "Its models and textures are in the files of its own mod or of the game."
+      },
+      "registered": {
+        "label": "Registered at load",
+        "description": "The game lists it, but no file of the environment describes it: the game draws its fallback."
+      },
+      "generated": {
+        "label": "Generated at run time",
+        "description": "The game draws it by code: entity portraits, tints, special renderers."
+      },
+      "environment": {
+        "label": "Depends on the environment",
+        "description": "Its image uses a file that a pack or another mod provides."
+      },
+      "not-renderable": {
+        "label": "Not renderable",
+        "description": "Its render failed: the failure code says why."
+      }
+    }
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "sub": "For a bug report or a forum: versions, loader, Java, packs, mods with their checks, and the end of the game's log. Your user name and your folders are left out.",
+    "copy": "Copy diagnostics",
+    "copied": "The diagnostics are copied: paste them where you ask for help.",
+    "copyFailed": "The clipboard refused the copy.",
+    "failed": "The diagnostics could not be read",
+    "logs": "Open logs",
+    "noLogs": "The game's logs folder is made at the first launch of this environment.",
+    "logsFailed": "The logs folder could not be opened",
+    "notOpened": "The system did not open the folder."
   },
   "rendering": {
     "title": "Rendering",
@@ -241,6 +585,7 @@
     "source": "Source",
     "game": "game",
     "pack": "resource pack",
+    "mod": "mod",
     "wins": "Images it wins",
     "files": "Files it holds",
     "overrides": "Files it overrides",

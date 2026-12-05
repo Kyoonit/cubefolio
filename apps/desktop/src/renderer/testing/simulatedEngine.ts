@@ -35,6 +35,7 @@ import { type ImageUrls } from '../ipc/imageUrls.ts'
 import { createSimAppUpdate, type SimAppUpdateControl } from './simulatedAppUpdate.ts'
 import { SimError } from './simulatedErrors.ts'
 import { createSimulatedEnvironments } from './simulatedEnvironments.ts'
+import { DROPPED_FOLDER } from './simulatedMods.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
 import { buildScenario, DEFAULT_SCENARIO, type SimulatedScenario } from './simulatedScenarios.ts'
@@ -514,6 +515,16 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   })
   const imageUrls = createSimulatedImages(workflows.images)
 
+  /** The logs folder of a collection's instance (wave U6B); not-found before its first launch. */
+  function environmentLogs(collectionId: string | null | undefined): string {
+    const collection = find(collectionId ?? '')
+    const folder = environments.logFolder(collection.id)
+    if (folder === null) {
+      throw new SimError('not-found', `"${collection.name}" was never launched: its environment has no logs yet.`)
+    }
+    return folder
+  }
+
   function startCacheClean(selection: IpcPayload<'cache.clean'>['selection']): { operationId: string } {
     // A check of asset changes writes into the store of versions: never both at once (D-87).
     if (runningInfo().some((operation) => operation.kind === 'scan')) {
@@ -639,6 +650,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     'shell.openFolder': ({ target, collectionId }) => {
       if (target === 'collection') find(collectionId ?? '')
       if (target === 'library' || target === 'collection') return { opened: world.folders.has(libraryDir()) }
+      // Wave U6B (D-227): the main process refuses a folder that does not exist (`not-found`).
+      if (target === 'environment-logs') environmentLogs(collectionId)
       return { opened: true }
     },
     'shell.openExternal': () => ({ opened: true }),
@@ -681,6 +694,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
           return { path: DATA_DIR }
         case 'config':
           return { path: CONFIG_DIR }
+        case 'environment-logs':
+          return { path: environmentLogs(collectionId) }
       }
     },
 
@@ -918,6 +933,11 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       return () => {
         set.delete(listener)
       }
+    },
+    // A dropped file's path (wave U6B): Electron gives the real one; here a demonstration folder.
+    pathForFile(file: unknown) {
+      if (typeof file !== 'object' || file === null || !('name' in file) || typeof file.name !== 'string') return ''
+      return file.name === '' ? '' : `${DROPPED_FOLDER}\\${file.name}`
     },
     crash,
     appUpdate: appUpdate.control,

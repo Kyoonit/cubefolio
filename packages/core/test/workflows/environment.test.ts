@@ -19,6 +19,7 @@ import {
 } from '@mas/contracts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
+  createModStore,
   EnvironmentError,
   environmentAsset,
   type EnvironmentAccess,
@@ -27,10 +28,13 @@ import {
   environmentView,
   FrozenCollectionError,
   LibraryError,
+  type ModStore,
   setEnvironment,
   WorkflowError,
 } from '../../src/index.ts'
+import { tempDir } from '../environments/modFixtures.ts'
 import { addCollection, closedJournals, folderOf, tempLibrary } from '../library/libraryFixture.ts'
+import { MOD_GAME } from './modWorkflowFixture.ts'
 import {
   FILES,
   gameSource,
@@ -49,15 +53,20 @@ import {
 
 let packs: PackSet
 let root: string
+let modStore: ModStore
 
 beforeAll(async () => {
   packs = await packSet()
   root = await readLibrary(packs)
+  // Wave U6B: an empty mod store; the collections of these tests have no mod.
+  modStore = createModStore({ dataDir: await tempDir('environment-no-mods') })
 }, 60_000)
 
 const access = (overrides: Partial<EnvironmentAccess> = {}): EnvironmentAccess => ({
   store: packs.store,
   clientJar: packs.jar,
+  modStore,
+  modGame: MOD_GAME,
   instance: (refs) =>
     Promise.resolve(refs.length === 0 ? null : { id: `${VERSION}__test__${environmentId(refs)}`, bytes: 1234 }),
   ...overrides,

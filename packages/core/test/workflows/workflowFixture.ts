@@ -14,12 +14,17 @@ import {
   type CollectionProfile,
   collectionFormatVersion,
   DEFAULT_COLLECTION_PROFILE,
+  type InventoryEntry,
+  type ModRecord,
+  type ModRef,
   type ResourcePackRecord,
   type ResourcePackRef,
+  sortModRefs,
 } from '@mas/contracts'
 import { resolveEnvironment } from '../../src/environments/environment.ts'
+import { createModStore } from '../../src/environments/modStore.ts'
 import { createPackStore } from '../../src/environments/packStore.ts'
-import type { PackStore, ResolvedEnvironment } from '../../src/environments/types.ts'
+import type { ModGame, ModStore, PackStore, ResolvedEnvironment } from '../../src/environments/types.ts'
 import { createCollection, readCollectionManifest } from '../../src/library/collection.ts'
 import { initLibrary } from '../../src/library/library.ts'
 import { runTransaction } from '../../src/library/transaction.ts'
@@ -37,6 +42,7 @@ import { integrateCollection } from '../../src/workflows/integrate.ts'
 import { previewCollection } from '../../src/workflows/preview.ts'
 import { regenerateCollection } from '../../src/workflows/regenerate.ts'
 import type { GameAccess, IntegrateResult, PreviewResult, WorkflowEnv } from '../../src/workflows/types.ts'
+import { type FabricJson, fabricJar } from '../environments/modFixtures.ts'
 import { mcmeta, packZip } from '../environments/packFixtures.ts'
 
 export const VERSION = '1.21.4'
@@ -67,6 +73,8 @@ export interface WorkflowFixture {
   readonly sessionsDir: string
   readonly clientJar: string
   readonly packs: PackStore
+  /** Wave U6B: the mod store of the data folder. */
+  readonly mods: ModStore
 }
 
 export async function workflowFixture(): Promise<WorkflowFixture> {
@@ -83,17 +91,32 @@ export async function workflowFixture(): Promise<WorkflowFixture> {
   )
   const clientJar = path.join(parent, `${VERSION}.jar`)
   await writeFile(clientJar, buildStoredZip(files))
-  return { parent, root, dataDir, sessionsDir, clientJar, packs: createPackStore({ dataDir, now: () => NOW }) }
+  return {
+    parent,
+    root,
+    dataDir,
+    sessionsDir,
+    clientJar,
+    packs: createPackStore({ dataDir, now: () => NOW }),
+    mods: createModStore({ dataDir, now: () => NOW }),
+  }
 }
 
-/** A small profile: icons and entity portraits at 32 px, no block view. */
-export function testProfile(resourcePacks: readonly ResourcePackRef[] = []): CollectionProfile {
+/**
+ * A small profile: icons and entity portraits at 32 px, no block view. `mods` (wave U6B) is written
+ * only when not empty, as the environment workflow writes it (D-219).
+ */
+export function testProfile(
+  resourcePacks: readonly ResourcePackRef[] = [],
+  mods: readonly ModRef[] = [],
+): CollectionProfile {
   const profile = structuredClone(DEFAULT_COLLECTION_PROFILE)
   return {
     ...profile,
     render: { ...profile.render, size: 32, supersample: 1 },
     include: { ...profile.include, blockstate: false },
     resourcePacks: [...resourcePacks],
+    ...(mods.length === 0 ? {} : { mods: sortModRefs(mods) }),
   }
 }
 
@@ -101,13 +124,14 @@ export async function addCollection(
   fixture: WorkflowFixture,
   id: string,
   resourcePacks: readonly ResourcePackRef[] = [],
+  mods: readonly ModRef[] = [],
 ): Promise<CollectionManifest> {
   return createCollection(fixture.root, {
     id,
     name: id,
     kind: 'custom',
     minecraftVersion: VERSION,
-    profile: testProfile(resourcePacks),
+    profile: testProfile(resourcePacks, mods),
   })
 }
 
@@ -153,14 +177,86 @@ export function packRef(record: ResourcePackRecord, allowIncompatible = false): 
   return { sha256: record.sha256, name: record.name, allowIncompatible }
 }
 
-/** The environment of `refs` (at least one) for 1.21.4, resolved as the engine does (lot A). */
+/** Writes `profile.mods` of a collection as the environment workflow would (test only; D-219). */
+export async function setMods(fixture: WorkflowFixture, id: string, refs: readonly ModRef[]): Promise<void> {
+  const dir = await collectionDir(fixture, id)
+  const manifest = await readCollectionManifest(dir)
+  const { mods: _dropped, ...rest } = manifest.profile
+  const profile = refs.length === 0 ? rest : { ...rest, mods: sortModRefs(refs) }
+  const next = CollectionManifestSchema.parse({ ...manifest, formatVersion: collectionFormatVersion(profile), profile })
+  await runTransaction(dir, {
+    operation: 'metadata',
+    steps: [{ op: 'write', to: COLLECTION_MANIFEST_FILE, data: `${JSON.stringify(next, null, 2)}\n` }],
+  })
+}
+
+/**
+ * The game a 1.21.4 Fabric agent gives mods (wave U6B): Fabric Loader 0.20.1, Java 21, as the engine
+ * builds it from the agent entry of the version.
+ */
+export const MOD_GAME: ModGame = {
+  version: VERSION,
+  family: 'fabric-1.21.2-1.21.4',
+  loader: { kind: 'fabric', version: '0.20.1' },
+  javaMajor: 21,
+  agentModId: 'cubefolio-agent',
+}
+
+/**
+ * Keeps a Fabric mod made by the test (modFixtures' fabricJar: our own bytes, never a real mod) in
+ * the fixture's store, accepted to run (D-225).
+ */
+export async function importMod(
+  fixture: WorkflowFixture,
+  fields: FabricJson,
+  files: Readonly<Record<string, Uint8Array | string>> = {},
+  nested: Readonly<Record<string, Uint8Array>> = {},
+): Promise<ModRecord> {
+  const file = path.join(fixture.parent, `${fields.id}-${String(Math.random()).slice(2)}.jar`)
+  await writeFile(file, fabricJar(fields, files, nested))
+  const { mod } = await fixture.mods.importJar(file)
+  await fixture.mods.approve([mod.sha256], NOW)
+  return (await fixture.mods.get(mod.sha256)) ?? mod
+}
+
+export function modRef(record: ModRecord): ModRef {
+  return { sha256: record.sha256, name: record.name }
+}
+
+/**
+ * The environment of `refs` and `mods` (at least one of them) for 1.21.4, resolved as the engine does
+ * (lot A; mods: wave U6B). Without mods, exactly the U6A call.
+ */
 export async function environmentOf(
   fixture: WorkflowFixture,
   refs: readonly ResourcePackRef[],
+  mods: readonly ModRef[] = [],
 ): Promise<ResolvedEnvironment> {
-  const environment = await resolveEnvironment(fixture.packs, refs, VERSION, fixture.clientJar)
-  if (environment === null) throw new Error('no environment without packs')
+  const environment =
+    mods.length === 0
+      ? await resolveEnvironment(fixture.packs, refs, VERSION, fixture.clientJar)
+      : await resolveEnvironment(fixture.packs, refs, VERSION, fixture.clientJar, {
+          store: fixture.mods,
+          refs: mods,
+          game: MOD_GAME,
+        })
+  if (environment === null) throw new Error('no environment without packs or mods')
   return environment
+}
+
+/**
+ * What the game draws for an element without model or texture: its magenta and black checkerboard
+ * (#F800F8 / #000000, MISSING_TEXTURE_PIXEL), here 4-pixel squares inside a 2-pixel transparent margin.
+ */
+export function missingTextureImage(size: number): { width: number; height: number; data: Uint8Array } {
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 2; y < size - 2; y++) {
+    for (let x = 2; x < size - 2; x++) {
+      const magenta = (Math.floor(x / 4) + Math.floor(y / 4)) % 2 === 0
+      data.set(magenta ? [248, 0, 248, 255] : [0, 0, 0, 255], (y * size + x) * 4)
+    }
+  }
+  return { width: size, height: size, data }
 }
 
 export interface TestGame extends GameAccess {
@@ -179,16 +275,22 @@ export function gameAccess(
     readonly failing?: readonly string[]
     readonly onRender?: (key: string) => void
     readonly renderDelayMs?: number
+    /** The enumeration (default ENTRIES); wave U6B adds the elements of mods. */
+    readonly entries?: readonly InventoryEntry[]
+    /** Asset keys drawn as the game's missing-texture checkerboard (a mod whose files the game never read). */
+    readonly checkerboard?: readonly string[]
   } = {},
 ): TestGame {
   const failing = new Set(options.failing ?? [])
+  const checkerboard = new Set(options.checkerboard ?? [])
   const fake = createFakeGame({
     heartbeatMs: 20,
     agent: {
-      entries: ENTRIES,
+      entries: options.entries ?? ENTRIES,
       renderer: (body) => {
         const key = assetKey(body.target.render, body.target.id, body.target.variant ?? null, body.camera)
         options.onRender?.(key)
+        if (checkerboard.has(key)) return { kind: 'image', image: missingTextureImage(body.canvas.size) }
         return failing.has(key)
           ? { kind: 'failed', code: 'game_error', message: 'failed on purpose by the test' }
           : { kind: 'image' }

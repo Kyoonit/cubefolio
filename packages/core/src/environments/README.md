@@ -104,3 +104,98 @@ compatible pack listed in `incompatibleResourcePacks` and drops an incompatible 
   hashed again and replaced by the copy just checked (D-210).
 - A render reads at most `PACK_READ_BUDGET_BYTES` (8 GiB) of one pack; beyond, `packReadError` says so
   instead of calling the pack damaged (D-217).
+
+# Mods: Fabric jars kept, checked and layered (wave U6B)
+
+The same folder keeps the Fabric mods a collection renders with (D-219 to D-227): the same store
+pattern as the packs, the same approval before a first use, the same views. Mods are a set (Fabric
+Loader orders them), packs an ordered list.
+
+| File | Role |
+|---|---|
+| `fabricModJson.ts` | `parseFabricModJson(bytes)`: fabric.mod.json as Fabric Loader 0.20.1 reads it; `FabricModJsonError` with a `code` and the `field` |
+| `modVersions.ts` | Fabric Loader's versions and predicates: `parseFabricVersion`, `compareFabricVersions`, `matchesPredicate`, `fabricMinecraftVersion` |
+| `classVersion.ts` | `classFileMajor(bytes)`, `highestClassVersion(entries)` (D-221) |
+| `modStore.ts` | `createModStore({ dataDir })`: import of jars as untrusted input, `list`, `get`, `jarPath`, `nestedJarPath`, `approve`; `ModImportError` (`code`, `loader`, `modId`, `detail`), `ModRecordError`; `MOD_IMPORT_LIMITS`; `forgeModId`; never deletes a mod |
+| `modChecks.ts` | `checkMods(entries, game)`: the checks before any launch (D-222) |
+| `modLayers.ts` | `openModLayers(mods)`: one layer per loaded container, by its own mod id, named by the imported mod (D-224); `clientModContainers(record)`, `modLayerOrder(mods)`; `ModLayerError` |
+| `environment.ts` | with mods: `environmentId(packs, mods)`, `resolveEnvironment(…, mods)`, mods in `environmentSources` |
+
+## Data on disk
+
+```text
+<data>/environments/mods/
+  <sha256>.jar             the jar byte for byte as imported
+  <sha256>.json            its record (mas.mod 1.0), written last
+  nested/<sha256>.jar      a nested jar (fabric.mod.json `jars`, any level), by its own SHA-256
+  .import-<hex>-<n>.tmp    an import in progress (left only by a cut process; never listed)
+```
+
+## Import (`ModStore.importJar`, `importJars`)
+
+- **Copy.** The jar is copied into the store under a temporary name, its SHA-256 computed on the way;
+  the copy is what is checked, never the source again (it may change meanwhile). A path that is not a
+  `.jar` file, a link or a folder is `not-a-jar`; 1 GiB at most.
+- **Checks** (`openArchive` only): unsafe names and links (`unsafe-entry`), encryption, duplicates,
+  at most 100,000 entries per jar, every entry decompressed once and bounded on its real bytes (256 MiB
+  each, 4 GiB over the jar and its nested jars), and an entry above 1 MiB that inflates more than 200
+  times its compressed size is a bomb (`too-large`, refused from its declared sizes, which openArchive
+  holds to the real ones).
+- **Loader.** `fabric.mod.json` at the root (else `no-mod-metadata`; `detail` says `quilt.mod.json`
+  for a Quilt mod, which Fabric Loader does not read). `META-INF/neoforge.mods.toml`, then
+  `META-INF/mods.toml`: `loader-not-supported` with the loader and the `modId` of the first `[[mods]]`
+  table, read line by line (`forgeModId`, no TOML library).
+- **Nested jars.** Those `jars` lists, recursively, each checked the same way and extracted by its
+  SHA-256: at most 4 levels and 512 jars; one listed but absent, unreadable or hostile refuses the
+  whole jar (`nested-jar`, `detail` = the path, `a.jar!/b.jar`, and the entry inside it); a jar that
+  holds itself (same SHA-256 as a jar it is inside of) is refused without being followed. The same
+  nested jar at two places is read once, listed at each place. A nested jar without fabric.mod.json is
+  kept with `fabric: null`: Fabric Loader 0.20.1 skips it (ModDiscoverer.computeJarStream returns no
+  candidate), so its classes and assets do not count.
+- **Record.** `name`: fabric.mod.json `name`, else its id; `files`: file entries of the jar;
+  `classVersion`: the highest class of the jar and its Fabric nested jars, `a.jar!/x/Y.class`, without
+  `module-info.class` and `META-INF/versions/` (neither stops an older runtime); `assetNamespaces`: the
+  valid namespaces of `assets/` of the jar and its Fabric nested jars, sorted.
+- **Keeping.** Nested jars, then the jar, then the record. A jar already kept (and every nested jar
+  intact) is not written again (`alreadyPresent`, record, date and approval unchanged); one damaged
+  since is replaced by the copy just checked, its date and approval kept. A refused or cancelled import
+  removes its own temporary files only. `importJars` imports each jar on its own (a refusal goes to
+  `refused`), progress per jar; a cancellation stops all.
+- **Approval** (D-225): `approve(sha256s, at)` sets `approvedAt` of the records still without one,
+  atomically, after checking every mod is kept.
+
+## Environment with mods (D-222, D-223)
+
+- `environmentId(packs, mods)`: without mods the U6A formula, unchanged (a packs-only instance keeps
+  its folder); with mods `sha256(canonicalJson({ mods: [sorted SHA-256], resourcePacks: [top first] }))`.
+- `resolveEnvironment(store, packs, version, clientJar, { store, refs, game })`: the pack checks only
+  when there are packs; then every record read, `checkMods`, and the first of `mods-not-supported`,
+  `mod-missing` (a mod, or one of its nested jars, no longer kept), `mod-not-approved`, `mod-checks` is
+  thrown with every check attached (`EnvironmentError.mod`, `.modChecks`). Else the mods sorted by
+  SHA-256 with their jar, nested jars and source id, the checks, and `modResourcesLoaded`: a container
+  the client loads (environment not `server`, its holders loaded too) is or provides
+  `MOD_RESOURCE_LOADER_IDS`. A packs-only environment is the U6A object exactly.
+- `environmentSources`: the packs, the mods in the order of their layers, the game.
+
+## Layers (`openModLayers`, D-224)
+
+Opened only when `modResourcesLoaded`. Fabric Loader adds the mods by id and Fabric API stacks one pack
+per container with assets just above the game's, in ascending id: when two hold the same file, the
+greatest id wins. So the layers are top first in descending mod id (the order Cubefolio assumes for a
+resource loader; Fabric API's own `load_order` rules are not read). The containers of one imported mod
+(its jar and its loaded Fabric nested jars) are merged into one layer named by `modSourceId` (a layered
+source refuses two layers with one id), in the same order; a resource's `.mcmeta` comes from its
+container or one above. One id gives one container, as Fabric Loader keeps one (`ModPrioSorter`: a
+top-level jar first, the higher version, the shallower one). Only `assets/**` is read.
+
+## Limits (mods)
+
+- When the containers of two imported mods interleave by id (a mod's nested library sorts between two
+  other mods), the merged layers cannot follow the game's order exactly: the game orders containers,
+  Cubefolio orders the imported mods.
+- Fabric Loader's own container (`fabricloader`) holds `assets/fabricloader/icon.png` and gets a pack
+  in the game; it has no layer here (no element uses it).
+- A mod's `pack.mcmeta` (filter, overlays) is not read in its layer.
+- A `jars` entry naming an absent file is refused, where Fabric Loader skips it silently outside a
+  development environment; one whose name does not end with `.jar` is dropped, as Fabric Loader does.
+- The CRC-32 of the entries is not checked (yauzl does not); the sizes are, on the real bytes.

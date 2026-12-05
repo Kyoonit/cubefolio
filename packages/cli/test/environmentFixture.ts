@@ -27,6 +27,12 @@ export const VERSION = '1.21.4'
 export const PACK_FORMAT = 46
 export const NOW = new Date('2026-12-05T10:00:00Z')
 export const DIAMOND_TEXTURE = 'assets/minecraft/textures/item/diamond.png'
+/** Wave U6B: the agent family of VERSION in the tests, its Fabric Loader, and the Java of the version. */
+export const AGENT_FAMILY = 'fabric-1.21.2-1.21.4'
+export const LOADER_VERSION = '0.20.1'
+export const JAVA_MAJOR = 21
+/** A version whose agent runs Ornithe: it takes no Fabric mod. */
+export const ORNITHE_VERSION = '1.8.9'
 
 const FAST_TIMEOUTS = { helloMs: 2000, readyMs: 2000, heartbeatSilenceMs: 1000, stopMs: 500 }
 
@@ -48,7 +54,13 @@ export interface CliFixture {
   packFolder(name: string, packFormat: number, files?: Readonly<Record<string, string>>): Promise<string>
   /** A ZIP archive of a pack: pack.mcmeta of `packFormat` and `files`. */
   packZip(name: string, packFormat: number, files?: Readonly<Record<string, string>>): Promise<string>
-  addCollection(id: string): Promise<void>
+  addCollection(id: string, version?: string): Promise<void>
+  /** Wave U6B: a jar written by the test: `fabric.mod.json` of `fabric` (none when null) and `files`. */
+  modJar(
+    name: string,
+    fabric: Readonly<Record<string, unknown>> | null,
+    files?: Readonly<Record<string, string | Uint8Array>>,
+  ): Promise<string>
 }
 
 /** A small profile: icons at 32 px, no block view, no entity. */
@@ -61,9 +73,18 @@ export function testProfile(): CollectionProfile {
   }
 }
 
+export interface FixtureOptions {
+  /**
+   * The agent family `prepareVersion` gives VERSION (default `fake`, the family the fake agent
+   * announces, so that a preview renders). AGENT_FAMILY gives the game a Fabric Loader for mods (wave
+   * U6B): the game is launched with them, then the fake agent's `fake` is refused (`agent-mismatch`).
+   */
+  readonly preparedFamily?: string
+}
+
 const mcmeta = (packFormat: number) => JSON.stringify({ pack: { pack_format: packFormat, description: 'A test pack' } })
 
-export async function cliFixture(): Promise<CliFixture> {
+export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixture> {
   const parent = await mkdtemp(path.join(tmpdir(), 'cubefolio-cli-u6a-'))
   const root = path.join(parent, 'library')
   await initLibrary(root)
@@ -84,18 +105,34 @@ export async function cliFixture(): Promise<CliFixture> {
   await writeFile(clientJar, buildStoredZip(files))
 
   const launched: GameLauncherOptions[] = []
+  // Wave U6B: the agents listed for the versions of the tests (agents.json), as ModGame reads them:
+  // 1.21.4 and 1.21.5 on a Fabric family, OLD_VERSION on an Ornithe one (no mod).
+  const agents = {
+    agents: [
+      { gameVersions: [VERSION, '1.21.5'], family: AGENT_FAMILY, loader: { kind: 'fabric', version: LOADER_VERSION } },
+      { gameVersions: [ORNITHE_VERSION], family: 'legacy-1.8', loader: { kind: 'ornithe', version: LOADER_VERSION } },
+    ],
+  }
   const services = {
     folders,
     runtime: {},
     instances: {},
+    agents,
     catalog: {
       load: () => Promise.reject(new Error('no catalog in the tests')),
     },
   } as unknown as MinecraftServices
   const prepared = (version: string) =>
     ({
-      game: { gameVersion: version, profileId: `fake-${version}` },
-      agent: { entry: { family: 'fake', agentVersion: '0.0.0', renderRevision: 0 } },
+      game: { gameVersion: version, profileId: `fake-${version}`, javaMajor: JAVA_MAJOR },
+      agent: {
+        entry: {
+          family: version === ORNITHE_VERSION ? 'legacy-1.8' : (options.preparedFamily ?? 'fake'),
+          loader: { kind: version === ORNITHE_VERSION ? 'ornithe' : 'fabric', version: LOADER_VERSION },
+          agentVersion: '0.0.0',
+          renderRevision: 0,
+        },
+      },
       java: { component: 'fake', version: '0' },
       durationMs: 0,
     }) as unknown as PreparedVersion
@@ -175,8 +212,18 @@ export async function cliFixture(): Promise<CliFixture> {
       )
       return file
     },
-    async addCollection(id) {
-      await createCollection(root, { id, name: id, kind: 'custom', minecraftVersion: VERSION, profile: testProfile() })
+    async addCollection(id, version = VERSION) {
+      await createCollection(root, { id, name: id, kind: 'custom', minecraftVersion: version, profile: testProfile() })
+    },
+    async modJar(name, fabric, extra = {}) {
+      const entries = new Map<string, Uint8Array>()
+      if (fabric !== null) entries.set('fabric.mod.json', new Uint8Array(Buffer.from(JSON.stringify(fabric), 'utf8')))
+      for (const [entry, content] of Object.entries(extra)) {
+        entries.set(entry, typeof content === 'string' ? new Uint8Array(Buffer.from(content, 'utf8')) : content)
+      }
+      const file = path.join(sources, `${name}.jar`)
+      await writeFile(file, buildStoredZip(entries))
+      return file
     },
   }
 }

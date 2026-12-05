@@ -27,7 +27,7 @@ import { PRODUCT } from '../shared/product.ts'
 import { agentsDir, allowedEntries, devServerUrl, windowEntry } from './appPaths.ts'
 import { ASSET_PRIVILEGES, ASSET_SCHEME, createAssetHandler, windowOrigins } from './assetProtocol.ts'
 import { createCloseGuard, type CloseAnswer, type CloseGuard } from './closeGuard.ts'
-import { createMainHandlers } from './commands/mainCommands.ts'
+import { createMainHandlers, modsDialogOptions } from './commands/mainCommands.ts'
 import { WINDOW_BACKGROUND, titleBarColors, type WindowTheme } from './commands/titleBar.ts'
 import { EngineHost, type EngineChild } from './engineHost.ts'
 import { createEventSender } from './eventSender.ts'
@@ -315,6 +315,15 @@ function startApplication(): void {
               ? await dialog.showOpenDialog(options)
               : await dialog.showOpenDialog(mainWindow, options)
           return result.canceled ? null : (result.filePaths[0] ?? null)
+        },
+        // Wave U6B (D-220): several .jar files at once; the engine checks each one.
+        chooseModJars: async () => {
+          const options = modsDialogOptions()
+          const result =
+            mainWindow === null
+              ? await dialog.showOpenDialog(options)
+              : await dialog.showOpenDialog(mainWindow, options)
+          return result.canceled ? [] : result.filePaths
         },
         isDirectory: async (folder) => (await stat(folder)).isDirectory(),
         openPath: (folder) => shell.openPath(folder),

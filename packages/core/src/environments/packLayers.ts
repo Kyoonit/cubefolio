@@ -313,11 +313,14 @@ async function openPack(
 }
 
 /**
- * Opens the packs of `environment` as layers, highest priority first (the caller adds the game's jar
- * last). Every pattern of every filter is read before anything is opened; on a failure, what was
- * opened is closed again. Close the result when done.
+ * Opens the packs of `environment` as layers, highest priority first (the caller adds the mods' layers,
+ * openModLayers, then the game's jar, below them: D-224). Every pattern of every filter is read before
+ * anything is opened; on a failure, what was opened is closed again. Close the result when done. An
+ * environment of mods only (wave U6B) has no pack layer. The mods are not opened here: a caller that
+ * checks one pack at a time (the command line) must not open them with each pack.
  */
 export async function openEnvironmentLayers(environment: ResolvedEnvironment): Promise<OpenedLayers> {
+  if (environment.packs.length === 0) return { layers: [], close: () => Promise.resolve() }
   const versionFormat = environment.packs[0]?.compatibility.versionFormat ?? null
   if (versionFormat === null) {
     throw new RangeError(`the environment ${environment.id} has no pack or no pack format for ${environment.version}`)

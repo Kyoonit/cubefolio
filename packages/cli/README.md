@@ -375,6 +375,45 @@ version's own option names (D-215). A pack is written in `incompatibleResourcePa
 version's game itself calls it `partial`: from 1.13 the game skips a compatible pack listed there.
 Without packs, the shared instance `<version>__<family>/` exactly as before.
 
+## Fabric mods (wave U6B)
+
+A collection may also render with Fabric mods: `profile.mods` of `collection.json` 1.2, a set written
+in SHA-256 order (Fabric Loader orders the mods; D-219). The mods are kept in the data folder,
+`<data>/environments/mods/<sha256>.jar` and `.json`, their nested jars in `nested/`, never in a library,
+never deleted, never downloaded (D-37, D-220). Mods are taken only on versions whose capture agent runs
+Fabric Loader (the `fabric-*` families, from 1.15). A collection without mods keeps its bytes, its
+instance and its output: nothing below is printed for it, and `environment show` adds the mod lines
+only once a mod is kept.
+
+| Command | What it does | `--json` |
+|---|---|---|
+| `mas mods list` | The mods kept, newest import first: name, id and version, SHA-256, source id (`mod-<12 hex>`), file and size, `depends`/`recommends`/`breaks`/`provides`, nested jars, the Java its classes need (D-221), the namespaces of its textures and models, whether it was approved to run. A record that cannot be read is named on standard error, code `1` | `ModsListSchema` |
+| `mas mods import <jar>...` | Checks each jar (64 at most) as untrusted input and keeps it by its SHA-256, each on its own. Refusals carry their code in brackets and what to do: `not-found`, `not-a-jar`, `unreadable`, `unsafe-entry`, `encrypted`, `too-many-entries`, `too-large`, `corrupt`, `no-mod-metadata`, `invalid-mod-metadata`, `loader-not-supported` (a NeoForge or Forge mod, recognised and refused), `nested-jar`, `cancelled`. Code `1` when a jar is refused | `ModImportSchema` |
+| `mas environment set --collection <id> [--packs ...] [--mod <mod>... \| --no-mods] [--yes]` | `--mod` (repeated) gives the whole set: a mod kept by its SHA-256 or its first digits (8 at least, `mod-<12 hex>` too), or its jar file once imported. `--no-mods` removes them; without either they stay, and without `--packs` the packs stay. Without `--yes`: the change, the checks of the new list and, for a mod never launched, the warning that it runs its own code with your rights (a separate folder is not a sandbox; D-225); code `1`. With `--yes` the warning is printed again (on standard error with `--json`) and the mods are approved to run. `set --collection <id> --yes` alone approves the collection's mods without changing them | `EnvironmentViewSchema` |
+| `mas environment checks --collection <id> [--mod <mod>... \| --no-mods]` | The checks before any launch (D-222) of the collection's mods or of the ones given, each with its level, code and a sentence: the problem, the file, what is expected and found, the effect on the images, what to do. Code `1` when one is an error | `ModChecksSchema` |
+| `mas environment elements --collection <id> [--namespace <ns>] [--origin <origin>] [--offset 0] [--limit 50]` | The elements of the last integrated generation with their class (D-226): `in-files`, `registered`, `generated`, `environment`, `not-renderable`; the counts by class of the namespace kept, then one page | `EnvironmentElementsSchema` |
+| `mas environment diagnostics --collection <id>` | The plain-text report of "Copy diagnostics" (D-227) on standard output, the logs folder on standard error | `EnvironmentDiagnosticsSchema` |
+
+```powershell
+npm run mas -- mods import "C:\mods\fabric-api.jar" "C:\mods\gems.jar"
+npm run mas -- environment set --collection modded --mod 0123456789ab --mod "C:\mods\gems.jar"
+npm run mas -- environment set --collection modded --mod 0123456789ab --mod "C:\mods\gems.jar" --yes
+npm run mas -- environment checks --collection modded
+npm run mas -- environment diagnostics --collection modded > diagnostics.txt
+```
+
+`set` refuses, nothing written nor approved, only mods on a version whose agent does not run Fabric
+Loader (`mods-not-supported`) and a mod not kept (`mod-missing`). Any other error of the checks (a
+dependency still to import, a version range…) is saved and shown: a generation refuses it until it is
+solved. `update preview` and `collection regenerate` resolve the mods with the packs, against the agent
+prepared (its family and Fabric Loader), the Java of the version and the agent's own mod id, as the
+engine does: a problem stops that collection before any game is launched, with `mods-not-supported`,
+`mod-missing`, `mod-not-approved` (with the `set --yes` that approves) or `mod-checks` (the first error
+and `mas environment checks`), and `mod-unreadable` for a kept jar whose textures cannot be read.
+Otherwise standard error says `renders with … Minecraft 1.21.4 and 2 Fabric mods (…)`, and the game
+runs in the environment's instance, its mods copied into `mods/` beside the agent and checked by
+SHA-256 (D-223).
+
 ## Export (wave 09)
 
 Exports a collection to a standalone folder or a ZIP file, according to an export profile (five

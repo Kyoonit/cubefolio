@@ -23,6 +23,7 @@ import {
   type SessionManifest,
 } from '@mas/contracts'
 import { SESSION_LOCK } from '../minecraft/cache.ts'
+import type { CrashEvidence } from '../minecraft/types.ts'
 import { acquireLock } from '../platform/lock.ts'
 import type { Logger } from '../platform/logger.ts'
 import { safeJoin } from '../platform/safePath.ts'
@@ -136,6 +137,11 @@ export interface RenderRunFailure {
   readonly message: string
   /** `target_not_found`: every target of the request that is no job of the plan (the message names a few). */
   readonly keys?: readonly string[]
+  /**
+   * `game_crashed` before the game was ready: the kind of the crash evidence (wave U6B, D-227; a
+   * `fabric-loader` refusal is not cured by a new run). Not written to session.json.
+   */
+  readonly crash?: CrashEvidence['kind']
 }
 
 export interface RenderRunResult {
@@ -919,7 +925,7 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
         // A game that never got ready in this run will not get ready by trying again.
         if (!everReady) {
           endAttempt(attempt, 'failed', failure)
-          return { next: 'fail', failure }
+          return { next: 'fail', failure: error.crash === null ? failure : { ...failure, crash: error.crash.kind } }
         }
         endAttempt(attempt, 'crashed', failure)
         return { next: 'retry' }

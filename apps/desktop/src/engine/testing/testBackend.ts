@@ -16,7 +16,11 @@
 // of each synthetic jar names the pack format the real release has, so that resource packs are
 // checked as for the real game; a collection with packs has its environment resolved by the same
 // code as the production backend, and each preparation is kept for the tests (`preparations`). The
-// fake game draws the same squares with or without packs.
+// fake game draws the same squares with or without packs. Wave U6B: the fake agent runs Fabric Loader
+// 0.20.1 as every real Fabric family does, its versions give Java 21 once installed and its mod id is
+// the one of the 26.x agent (`testModGame`); a collection with mods has them checked and resolved by
+// the same code as the production backend, and its instance lists them (`preparations`). The fake game
+// does not load mods: it draws the same squares.
 import { createHash } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -30,6 +34,7 @@ import {
   type VersionStatus,
 } from '@mas/contracts'
 import {
+  agentModIdOf,
   cleanCache,
   createRenderSession,
   dataFolders,
@@ -40,11 +45,13 @@ import {
   UnknownVersionError,
   type CatalogSnapshot,
   type ComparedVersionFiles,
+  type CrashEvidence,
   type GameAccess,
   type GameProcess,
   type InstallStatus,
   type InstanceEnvironment,
   type ManagedRenderSession,
+  type ModGame,
   type SessionLauncher,
 } from '@mas/core'
 import {
@@ -60,9 +67,11 @@ import {
 import {
   agentFor,
   agentSummary,
+  eventsOption,
   gameEnvironment,
   instanceEnvironmentOf,
   openWatchedSession,
+  withLaunchRefusal,
   type EngineBackend,
   type EngineServices,
 } from '../backend.ts'
@@ -152,8 +161,24 @@ export const TEST_AGENT: AgentEntry = {
   renderRevision: 0,
   protocol: [1],
   gameVersions: [...TEST_VERSIONS.supported],
-  loader: { kind: 'fabric', version: '0.0.0-test' },
+  // Wave U6B: the loader of every real Fabric family, so that mods are checked as they would be.
+  loader: { kind: 'fabric', version: '0.20.1' },
   jar: { file: 'mas-agent-fake.jar', sha256: sha('sha256', 'mas-agent-fake'), size: 1 },
+}
+
+/**
+ * What the fake agent's game gives mods (D-222): its family, loader 0.20.1, Java 21 once the version
+ * is "installed" (null before, as for a real version not installed) and the mod id of the 26.x
+ * agent it stands for (the `fake` family has no agent of its own, agentModIdOf would refuse it).
+ */
+export function testModGame(version: string, installed: boolean): ModGame {
+  return {
+    version,
+    family: TEST_AGENT.family,
+    loader: { ...TEST_AGENT.loader },
+    javaMajor: installed ? TEST_JAVA_MAJOR : null,
+    agentModId: agentModIdOf('fabric-26'),
+  }
 }
 
 /** The GPU the hello of the fake agent names, shaped like a real client's. */
@@ -164,6 +189,7 @@ export const TEST_GPU = {
 } as const
 
 const TEST_JAVA = { component: 'java-runtime-delta', version: '21.0.7' } as const
+const TEST_JAVA_MAJOR = 21
 
 type Colour = readonly [number, number, number]
 
@@ -180,6 +206,11 @@ export interface TestBackendOptions {
   readonly renderDelayMs?: number
   /** Time the fake download takes. Default 0. */
   readonly prepareDelayMs?: number
+  /**
+   * Wave U6B: a game prepared with mods is refused by "Fabric Loader" with this sentence: it exits
+   * before its agent connects, with the crash evidence `fabric-loader` a real refusal gives (D-227).
+   */
+  readonly fabricRefusal?: string
 }
 
 /** One preparation of the game (wave U6A): what the workflows got, and the instance a real game would use. */
@@ -254,8 +285,11 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
   let running = 0
   let maxRunning = 0
 
-  /** Counts the game processes alive, to prove that two never run at once. */
-  const counted = (game: FakeGame): SessionLauncher => ({
+  /**
+   * Counts the game processes alive, to prove that two never run at once. With `refusal`, each process
+   * exits at once as a game Fabric Loader refused would.
+   */
+  const counted = (game: FakeGame, refusal: CrashEvidence | null): SessionLauncher => ({
     async start(properties) {
       const process: GameProcess = await game.start(properties)
       running++
@@ -263,6 +297,7 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
       void process.exited.then(() => {
         running--
       })
+      if (refusal !== null) setTimeout(() => game.processes.at(-1)?.crash(refusal), 10)
       return process
     },
   })
@@ -354,12 +389,33 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
       return (await exists(clientJar)) ? clientJar : null
     },
 
+    async modGame(dataDir, version) {
+      if (agentFor(agents, version) === null) return null
+      return testModGame(version, await exists(syntheticJarPath(dataDir, version)))
+    },
+
     async prepareGame(request): Promise<GameAccess> {
       const { clientJar } = await download(request.dataDir, request.version, request.signal, request.onProgress)
-      // The same check as the production backend, once the jar is here (D-216).
-      const environment = await gameEnvironment(request.dataDir, request.resourcePacks, request.version, clientJar)
+      // The same check as the production backend, once the jar is here (D-216); wave U6B: the mods too.
+      const environment = await gameEnvironment(
+        request.dataDir,
+        request.resourcePacks,
+        request.mods,
+        request.version,
+        clientJar,
+        testModGame(request.version, true),
+      )
       const redrawn = REDRAWN_IN.get(request.version)
+      const refusal: CrashEvidence | null =
+        options.fabricRefusal === undefined || (environment?.mods ?? []).length === 0
+          ? null
+          : {
+              kind: 'fabric-loader',
+              file: path.join(dataFolders(request.dataDir).instances, 'fake', 'game', 'logs', 'latest.log'),
+              summary: options.fabricRefusal,
+            }
       const game = createFakeGame({
+        ...(refusal === null ? {} : { connect: false }),
         heartbeatMs: 20,
         agent: {
           entries: testEntries(request.version),
@@ -374,7 +430,7 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
         },
       })
       games.push(game)
-      const launcher = counted(game)
+      const launcher = counted(game, refusal)
       const access: GameAccess = {
         version: request.version,
         clientJar,
@@ -390,7 +446,7 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
                 id: `${sessionId}-${attempt}`,
                 timeouts: FAST_TIMEOUTS,
                 exitGraceMs: 200,
-                ...(events === undefined ? {} : { events }),
+                ...eventsOption(withLaunchRefusal(events, request.onLaunchRefused)),
               }),
               request.version,
             ),

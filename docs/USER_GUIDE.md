@@ -38,7 +38,10 @@ Two words come up often in the window:
   Mojang's official servers) and to look for updates.
 - **Resource packs**: from Minecraft 1.6.1 (one pack at a time in 1.6.x); the texture packs of 1.0 to
   1.5.2 are not loaded, and features only OptiFine draws are not drawn (section 5, "Render with
-  resource packs"). Mods are not loaded yet.
+  resource packs").
+- **Mods**: Fabric mods only, on the versions whose capture agent runs Fabric Loader (Minecraft 1.15
+  and later); mods that replace the game's renderer are refused, and NeoForge and Forge mods come in
+  a later update (section 5, "Render with Fabric mods").
 
 ### Owning the game
 
@@ -94,6 +97,7 @@ you ask for and the update cache (`%LOCALAPPDATA%\@masdesktop-updater`).
 | Settings (`settings.json`, licence statement) | `%APPDATA%\Cubefolio` | Yes, but you will have to go through the first launch again. |
 | Downloaded data (game versions, Java, game instances, thumbnails, game session logs) | `%LOCALAPPDATA%\Cubefolio` | Yes: everything is downloaded again when needed, except the resource packs below. The simplest way is **Settings → Cache**, which never touches them. |
 | Resource packs you imported (section 5, "Render with resource packs") | `%LOCALAPPDATA%\Cubefolio\environments\packs` | Not without need: they cannot be downloaded again. A collection whose pack is missing refuses to render until you import the same pack again. |
+| Mods you imported (section 5, "Render with Fabric mods") | `%LOCALAPPDATA%\Cubefolio\environments\mods` | Not without need, for the same reason: a collection whose mod is missing refuses to render until you import the same jar again. |
 
 The exact locations are shown in **Settings → Folders**, with an **Open** button for each.
 
@@ -269,18 +273,21 @@ names the folder of a new collection and of a copy. The collection's identifier 
 
 A collection can be rendered with **resource packs**: the game loads them as its own pack screen
 would, and draws every image with them. A collection without packs is rendered by the game alone, as
-before. On a collection's page, **Environment** opens the screen of its environment, in five parts:
+before. On a collection's page, **Environment** opens the screen of its environment, in seven parts:
 
 - **Game version**: the Minecraft version, the kind of collection, the **Pack format** of the version
   (read from its game files: "Not known yet" until the version is installed, **Open Versions**) and how
   many packs it takes;
 - **Resource packs**: what the integrated images were drawn with, the list of packs, what must be
   fixed before saving, the **Packs kept** and the two import buttons;
-- **Mods**: a note: mods come with a later update of Cubefolio;
+- **Mods**: the Fabric mods the game loads, their checks and the **Mods kept** (below, "Render with
+  Fabric mods");
 - **Rendering**: the render and sizes of the collection, the same with or without packs, and the
   **Game instance** of this list of packs with its size on disk ("Not prepared yet" before the first
   generation);
-- **Conflicts**: which pack each integrated image takes its files from (below).
+- **Conflicts**: which pack each integrated image takes its files from (below);
+- **Classes of the elements**: what each element of the last generation is drawn from;
+- **Diagnostics**: the text to copy for a bug report, and the game's logs.
 
 **Import a pack.** **Import a ZIP** takes a `.zip` file; **Import a folder** takes an unzipped pack
 (the folder that holds `pack.mcmeta`). A pack is read as untrusted input: every file is checked before
@@ -374,6 +381,117 @@ Limits:
   is still imported, and renders with versions before 1.19, which never read filters.
 - An earlier version of Cubefolio refuses a collection that has packs (it cannot read them), and a
   history that holds a change of packs.
+
+### Render with Fabric mods
+
+A collection of a version whose capture agent runs Fabric Loader (Minecraft 1.15 and later) can be
+rendered with **Fabric mods**: the game loads them next to the capture agent, and the images show the
+blocks, items and entities they add, drawn by the game itself. A collection without mods is rendered
+as before. The **Mods** part of the **Environment** screen gives the loader (the Fabric Loader of the
+capture agent, 0.20.1 today), the Java the version runs on and the agent family. A version whose
+capture agent runs on Ornithe (Minecraft 1.0 to 1.14.4) takes no mod, and the part says so.
+
+**Import mods.** **Import mods (.jar)** opens the system picker for one or several `.jar` files, at
+most 64 at once; you can also drop `.jar` files on the **Mods** part. A jar is read as untrusted
+input: its files are checked before it is kept, and nothing in it runs before you accept it (below).
+Cubefolio keeps its own copy, named by its SHA-256 fingerprint, in its data folder, with the jars the
+mod holds inside it: the same jar is kept once, whatever its file name. **Cubefolio never downloads a
+mod or a dependency**: you import each jar yourself. A refused jar does not stop the others: the
+result lists each mod kept and each jar refused with the reason, for example not a `.jar` archive,
+damaged, encrypted, an entry whose name could leave its folder, too large (at most 1 GiB, 100,000
+entries, 256 MiB a file and 4 GiB in all with the jars inside it), no `fabric.mod.json` at its root
+(a Quilt mod's `quilt.mod.json` is not read either, as Fabric Loader does not read it), a
+`fabric.mod.json` Fabric Loader would not read, or a jar inside it missing. A NeoForge or Forge mod
+is recognised and named, then refused: Cubefolio loads Fabric mods only for now, and NeoForge and
+Forge mods come in a later update.
+
+**The list.** The game loads the mods as a set, and Fabric Loader decides their order: the screen
+shows them by mod id. Each mod gives its name, version, mod id, file, the jars inside it, the Java its
+classes need, the namespaces of its files and how many elements of the last generation are its own,
+a badge (**Accepted**, **Never launched**, **No longer kept**) and **Details** (description, side,
+dependencies, what it provides, entry points, size, SHA-256…). **Mods kept** lists every mod imported;
+**Add to the list** adds one. Removing a mod from the list never deletes it. A collection takes at
+most 256 mods.
+
+**Checks before a launch.** Cubefolio checks the list with Fabric Loader's own rules, without
+launching anything, against the version, the Fabric Loader of its capture agent and its Java. Each
+check gives the problem, what was **Expected** and **Found**, its **Effect on the images** and the
+**Solution**, at one of three levels:
+
+- **Error**, the generation or update is refused before the game starts: the version takes no mod;
+  a mod is no longer kept, or was never accepted; a mod replaces the game's renderer; one mod id is
+  given twice; a dependency is missing, or at a version it refuses; a mod is not made for this
+  Minecraft, this Fabric Loader or this Java; its classes need a later Java; a mod breaks another of
+  the list;
+- **Warning**, the images may lack or differ: a server mod (the client does not load it), a declared
+  conflict (Fabric Loader loads both), a recommended mod missing, and mods holding textures or models
+  with no resource loader in the list (below);
+- **Note**, nothing to do: a condition on the Minecraft version Cubefolio cannot check for this
+  version id (the game checks it at launch), a suggested mod missing, or a `breaks` on a mod whose
+  version Cubefolio cannot know yet.
+
+The checks cannot see everything: a mixin that does not apply, for example, is seen only when the
+game starts (below, "Diagnostics").
+
+**Fabric API and the mods' textures.** The game reads a mod's models and textures only through a
+resource loader, the one in Fabric API. Without it in the list, the mods' elements are drawn without
+their files (the warning above says so). With it, the mods' files sit between your resource packs
+and the game: a resource pack still wins over a mod.
+
+**Accept and save.** Changes to the mods are a draft too: **Undo the changes to the mods** drops
+them. **Save the mods…** opens a confirmation that lists the mods added and removed and the errors
+the checks find. The first launch of a mod on this computer needs your acceptance: the confirmation
+then shows the warning "Before the first launch of…": a mod runs its own code with the rights of your
+Windows account, it can read and change your files like any program you start, and the separate game
+folder keeps your own Minecraft apart but is not a sandbox. Add only mods from sources you trust.
+**Accept and save** accepts the mods and writes the list; a mod accepted once is not asked again.
+Nothing is rendered or launched then. At the next generation or update, the game starts with these
+mods and renders every element again; the differences wait for your approval in **Updates**. A list
+cannot be saved while the version takes no mod, a mod is no longer kept, or it holds more than 256
+mods; a list with other errors is saved, and the next render is refused until they are solved. When
+a saved mod still waits for your acceptance, **Review and accept…** opens the same confirmation. The
+collection's page then shows a **Fabric mods** line, and the confirmations of **Generate** and of an
+update name the mods and say that they run their own code.
+
+**Classes of the elements.** After a generation, each element has a class, filtered by namespace and
+class: **In the files** (its models and textures are in its own mod's files or the game's),
+**Registered at load** (the game lists it, but no file describes it: the game draws its fallback),
+**Generated at run time** (drawn by code: entity portraits, tints, special renderers), **Depends on
+the environment** (its image uses a file that a pack or another mod provides) and **Not renderable**
+(its render failed, with the failure code). The list shows twenty elements at a time (**Show
+more**), and the namespace filter offers only the namespaces that have elements.
+
+**Diagnostics.** **Copy diagnostics** copies a plain text for a bug report or a forum: the versions,
+the loader, Java, the packs, the mods with their checks and the end of the game's log. Your user name
+and your folders are left out (`~` and `<data>` stand for them). **Open logs** opens the game's logs
+folder of this environment (the button waits for its first launch). When Fabric Loader refuses to
+start the game, the render stops within seconds with the loader's own sentence, read from that log,
+naming the mod; nothing is changed in the collection. Running it again changes nothing until the mod
+is fixed: remove or replace the mod it names, or import what it needs.
+
+The mods live in the application's data folder, not in the library (section 3). The command line has
+`mas mods list` and `mas mods import <jar>…`, and `mas environment set --mod …` (or `--no-mods`;
+`--yes` shows the warning and accepts), `mas environment checks`, `elements` and `diagnostics`
+([`packages/cli/README.md`](../packages/cli/README.md)).
+
+Limits:
+
+- **Fabric only, from Minecraft 1.15.** NeoForge and Forge mods come in a later update; the versions
+  whose capture agent runs on Ornithe take no mod.
+- **Mods that replace the renderer are refused** (Sodium, Iris, Canvas, VulkanMod, Nvidium,
+  OptiFabric, and ports such as Embeddium, Rubidium, Magnesium and Oculus): with them the images
+  would no longer be drawn by the game's own engine.
+- **Cubefolio checks what a mod declares, not what it does.** A mod can still fail at launch or
+  change other images; the checks, the diagnostics and the logs say what they can.
+- **Elements the game does not list are not rendered**: an element appears only when the mod adds it
+  to the game's registries, as the game's own elements are.
+- **Which mod wins a shared file** follows the order Cubefolio assumes for Fabric API (the greatest
+  mod id on top), not read from Fabric API itself: when it differs, the conflict view and the classes
+  may name the wrong mod, while the images stay the game's.
+- **Each environment takes about 38 MB on disk**, most of it Fabric's own copy of the game, like an
+  environment of packs.
+- An earlier version of Cubefolio refuses to change or render a collection that has mods: its file
+  format is newer.
 
 ## 6. Update a collection
 
@@ -547,7 +665,8 @@ away. Keep a copy on another disk.
 3. If collections render with resource packs, keep the packs too: they are not in the library but in
    `%LOCALAPPDATA%\Cubefolio\environments\packs` (section 3), and cannot be downloaded again. Copy
    that folder, or keep the original ZIP files and folders: imported again on another computer, the
-   same ZIP gives the same pack.
+   same ZIP gives the same pack. The same goes for mods: keep
+   `%LOCALAPPDATA%\Cubefolio\environments\mods`, or the original `.jar` files.
 4. To check the copy: **Settings → Library → Change the folder**, choose the copy, then **Reports →
    Verify the library**. Then go back to the usual folder the same way. Changing the folder does not
    copy, move or delete anything. The verification only writes its report and one line of history in
@@ -631,7 +750,7 @@ Go through **Windows Settings → Apps**. Uninstalling removes the application a
 
 It asks a single question, with **No** as the default: also delete the settings
 (`%APPDATA%\Cubefolio`) and the downloaded data (`%LOCALAPPDATA%\Cubefolio`: cache, game versions,
-thumbnails, and the resource packs you imported)?
+thumbnails, and the resource packs and mods you imported)?
 
 - The default library, in `Documents`, is **never** touched.
 - On **Yes**, these two folders are deleted entirely. If you placed anything else in them, move it
@@ -663,6 +782,9 @@ in the collection", for example). An error never leaves a collection half change
 | **A resource pack of the list cannot be used with this version of Minecraft** | The game would not load it at all. Nothing was rendered. | Remove the pack from the list. |
 | **A resource pack of the collection cannot be read** or **A kept resource pack is damaged** | Cubefolio's copy of a pack was damaged or changed after its import, or (from Minecraft 1.19) its filter cannot be read. The details name the pack. | Import the same pack again; for a filter, remove the pack from the list. |
 | **This is not a resource pack: there is no pack.mcmeta file at its root** or **The pack.mcmeta file is inside a folder of the pack** | The ZIP or folder holds no pack, or the pack sits one folder deeper. Nothing was kept. | Import the folder that holds `pack.mcmeta`, or a ZIP of its contents. |
+| **The capture agent of this version of Minecraft does not run Fabric Loader, so it cannot load mods**, **A mod of the list, or a jar it holds, is no longer kept by Cubefolio**, **A mod of the list was never approved to run on this computer** or **The mods of the environment cannot be launched together** | The checks of the list failed before the game started; the details name the mod and every problem. Nothing was rendered. | Use a version from Minecraft 1.15 on; import the same jar again or remove it; confirm the environment again (**Review and accept…**) to see the warning and approve the mod; or follow the **Solution** of each error under **Checks before a launch**. |
+| **Fabric Loader refused to start the game with the mods of the collection** | The game started, and Fabric Loader refused the mods (a dependency, a mixin, a crash on startup); the message gives its reason, the details the game's log. Nothing was changed in the collection. | Fix the mod it names (running it again changes nothing before); **Copy diagnostics** and **Open logs** on the **Environment** screen give the whole log for a bug report. |
+| **This is a NeoForge or Forge mod**, **This jar is not a mod** (at import) | The result names each refused jar and its reason: not a mod, a NeoForge or Forge mod (not supported yet), damaged, unsafe or too large. Nothing was kept for that jar. | Import the Fabric version of the mod, from its own page; Cubefolio never downloads it. |
 | **The disk is full** or **There is not enough free space on the disk** | No room left for images or downloads. | Free some space, for example **Settings → Cache → Clean the selection**: your collections are not touched. |
 | **Some images are missing from the disk** (Explorer) | Files were moved or deleted outside the application. | **Verify the library**, then follow the suggested actions (section 9). |
 | **This folder cannot hold the library** | Root of a drive, network path, Minecraft folder or application folder. | Choose a folder of your own on a local drive. |

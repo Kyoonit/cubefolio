@@ -29,22 +29,29 @@ export interface ResourceLayer {
 
 /** A stack of layers read as one source; every answer names the layer it came from. */
 export interface LayeredResources extends LayerSource {
-  /** Layer ids, highest priority first. */
+  /** Source ids of the layers, highest priority first, each once (at its highest layer). */
   readonly layers: readonly string[]
-  /** The layers that hold `path` and are not hidden from above, highest first; empty when none. */
+  /** The sources whose layers hold `path` and are not hidden from above, highest first, each once; empty when none. */
   providers(path: string): readonly string[]
-  /** The layer whose file wins for `path`, or null. */
+  /** The source of the layer whose file wins for `path`, or null. */
   winner(path: string): string | null
 }
 
 /**
  * Reads `layers` (highest priority first, the game's jar last) as one source. Throws on an empty
- * list or an id given twice. `read` and `sha256` of an absent path throw ArchiveError `not-found`.
+ * list or a layer (or its source) given twice. Several layers may name one source id: the containers
+ * of one mod are each a layer at their own place in the game's order, all named by the jar the user
+ * imported (D-224, U6B P2-3); an answer names that source once, at its highest layer. `read` and
+ * `sha256` of an absent path throw ArchiveError `not-found`.
  */
 export function layerResources(layers: readonly ResourceLayer[]): LayeredResources {
   if (layers.length === 0) throw new Error('a layered source needs at least one layer')
-  const ids = layers.map((layer) => layer.id)
-  if (new Set(ids).size !== ids.length) throw new Error(`a layer is given twice: ${ids.join(', ')}`)
+  const ids = [...new Set(layers.map((layer) => layer.id))]
+  const sources = new Set(layers.map((layer) => layer.source))
+  if (new Set(layers).size !== layers.length || sources.size !== layers.length) {
+    throw new Error(`a layer is given twice: ${layers.map((layer) => layer.id).join(', ')}`)
+  }
+  const once = (found: readonly ResourceLayer[]): string[] => [...new Set(found.map((layer) => layer.id))]
 
   /** Layers that hold `path` and are not hidden from above, down to the layer at index `lowest`. */
   function holders(path: string, lowest: number): ResourceLayer[] {
@@ -86,7 +93,7 @@ export function layerResources(layers: readonly ResourceLayer[]): LayeredResourc
   return {
     layers: ids,
     has: (path) => visibleProviders(path).length > 0,
-    providers: (path) => visibleProviders(path).map((layer) => layer.id),
+    providers: (path) => once(visibleProviders(path)),
     winner: (path) => visibleProviders(path)[0]?.id ?? null,
     read: async (path) => winnerOf(path).source.read(path),
     sha256: async (path) => winnerOf(path).source.sha256(path),

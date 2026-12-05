@@ -109,6 +109,15 @@ function view(patch: Partial<EnvironmentView> = {}): EnvironmentView {
     },
     instance: null,
     conflicts: null,
+    modSupport: {
+      supported: true,
+      family: 'fabric-1.20.5-1.21.1',
+      loader: { kind: 'fabric', version: '0.20.1' },
+      java: 21,
+    },
+    mods: [],
+    availableMods: [],
+    modChecks: { launchable: true, checks: [] },
     ...patch,
   }
 }
@@ -379,6 +388,40 @@ describe('the history line `environment`', () => {
     const none = historyText(entry({ packs: 0, added: 0, removed: 2, moved: 0 }))
     expect(none.kind === 'lines' && none.head.key).toBe('historySummary.head.environmentNone')
     expect(historyText(entry({ packs: 1 }))).toEqual({ kind: 'engine', message: 'Resource packs changed' })
+  })
+
+  it('adds the mods (wave U6B) only when the line carries them: how many now, added, removed', () => {
+    const text = historyText(entry({ packs: 2, added: 0, removed: 0, moved: 0, mods: 3, modsAdded: 1, modsRemoved: 0 }))
+    expect(text.kind === 'lines' && text.parts).toEqual([
+      { key: 'historySummary.part.mods', values: { count: 3 } },
+      { key: 'historySummary.part.modsAdded', values: { count: 1 } },
+    ])
+    const none = historyText(entry({ packs: 0, added: 0, removed: 0, moved: 0, mods: 0, modsAdded: 0, modsRemoved: 2 }))
+    expect(none.kind === 'lines' && none.parts).toEqual([
+      { key: 'historySummary.part.modsNone', values: {} },
+      { key: 'historySummary.part.modsRemoved', values: { count: 2 } },
+    ])
+    // A line of mods with a value missing is the engine's sentence.
+    expect(historyText(entry({ packs: 1, added: 0, removed: 0, moved: 0, mods: 1 })).kind).toBe('engine')
+  })
+
+  it('has a sentence for each key the mods use', () => {
+    const parts = (
+      JSON.parse(
+        readFileSync(new URL('../../src/renderer/i18n/locales/en/collections.json', import.meta.url), 'utf8'),
+      ) as { historySummary: { part: Record<string, string> } }
+    ).historySummary.part
+    for (const key of [
+      'mods_one',
+      'mods_other',
+      'modsNone',
+      'modsAdded_one',
+      'modsAdded_other',
+      'modsRemoved_one',
+      'modsRemoved_other',
+    ]) {
+      expect(typeof parts[key], key).toBe('string')
+    }
   })
 })
 

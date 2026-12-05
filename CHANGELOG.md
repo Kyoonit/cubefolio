@@ -61,6 +61,22 @@ project's archived private repository.
   Rendering Studio marks those renders "Resource packs over the game".
   `mas packs` and `mas environment` do the same from the command line, and the SDK (1.2.0) reads the
   source of each image.
+- **Render with Fabric mods.** From Minecraft 1.15, the **Environment** page takes Fabric mods too:
+  import one or several `.jar` files (or drop them on the page); each is checked as untrusted input
+  before Cubefolio keeps its own copy, and nothing is ever downloaded for you. Before any launch,
+  the list is checked with Fabric Loader's own rules (dependencies, Minecraft, loader and Java
+  versions, the Java the classes need, mods that replace the game's renderer), each problem with
+  its effect on the images and a solution. A mod runs only after you accept it, behind a warning
+  that it runs its own code with your rights and that the separate game folder is not a sandbox.
+  The page also gives the class of each element (in the files, registered, generated, depending on
+  the environment, not renderable), a **Copy diagnostics** text and the game's logs. NeoForge and
+  Forge mods are recognised and refused for now. A collection with mods is written in format 1.2,
+  which earlier versions of Cubefolio refuse to change; one without mods keeps its files as they
+  were. The SDK (1.3.0) knows the source kind `mod`.
+  `mas mods list|import` and `mas environment set --mod`, `checks`, `elements` and `diagnostics` do
+  the same from the command line. A launch Fabric Loader refuses ends within seconds with the
+  loader's own sentence; every Fabric launch now sets `fabric.noGui`, which changes nothing for a
+  launch that works.
 
 ### Changed
 

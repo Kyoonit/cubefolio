@@ -15,4 +15,10 @@ export interface MasBridge {
   invoke<C extends IpcCommandName>(command: C, payload: IpcPayload<C>): Promise<IpcResponseEnvelope>
   /** Listens to one event; the payload is validated by the main process. Returns the unsubscribe. */
   on(event: IpcEventName, listener: (payload: unknown) => void): () => void
+  /**
+   * Wave U6B: the path on disk of a file dropped on the window (a `File` of a drop event), from
+   * Electron's `webUtils.getPathForFile`; '' when it has none (a file that is not on disk). The window
+   * sends that path to the engine like a path chosen in a dialog: it is checked there as untrusted.
+   */
+  pathForFile(file: unknown): string
 }

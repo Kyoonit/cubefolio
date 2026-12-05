@@ -7,6 +7,7 @@ import {
   HistoryEntrySchema,
   HistorySchema,
   isNewerMinor,
+  type ModRef,
   type ResourcePackRef,
 } from '@mas/contracts'
 
@@ -102,25 +103,59 @@ export interface EnvironmentHistoryInput {
   readonly before: readonly ResourcePackRef[]
   /** The new packs, top first. */
   readonly after: readonly ResourcePackRef[]
+  /**
+   * Wave U6B: the mods before and after (sets), given only when the collection has or had mods; both
+   * absent, the line is the U6A one, byte for byte.
+   */
+  readonly modsBefore?: readonly ModRef[] | undefined
+  readonly modsAfter?: readonly ModRef[] | undefined
+}
+
+/** The mod params of an `environment` line (wave U6B, D-219): mods now, added and removed (sets, by SHA-256). */
+export interface EnvironmentModHistoryParams {
+  readonly mods: number
+  readonly modsAdded: number
+  readonly modsRemoved: number
+}
+
+export function environmentModHistoryParams(
+  before: readonly Pick<ModRef, 'sha256'>[],
+  after: readonly Pick<ModRef, 'sha256'>[],
+): EnvironmentModHistoryParams {
+  const had = new Set(before.map((mod) => mod.sha256))
+  const has = new Set(after.map((mod) => mod.sha256))
+  return {
+    mods: has.size,
+    modsAdded: [...has].filter((sha) => !had.has(sha)).length,
+    modsRemoved: [...had].filter((sha) => !has.has(sha)).length,
+  }
 }
 
 /**
  * The history line of a change of the resource packs (D-216): operation and summary code
  * `environment`, params `packs`, `added`, `removed`, `moved`, no report (no image changes; the next
- * generation or update renders every element again).
+ * generation or update renders every element again). Wave U6B: with mods before or after, the params
+ * add `mods`, `modsAdded`, `modsRemoved` and the summary names the mods (sorted by name).
  */
 export function environmentHistoryEntry(input: EnvironmentHistoryInput): HistoryEntry {
   const params = environmentHistoryParams(input.before, input.after)
   const packs =
     input.after.length === 0 ? 'none, the game alone' : `${input.after.map((pack) => pack.name).join(', ')} (top first)`
+  const withMods = input.modsBefore !== undefined || input.modsAfter !== undefined
+  const modParams = withMods ? environmentModHistoryParams(input.modsBefore ?? [], input.modsAfter ?? []) : null
+  const modNames = [...(input.modsAfter ?? [])].map((mod) => mod.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const mods =
+    modParams === null
+      ? ''
+      : `; mods: ${modNames.length === 0 ? 'none' : modNames.join(', ')}; ${modParams.modsAdded} added, ${modParams.modsRemoved} removed`
   return HistoryEntrySchema.parse({
     at: input.at.toISOString().replace(/\.\d{3}Z$/, 'Z'),
     operation: 'environment',
     revision: input.revision,
     minecraftVersion: input.minecraftVersion,
     report: null,
-    summary: `resource packs: ${packs}; ${params.added} added, ${params.removed} removed, ${params.moved} moved`,
+    summary: `resource packs: ${packs}; ${params.added} added, ${params.removed} removed, ${params.moved} moved${mods}`,
     summaryCode: 'environment',
-    summaryParams: { ...params },
+    summaryParams: { ...params, ...(modParams ?? {}) },
   } satisfies HistoryEntry)
 }

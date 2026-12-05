@@ -45,13 +45,13 @@ import {
 import { statusView } from './collectionStatus.ts'
 import { DuplicateForm, RenameForm } from './CollectionForms.tsx'
 import { detailProps, errorProps } from './errorProps.ts'
-import { formatDate, formatList, formatNumber } from './format.ts'
+import { formatDate, formatNumber } from './format.ts'
 import { latestGeneration, stagedSummary } from './generationLogic.ts'
 import { historySentence, historyText } from './historyText.ts'
 import { KeptOutputsSection } from './KeptOutputsSection.tsx'
 import { OperationPanel } from './OperationPanel.tsx'
 import { Banner, ReasonList, Section, StatTile, Tiles } from './PageParts.tsx'
-import { profileProperties } from './profileText.ts'
+import { launchEnvironmentLines, modsText, packsText, profileProperties } from './profileText.ts'
 import { reasonText } from './reasonText.ts'
 import { StagedPanel } from './StagedPanel.tsx'
 import './screens.css'
@@ -430,20 +430,9 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                     },
                   ]),
               ...profileProperties(t, language, manifest.profile),
-              {
-                id: 'packs',
-                label: t('detail.profile.packs'),
-                value:
-                  manifest.profile.resourcePacks.length === 0
-                    ? t('detail.profile.packsNone')
-                    : t('detail.profile.packsList', {
-                        count: manifest.profile.resourcePacks.length,
-                        names: formatList(
-                          language,
-                          manifest.profile.resourcePacks.map((pack) => pack.name),
-                        ),
-                      }),
-              },
+              { id: 'packs', label: t('detail.profile.packs'), value: packsText(t, language, manifest.profile) },
+              // Wave U6B (review R): the mods, named as the packs are.
+              { id: 'mods', label: t('detail.profile.mods'), value: modsText(t, language, manifest.profile) },
               { id: 'folder', label: t('detail.profile.folder'), value: data.show.dir, mono: true },
             ]}
           />
@@ -472,6 +461,7 @@ export function CollectionScreen({ id }: { readonly id: string }) {
         description={t('studio:launch.confirm.description', { version: manifest.minecraftVersion })}
         affects={[
           t('studio:launch.confirm.prepare', { version: manifest.minecraftVersion }),
+          ...launchEnvironmentLines(t, language, manifest.profile),
           t('studio:launch.confirm.renderAll'),
           t('studio:launch.confirm.staged'),
         ]}

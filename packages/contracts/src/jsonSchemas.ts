@@ -25,11 +25,14 @@ import { DoctorReportSchema } from './doctor.ts'
 import { ResourcePackRecordSchema } from './environment.ts'
 import {
   AssetSourcesViewSchema,
+  EnvironmentDiagnosticsSchema,
+  EnvironmentElementsSchema,
   EnvironmentOverridesSchema,
   EnvironmentViewSchema,
   PackImportSchema,
   PacksListSchema,
 } from './environmentViews.ts'
+import { ModImportSchema, ModRecordSchema, ModsListSchema } from './mods.ts'
 import {
   ExportPlanSchema,
   ExportProfileShowSchema,
@@ -107,6 +110,8 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   contactSheet: ContactSheetSchema,
   doctorReport: DoctorReportSchema,
   environmentAsset: AssetSourcesViewSchema,
+  environmentDiagnostics: EnvironmentDiagnosticsSchema,
+  environmentElements: EnvironmentElementsSchema,
   environmentOverrides: EnvironmentOverridesSchema,
   environmentShow: EnvironmentViewSchema,
   find: FindSchema,
@@ -121,6 +126,9 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   libraryVerify: LibraryVerifySchema,
   mappingsChange: MappingsChangeSchema,
   mappingsList: MappingsListSchema,
+  mod: ModRecordSchema,
+  modImport: ModImportSchema,
+  modsList: ModsListSchema,
   packImport: PackImportSchema,
   packsList: PacksListSchema,
   referenceBless: ReferenceBlessSchema,

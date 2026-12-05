@@ -25,6 +25,24 @@ option names, and the game loads them as its pack screen would. The agent does n
 what changes is only the files the game reads. What only OptiFine draws (connected textures, CIT,
 emissive textures) is not drawn.
 
+A collection with Fabric mods (wave U6B, D-219 to D-227), on a version whose agent runs Fabric
+Loader (1.15 and later), is drawn the same way too: the engine copies the mods into the
+environment's instance, next to the agent, and Fabric Loader loads them. The agent enumerates the
+game's whole registries, so a mod's blocks, items and entities are listed, rendered and named in
+their own namespace (`<category>/<namespace>/<name>.png`, ASSET_FORMAT A.2) like the game's. A mod
+that replaces the game's renderer or its shaders (`RENDERER_REPLACING_MOD_IDS`: Sodium, Iris and
+their ports…) is refused before any launch: with it the images would no longer be the game's own
+(I-1). The game reads a mod's models and textures only through a resource loader (Fabric API's
+`fabric-resource-loader-v0` or `-v1`): without one, a mod's elements are drawn without their files,
+as the game itself draws them (the missing-texture checkerboard fails `missing_texture`), and a
+warning says so before the launch. The categories, quality checks and render filters make no
+assumption about the namespace. Every Fabric launch carries `-Dfabric.noGui=true`, which Fabric
+Loader reads only to skip its error window on a refused launch: a launch that works is unchanged
+(D-227). The real trial (1.21.4, test mods built for the wave) rendered the test mod's ruby and ruby
+block from its files, 2,386 new images with 2,599 checks passed, and the vanilla images identical to
+a collection of the game alone but one entity portrait (`experience_bottle`), changed by the mods'
+atlas as the game itself draws it.
+
 ## 2. The three render types
 
 | Type | What it is | Fidelity reference |
@@ -527,6 +545,20 @@ each file the highest pack that holds it wins (with its overlays and filters as 
 them), the fingerprint hashes the winning file, and the render settings' fingerprint covers the packs
 in their order. An element whose files no pack holds keeps the fingerprint of the game alone; a
 change of packs or of their order renders every element again, then compares it by pixels.
+
+With Fabric mods (D-224) the mods are layers too, between the packs and the jar, but only when a mod
+of the environment loads mod resources (`MOD_RESOURCE_LOADER_IDS`), since only then does the game
+read them: one layer per jar holding `assets/`, the top-level jar and each nested jar the client
+loads, the greatest mod id highest (the order Cubefolio assumes for Fabric API, whose own code was not
+read), each named after the mod the user imported. Each dependency is hashed from its
+winning file as with packs, and the render settings' fingerprint covers the mods by SHA-256, as a
+set: any change of the set renders every element again, then compares it by pixels. Each element
+is also given a class (D-226): **in the files** (its own files, in its mod or the game),
+**registered** (listed by the game, no file describes it: the game's fallback), **generated** (drawn
+by code), **environment** (a file another source provides wins) or **not renderable** (its render
+failed); the first that applies in this order wins: not renderable, environment, registered,
+generated, in the files. "A file is missing" is read from the resource graph's code-driven reason;
+the armour trim textures the game generates from a paletted atlas never count as missing.
 
 **Wave 06 calibration** (2026-11-28, same machine as wave 01, default profile settings: 512 px,
 supersampling 4, glint `off`, icons, block views and portraits): two successive full generations of

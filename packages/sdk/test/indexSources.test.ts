@@ -93,7 +93,7 @@ async function libraryFolder(text: string): Promise<string> {
 describe('index.json 1.1: sources', () => {
   it('reads the sources, top first, and the source of each element', async () => {
     const lib = await openLibrary(await libraryFolder(indexText(true)))
-    expect(SDK_VERSION).toBe('1.2.0')
+    expect(SDK_VERSION).toBe('1.3.0')
     expect(lib.formatVersion).toBe('1.1')
     expect(lib.sources).toEqual([PACK, GAME])
     expect(lib.index.sources).toBe(lib.sources)
@@ -124,12 +124,18 @@ describe('index.json 1.1: sources', () => {
   })
 
   it('reads a newer minor with a kind it does not know, and still ignores unknown fields', () => {
+    // `mod` is a known kind since SDK 1.3.0 (wave U6B, test/modSources.test.ts): an invented kind here.
     const value = json(indexText(true))
-    const mod = { id: 'mod-example', kind: 'mod', name: 'Example mod', sha256: HASH, loader: 'fabric' }
-    const sources = [mod, ...(value['sources'] as unknown[])]
+    const later = { id: 'shader-example', kind: 'shader-pack', name: 'Example shaders', sha256: HASH, loader: 'x' }
+    const sources = [later, ...(value['sources'] as unknown[])]
     const read = readAssetIndex({ ...value, formatVersion: '1.4', sources, later: true }, 'index.json')
-    expect(read.sources?.map((source) => source.kind)).toEqual(['mod', 'resource-pack', 'game'])
-    expect(read.sources?.[0]).toEqual({ id: 'mod-example', kind: 'mod', name: 'Example mod', sha256: HASH })
+    expect(read.sources?.map((source) => source.kind)).toEqual(['shader-pack', 'resource-pack', 'game'])
+    expect(read.sources?.[0]).toEqual({
+      id: 'shader-example',
+      kind: 'shader-pack',
+      name: 'Example shaders',
+      sha256: HASH,
+    })
     expect('later' in read).toBe(false)
   })
 

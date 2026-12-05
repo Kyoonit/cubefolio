@@ -22,6 +22,7 @@ import { FIND_USAGE, findCommand } from './commands/find.ts'
 import { JAVA_USAGE, javaCommand } from './commands/java.ts'
 import { LIBRARY_USAGE, libraryCommand } from './commands/library.ts'
 import { MAPPINGS_USAGE, mappingsCommand } from './commands/mappings.ts'
+import { MODS_USAGE, modsCommand } from './commands/mods.ts'
 import { PACKS_USAGE, packsCommand } from './commands/packs.ts'
 import { REFERENCE_USAGE, referenceCommand } from './commands/reference.ts'
 import { RENDER_USAGE, renderCommand } from './commands/render.ts'
@@ -106,19 +107,34 @@ Commands:
       The resource packs kept in the data folder, newest import first, each by its SHA-256
   packs import <path> [--folder] [--json]
       Check a resource pack (a ZIP file, or a folder) as untrusted input and keep it by its SHA-256
+  mods list [--json]
+      The Fabric mods kept in the data folder, newest import first, each by its SHA-256
+  mods import <jar>... [--json]
+      Check Fabric mod jars as untrusted input and keep each by its SHA-256 (each kept or refused)
   environment show --collection <id> [--library <folder>] [--json]
-      The resource packs of a collection, top first, their compatibility with its version, the packs
-      kept, its instance and the sources of its integrated images
-  environment set --collection <id> --packs <sha256>[:accept],...|none [--yes] [--library <folder>] [--json]
-      Set the resource packs of a collection, top first (says what would change; changes only with
-      --yes); the next generation or update renders every element again
+      The resource packs and Fabric mods of a collection, their compatibility with its version, the
+      checks of the mods, the packs and mods kept, its instance and the sources of its integrated images
+  environment set --collection <id> [--packs <sha256>[:accept],...|none] [--mod <sha256|file>... | --no-mods]
+                  [--yes] [--library <folder>] [--json]
+      Set the resource packs (top first) and the mods of a collection (says what would change, with the
+      warning before a mod's first launch; changes and approves only with --yes); the next generation or
+      update renders every element again
+  environment checks --collection <id> [--mod <sha256|file>... | --no-mods] [--library <folder>] [--json]
+      The checks of the mods before any launch, as Fabric Loader would check them, with what to do
   environment overrides --collection <id> [--source <id>] [--offset 0] [--limit 50] [--library <folder>] [--json]
   environment asset --collection <id> --key <key> [--library <folder>] [--json]
-      The elements a pack touches; the sources, winner and vanilla image of one element
+      The elements a pack or a mod touches; the sources, winner and vanilla image of one element
+  environment elements --collection <id> [--namespace <ns>] [--origin <class>] [--offset 0] [--limit 50]
+                       [--library <folder>] [--json]
+      The elements of the last generation with what each comes from (in files, registered, generated,
+      environment, not renderable)
+  environment diagnostics --collection <id> [--library <folder>] [--json]
+      A plain-text report of the environment for a bug report: versions, loader, Java, mods, checks,
+      the instance and the end of the game's log
   update preview --collection <id> [--collection <id>...] [--version <version>] [--full]
                  [--accept-license-ownership] [--library <folder>] [--json]
       Plan the update, render only what changed into NEW/ and UPDATED/, write the report; LIBRARY/
-      untouched. A collection with resource packs renders in the instance of its environment
+      untouched. A collection with resource packs or mods renders in the instance of its environment
   update show --collection <id> [--version <version>] [--library <folder>] [--json]
       The plan waiting: counts by class, lists, alerts, stale preview
   update accept|reject --collection <id> (<keys or patterns> | --all-new | --all-updated) [--version <version>]
@@ -222,6 +238,7 @@ const COMMANDS: Readonly<Record<string, { usage: string; run(ctx: CommandContext
     mappings: { usage: MAPPINGS_USAGE, run: mappingsCommand },
     export: { usage: EXPORT_USAGE, run: exportCommand },
     packs: { usage: PACKS_USAGE, run: packsCommand },
+    mods: { usage: MODS_USAGE, run: modsCommand },
     environment: { usage: ENVIRONMENT_USAGE, run: environmentCommand },
   }
 

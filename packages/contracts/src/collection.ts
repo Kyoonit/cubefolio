@@ -14,6 +14,7 @@ import { ASSET_CATEGORIES, type AssetCategory } from './assetIndex.ts'
 import { ReportPathSchema } from './collectionLayout.ts'
 import { ResourcePackListSchema } from './environment.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
+import { ModListSchema } from './mods.ts'
 import { ENTITY_SCALE_MODES, MAX_PADDING_PERCENT } from './renderSettings.ts'
 import { SizeListSchema } from './sizes.ts'
 
@@ -106,6 +107,12 @@ export const CollectionProfileSchema = z
      * (D-92). Absent: one size, `render.size`, as in 1.0.
      */
     sizes: SizeListSchema.optional(),
+    /**
+     * mas.collection 1.2 (wave U6B, D-219): the Fabric mods the game loads to render the collection, a
+     * set written in SHA-256 order (Fabric Loader resolves the load order). Absent: no mod, as before;
+     * an empty list is never written.
+     */
+    mods: ModListSchema.optional(),
   })
   .superRefine((profile, ctx) => {
     const { inventory, blockstate, entity } = profile.include
@@ -128,17 +135,34 @@ export function collectionSizes(profile: Pick<CollectionProfile, 'render' | 'siz
 }
 
 /**
- * The `formatVersion` a collection.json is written with (D-153, D-210): `1.1` only when it uses a field
- * of 1.1 (`profile.sizes`, or resource packs), `1.0` otherwise, so that a collection of one size
- * rendered by the game alone stays readable and writable by the versions that write 1.0.
+ * The `formatVersion` a collection.json is written with (D-153, D-210, D-219): `1.2` when it has mods,
+ * `1.1` when it uses another field of 1.1 (`profile.sizes`, or resource packs), `1.0` otherwise, so that
+ * a collection of one size rendered by the game alone stays readable and writable by the versions that
+ * write 1.0, and one with packs alone by those that write 1.1. A version that writes 1.1 refuses to
+ * change a 1.2 collection (`newer-format`), so it can never drop its mods.
  */
-export function collectionFormatVersion(profile: Pick<CollectionProfile, 'sizes' | 'resourcePacks'>): '1.0' | '1.1' {
+export function collectionFormatVersion(
+  profile: Pick<CollectionProfile, 'sizes' | 'resourcePacks'> & { readonly mods?: readonly unknown[] | undefined },
+): '1.0' | '1.1' | '1.2' {
+  if ((profile.mods?.length ?? 0) > 0) return '1.2'
   return profile.sizes === undefined && profile.resourcePacks.length === 0 ? '1.0' : '1.1'
 }
 
-/** True when the collection renders with resource packs (its environment is not the game alone). */
+/** True when the collection renders with resource packs. */
 export function hasResourcePacks(profile: Pick<CollectionProfile, 'resourcePacks'>): boolean {
   return profile.resourcePacks.length > 0
+}
+
+/** True when the collection renders with Fabric mods (wave U6B). */
+export function hasMods(profile: { readonly mods?: readonly unknown[] | undefined }): boolean {
+  return (profile.mods?.length ?? 0) > 0
+}
+
+/** True when the collection's environment is not the game alone: resource packs, mods or both. */
+export function hasEnvironment(
+  profile: Pick<CollectionProfile, 'resourcePacks'> & { readonly mods?: readonly unknown[] | undefined },
+): boolean {
+  return hasResourcePacks(profile) || hasMods(profile)
 }
 
 /** The profile of A.5: what a new collection gets unless told otherwise. */

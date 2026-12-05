@@ -154,8 +154,88 @@
 }
 
 .mas-env-filter {
+  flex: 1 1 12rem;
   max-inline-size: 24rem;
   min-inline-size: 0;
+}
+
+.mas-env-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+/*
+ * Wave U6B: the Mods part takes dropped .jar files. A dashed border shows the drop target while files
+ * are dragged over it; transparent the rest of the time, so the layout never moves.
+ */
+.mas-env-drop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  border: 2px dashed transparent;
+  border-radius: var(--mas-radius-surface);
+}
+
+.mas-env-drop--dragging {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent-soft);
+}
+
+.mas-env-drop__hint {
+  margin: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  font-weight: var(--mas-weight-strong);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-checks,
+.mas-env-elements,
+.mas-env-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-env-check--error {
+  border-color: color-mix(in srgb, var(--mas-danger) 45%, var(--mas-line));
+}
+
+.mas-env-check--warning {
+  border-color: color-mix(in srgb, var(--mas-warning) 45%, var(--mas-line));
+}
+
+.mas-env-check__problem {
+  margin: 0;
+  font-weight: var(--mas-weight-medium);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+/* D-225: the warning before the first launch of a mod, inside the confirmation's description. */
+.mas-env-warning {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin-block-start: var(--mas-space-3);
+  padding: var(--mas-space-3);
+  border: 1px solid color-mix(in srgb, var(--mas-warning) 45%, var(--mas-line));
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-changed-soft);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-warning__title {
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-env-warning__title,
+.mas-env-warning__line {
+  display: block;
 }
 
 .mas-env-final {

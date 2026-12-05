@@ -141,7 +141,11 @@
       "packs": "Resource packs",
       "packsNone": "None: the game alone",
       "packsList_one": "{{count, number}} pack: {{names}}",
-      "packsList_other": "{{count, number}} packs, top first: {{names}}"
+      "packsList_other": "{{count, number}} packs, top first: {{names}}",
+      "mods": "Fabric mods",
+      "modsNone": "None",
+      "modsList_one": "{{count, number}} mod: {{names}}",
+      "modsList_other": "{{count, number}} mods: {{names}}"
     },
     "history": {
       "title": "History",
@@ -253,13 +257,26 @@
       "packsRemoved_one": "{{count, number}} pack removed",
       "packsRemoved_other": "{{count, number}} packs removed",
       "packsMoved_one": "{{count, number}} pack moved",
-      "packsMoved_other": "{{count, number}} packs moved"
+      "packsMoved_other": "{{count, number}} packs moved",
+      "mods_one": "{{count, number}} mod",
+      "mods_other": "{{count, number}} mods",
+      "modsNone": "no mod",
+      "modsAdded_one": "{{count, number}} mod added",
+      "modsAdded_other": "{{count, number}} mods added",
+      "modsRemoved_one": "{{count, number}} mod removed",
+      "modsRemoved_other": "{{count, number}} mods removed"
     },
     "source": {
       "flattening": "after the flattening of 1.13",
       "rename": "after a rename",
       "manual": "added by hand"
     }
+  },
+  "launchEnvironment": {
+    "packs_one": "The game loads {{count, number}} resource pack: {{names}}",
+    "packs_other": "The game loads {{count, number}} resource packs, top first: {{names}}",
+    "mods_one": "The game starts with {{count, number}} Fabric mod, which runs its own code on this computer: {{names}}",
+    "mods_other": "The game starts with {{count, number}} Fabric mods, which run their own code on this computer: {{names}}"
   },
   "unavailable": {
     "running": "An operation is running on this collection.",
@@ -306,7 +323,8 @@
     "install": "Version installation",
     "export": "Export",
     "scan": "Asset change check",
-    "pack-import": "Resource pack import"
+    "pack-import": "Resource pack import",
+    "mod-import": "Mod import"
   },
   "stage": {
     "queued": "Waiting to start",

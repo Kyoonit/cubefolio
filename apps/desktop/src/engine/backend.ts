@@ -8,23 +8,29 @@
 // the assets of versions are compared and the results kept, as `mas versions scan` does. Wave U6A
 // (D-215, D-216): a collection with resource packs has its environment resolved once the version is
 // prepared, before any launch, and its game runs in the environment's own instance with its packs;
-// without packs the preparation is exactly the one before.
+// without packs the preparation is exactly the one before. Wave U6B (D-222, D-223): the collection's
+// Fabric mods join its environment, checked against what the version's game gives them (ModGame: the
+// agent family's loader, the Java of the version, the agent's own mod id) before any launch, and copied
+// into the instance's mods/; a launch Fabric Loader refuses is told by the loader's own sentence.
 import { readFile, stat } from 'node:fs/promises'
 import {
   ASSET_CHANGES_FILE_NAME,
   CLI_OUTPUT_SCHEMA_VERSION,
   type AgentEntry,
   type InventoryEntry,
+  type ModRef,
   type ResourcePackRef,
   type VersionInstall,
   type VersionsScan,
   type VersionStatus,
 } from '@mas/contracts'
 import {
+  agentModIdOf,
   CatalogUnavailableError,
   cleanCache,
   createGameLauncher,
   createMinecraftServices,
+  createModStore,
   createPackStore,
   createRenderSession,
   dataFolders,
@@ -46,6 +52,7 @@ import {
   type CacheCleanResult,
   type CacheReport,
   type CatalogSnapshot,
+  type CrashEvidence,
   type DownloadProgress,
   type GameAccess,
   type InstallStatus,
@@ -53,6 +60,8 @@ import {
   type Logger,
   type ManagedRenderSession,
   type MinecraftServices,
+  type ModGame,
+  type ModStore,
   type PackStore,
   type RenderBody,
   type RenderOutcome,
@@ -96,12 +105,23 @@ export interface PrepareGameRequest {
    * them: the workflows refuse a game prepared with other packs than the profile's.
    */
   readonly resourcePacks: readonly ResourcePackRef[]
+  /**
+   * Wave U6B: the Fabric mods of the collection rendered (profile.mods, a set), read with the packs;
+   * empty without mods. The workflows refuse a game prepared with other mods than the profile's.
+   */
+  readonly mods: readonly ModRef[]
   /** Memory of each game session (settings.json, game.memoryMb). */
   readonly memoryMb: number
   readonly signal: AbortSignal
   readonly onProgress: (progress: DownloadProgress) => void
   /** Watches each game session the workflows open (the rendering studio). */
   readonly watcher?: SessionWatcher | undefined
+  /**
+   * Wave U6B (D-227): told when a session fails because Fabric Loader refused to start the game (the
+   * crash evidence `fabric-loader`, read from the instance's logs/latest.log), so that the operation
+   * says the loader's own sentence rather than a bare crash (launchRefusals).
+   */
+  readonly onLaunchRefused?: ((crash: CrashEvidence) => void) | undefined
 }
 
 export interface InstallVersionRequest {
@@ -140,6 +160,12 @@ export interface EngineBackend {
    */
   installedClientJar(dataDir: string, version: string): Promise<string | null>
   /**
+   * Wave U6B (D-222): what the game of `version` gives Fabric mods: its agent family and that family's
+   * loader, the major of its Java runtime (null while the version file is not installed) and the agent's
+   * own mod id; null when no agent is built for the version (it takes no mod). Downloads nothing.
+   */
+  modGame(dataDir: string, version: string): Promise<ModGame | null>
+  /**
    * Wave 08: downloads and checks a version, its loader, its agent and its Java runtime, as
    * `mas versions install` does (official hosts, verified files). Called only after the attestation.
    */
@@ -166,30 +192,78 @@ export function packStoreOf(dataDir: string, logger?: Logger): PackStore {
   return createPackStore({ dataDir, ...(logger === undefined ? {} : { logger }) })
 }
 
+/** Wave U6B (D-220): the Fabric mods kept under <data>/environments/mods/. */
+export function modStoreOf(dataDir: string, logger?: Logger): ModStore {
+  return createModStore({ dataDir, ...(logger === undefined ? {} : { logger }) })
+}
+
 /**
- * The environment a game of `version` launches with for these packs (top first), every pack kept,
- * checked against the version's own rule and accepted where the game would ask (D-212, D-216);
- * EnvironmentError for the first problem; null without packs. `clientJar` must exist: call it once the
- * version is prepared (its pack format from 1.14 is read there).
+ * What the game of `version` gives Fabric mods (D-222), from the agent built for it: its family, that
+ * family's loader (an Ornithe family gives `mods-not-supported` in the checks), the major of the
+ * version's Java runtime (`javaVersion.majorVersion` of its version file, the runtime Mojang ships for
+ * it; null while not installed) and the agent's own mod id, which is in mods/ beside the user's mods
+ * (a mod giving that id is a `duplicate-mod`). Null without agent, or for a family without a capture
+ * agent of ours (agentModIdOf throws for it): such a version takes no mod.
+ */
+export function modGameOf(version: string, entry: AgentEntry | null, javaMajor: number | null): ModGame | null {
+  if (entry === null) return null
+  let agentModId: string
+  try {
+    agentModId = agentModIdOf(entry.family)
+  } catch {
+    return null
+  }
+  return {
+    version,
+    family: entry.family,
+    loader: { kind: entry.loader.kind, version: entry.loader.version },
+    javaMajor,
+    agentModId,
+  }
+}
+
+/** The game of a version that takes no mod (no agent): the checks say `mods-not-supported` (D-222). */
+export function noModGame(version: string): ModGame {
+  return { version, family: null, loader: null, javaMajor: null, agentModId: null }
+}
+
+/**
+ * The environment a game of `version` launches with for these packs (top first) and these mods (a
+ * set): every pack kept, checked against the version's own rule and accepted where the game would ask
+ * (D-212, D-216); every mod kept, accepted to run and its checks without error (D-222, D-225), against
+ * `modGame` (null: the version takes no mod). EnvironmentError for the first problem; null without
+ * packs or mods. `clientJar` must exist: call it once the version is prepared (its pack format from
+ * 1.14 is read there). Without mods, exactly the U6A call: same environment, same id.
  */
 export async function gameEnvironment(
   dataDir: string,
   resourcePacks: readonly ResourcePackRef[],
+  mods: readonly ModRef[],
   version: string,
   clientJar: string,
+  modGame: ModGame | null,
   logger?: Logger,
 ): Promise<ResolvedEnvironment | null> {
-  if (resourcePacks.length === 0) return null
-  return resolveEnvironment(packStoreOf(dataDir, logger), resourcePacks, version, clientJar)
+  if (resourcePacks.length === 0 && mods.length === 0) return null
+  const packs = packStoreOf(dataDir, logger)
+  if (mods.length === 0) return resolveEnvironment(packs, resourcePacks, version, clientJar)
+  return resolveEnvironment(packs, resourcePacks, version, clientJar, {
+    store: modStoreOf(dataDir, logger),
+    refs: mods,
+    game: modGame ?? noModGame(version),
+  })
 }
 
 /**
  * What the instance of an environment loads (D-215): the kept ZIPs, top first, each checked by its
  * SHA-256 when copied. A pack is written as accepted (`incompatibleResourcePacks`) only when the
  * version's game says it was made for another version (`partial`): from 1.13 the game skips a pack it
- * deems compatible when that option lists it, whatever the user accepted (lot C, U6A).
+ * deems compatible when that option lists it, whatever the user accepted (lot C, U6A). Wave U6B
+ * (D-223): the kept jars of its mods, copied into mods/ beside the agent and checked by SHA-256; no
+ * `mods` key without mods, so a packs-only instance is asked exactly what U6A asked.
  */
 export function instanceEnvironmentOf(environment: ResolvedEnvironment): InstanceEnvironment {
+  const mods = environment.mods ?? []
   return {
     id: environment.id,
     resourcePacks: environment.packs.map((pack) => ({
@@ -197,6 +271,48 @@ export function instanceEnvironmentOf(environment: ResolvedEnvironment): Instanc
       sha256: pack.record.sha256,
       acceptIncompatible: pack.compatibility.verdict === 'partial',
     })),
+    ...(mods.length === 0 ? {} : { mods: mods.map((mod) => ({ path: mod.jarPath, sha256: mod.record.sha256 })) }),
+  }
+}
+
+/**
+ * The events of a session, with a failure caused by Fabric Loader refusing the launch (the crash
+ * evidence `fabric-loader`, D-227) also told to `onRefused`. Unchanged without `onRefused`.
+ */
+export function withLaunchRefusal(
+  events: SessionEvents | undefined,
+  onRefused: ((crash: CrashEvidence) => void) | undefined,
+): SessionEvents | undefined {
+  if (onRefused === undefined) return events
+  return {
+    ...events,
+    onFailed: (error) => {
+      if (error.crash?.kind === 'fabric-loader') onRefused(error.crash)
+      events?.onFailed?.(error)
+    },
+  }
+}
+
+/** `{ events }` for createRenderSession, nothing when there are none. */
+export function eventsOption(events: SessionEvents | undefined): { events?: SessionEvents } {
+  return events === undefined ? {} : { events }
+}
+
+/**
+ * javaVersion.majorVersion of the version file in `store` (the Java runtime the game launches with);
+ * null while the file is not installed, cannot be read, or the id cannot be stored.
+ */
+export async function installedJavaMajor(store: string, version: string): Promise<number | null> {
+  let file: string
+  try {
+    file = storePaths(store).versionJson(version)
+  } catch {
+    return null
+  }
+  try {
+    return javaRequirementOf(JSON.parse(await readFile(file, 'utf8'))).majorVersion
+  } catch {
+    return null
   }
 }
 
@@ -417,8 +533,18 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
       })
       const version = prepared.game.gameVersion
       const clientJar = storePaths(services.folders.store).clientJar(version)
-      // D-216: the packs are checked once the jar is here, before any session is opened.
-      const environment = await gameEnvironment(request.dataDir, request.resourcePacks, version, clientJar, logger)
+      // D-216: the packs are checked once the jar is here, before any session is opened. Wave U6B
+      // (D-222): the mods too, against the agent just verified and the Java of the installed version.
+      const modGame = modGameOf(version, prepared.agent.entry, prepared.game.javaMajor)
+      const environment = await gameEnvironment(
+        request.dataDir,
+        request.resourcePacks,
+        request.mods,
+        version,
+        clientJar,
+        modGame,
+        logger,
+      )
       const instanceEnvironment = environment === null ? null : instanceEnvironmentOf(environment)
       return {
         version,
@@ -449,7 +575,7 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
                 }),
                 sessionDir,
                 id: sessionId,
-                ...(events === undefined ? {} : { events }),
+                ...eventsOption(withLaunchRefusal(events, request.onLaunchRefused)),
                 ...(logger === undefined ? {} : { logger }),
               }),
             logger,
@@ -466,6 +592,13 @@ export function createSystemBackend(agentsDir: string, logger?: Logger): EngineB
         return null // an id the store cannot hold: never installed
       }
       return (await isFile(clientJar)) ? clientJar : null
+    },
+
+    async modGame(dataDir, version) {
+      const services = await servicesOf(dataDir)
+      const entry = agentFor(services.agents, version)
+      if (entry === null) return null
+      return modGameOf(version, entry, await installedJavaMajor(services.folders.store, version))
     },
 
     async installVersion(request) {

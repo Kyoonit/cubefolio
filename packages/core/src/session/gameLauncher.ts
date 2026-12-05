@@ -55,6 +55,19 @@ export function agentJvmArgs(properties: AgentLaunchProperties): string[] {
   ]
 }
 
+/**
+ * Loader flags (wave U6B, D-227). When Fabric Loader refuses a launch (mods it cannot resolve),
+ * FabricGuiEntry.displayError opens a Swing window and FabricMainWindow.open waits on a latch until
+ * someone closes it, then exits: the game, started hidden, would wait until the session's hello
+ * timeout. `fabric.noGui` (SystemProperties.NO_GUI) makes displayError skip the window and the
+ * loader exit with code 1 at once. The property is read nowhere else in Fabric Loader 0.20.1, so a
+ * launch that succeeds (every vanilla render) is unchanged. Only the `fabric` loader: mods are
+ * supported on the fabric-* families alone, and the Ornithe launches stay as their trials proved.
+ */
+export function loaderJvmArgs(loader: InstalledGame['loader']): string[] {
+  return loader.kind === 'fabric' ? ['-Dfabric.noGui=true'] : []
+}
+
 export function createGameLauncher(options: GameLauncherOptions): SessionLauncher {
   const { runtime, instances, agent, game, java, environment, logDir, logger } = options
   const spawn = options.startGame ?? ((start: GameStart) => defaultStartGame(start))
@@ -77,7 +90,7 @@ export function createGameLauncher(options: GameLauncherOptions): SessionLaunche
           nativesDir: instance.nativesDir,
           player: options.player ?? offlinePlayer(),
           memoryMb: options.memoryMb ?? DEFAULT_GAME_MEMORY_MB,
-          extraJvmArgs: agentJvmArgs(properties),
+          extraJvmArgs: [...agentJvmArgs(properties), ...loaderJvmArgs(game.loader)],
           window: options.window ?? DEFAULT_GAME_WINDOW,
           // 26.x: --graphicsBackend wins over options.txt and its resets (issue #17, D-124).
           ...(instance.graphicsBackend === undefined ? {} : { graphicsBackend: instance.graphicsBackend }),

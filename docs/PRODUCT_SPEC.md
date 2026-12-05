@@ -276,7 +276,7 @@ Ranking of the leads from the requirements brief, by value and complexity.
 | Vanilla versus pack comparison | Medium | Low once packs are handled | **P2**: per element in wave U6A (D-218); the comparator of any two collections is wave U7. |
 | Entity equipment and poses | Medium | High, per version family | **P2** (F-115) |
 | Animations | Low | High | **P3** (F-116) |
-| Modded content | Low for current use | High | **P3** |
+| Modded content | Low for current use | High | **P3**: Fabric mods delivered in wave U6B (D-219 to D-227), from Minecraft 1.15, waiting for the owner's validation; NeoForge and Forge mods are wave U6C. |
 
 ## 11. Out of scope for version 1
 

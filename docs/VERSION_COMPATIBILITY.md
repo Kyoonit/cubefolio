@@ -13,7 +13,7 @@ rendered: a version without an agent is refused before any download (invariant I
 
 Last updated: 5 December 2026 (wave U5A: every family from 1.8 to 1.21.11, 5.7; wave U5B: 1.0 to
 1.7.10 and the engine before 1.8, 5.8; wave U6A: resource packs per version, 5.9, not yet tried
-with the real game on every era).
+with the real game on every era; wave U6B: Fabric mods on the Fabric families, section 2).
 
 ## 1. General rule
 
@@ -44,6 +44,18 @@ with the real game on every era).
 
 The exact Java component is always read from the version file (`javaVersion.component`), never
 deduced from this table.
+
+**Mods (wave U6B, D-219 to D-227).** A collection takes Fabric mods only on a version whose agent
+family is a Fabric one: the rows "Fabric" above, Minecraft 1.15 and later. The Ornithe families
+(1.0 to 1.14.4) start Fabric Loader on Ornithe's own intermediary names, which Fabric mods do not
+use: those versions take no mod, and the Environment screen says so. Every Fabric family runs
+Fabric Loader 0.20.1, the version the checks of the mods compare with; the Java a mod's classes
+need is checked against the Java of the version (this table's column). NeoForge and Forge mods are
+refused at import until wave U6C.
+Tried with the real game (5 December 2026): Minecraft 1.21.4 (`fabric-1.21.2-1.21.4`) only, with
+test mods built for the wave (no third-party mod, no Fabric API): a generation with mods, refusals
+before launch, and two launches Fabric Loader refused; 1.12.2 refused `mods-not-supported`. The other
+Fabric families are covered by the same code and its tests, not by a real trial with mods.
 
 ## 3. Agent families
 

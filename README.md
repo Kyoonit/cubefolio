@@ -35,6 +35,9 @@ differences, and updates your collection once you approve them.
 - **Resource packs.** Render a collection with your resource packs, in the order you choose (from
   Minecraft 1.6.1), see which pack each image takes its files from, and compare an element with
   the same version drawn without packs.
+- **Fabric mods.** Render a collection with the Fabric mods you import (from Minecraft 1.15): each jar
+  is checked before it is kept, the list is checked with Fabric Loader's own rules before any launch,
+  and a mod runs only once you accept it. Nothing is ever downloaded for you.
 - **Differential updates.** Preview what a new version changes (new, modified and removed
   elements), compare images side by side, then accept or reject before anything is written.
 - **Safe library.** Every write is transactional; nothing is ever deleted automatically; an
@@ -141,7 +144,7 @@ pre-releases too; until you choose, a pre-release follows Beta and a stable vers
 
 Uninstalling removes the application and its shortcuts. Your settings, downloaded data and library
 are kept; the uninstaller offers, with **No** as the default, to delete the settings and downloaded
-data (which hold the resource packs you imported). Your library is never deleted.
+data (which hold the resource packs and mods you imported). Your library is never deleted.
 
 ## Build from source
 
@@ -201,7 +204,9 @@ supported versions
   listed but refused.
 - The installer is not code-signed, hence the SmartScreen warning.
 - Resource packs from Minecraft 1.6.1 only (the texture packs of 1.0 to 1.5.2 are not loaded), and
-  what only OptiFine draws is not drawn; mods are not loaded yet.
+  what only OptiFine draws is not drawn.
+- Mods: Fabric only, from Minecraft 1.15; mods that replace the game's renderer (Sodium, Iris…) are
+  refused, and NeoForge and Forge mods come in a later update.
 - More known limitations are listed in the [changelog](CHANGELOG.md).
 
 ## Contributing and security

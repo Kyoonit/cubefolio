@@ -13,7 +13,10 @@ import {
   ResourcePackRecordSchema,
   ResourcePackRefSchema,
 } from './environment.ts'
+import { AGENT_LOADERS } from './agentsManifest.ts'
+import { ErrorCodeSchema } from './agentProtocol.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
+import { ELEMENT_ORIGINS, ElementOriginCountsSchema, ModChecksSchema, ModRecordSchema, ModRefSchema } from './mods.ts'
 import { SizeListSchema } from './sizes.ts'
 
 const count = z.int().min(0)
@@ -59,6 +62,30 @@ const EnvironmentPackSchema = z.object({
   compatibility: PackCompatibilitySchema.nullable(),
 })
 
+/**
+ * Wave U6B (D-219, D-222): what a version gives Fabric mods. `supported` is true when its agent family
+ * runs Fabric Loader (the families `fabric-*`); the families on Ornithe and a version without agent take
+ * no mod. `loader` is that family's Fabric Loader, `java` the major of the version's Java runtime (null
+ * while the version file is not installed).
+ */
+export const ModSupportSchema = z.object({
+  supported: z.boolean(),
+  family: z.string().min(1).nullable(),
+  loader: z.object({ kind: z.enum(AGENT_LOADERS), version: nonEmpty }).nullable(),
+  java: z.int().min(1).nullable(),
+})
+export type ModSupport = z.infer<typeof ModSupportSchema>
+
+const EnvironmentModSchema = z.object({
+  ref: ModRefSchema,
+  /** null when the mod is no longer kept under <data>/environments/ (the collection cannot render). */
+  record: ModRecordSchema.nullable(),
+  /** The namespaces whose elements are this mod's: its ids (own, provided, nested) and its asset namespaces. */
+  namespaces: z.array(z.string().min(1).max(64)),
+  /** Its elements in the last integrated images, by origin (D-226); null before they include this mod. */
+  elements: ElementOriginCountsSchema.nullable(),
+})
+
 /** `environment.get`, `environment.set`, `mas environment show --json`. */
 export const EnvironmentViewSchema = z.object({
   collectionId: CollectionIdSchema,
@@ -88,6 +115,14 @@ export const EnvironmentViewSchema = z.object({
   instance: z.object({ id: nonEmpty, bytes: count }).nullable(),
   /** Per source of the integrated images: elements it wins and dependency files it holds; null without packs. */
   conflicts: z.array(z.object({ source: AssetSourceIdSchema, wins: count, files: count, overrides: count })).nullable(),
+  /** Wave U6B: whether the version takes Fabric mods, and what its game gives them. */
+  modSupport: ModSupportSchema,
+  /** Wave U6B: the collection's mods, sorted by mod id (Fabric Loader resolves the load order). */
+  mods: z.array(EnvironmentModSchema),
+  /** Wave U6B: the mods kept that the collection does not use, newest import first. */
+  availableMods: z.array(ModRecordSchema),
+  /** Wave U6B: the checks a generation would run now on the collection's mods (empty without mods). */
+  modChecks: ModChecksSchema,
 })
 export type EnvironmentView = z.infer<typeof EnvironmentViewSchema>
 
@@ -143,3 +178,55 @@ export const AssetSourcesViewSchema = z.object({
     .nullable(),
 })
 export type AssetSourcesView = z.infer<typeof AssetSourcesViewSchema>
+
+/** A namespace of a game id (`minecraft`, a mod id), as the game writes it. */
+export const GameNamespaceSchema = z.string().regex(/^[a-z0-9_.-]{1,64}$/)
+
+/**
+ * `environment.elements`, `mas environment elements --json` (wave U6B, D-226): the elements of the last
+ * generation of a collection with its class (ELEMENT_ORIGINS), one page, sorted by key. `counts` covers
+ * every element the namespace filter keeps, before the origin filter and the page.
+ */
+export const EnvironmentElementsSchema = z.object({
+  collectionId: CollectionIdSchema,
+  /** The filter applied; null: every namespace. */
+  namespace: GameNamespaceSchema.nullable(),
+  total: count,
+  counts: ElementOriginCountsSchema,
+  items: z.array(
+    z.object({
+      key: AssetKeySchema,
+      namespace: GameNamespaceSchema,
+      /** The imported jar whose mod registers the namespace; null for the game or a namespace no mod claims. */
+      mod: Sha256Schema.nullable(),
+      origin: z.enum(ELEMENT_ORIGINS),
+      /** `not-renderable`: the code of the failure (an agent code or a quality check, as in the report). */
+      failureCode: ErrorCodeSchema.nullable(),
+      /** Why, in English: the graph's reason, the failure's message; null for `in-files`. */
+      reason: z.string().min(1).max(4000).nullable(),
+      /** `environment`: the source whose file wins; else the winner when known, or null. */
+      winner: AssetSourceIdSchema.nullable(),
+      /** The image in LIBRARY/, relative to it; null when the element has none (a failed render). */
+      path: nonEmpty.nullable(),
+    }),
+  ),
+})
+export type EnvironmentElements = z.infer<typeof EnvironmentElementsSchema>
+
+/**
+ * `environment.diagnostics`, `mas environment diagnostics` (wave U6B, D-227): a plain-text report of a
+ * collection's environment for a bug report or a forum ("Copy diagnostics"): versions, loader, Java,
+ * every mod with its file, SHA-256 and declared dependencies, the checks, the instance and the last
+ * lines of the game's log that Fabric Loader and the crash reports write. Nothing personal: no user
+ * name, no path outside the data folder is given in full.
+ */
+export const EnvironmentDiagnosticsSchema = z.object({
+  collectionId: CollectionIdSchema,
+  text: z
+    .string()
+    .min(1)
+    .max(1024 * 1024),
+  /** The game's logs folder of the environment's instance; null before its first launch. */
+  logFolder: nonEmpty.nullable(),
+})
+export type EnvironmentDiagnostics = z.infer<typeof EnvironmentDiagnosticsSchema>

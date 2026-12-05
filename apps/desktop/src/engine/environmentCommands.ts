@@ -7,19 +7,31 @@
 // `locked` by core, the code the command line gives too), the client jar of the version when it is
 // installed, and the instance the environment launches in with its disk use. Errors keep their codes
 // (errors.ts: an EnvironmentError gives its problem, a refused import the store's code).
+//
+// Wave U6B (D-219 to D-227): the Fabric mods kept under <data>/environments/mods/ (the list, the import
+// of jars, each kept or refused on its own, an operation that can be cancelled), and per collection
+// the checks of a list being edited, the change of its mods with the packs (approved by the same
+// confirmation, D-225), the class of each element (D-226) and the diagnostics (D-227). The engine adds
+// what the game gives mods (ModGame, from the agent and the installed version), the instance named by
+// the environment of the packs and the mods, its logs/ folder and the Fabric lines of its latest.log.
 import { lstat, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import type { ResourcePackRef } from '@mas/contracts'
+import type { CollectionProfile, ModRef, ResourcePackRef } from '@mas/contracts'
 import {
   createLogger,
   dataFolders,
   environmentAsset,
+  environmentDiagnostics,
+  environmentElements,
   environmentId,
+  environmentModChecks,
   environmentOverrides,
   environmentView,
   errorCode,
+  fabricLogTail,
   instanceFolderName,
   readCollectionManifest,
+  readLogTail,
   resolveEnvironment,
   safeJoin,
   setEnvironment,
@@ -27,7 +39,7 @@ import {
   type EnvironmentInstance,
   type Logger,
 } from '@mas/core'
-import { agentFor, packStoreOf } from './backend.ts'
+import { agentFor, gameEnvironment, modStoreOf, noModGame, packStoreOf } from './backend.ts'
 import { runningOn } from './collectionCommands.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
@@ -77,23 +89,83 @@ async function folderBytes(dir: string): Promise<number | null> {
 }
 
 /**
- * The instance a game of `version` launches in for these packs (instanceFolderName: the shared
- * `<version>__<family>` for the game alone, `<version>__<family>__<env-id>` for an environment) and
- * its disk use; null while it was never prepared.
+ * The folder name of the instance a game of `version` launches in for these packs and mods
+ * (instanceFolderName: the shared `<version>__<family>` for the game alone,
+ * `<version>__<family>__<env-id>` for an environment; environmentId keeps the U6A id of a packs-only
+ * environment, D-223), as the launch names it (backend.ts instanceEnvironmentOf).
  */
+function instanceIdOf(
+  version: string,
+  family: string,
+  resourcePacks: readonly ResourcePackRef[],
+  mods: readonly ModRef[],
+): string {
+  const empty = resourcePacks.length === 0 && mods.length === 0
+  return instanceFolderName({
+    gameVersion: version,
+    family,
+    environment: empty ? undefined : { id: environmentId(resourcePacks, mods), resourcePacks: [] },
+  })
+}
+
+/** The instance of these packs and mods and its disk use; null while it was never prepared. */
 async function instanceOf(
   dataDir: string,
   version: string,
   family: string,
   resourcePacks: readonly ResourcePackRef[],
+  mods: readonly ModRef[],
 ): Promise<EnvironmentInstance | null> {
-  const id = instanceFolderName({
-    gameVersion: version,
-    family,
-    environment: resourcePacks.length === 0 ? undefined : { id: environmentId(resourcePacks), resourcePacks: [] },
-  })
+  const id = instanceIdOf(version, family, resourcePacks, mods)
   const bytes = await folderBytes(safeJoin(dataFolders(dataDir).instances, id))
   return bytes === null ? null : { id, bytes }
+}
+
+/** Fabric and error lines of the game log kept for the diagnostics (D-227), the last ones. */
+export const DIAGNOSTICS_LOG_LINES = 200
+
+/** A folder, links not followed; false when absent or anything else. */
+async function isFolder(folder: string): Promise<boolean> {
+  return lstat(folder).then(
+    (info) => info.isDirectory(),
+    () => false,
+  )
+}
+
+/**
+ * The game's logs/ folder of the instance the collection's environment launches in (the shared
+ * instance for the game alone), where Fabric Loader writes latest.log; null when no agent is built
+ * for the version or the game never ran there (the folder is made by the first launch, D-227).
+ */
+async function logFolderOf(
+  ctx: EngineContext,
+  dataDir: string,
+  profile: Pick<CollectionProfile, 'resourcePacks' | 'mods'>,
+  version: string,
+): Promise<string | null> {
+  const family = agentFor((await ctx.backend.services(dataDir)).agents, version)?.family ?? null
+  if (family === null) return null
+  const id = instanceIdOf(version, family, profile.resourcePacks, profile.mods ?? [])
+  const folder = safeJoin(dataFolders(dataDir).instances, id, 'game', 'logs')
+  return (await isFolder(folder)) ? folder : null
+}
+
+/**
+ * The tail of `<logs>/latest.log` the diagnostics show (D-227): the end of the file (at most
+ * FABRIC_LOG_TAIL_BYTES, readLogTail), filtered to Fabric Loader's and the error lines (fabricLogTail),
+ * the last DIAGNOSTICS_LOG_LINES; null without log.
+ */
+async function logTailOf(logFolder: string | null): Promise<string | null> {
+  if (logFolder === null) return null
+  let text: string
+  try {
+    text = await readLogTail(safeJoin(logFolder, 'latest.log'))
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return null
+    throw error
+  }
+  const tail = fabricLogTail(text, DIAGNOSTICS_LOG_LINES)
+  return tail === '' ? null : tail
 }
 
 /** What only the engine knows of the environment of a collection of `version` (busy apart). */
@@ -105,10 +177,28 @@ async function accessFor(ctx: EngineContext, dataDir: string, version: string): 
   return {
     store: packStoreOf(dataDir, logger),
     clientJar: await ctx.backend.installedClientJar(dataDir, version),
-    instance: (resourcePacks) =>
-      family === null ? Promise.resolve(null) : instanceOf(dataDir, version, family, resourcePacks),
+    instance: (resourcePacks, mods) =>
+      family === null ? Promise.resolve(null) : instanceOf(dataDir, version, family, resourcePacks, mods),
     logger,
+    modStore: modStoreOf(dataDir, logger),
+    modGame: await ctx.backend.modGame(dataDir, version),
   }
+}
+
+/**
+ * The game's logs/ folder of the instance of a collection's environment (`paths.folder` target
+ * `environment-logs`, D-227); EngineError `environment-not-launched` before its first launch.
+ */
+export async function environmentLogFolder(ctx: EngineContext, collectionId: string): Promise<string> {
+  const { manifest } = await collectionOf(ctx, collectionId)
+  const folder = await logFolderOf(ctx, await dataDirOf(ctx), manifest.profile, manifest.minecraftVersion)
+  if (folder === null) {
+    throw new EngineError(
+      'environment-not-launched',
+      `the game was never launched with the environment of "${collectionId}": it has no logs folder yet`,
+    )
+  }
+  return folder
 }
 
 /** The library and collection.json of a collection the window names (`not-found` otherwise). */
@@ -119,21 +209,35 @@ async function collectionOf(ctx: EngineContext, collectionId: string) {
 }
 
 /**
- * Refuses at once, before any operation or download, a game for these packs that could not be
+ * Refuses at once, before any operation or download, a game for this environment that could not be
  * prepared (EnvironmentError: a pack no longer kept, incompatible, not accepted, too many…), when
  * the version is installed already. Otherwise the same check runs once the version is prepared,
- * before any launch (backend.ts, gameEnvironment).
+ * before any launch (backend.ts, gameEnvironment). Wave U6B (D-222): the mods are checked now even
+ * when the version is not installed (their checks need no game file; the Java checks then wait for
+ * the launch), so that a list that cannot launch never starts a download.
  */
 export async function assertEnvironmentReady(
   ctx: EngineContext,
   dataDir: string,
-  resourcePacks: readonly ResourcePackRef[],
+  profile: Pick<CollectionProfile, 'resourcePacks' | 'mods'>,
   version: string,
 ): Promise<void> {
-  if (resourcePacks.length === 0) return
+  const mods = profile.mods ?? []
+  if (profile.resourcePacks.length === 0 && mods.length === 0) return
   const clientJar = await ctx.backend.installedClientJar(dataDir, version)
-  if (clientJar === null) return
-  await resolveEnvironment(packStoreOf(dataDir, engineLogger(ctx)), resourcePacks, version, clientJar)
+  if (clientJar === null && mods.length === 0) return
+  const modGame = mods.length === 0 ? null : await ctx.backend.modGame(dataDir, version)
+  const logger = engineLogger(ctx)
+  if (clientJar === null) {
+    // The packs wait for the version's files; the mods are checked alone.
+    await resolveEnvironment(packStoreOf(dataDir, logger), [], version, null, {
+      store: modStoreOf(dataDir, logger),
+      refs: mods,
+      game: modGame ?? noModGame(version),
+    })
+    return
+  }
+  await gameEnvironment(dataDir, profile.resourcePacks, mods, version, clientJar, modGame, logger)
 }
 
 export const environmentCommands = {
@@ -172,17 +276,19 @@ export const environmentCommands = {
     return environmentView(root, collectionId, { ...access, busy: isBusy(ctx, collectionId) })
   },
 
-  'environment.set': async (ctx, { collectionId, resourcePacks, confirm }) => {
+  'environment.set': async (ctx, { collectionId, resourcePacks, mods, confirm }) => {
     const { root, manifest } = await collectionOf(ctx, collectionId)
     const access = await accessFor(ctx, await dataDirOf(ctx), manifest.minecraftVersion)
     // Read and held with no await in between: while the change is written no operation starts on the
     // collection (D-216). When busy, core refuses it (`locked`) after the frozen and staged locks.
     const busy = isBusy(ctx, collectionId)
-    const release = busy ? () => undefined : ctx.operations.hold(collectionId, 'its resource packs are being changed')
+    const release = busy ? () => undefined : ctx.operations.hold(collectionId, 'its environment is being changed')
     const options = { now: () => ctx.now() }
+    // Wave U6B: `mods` absent keeps the collection's mods (a packs-only change writes exactly as U6A).
+    const request = { resourcePacks, confirm, ...(mods === undefined ? {} : { mods }) }
     let view
     try {
-      view = await setEnvironment(root, collectionId, { resourcePacks, confirm }, { ...access, busy }, options)
+      view = await setEnvironment(root, collectionId, request, { ...access, busy }, options)
     } finally {
       release()
     }
@@ -196,7 +302,85 @@ export const environmentCommands = {
 
   'environment.asset': async (ctx, { collectionId, key }) =>
     environmentAsset(await readyLibraryRoot(ctx), collectionId, key, { logger: engineLogger(ctx) }),
+
+  // ---- Wave U6B: Fabric mods
+
+  'mods.list': async (ctx) => {
+    // A record that cannot be read is not listed: the store says which in the engine's log.
+    const { mods } = await modStoreOf(await dataDirOf(ctx), engineLogger(ctx)).list()
+    return { mods }
+  },
+
+  'mods.import': async (ctx, { paths }) => {
+    // A jar is read from where the user chose it; a relative path would depend on the engine's folder.
+    const relative = paths.find((input) => !path.isAbsolute(input))
+    if (relative !== undefined) {
+      throw new EngineError('invalid-path', `each mod to import must be given by its full path: ${relative}`)
+    }
+    const store = modStoreOf(await dataDirOf(ctx), engineLogger(ctx))
+    // Outside any collection and the store of versions: it runs beside the other operations. Each jar
+    // is kept or refused on its own (D-220); only a cancellation ends the operation early.
+    const started = ctx.operations.start({
+      kind: 'mod-import',
+      collectionId: null,
+      game: false,
+      stage: 'importing',
+      cancellable: true,
+      run: (op) =>
+        store.importJars(paths, {
+          signal: op.signal,
+          onProgress: (progress) =>
+            op.progress({ done: progress.doneFiles, total: progress.totalFiles, unit: 'files' }),
+        }),
+    })
+    return { operationId: started.id }
+  },
+
+  'environment.modChecks': async (ctx, { collectionId, mods }) => {
+    const { root, manifest } = await collectionOf(ctx, collectionId)
+    const access = await accessFor(ctx, await dataDirOf(ctx), manifest.minecraftVersion)
+    return environmentModChecks(root, { collectionId, mods }, access)
+  },
+
+  'environment.elements': async (ctx, { collectionId, namespace, origin, offset, limit }) => {
+    const root = await readyLibraryRoot(ctx)
+    const logger = engineLogger(ctx)
+    return environmentElements(
+      root,
+      { collectionId, namespace, origin, offset, limit },
+      { modStore: modStoreOf(await dataDirOf(ctx), logger), logger },
+    )
+  },
+
+  'environment.diagnostics': async (ctx, { collectionId }) => {
+    const { root, manifest } = await collectionOf(ctx, collectionId)
+    const dataDir = await dataDirOf(ctx)
+    const access = await accessFor(ctx, dataDir, manifest.minecraftVersion)
+    const logFolder = await logFolderOf(ctx, dataDir, manifest.profile, manifest.minecraftVersion)
+    return environmentDiagnostics(
+      root,
+      { collectionId },
+      {
+        ...access,
+        busy: isBusy(ctx, collectionId),
+        logFolder,
+        logTail: () => logTailOf(logFolder),
+        dataDir,
+        homeDir: ctx.pathContext.homeDir,
+      },
+    )
+  },
 } satisfies Pick<
   CommandHandlers,
-  'packs.list' | 'packs.import' | 'environment.get' | 'environment.set' | 'environment.overrides' | 'environment.asset'
+  | 'packs.list'
+  | 'packs.import'
+  | 'environment.get'
+  | 'environment.set'
+  | 'environment.overrides'
+  | 'environment.asset'
+  | 'mods.list'
+  | 'mods.import'
+  | 'environment.modChecks'
+  | 'environment.elements'
+  | 'environment.diagnostics'
 >

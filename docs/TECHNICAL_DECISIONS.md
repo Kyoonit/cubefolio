@@ -5516,6 +5516,565 @@ compared with the pack" of U6A; the full comparator stays U7.2.
     U7.3.
 - **Reversible**: views only; nothing is written.
 
+### D-219 — collection.json 1.2: the Fabric mods of a collection, a set by SHA-256
+
+**Status: Accepted (wave U6B, 5 December 2026).** The "collection environment" of section 4 of
+`docs/MAJOR_UPDATE_PLAN.md`, for mods; extends D-210.
+
+- **Context.** Wave U6A gave a collection its resource packs (`collection.json` 1.1, D-210). Mods are
+  the other half of an environment, and the plan keeps them a separate mechanism (section 4): packs
+  are an ordered list the user chooses, the top one wins; Fabric mods have no user load order,
+  Fabric Loader resolves it. A mod jar is a file the user brings: untrusted input, never in a library
+  or in Git (I-4). A Cubefolio that does not know mods must never render such a collection without
+  them, nor write it back and lose them.
+- **Decision.**
+  - **Profile.** `profile.mods`, optional, is the set of `{ sha256, name }` (`ModRefSchema`,
+    `packages/contracts/src/mods.ts`): `sha256` is the identity of the jar as imported (D-220),
+    `name` the name shown when it was chosen (fabric.mod.json `name`, else its `id`), which does not
+    count in its identity. At most 256 (`MAX_MODS`), no jar twice (`ModListSchema`). Written in
+    SHA-256 order (`sortModRefs`): the order means nothing to Fabric Loader, so the same set always
+    gives the same bytes and the same environment (D-223). An empty set is never written: the field
+    is absent.
+  - **Format version** (`collectionFormatVersion`): `1.2` when the profile has mods; otherwise `1.1`
+    (sizes or packs) or `1.0`, exactly as before the wave. A collection rendered by the game alone,
+    or with packs alone, keeps its bytes; one whose mods are all removed goes back to 1.1 or 1.0.
+    `FILE_FORMATS.collection` gives 1.2, the latest version, not the one every collection is written
+    with.
+  - **An older Cubefolio cannot drop the mods.** A version that writes 1.1 (U6A) or 1.0 reads a 1.2
+    collection, without its mods, but refuses to change it: `openCollection` with `write: true` and
+    the transaction both refuse a minor newer than the one they write (`isNewerMinor`, LibraryError
+    `newer-format`, "update Cubefolio"). A generation, an update and a regeneration open the
+    collection for writing (`workflows/context.ts`, `withCollectionChange`), so such a version never
+    renders it without its mods either. Its exports, which only read `LIBRARY/`, still work.
+  - **Fabric families only.** A collection takes mods when its version's agent family is a Fabric
+    one (`fabric-1.15-1.16` to `fabric-26`: Minecraft 1.15 and later); the check `mods-not-supported`
+    (D-222) refuses them on any other version. The Ornithe families (1.0 to 1.14.4) start Fabric
+    Loader too, but on Ornithe's own intermediary names (`calamus-intermediary-gen2`, D-164), which
+    a Fabric mod, built against Fabric's intermediary, does not use; mods made for those versions
+    (Ornithe, Legacy Fabric) are another ecosystem, left out of this wave.
+  - **Only through a change of environment.** As for packs (D-216), the mods change through
+    `environment.set` after a confirmation that carries the warning of D-225; a new collection starts
+    with the game alone: `validateProfile` (`library/profiles.ts`) refuses `mods` in a new
+    collection, as it refuses packs. `setCollectionEnvironment` (`library/collection.ts`) writes packs
+    and mods in one transaction; `setCollectionResourcePacks` is now a wrapper of it that keeps the
+    mods. `mods` absent from a request leaves the collection's mods untouched, key and bytes.
+- **Alternatives refused.**
+  - *An ordered list, as for packs*: Fabric Loader orders the mods itself; an order chosen by the user
+    would be ignored by the game, and two identical sets in two orders would be two environments.
+  - *Mods in collection.json 1.1*: a U6A Cubefolio would read the file, drop the field it does not
+    know and could render the collection without its mods, or write it back without them. The new
+    minor makes it refuse instead.
+  - *Writing every collection 1.2*: every existing collection would become unwritable for the
+    versions that write 1.1, for nothing.
+- **Consequences.** The JSON schemas that hold a collection (`collection`, `collectionCreate`,
+  `collectionDuplicate`, `collectionRename`, `collectionShow`, `environmentShow`) gain the optional
+  field. The history line `environment` (D-216) gains the parameters `mods`, `modsAdded` and
+  `modsRemoved` only when the collection has or had mods, so that a line about packs alone is written
+  as before (`HISTORY_SUMMARY_CODES`, `libraryMetadata.ts`).
+- **Risks.** A collection.json edited by hand to name a jar that is not kept: the environment refuses
+  it (`mod-missing`, D-222) and nothing is rendered.
+- **Reversible**: a collection's mods can be removed at any time the locks of D-216 allow; the store
+  keeps the jars (D-220).
+
+### D-220 — The mod store and the import of a jar
+
+**Status: Accepted (wave U6B, 5 December 2026).** The pack store of D-210, for mod jars.
+
+- **Context.** A mod is a jar (a ZIP archive) the user brings: untrusted input, which also runs code
+  once launched (D-225). Cubefolio must know what it declares before any launch (D-221, D-222), keep
+  the exact bytes it checked, and recognise the NeoForge and Forge jars that wave U6C will take.
+- **Decision.**
+  - **Store** (`environments/modStore.ts`, `createModStore`): `<data>/environments/mods/<sha256>.jar`,
+    the jar byte for byte as imported, and its record `<sha256>.json` (`mas.mod` 1.0,
+    `ModRecordSchema`). The SHA-256 of the kept jar is the mod's identity. The nested jars its
+    fabric.mod.json lists (`jars`, Fabric's jar-in-jar), at any depth up to 4 (`MAX_NESTED_DEPTH`)
+    and 512 in all (`MAX_NESTED_JARS`), are extracted once to
+    `<data>/environments/mods/nested/<sha256>.jar`, each by its own SHA-256, and described in the
+    record (`nested`: the path from the imported jar down, the SHA-256, the size, their own
+    fabric.mod.json or null for a plain library). Nothing in the store is ever deleted (I-5); the
+    store is outside every library.
+  - **Import**, as for a pack ZIP: the file is copied byte for byte under a temporary name in the
+    store, hashed on the way, and the copy is what is checked (`platform/archive.ts` `openArchive`:
+    names, links, encryption, duplicates; the entry count and the real sizes), so nothing changes
+    between the check and the keeping; then renamed `<sha256>.jar`, and the record written
+    atomically. The limits (`MOD_IMPORT_LIMITS`, `environments/modStore.ts`): a jar of at most 1 GiB,
+    100,000 entries per jar (the imported one and each nested one on its own), 256 MiB per entry
+    decompressed, 4 GiB for the jar and all its nested jars together, and an entry above 1 MiB may not
+    inflate to more than 200 times its compressed size (a decompression bomb is refused from its
+    declared sizes, before it is inflated). The same jar imported again writes nothing
+    (`alreadyPresent`); a kept jar damaged since its import, even at the same size, is replaced by
+    the copy just checked, and its record keeps its name, date and approval (same bytes, same mod).
+  - **What the jar is.** `fabric.mod.json` at the root: a Fabric mod, read once
+    (`environments/fabricModJson.ts`, `FabricModMetadataSchema`): `id` (Fabric Loader's own rule,
+    `[a-z][a-z0-9-_]{1,63}`), `version` as written, `name`, `description` as plain text,
+    `environment`, `depends`, `recommends`, `suggests`, `breaks` and `conflicts` (each predicate list
+    kept as written, a single string as a list of one), `provides`, `jars`, the kinds of
+    `entrypoints` and the number of `mixins`. The reader accepts what Fabric Loader 0.20.1 accepts
+    and refuses what it refuses (`ModMetadataParser.readModMetadata`, `V1ModMetadataParser.parse`,
+    `MetadataVerifier.verify`, on the loader's copy of Gson's `JsonReader` in strict mode): duplicate
+    keys add up or replace as the loader does, unknown keys are skipped, a wrong type on a known key
+    refuses the file, a `schemaVersion` found past the loader's 8,192-character buffer is refused as
+    the loader fails there. Only `schemaVersion` 1 is read: 0 (the format before Fabric Loader 0.4,
+    Minecraft 1.14) is refused `invalid-mod-metadata`, since no family that runs Fabric Loader is
+    older than 1.15.
+    Else `META-INF/neoforge.mods.toml` (NeoForge) or `META-INF/mods.toml` (Forge): refused
+    `loader-not-supported`, with the loader and the mod id read, so that the screen says "not
+    supported yet" rather than "not a mod" (wave U6C). Else `no-mod-metadata`. The record also gives
+    the Java its classes need (D-221) and the namespaces under `assets/` of the jar and of its nested
+    jars (`assetNamespaces`, sorted).
+  - **Several jars at once** (`importJars`, at most 64, `MAX_MOD_IMPORT_FILES`): each jar is kept or
+    refused on its own (`ModImport`: `imported`, `refused` with the code, an English message, the
+    loader, the mod id and the detail); only a cancellation, or a store that cannot be written, stops
+    the rest. The window imports
+    through the system picker (`dialog.chooseMods`, `.jar` files) or by dropping files on the screen
+    (the bridge's `pathForFile` gives the path of a dropped file, which the engine checks as it checks
+    any path from outside), in an operation `mod-import`, stage `importing`, cancellable; the command
+    line has `mas mods import <jar>…`.
+  - **Refusals** (`ModImportRefusal.code`, 13): `not-found`, `not-a-jar`, `unreadable`,
+    `unsafe-entry`, `encrypted`, `too-many-entries`, `too-large`, `corrupt`, `no-mod-metadata`,
+    `invalid-mod-metadata` (the field named), `loader-not-supported`, `nested-jar` (a nested jar the
+    metadata lists is missing or unreadable, named), `cancelled`. A refused or cancelled jar leaves the
+    store as it was: an import removes every temporary file it made (the copy and the nested jars
+    written out) unless it was moved into place. Temporary files a crash left behind
+    (`.import-<16 hex>-<n>.tmp`, regular files untouched for more than one hour) are removed at the
+    next import. A refusal names the user's jar, never the temporary file. A jar listed in `jars` but
+    absent is refused (`nested-jar`), stricter than Fabric Loader, which skips it; a nested jar
+    without `fabric.mod.json` is kept but, as in Fabric Loader (`ModDiscoverer`), never loaded: no
+    class or layer comes from it.
+- **Alternatives refused.**
+  - *Keeping the user's path* rather than a copy: the file could change between the check and the
+    launch, or disappear.
+  - *Reading only the top-level fabric.mod.json*: Fabric Loader loads the nested mods and libraries
+    too; their ids, versions, classes and assets count in the checks (D-222), the Java (D-221) and
+    the layers (D-224).
+  - *Downloading the missing dependencies*: new hosts would need a review (D-37); the user imports
+    them, and the checks say which.
+  - *Refusing a NeoForge or Forge jar as "not a mod"*: true but unhelpful; the loader and the mod id
+    are read and shown.
+- **Consequences.** A collection whose jar is no longer kept cannot render (`mod-missing`) until the
+  same jar is imported again. Like the packs, the store is not part of the cache.
+- **Risks.** A jar is never run at import, only read; a hostile archive is bounded by the same checks
+  as a pack.
+- **Limits.** Two imports of the same jar at the same moment rename to the same target: on Windows
+  one may fail (`EPERM`), which stops its whole batch; importing again succeeds. The trial imported
+  14 test jars in 1.2 s (9 kept, 5 refused as expected) and left no temporary file.
+- **Reversible**: yes; a kept jar no collection uses costs only its disk space.
+
+### D-221 — The Java a mod's classes need
+
+**Status: Accepted (wave U6B, 5 December 2026).**
+
+- **Context.** Each version runs on the Java runtime Mojang declares for it (8 up to 1.16.5, then 16,
+  17, 21 and 25: `docs/VERSION_COMPATIBILITY.md`, section 2). A class compiled for a later Java cannot
+  be loaded by that runtime: the JVM throws `UnsupportedClassVersionError` and the launch fails.
+  Many mods do not declare `depends.java`.
+- **Decision.** At import, every class of the jar and of its nested jars is read for its class-file
+  major version (`environments/classVersion.ts`, `classFileMajor`: the magic number `CAFEBABE`, then
+  the major), and the record keeps the highest (`classVersion`: `classMajor`, `java` = major − 44,
+  and a `file` that needs it, after its nested jar's path when it is in one; null when there is no
+  class). Two kinds of class do not count, since an older runtime never loads them: a
+  `module-info.class` (on the class path, where Fabric Loader puts mods, it is never loaded as a
+  class, and Java 8 ignores it) and the classes under `META-INF/versions/<n>/` of a multi-release jar
+  (JEP 238: only a runtime of release `<n>` or later chooses them, an older one reads the classes at
+  the root).
+  The check `class-version` (D-222) is an error when that Java is later than the major of the
+  version's runtime (`ModGame.javaMajor`, the `javaVersion.majorVersion` of the installed version
+  file); `depends.java` is checked as Fabric Loader checks it (`java-version`). While the version is
+  not installed its Java is not known: the Java checks are skipped and one note
+  `version-not-checked` says so; the engine checks again once the version is prepared, before the
+  launch.
+- **Alternatives refused.** *`depends.java` alone*: often absent. *Launching and reading the crash*:
+  slow, and the user learns it from a game window that closes.
+- **Limits.** A class the mod never loads still counts: a mod that ships optional classes for a later
+  Java is refused although it might run. The trial refused a test jar of class major 143 before any
+  launch (`class-version`); a launch with such a class was not tried, so what Fabric Loader writes
+  then is known from its code only (`fabricLog.ts` classes `UnsupportedClassVersionError` in an
+  error entry as `class-version`).
+- **Reversible**: yes.
+
+### D-222 — Checks before any launch
+
+**Status: Accepted (wave U6B, 5 December 2026).** The "checks before any launch" of U6B.
+
+- **Context.** Fabric Loader resolves the mods when the game starts: a missing dependency, a refused
+  version or a breaking mod stops the launch with its own error. Read in Fabric Loader 0.20.1
+  (`ModResolver.findCompatibleSet`, `ModSolver.solve`, the `Localization` keys): an unmet `depends`
+  (`resolution.depends.missing`, `.mismatch`, `.invalid`), a matched `breaks`
+  (`resolution.breaks.invalid`), an id shared with a built-in mod, or two forced root mods sharing a
+  provided id refuse to start ("Some of your mods are incompatible with the game or each other!");
+  an unmet `recommends` and a matched `conflicts` only warn (`gatherWarnings`); `suggests` is ignored.
+  Learning it once the game window has opened, from a log, is late and unclear, and some problems
+  Fabric Loader accepts make the images wrong (a renderer replaced, D-223; textures the game does not
+  load, D-224). The plan asks for each error with the problem, the file, the expected and found
+  versions, the effect on rendering and a solution.
+- **Decision.**
+  - `environments/modChecks.ts` `checkMods(mods, game)` reads the records of the environment's mods
+    and what the version gives them (`ModGame`: the version id, the agent family, its Fabric Loader,
+    the major of its Java, the agent's own mod id, `agentModIdOf`) and returns `ModChecks`:
+    `launchable` (no check is an error) and the checks, errors first. A check names its code, the
+    jar and the mod id it reads (a nested mod's too), the file (`a.jar › META-INF/jars/b.jar`), its
+    subject (a dependency, `minecraft`, `java`, `fabricloader`, a renderer), what the mod asks
+    (`expected`) and what the environment has (`found`). The level and the effect follow the code
+    (`MOD_CHECK_RULES`), so that every reader judges them alike:
+
+    | Code | Level | Effect | When |
+    |---|---|---|---|
+    | `mods-not-supported` | error | no launch | The version's agent family does not run Fabric Loader, or the version has no agent |
+    | `mod-missing` | error | no launch | A mod of the collection is no longer kept (D-220) |
+    | `not-approved` | error | no launch | The user has not accepted that it runs on this computer (D-225) |
+    | `renderer-replaced` | error | no launch | It is, or provides, a mod that replaces the renderer (D-223) |
+    | `duplicate-mod` | error | no launch | Two jars, or a jar and Fabric Loader or the agent, give the same mod id |
+    | `missing-dependency` | error | no launch | `depends` names an id that nothing in the environment provides |
+    | `dependency-version` | error | no launch | The dependency is there, at a version the predicate refuses |
+    | `minecraft-version`, `loader-version`, `java-version` | error | no launch | `depends.minecraft`, `.fabricloader` or `.java` refuses the version, the family's Fabric Loader or the version's Java |
+    | `class-version` | error | no launch | Its classes need a later Java than the version's (D-221) |
+    | `breaks` | error | no launch | `breaks` names a mod of the environment at a version it matches |
+    | `server-only` | warning | not loaded | `environment` is `server`: the client does not load it, its elements are absent |
+    | `conflicts` | warning | may differ | `conflicts` names a mod of the environment: Fabric Loader warns and loads both |
+    | `missing-recommended` | warning | may differ | `recommends` names a mod that is absent or at another version |
+    | `no-resource-loader` | warning | missing files | Mods hold textures or models and no mod loads mod resources (D-224) |
+    | `version-not-checked` | info | none | A predicate on Minecraft cannot be checked for this version id: the game checks it at launch |
+    | `missing-suggested` | info | none | `suggests` names a mod that is absent |
+
+  - **Fabric Loader's own semantics** (`environments/modVersions.ts`): a version is read as a
+    semantic version when it parses, compared as text otherwise; a predicate as Fabric Loader's
+    `VersionPredicateParser` reads it (a list is any of its predicates); the Minecraft version is the
+    id Fabric Loader gives the game (`McVersionLookup`; `fabricMinecraftVersion(id)`). The port was
+    proved against Fabric Loader 0.20.1's own classes run on the same inputs: `normalizeVersion` on
+    the 929 ids of the version manifest (the tests embed the 502 from 18w47b on), 50 predicates × 38
+    versions for `VersionPredicate`, a 38 × 38 matrix for `Version.compareTo`, and 52 edge cases of
+    `fabric.mod.json`. Before 18w47b, for April Fools ids and unknown forms,
+    `fabricMinecraftVersion` gives null and a `minecraft` predicate becomes the note
+    `version-not-checked`.
+  - **What the loader brings.** `minecraft` and `java` are Fabric Loader's built-in mods;
+    `fabricloader` is the mod of the loader's own jar, which nests MixinExtras 0.5.5 (`mixinextras`,
+    providing `com_github_llamalad7_mixinextras`). All five ids are `BUILTIN_MOD_IDS`: they satisfy
+    dependencies, their versions per loader version are in `modChecks.ts` (`LOADER_BUNDLED`, 0.20.1
+    only), and a mod of the environment that gives `minecraft`, `java`, `fabricloader` or the agent's
+    id is a `duplicate-mod`.
+  - **`breaks` on an unknown version.** When the version of the mod a `breaks` names is not known
+    (the agent, Java before the version is installed, a Minecraft id that does not normalise), a
+    `breaks "*"` still refuses, since Fabric Loader's empty predicate matches every version
+    (`ModDependencyImpl.matches`); any other predicate gives `version-not-checked`.
+  - **Text from the jar.** Names and descriptions lose their bidirectional and invisible characters
+    when the record is written, and a value kept as the jar gives it (a version, a predicate, a file)
+    shows them escaped (`<U+202E>`) in the checks, the diagnostics and `mas`
+    (`environments/displayText.ts`, `stripInvisible`, `showInvisible`), so that a name cannot read
+    as another one in the warning of D-225.
+  - **Where they run.** A generation, an update or a regeneration resolves the environment before any
+    launch, and an error among the checks throws `EnvironmentError` `mod-checks` with every check
+    (`resolveEnvironment`): nothing is launched or written. `environment.set` refuses only
+    `mods-not-supported` and `mod-missing` (the EnvironmentError problems of those names): a list may
+    be saved while a dependency is still to be imported, and the screen and the confirmation say that
+    a generation is refused until it is fixed. `environment.modChecks` gives the checks of a draft
+    list, writing nothing, for the window's confirmation; the views and `mas` say each check in words
+    (`describeModCheck`, and the window's translations).
+- **Alternatives refused.**
+  - *Launching and reading Fabric Loader's error*: one game launch per attempt, and a message written
+    for players. It stays the last resort for what the checks cannot see (D-227).
+  - *Running Fabric Loader's resolver in the engine*: it is Java and needs the game; the rules it
+    applies to the declarations are few, read from its code and reproduced.
+  - *Refusing on warnings*: `conflicts` and `recommends` do not stop the game; the user decides.
+- **Limits.** The checks read what the jars declare. A mod that fails at run time for another reason
+  (a mixin that does not apply, an exception in its initialiser) is seen only at the launch, in the
+  game's log (D-227); the trial's test mod with a missing mixin passed every check and was refused
+  by Fabric Loader 7 s after the launch. Fabric Loader's dependency solver is approximated by a
+  fixed point over the nested candidates (exact when each id has one candidate). Two top-level jars
+  giving one id are a `duplicate-mod` error, stricter than the loader, which keeps one silently.
+  `schemaVersion` 0, a dependency id listed twice in one kind and `depends: {x: []}` are refused at
+  import, though the loader accepts them.
+- **Reversible**: yes.
+
+### D-223 — Instances with mods: the identity of an environment, mods/ synchronised, renderers refused
+
+**Status: Accepted (wave U6B, 5 December 2026).** Extends D-215 to mods.
+
+- **Context.** Fabric Loader loads every jar of the game folder's `mods/`. Until this wave the
+  instance manager emptied `mods/` at every launch and put the agent alone in it (D-215,
+  `layOutMods`), so two environments with other mods cannot share an instance. And a mod that
+  replaces the game's renderer (Sodium and its ports) or adds shaders (Iris) changes how the game
+  draws what the agent asks: the images would no longer be the game's own (I-1).
+- **Decision.**
+  - **Identity.** `environmentId(packs, mods)` covers the packs, in their order, and the mods, by
+    SHA-256 in sorted order: `env-` and the first 12 hexadecimal digits of the SHA-256 of the
+    canonical JSON `{ "mods": [their SHA-256, sorted], "resourcePacks": [the packs' SHA-256, top
+    first] }`. Without mods it is the U6A formula, byte for byte (the canonical JSON of the packs'
+    SHA-256, top first): an environment of packs alone keeps its instance. Names, acceptances and
+    approvals do not count; an environment has at least one pack or one mod.
+  - **`mods/` synchronised** (`minecraft/instanceManager.ts`, `InstanceEnvironment.mods`): it holds
+    the agent's jar and one copy of each mod, `cubefolio-mod-<16 hex>.jar` (from its SHA-256), and is
+    synchronised to that set, never emptied and filled again (`layOutMods`). A copy whose name is
+    listed and whose SHA-256 is right is kept; a missing, changed or cut-short copy is copied again
+    from the store and checked against its SHA-256. Of the other entries, only what Fabric Loader
+    would load is removed: `DirectoryModCandidateFinder.isValidFile` reads `mods/` one level deep and
+    loads a regular, non-hidden file whose name ends `.jar` (case-sensitive) and does not start with
+    `.`; such files go, with an entry taking a copy's name in other letter cases and Cubefolio's own
+    write leftovers. Everything else (`.jar.disabled`, `X.JAR`, folders, dot files) stays where it is
+    and is logged as a warning. A link goes, never the file it points to.
+    The nested jars are not copied: Fabric Loader reads them from inside the jar that holds them. At
+    each resolution, the SHA-256 of every kept nested jar is computed again (streamed); one changed
+    since its import is `mod-missing`, "import the mod again". A mod no longer kept refuses the
+    launch the same way (D-222).
+    Without mods, `mods/` holds the agent alone, as before: the vanilla instance and the instances of
+    packs alone are unchanged.
+  - **Renderers refused.** A mod whose id, or an id it `provides`, is in `RENDERER_REPLACING_MOD_IDS`
+    (`sodium`, `iris`, `canvas`, `vulkanmod`, `nvidium`, `optifabric`, `embeddium`, `rubidium`,
+    `magnesium`, `oculus`) gives the check `renderer-replaced` (D-222), an error: the generation is
+    refused before any launch. The list is open and grows by decision.
+- **Alternatives refused.**
+  - *One instance per collection*: two collections of the same environment would each carry the
+    instance's files (29 MB of remapped client jar in 1.21.4, D-215).
+  - *Rendering with a renderer mod and calling it the game*: the agent drives the game's own
+    pipeline (I-1); what Sodium or Iris draws is theirs, not the version's.
+- **Consequences.** Each environment with mods takes the room of an instance plus the copies of its
+  jars; Settings › Cache lists and cleans the instances as before (D-215).
+- **Risks.** The renderer list is by id: a renderer published under another id is not caught. The
+  images would then differ from the game's, which the comparison with a collection of the game alone
+  shows (D-218).
+- **Limits.** Node cannot read the Windows hidden attribute: a hidden `.jar` Fabric would skip is
+  removed anyway (the safe direction). The top-level jar in the store is hashed when it is copied to
+  an instance; when the instance's copy already matches, the layers read the store's jar without
+  hashing it again. The trial measured each environment instance at about 38 MB, of which 29.4 MB
+  is Fabric's remapped client jar (`.fabric/remappedJars/`), as for packs; the mod store held 39.6 KB
+  for its test jars.
+- **Reversible**: yes.
+
+### D-224 — Mods as sources and layers of the resources
+
+**Status: Accepted (wave U6B, 5 December 2026).** The "layered resource sources" of the plan, for
+mods; extends D-211 and D-217.
+
+- **Context.** D-217 layered the packs over the client jar. Mods hold `assets/` too (models,
+  textures, languages), and a modded game draws with them. But the game itself reads only its jar and
+  the packs it is told to load: a mod's `assets/` reach its resources only through a resource loader,
+  Fabric API's resource loader module (`fabric-resource-loader-v0`, `-v1` in later releases), which
+  adds the mods' `assets/` as packs. Fabric Loader adds the mods in the order of their ids. The
+  agents carry Fabric Loader and the agent alone, no Fabric API (D-214). A trial with test mods
+  built for the wave (Minecraft 1.21.4, Fabric Loader 0.20.1, no third-party mod) showed the
+  premise: without a resource loader the game reloads its resources from `vanilla` and the selected
+  packs only, and the mod's items have no model. With a test-only resource loader written for the
+  trial (one pack per loaded mod holding `assets/`, in ascending mod id, placed just above
+  `vanilla`), they are drawn from the mod's files, and a selected pack still wins over them. Fabric
+  API's own code was not read (nothing is downloaded): Cubefolio assumes it orders the packs the
+  same way (Limits).
+- **Decision.**
+  - **Source kind `mod`** (`assetSources.ts`, `ASSET_SOURCE_KINDS`): id `mod-` and the first 12
+    hexadecimal digits of the imported jar's SHA-256 (`modSourceId`), `name` the mod's name, `sha256`
+    the jar's; a nested jar's files are named by the jar the user imported. `assetSourcesProblems`
+    refuses a mod source not named after its SHA-256. In a list of sources: the packs top first, then
+    the mods, then the game.
+  - **Layers only with a resource loader.** When a mod of the environment provides one of
+    `MOD_RESOURCE_LOADER_IDS` (`fabric-resource-loader-v0`, `fabric-resource-loader-v1`),
+    `ResolvedEnvironment.modResourcesLoaded` is true, and the mods are layers of the resource source
+    (`environments/modLayers.ts`, `openModLayers`), below the packs and above the jar. The containers
+    are those Fabric Loader loads on the client (`clientModContainers`): the jar and its nested jars
+    that have a `fabric.mod.json`, whose `environment` is `*` or `client`, never the jars nested in a
+    jar it does not load; an id given by several containers is loaded once, from the one Fabric
+    prefers (`ModPrioSorter`: a top-level jar, then the higher version, then the shallower). One layer
+    per container that holds `assets/` (the top-level jar and each nested jar), each at its own place:
+    the greatest container mod id is the highest layer (a later pack wins). A jar nested in mod A
+    whose id is greater than mod B's sits above B even when A's own jar sits below it. Every layer is
+    named after its top-level mod (`mod-<12 hex>` of the jar the user imported): the index `source`,
+    the providers, the conflicts and the owner of D-226 follow the mod, never a nested jar, and a mod
+    with several layers is one source. Only `assets/**` is read.
+    Without one, the game reads no mod's `assets/`: the mods are not layers, the graph reads the packs
+    and the jar as in U6A, and a mod's elements are drawn without their models and textures; the
+    check `no-resource-loader` (a warning, D-222) says so before the launch.
+  - **Workflows.** The preview opens the mods' layers only when `modResourcesLoaded`, and closes them
+    on every path (`openPlanResources`); each dependency is hashed from the winning layer (D-217). The
+    prepared game must have exactly the profile's mods, as a set, besides its packs (`assertEnvironment`,
+    a message that names both).
+  - **settingsFingerprint** with mods: `sha256(canonicalJson({ renders, resourcePacks: [sha…], mods:
+    [sha…] }))`, the packs top first (an empty list without packs), the mods in SHA-256 order;
+    without mods, the formulas of D-217 byte for byte. Any change to the set of mods renders every
+    element again at the next generation or update, then compares it, so that unchanged images stay
+    unchanged.
+  - **Index and graph 1.1** (D-211): with mods, `sources` lists the packs, the mods and the game, and
+    each element's `source` is the source whose file wins; a collection with mods and no pack writes
+    `index.json` and `resource-graph.json` 1.1 with its mods and the game; a collection of the game
+    alone still writes 1.0, byte for byte. `sources` lists every mod of the environment
+    (`environmentSources`: packs, mods by descending id, game), with or without a resource loader;
+    without one, no image comes from a mod source (`providers` is empty, each element's `source` is
+    the game or null), the graph is 1.1 and the fingerprints of the game's elements are those of the
+    game alone.
+  - **Mod namespaces.** The agent enumerates the game's whole registries, so the elements a mod
+    registers are enumerated, rendered, named (`<category>/<namespace>/<name>.png`, ASSET_FORMAT A.2),
+    categorised and checked like the game's: the category rules (`library/categories.ts`), the
+    quality checks and the render filter make no assumption about the namespace, and a mod element
+    drawn as the missing-texture checkerboard fails `missing_texture`. In the trial, the test mod's
+    ruby and ruby block were rendered from its files with the source `mod-3b5240061578`, in
+    `items/u6b_gems/` and `blocks/u6b_gems/`.
+- **Alternatives refused.**
+  - *Always reading the mods' assets*: without a resource loader the game does not, and the
+    fingerprints and sources would describe files the game never read.
+  - *Carrying Fabric API in every agent*: it would change what every collection renders and add a
+    dependency to every family; the user brings it as a mod when the mods need it.
+- **Consequences.** The index schema is unchanged (the `kind` of a source is open since 1.1); SDK
+  1.3.0 knows the kind `mod`, and earlier 1.x SDKs read a mod source as any other source.
+- **Limits.** What a mod draws from something other than a file of a layer (a texture made at run
+  time, a model its own code loads, a pack it registers itself) is not a file of the graph: its
+  element is code-driven, rendered and compared at every update, and classed `registered` or
+  `generated` (D-226). Fabric API's real pack order (its `load_order` values,
+  `ModPackResourcesSorter`) was not read: the layer order is the one Cubefolio assumes, proved only
+  with the trial's own loader, whose test mods never share a file. Fabric Loader's own container
+  (`fabricloader`, which holds `assets/fabricloader/icon.png`) has no layer, while a resource loader
+  may add it as a pack: no element is affected. When the order differs from the game's, the
+  `source`, the conflicts and the classes may name the wrong mod; the images stay the game's (I-1).
+- **Reversible**: the source and its kind are additive; a collection without mods is unaffected.
+
+### D-225 — A warning, then an approval, before the first launch of a mod
+
+**Status: Accepted (wave U6B, 5 December 2026).** Answers C-4 of the plan.
+
+- **Context.** A mod runs its own code in the game, with the user's rights on this computer. The
+  instance is a separate folder (D-215), not a sandbox (I-3, I-7). The plan asks for a warning before
+  the first launch of an imported mod, and never to claim a sandbox.
+- **Decision.**
+  - `ModRecord.approvedAt`: null at import; set when the user accepts (`ModStore.approve(sha256s,
+    at)`: each record still null gets the date, written atomically; a mod approved before keeps its
+    date).
+  - The confirmation of a change of environment with mods (the window's, and `mas environment set
+    --yes`) shows the warning: these mods run their own code on this computer, with your rights; the
+    separate game folder is not a sandbox. The window's words, under "Before the first launch of"
+    and the mods' names: "A mod runs its own code with the rights of your Windows account: it can
+    read and change your files like any program you start." "Cubefolio starts the game in a separate
+    folder, which keeps your own Minecraft apart, but that folder is not a sandbox: it does not stop a
+    mod from reaching the rest of this computer." "Add only mods from sources you trust." Its button
+    is **Accept and save**. In `mas` (`firstLaunchWarning`), the mods never launched are named with
+    their id, version and source id, then: "A Fabric mod runs its own code on this computer, with your
+    rights, each time the game is launched for this collection. The game runs in a separate folder,
+    but that folder is not a sandbox: a mod can read and change your files. Use only mods whose
+    authors you trust." `--yes` approves them; without it nothing is written or launched. Confirming
+    approves the mods of the new list, then writes it. The mods' names are shown isolated (first
+    strong isolate) in the window and with their invisible characters escaped in `mas` (D-222).
+  - A launch refuses a mod never approved: the check `not-approved` (D-222), `EnvironmentError`
+    `mod-not-approved`, before anything is launched.
+  - The approval belongs to the jar (its SHA-256), for every collection, and lives in the store's
+    record, outside the library.
+- **Alternatives refused.**
+  - *A sandbox*: not on Windows without a virtual machine or an AppContainer, in which the game and
+    its graphics driver would not run as they do; claiming one would be false.
+  - *An approval per collection*: the same jar would be approved again and again, which teaches users
+    to click through.
+  - *No warning*: a mod is a program.
+- **Consequences.** A jar imported again keeps its approval (same SHA-256, same record); a data
+  folder deleted loses both.
+- **Limits.** The approval is a statement by the user, not a protection. It is written to the store
+  (under the collection's lock, after the lock is checked again) before the collection's transaction:
+  if that transaction then fails, the mods stay approved while the list is not saved. This is per
+  mod and harmless, since an approval is a standing permission the user gave after the warning.
+- **Reversible**: yes.
+
+### D-226 — The class of each element of a modded game
+
+**Status: Accepted (wave U6B, 5 December 2026).** The classes of elements of U6B.
+
+- **Context.** In a modded game, an element can be described by its own files, registered by code
+  with no model or texture, drawn entirely by code, drawn with files another mod or a pack provides,
+  or not drawn at all. A user choosing mods for a collection needs to see which of their elements are
+  real images of their files.
+- **Decision** (`workflows/modElements.ts`, `environment.elements`, `mas environment elements`):
+  - From the last integrated generation only (the index, the resource graph and the integration
+    report), each element gets one class of `ELEMENT_ORIGINS`, the first that applies:
+    1. `not-renderable`: its render failed (the report's failed list), with the failure code (an
+       agent code or a quality check) and its message;
+    2. `environment`: a file it depends on is won by a pack, or by a mod other than the element's own;
+    3. `registered`: code-driven because a file it would need is missing (the game draws its
+       fallback);
+    4. `generated`: code-driven (entity portraits, tints, special renderers);
+    5. `in-files`: described by the files of its own mod or of the game.
+
+    "A file is missing" is read from the code-driven reason the resource graph writes
+    (`resources/resourceGraph.ts`, parts joined by `; `): a part that starts with `missing model`,
+    `missing item model`, `missing texture`, `no item definition`, `no block state file` or `no file
+    for the sprite` (`MISSING_FILE_PART`). The textures of armour trims
+    (`textures/trims/items/<base>_trim_<material>.png`) are not missing files: the game generates
+    them from a paletted atlas source, so they never make an element `registered` (the trial had
+    classed 25 vanilla armour icons `registered` before this rule).
+  - **The owner of a namespace**: `minecraft` is the game's; another namespace belongs to the mod
+    whose id, provided ids or nested mods' ids include it, else whose asset namespaces include it,
+    then by SHA-256; else to no mod. The mods considered are the profile's and the mod sources of the
+    index. A mod's `namespaces` in the view are its asset namespaces other than `minecraft`, plus the
+    namespaces of the elements it owns once drawn.
+  - **Views.** Pages of at most 500 elements sorted by key, filtered by namespace and by class; the
+    counts per class cover every element the namespace filter keeps, before the class filter and the
+    page (`EnvironmentElementsSchema`). The Environment view gives each mod its counts per class in the
+    last integrated images (`EnvironmentView.mods[].elements`, null before they include the mod).
+- **Alternatives refused.** *Asking the agent at run time how each element was drawn*: a protocol
+  change in every family, for what the graph and the report already say.
+- **Limits.** The class says what the files and the report say, not what the game's code did: a mod
+  that changes how a vanilla element is drawn by code (a mixin) is not seen, and the element stays
+  `in-files`. In the trial, the mods' textures changed the atlas and one vanilla entity image
+  (`experience_bottle`) changed with it while classed `generated`: no class says "a mod changed
+  this vanilla image". A model whose texture is missing and an item with no model both fail
+  `missing_texture` and come out `not-renderable` alike. A missing file hidden in a reason the graph
+  cut short ("and N more") is not seen; the trim rule reads names, not atlases.
+- **Reversible**: a view; nothing is written.
+
+### D-227 — Diagnostics, the game's logs and Fabric's launch errors
+
+**Status: Accepted (wave U6B, 5 December 2026).** The "Copy diagnostics" and "access to the logs"
+of U6B.
+
+- **Context.** A modded launch can fail where the checks cannot see (D-222). The user needs the
+  game's log, and a report to share on a forum or in an issue that holds no personal data.
+- **Decision.**
+  - **Diagnostics** (`workflows/environmentDiagnostics.ts`, `environment.diagnostics`,
+    `mas environment diagnostics`): plain English text, at most 1 MiB: the versions (application,
+    Minecraft), the agent family, its loader and the Java, the packs, each mod with its file,
+    SHA-256, version, declared dependencies and nested jars, the checks with their sentences
+    (`describeModCheck`), the instance, and the last lines of the instance's `logs/latest.log`
+    filtered to Fabric Loader's lines and the errors (`minecraft/fabricLog.ts`, `fabricLogTail`: 200
+    lines at most, from the last 512 KiB of the log, then at most 256 Ki characters). The
+    user's home folder is written `~` and the data folder `<data>`. The window's **Copy diagnostics**
+    copies it (writing to the clipboard is the one permission the window has, ARCHITECTURE 7).
+  - **The logs folder.** `logFolder` is the instance's `logs/` folder, null before its first launch;
+    `shell.openFolder` and `paths.folder` take the target `environment-logs` with the collection,
+    refused with `environment-not-launched` when the environment's instance was never launched.
+  - **Fabric's launch errors.** Fabric Loader refuses a launch (mods it cannot resolve, a mixin it
+    cannot apply) without a crash report: it logs the error into the instance's `logs/latest.log` and
+    exits. When the game ends that way, `minecraft/gameProcess.ts` reads the end of that log, if it
+    was written during this launch (`readLogTail`, at most 512 KiB), and `readFabricLog` classes what
+    Fabric Loader 0.20.1 writes there, from its own formats: the loader and game versions
+    (`Knot.init`), the mod tree (`dumpModList`), and its errors (`FABRIC_LOG_ERROR_KINDS`: incompatible
+    mods, a missing dependency or one at the wrong version or not loadable, `breaks`, a duplicate mod,
+    a mixin that fails to apply or prepare, `mixin-config` for one Mixin config name used by two mods
+    (an uncaught "Non-unique Mixin config name … used by the mods A and B", thrown by
+    `FabricMixinBootstrap`), a class for a later Java (read only in ERROR and FATAL entries), a mod
+    that crashed on startup, discovery, a failed start, another loader error), each with the mod it
+    names. The most precise error (a missing dependency rather than "incompatible mods") becomes the
+    crash evidence of the session (`CrashEvidence` of kind `fabric-loader`, its sentence at most 500
+    characters). The log is read only when the game ended on its own: after a forced stop (a
+    cancellation, a timeout) the evidence is never taken from it. The detail lines of a resolution
+    follow the JVM's locale: only the root English ones are classed; in another language the header
+    still names the failure.
+  - **Saying it.** The engine turns such a failure into the error `fabric-launch-refused`, with the
+    loader's sentence, the log in the detail and the cause. `mas` (`renderFailureMessage`) says that
+    Fabric Loader refused to start the game, quotes its sentence, says that running it again changes
+    nothing until the mods are fixed (remove or replace the mod the loader names, or import what it
+    needs), and points to `mas environment diagnostics` or **Copy diagnostics**; any other failure
+    keeps "run the same command again". In the trial, a mod with a missing mixin class passed the
+    checks, and the game, refused by Fabric Loader, ended 7.0 s after its launch (9.7 s for the whole
+    command) with the loader's own sentence.
+  - **No error window: `-Dfabric.noGui=true` on every Fabric launch**, with or without mods
+    (`session/gameLauncher.ts`, `loaderJvmArgs`). On a refusal, `FabricLauncherBase` logs the error
+    then calls `FabricGuiEntry.displayError`, which, unless `fabric.noGui` is set (or `CI`, or a
+    headless system), opens a Swing window and waits for it to be closed before `System.exit(1)`.
+    The game is started with its windows hidden, so the session would wait for its 120 s timeout.
+    `fabric.noGui` is read nowhere else than in `displayError`, so a launch that works is unchanged
+    and the images of every collection, with or without mods, are the same (I-1); the trial found
+    the vanilla and packs collections identical after the wave. `java.awt.headless` was refused: it
+    changes AWT for the old versions. The Ornithe families do not get the flag: they take no mod.
+- **Alternatives refused.** *Sending logs anywhere*: the engine has no network access beyond the
+  allow-listed downloads; the user copies the text. *The whole log in the diagnostics*: long, and it
+  may name more of the computer; the filtered tail is enough, and the folder is one click away.
+- **Limits.** `~` and `<data>` replace the paths Cubefolio knows; anything else a mod writes into the
+  log lines kept is quoted as written. A Fabric failure in a form `fabricLog.ts` does not know ends
+  as "the game exited with code 1", its cause left in the log. A refused Ornithe launch would still
+  wait for the timeout (no mods run there). A logs folder is the shared instance's for a collection
+  without an environment.
+- **Reversible**: a view; nothing is written.
+
 ---
 
 ## Part 3 — Tool versions at design time

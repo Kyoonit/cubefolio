@@ -12,6 +12,7 @@ import { dirname } from 'node:path'
 import { errorCode } from '../platform/atomicWrite.ts'
 import { killProcessTree, killProcessTreeSync } from '../platform/processTree.ts'
 import { safeJoin } from '../platform/safePath.ts'
+import { fabricFailureMessage, readFabricLog, readLogTail } from './fabricLog.ts'
 import type { CrashEvidence, GameExit, GameProcess, GameStart } from './types.ts'
 
 export class GameStartError extends Error {
@@ -136,13 +137,42 @@ function basename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
 
-async function findCrash(gameDir: string, pid: number, sinceMs: number): Promise<CrashEvidence | null> {
+/**
+ * Fabric Loader refuses a launch (mods it cannot resolve, a mixin it cannot apply) without a crash
+ * report: FabricLauncherBase.handleFormattedException logs the error through the game's log4j (the
+ * instance's logs/latest.log) and exits with code 1 (wave U6B, D-227). The log counts when it was
+ * written during this launch; only its end is read (FABRIC_LOG_TAIL_BYTES).
+ */
+async function fabricFailure(gameDir: string, sinceMs: number): Promise<CrashEvidence | null> {
+  const file = safeJoin(gameDir, 'logs', 'latest.log')
+  try {
+    const info = await stat(file)
+    if (!info.isFile() || info.mtimeMs < sinceMs) return null
+    const summary = fabricFailureMessage(readFabricLog(await readLogTail(file)))
+    return summary === null ? null : { kind: 'fabric-loader', file, summary }
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT' || errorCode(error) === 'ENOTDIR') return null
+    throw error
+  }
+}
+
+/**
+ * `endedOnItsOwn`: false after a stop by the engine (a cancellation, a timeout). Fabric Loader's
+ * refusal is then not read from the log (U6B review P3): the stop is the cause, whatever an error
+ * line written before it says.
+ */
+async function findCrash(
+  gameDir: string,
+  pid: number,
+  sinceMs: number,
+  endedOnItsOwn: boolean,
+): Promise<CrashEvidence | null> {
   const report = await newestSince(safeJoin(gameDir, 'crash-reports'), (n) => n.toLowerCase().endsWith('.txt'), sinceMs)
   if (report !== null)
     return { kind: 'crash-report', file: report, summary: crashReportSummary(await readHead(report), report) }
   const hsErr = await newestSince(gameDir, (n) => n === `hs_err_pid${pid}.log`, sinceMs)
   if (hsErr !== null) return { kind: 'jvm-crash', file: hsErr, summary: jvmCrashSummary(await readHead(hsErr), hsErr) }
-  return null
+  return endedOnItsOwn ? fabricFailure(gameDir, sinceMs) : null
 }
 
 function exitSummary(code: number | null, signal: string | null, forced: boolean): string {
@@ -247,7 +277,7 @@ export async function startGame(start: GameStart, options: StartGameOptions = {}
         let crash: CrashEvidence | null = null
         if (abnormal) {
           try {
-            crash = await findCrash(start.gameDir, pid, startedAt - slackMs)
+            crash = await findCrash(start.gameDir, pid, startedAt - slackMs, !wasForced)
           } catch {
             crash = null // unreadable evidence must not hide the exit itself
           }

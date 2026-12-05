@@ -49,6 +49,25 @@ const ENVIRONMENT_COUNTS = [
   ['removed', 'packsRemoved'],
   ['moved', 'packsMoved'],
 ] as const
+/**
+ * Wave U6B (D-219): an `environment` line whose mods changed also carries `mods` (how many now),
+ * `modsAdded` and `modsRemoved`. None of them: no part (a line of packs only); some missing or not
+ * counts: null, and the engine's sentence is shown.
+ */
+function modParts(params: Params): Line[] | null {
+  const names = ['mods', 'modsAdded', 'modsRemoved'] as const
+  if (names.every((name) => !Object.hasOwn(params, name))) return []
+  const mods = count(params, 'mods')
+  const added = count(params, 'modsAdded')
+  const removed = count(params, 'modsRemoved')
+  if (mods === null || added === null || removed === null) return null
+  return [
+    mods === 0 ? line('historySummary.part.modsNone') : line('historySummary.part.mods', { count: mods }),
+    ...(added === 0 ? [] : [line('historySummary.part.modsAdded', { count: added })]),
+    ...(removed === 0 ? [] : [line('historySummary.part.modsRemoved', { count: removed })]),
+  ]
+}
+
 /** Said when a render or an integration changed nothing. */
 const NOTHING = line('historySummary.part.nothing')
 
@@ -128,13 +147,18 @@ const BUILDERS: { readonly [C in HistorySummaryCode]: Builder } = {
     const packs = count(params, 'packs')
     const changes = ENVIRONMENT_COUNTS.map(([name, key]) => [count(params, name), key] as const)
     if (packs === null || changes.some(([value]) => value === null)) return null
+    const mods = modParts(params)
+    if (mods === null) return null
     return lines(
       packs === 0
         ? line('historySummary.head.environmentNone')
         : line('historySummary.head.environment', { count: packs }),
-      changes.flatMap(([value, key]) =>
-        value === null || value === 0 ? [] : [line(`historySummary.part.${key}`, { count: value })],
-      ),
+      [
+        ...changes.flatMap(([value, key]) =>
+          value === null || value === 0 ? [] : [line(`historySummary.part.${key}`, { count: value })],
+        ),
+        ...mods,
+      ],
     )
   },
 }

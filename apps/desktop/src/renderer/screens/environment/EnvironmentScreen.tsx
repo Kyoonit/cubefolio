@@ -1,9 +1,17 @@
 // The environment of a collection (wave U6A, docs/MAJOR_UPDATE_PLAN.md section 6 "U6"): its game
 // version and what it allows (D-212 to D-214), the priority list of its resource packs and the packs
-// kept, a word on mods (wave U6B), its rendering settings, then the conflicts of its integrated images
-// (D-218). The list is edited here and saved only after a confirmation that says what changes (I-6,
-// D-216); a frozen, staged or busy collection says why it cannot change and what to do.
-import { type EnvironmentView, type ResourcePackRecord } from '@mas/contracts'
+// kept, its Fabric mods (wave U6B, D-219 to D-225), its rendering settings, the conflicts of its
+// integrated images (D-218), the classes of their elements (D-226) and the diagnostics (D-227). The
+// lists are edited here and saved only after a confirmation that says what changes (I-6, D-216), with
+// the warning before a mod's first launch (D-225); a frozen, staged or busy collection says why it
+// cannot change and what to do.
+import {
+  type EnvironmentView,
+  type ModChecks as ModChecksValue,
+  type ModImport,
+  type ModRecord,
+  type ResourcePackRecord,
+} from '@mas/contracts'
 import { type IpcError } from '@mas/contracts/ipc'
 import { ArrowLeft, Save, Settings, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -26,6 +34,8 @@ import { collectionSizesText, renderText } from '../collections/profileText.ts'
 import '../collections/screens.css'
 import { useEngineQuery } from '../collections/useEngineQuery.ts'
 import { ConflictsSection } from './ConflictsSection.tsx'
+import { DiagnosticsSection } from './DiagnosticsSection.tsx'
+import { ElementClasses } from './ElementClasses.tsx'
 import {
   acceptPack,
   addBlock,
@@ -47,8 +57,35 @@ import {
   versionFormatLine,
 } from './environmentLogic.ts'
 import './environment.css'
+import { FirstLaunchWarning } from './ModChecks.tsx'
+import { type DraftChecks, ModsSection } from './ModsSection.tsx'
+import {
+  addMods,
+  type EnvironmentMod,
+  modAddBlock,
+  modRefsOf,
+  modSaveProblems,
+  modsRequest,
+  removeMod,
+  sameModSet,
+} from './modsLogic.ts'
 import { PackImport } from './PackImport.tsx'
 import { KeptPacks, PackList } from './PackList.tsx'
+
+/** How long the checks of a changed list of mods wait for the next change (D-222: they run after each). */
+export const MOD_CHECKS_DELAY_MS = 300
+
+/** The checks of the draft of mods, keyed by its SHA-256 list. */
+interface ReadChecks {
+  readonly key: string
+  readonly value: ModChecksValue | null
+  readonly error: IpcError | null
+}
+
+const keyOfMods = (mods: readonly EnvironmentMod[]): string =>
+  modRefsOf(mods)
+    .map((ref) => ref.sha256)
+    .join(',')
 
 export function EnvironmentScreen({ collectionId }: { readonly collectionId: string }) {
   const { t, i18n } = useTranslation('environment')
@@ -70,10 +107,31 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
   const [saveError, setSaveError] = useState<IpcError | null>(null)
   // What the banner says once a list is saved: every element rendered again, or nothing (an acceptance).
   const [justSaved, setJustSaved] = useState<EnvLine | null>(null)
+  // Wave U6B: the set of mods as changed (null: as saved), and the checks of that set once read.
+  const [modDraft, setModDraft] = useState<readonly EnvironmentMod[] | null>(null)
+  const [readChecks, setReadChecks] = useState<ReadChecks | null>(null)
+  const [saveFrom, setSaveFrom] = useState<'packs' | 'mods'>('packs')
 
   useEffect(() => {
     if (app.operations.getState().listStatus === 'idle') void app.operations.load()
   }, [app])
+
+  // The checks run again after each change of the list (D-222), once the changes pause.
+  useEffect(() => {
+    if (modDraft === null) return
+    let live = true
+    const key = keyOfMods(modDraft)
+    const timer = setTimeout(() => {
+      void app.client.call('environment.modChecks', { collectionId, mods: modRefsOf(modDraft) }).then((outcome) => {
+        if (!live) return
+        setReadChecks({ key, value: outcome.ok ? outcome.value : null, error: outcome.ok ? null : outcome.error })
+      })
+    }, MOD_CHECKS_DELAY_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [app, collectionId, modDraft])
 
   const reload = query.reload
   const onKept = useCallback(() => reload(), [reload])
@@ -121,12 +179,54 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
   const block = addBlock(view, packs, lock)
   const problems = saveProblems(view, packs)
   const changed = draft !== null
-  const confirmation = confirmationOf(view, packs)
+  const mods = modDraft ?? view.mods
+  const modProblems = modSaveProblems(view, mods)
+  const draftKey = modDraft === null ? null : keyOfMods(modDraft)
+  const modChecks: DraftChecks =
+    draftKey === null
+      ? { value: view.modChecks, checking: false, error: null }
+      : readChecks?.key === draftKey
+        ? { value: readChecks.value, checking: false, error: readChecks.error }
+        : { value: null, checking: true, error: null }
+  const sentMods = modsRequest(view, modDraft)
+  const confirmation = confirmationOf(view, packs, { draft: modDraft, checks: modChecks.value?.checks ?? null })
+  // One environment.set carries the packs and the mods: either list's problem holds both.
+  const blocked = problems.length > 0 || modProblems.length > 0 || lock !== null || modChecks.checking
 
   const edit = (next: readonly EnvironmentPack[]) => {
     setDraft(sameRefs(refsOf(next), refsOf(view.packs)) ? null : next)
     setSaveError(null)
     setJustSaved(null)
+  }
+
+  const editMods = (next: readonly EnvironmentMod[]) => {
+    setModDraft(sameModSet(modRefsOf(next), modRefsOf(view.mods)) ? null : next)
+    setSaveError(null)
+    setJustSaved(null)
+  }
+
+  // A refusal of environment.set is said where the save was asked: under the packs or under the mods.
+  const openConfirmation = (from: 'packs' | 'mods') => {
+    setSaveFrom(from)
+    setConfirming(true)
+  }
+  const saveRefused =
+    saveError === null ? null : (
+      <ErrorState
+        size="inline"
+        title={t('save.refused')}
+        untouched={t('save.untouched')}
+        {...errorProps(i18n, saveError)}
+      />
+    )
+
+  // The mods kept by an import join the list when it can change (D-220); they stay kept otherwise.
+  const onImported = (result: ModImport): boolean => {
+    reload()
+    const records: ModRecord[] = result.imported.map((item) => item.mod)
+    if (records.length === 0 || modAddBlock(view, mods, lock) !== null) return false
+    editMods(addMods(mods, records))
+    return true
   }
 
   const addKept = (record: ResourcePackRecord) => {
@@ -136,9 +236,11 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
 
   const save = async () => {
     setSaving(true)
+    // `mods` only when the list changed or waits for its acceptance (D-225): absent, the engine keeps it.
     const outcome = await app.client.call('environment.set', {
       collectionId,
       resourcePacks: refsOf(packs),
+      ...(sentMods === undefined ? {} : { mods: sentMods }),
       confirm: true,
     })
     setSaving(false)
@@ -146,8 +248,9 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
     if (outcome.ok) {
       setSaved({ view: outcome.value, over: query.data })
       setDraft(null)
+      setModDraft(null)
       setSaveError(null)
-      setJustSaved(savedLine(view, refsOf(packs)))
+      setJustSaved(savedLine(view, refsOf(packs), sentMods))
     } else {
       setSaveError(outcome.error)
     }
@@ -227,12 +330,7 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
           <div className="mas-env-savebar">
             <p className="mas-page__strong">{t('save.changed')}</p>
             <div className="mas-page__actions">
-              <Button
-                variant="primary"
-                icon={Save}
-                disabled={problems.length > 0 || lock !== null}
-                onClick={() => setConfirming(true)}
-              >
+              <Button variant="primary" icon={Save} disabled={blocked} onClick={() => openConfirmation('packs')}>
                 {t('save.save')}
               </Button>
               <Button variant="quiet" icon={Undo2} onClick={() => edit(view.packs)}>
@@ -241,14 +339,7 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
             </div>
           </div>
         ) : null}
-        {saveError === null ? null : (
-          <ErrorState
-            size="inline"
-            title={t('save.refused')}
-            untouched={t('save.untouched')}
-            {...errorProps(i18n, saveError)}
-          />
-        )}
+        {saveFrom === 'packs' ? saveRefused : null}
 
         <h3 className="mas-env-subtitle">{t('kept.title')}</h3>
         <p className="mas-page__muted">{t('kept.sub')}</p>
@@ -260,9 +351,20 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
         <PackImport onKept={onKept} onAdd={block === null ? addKept : null} />
       </Section>
 
-      <Section heading={t('mods.title')}>
-        <p className="mas-page__text">{t('mods.body')}</p>
-      </Section>
+      <ModsSection
+        view={view}
+        mods={mods}
+        changed={modDraft !== null}
+        lock={lock}
+        checks={modChecks}
+        blockedByPacks={problems.length > 0}
+        onRemove={(sha256) => editMods(removeMod(mods, sha256))}
+        onAdd={(record) => editMods(addMods(mods, [record]))}
+        onUndo={() => editMods(view.mods)}
+        onSave={() => openConfirmation('mods')}
+        onImported={onImported}
+        saveError={saveFrom === 'mods' ? saveRefused : null}
+      />
 
       <Section heading={t('rendering.title')} sub={t('rendering.sub')}>
         <PropertyList
@@ -308,13 +410,29 @@ export function EnvironmentScreen({ collectionId }: { readonly collectionId: str
 
       <ConflictsSection view={view} />
 
+      <ElementClasses view={view} />
+
+      <DiagnosticsSection view={view} />
+
       <ConfirmDialog
         open={confirming}
         title={envText(t, confirmation.title)}
-        description={envText(t, confirmation.description)}
+        description={
+          <>
+            {envText(t, confirmation.description)}
+            {/* D-225: inside the description, which the dialog announces. */}
+            {confirmation.warning === null ? null : <FirstLaunchWarning lines={confirmation.warning} />}
+          </>
+        }
         affects={confirmation.affects.map((line) => envText(t, line))}
         untouched={confirmation.untouched.map((line) => envText(t, line))}
-        confirmLabel={t('confirm.confirm')}
+        confirmLabel={t(
+          confirmation.warning !== null
+            ? 'confirm.confirmAccept'
+            : sentMods === undefined
+              ? 'confirm.confirm'
+              : 'confirm.confirmEnvironment',
+        )}
         cancelLabel={t('common:actions.cancel')}
         busy={saving}
         onConfirm={() => void save()}

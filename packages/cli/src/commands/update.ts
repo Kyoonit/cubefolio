@@ -65,6 +65,7 @@ import {
   environmentErrorAdvice,
   environmentErrorCode,
   type EnvironmentErrorContext,
+  withAdvice,
 } from './environmentShared.ts'
 import { prepareGame, Interrupts, type PreparedGame } from './game.ts'
 import { gameAccess, preparedEnvironment } from './gameAccess.ts'
@@ -331,7 +332,7 @@ function errorOf(error: unknown, context?: EnvironmentErrorContext): NonNullable
     return {
       name: error.name,
       code: typeof own === 'string' ? own : environmentErrorCode(error),
-      message: `${describeError(error)}${advice === null ? '' : `; ${advice}`}`,
+      message: withAdvice(describeError(error), advice),
     }
   }
   return { name: 'Error', code: null, message: String(error) }
@@ -350,7 +351,19 @@ function environmentLine(id: string, environment: ResolvedEnvironment): string {
     (pack) =>
       `${pack.record.name} (${pack.sourceId}${pack.compatibility.verdict === 'partial' ? ', accepted for another version' : ''})`,
   )
-  return `${id}: renders with ${packs.join(', ')}, then Minecraft ${environment.version}; instance of environment ${environment.id}\n`
+  const mods = environment.mods ?? []
+  if (mods.length === 0) {
+    return `${id}: renders with ${packs.join(', ')}, then Minecraft ${environment.version}; instance of environment ${environment.id}\n`
+  }
+  // Wave U6B: the mods, a set (Fabric Loader orders them), and the warnings the checks left (D-222).
+  const warnings = (environment.modChecks?.checks ?? []).filter((check) => check.level === 'warning').length
+  return (
+    `${id}: renders with ${packs.length === 0 ? '' : `${packs.join(', ')}, then `}Minecraft ${environment.version} ` +
+    `and ${mods.length} Fabric mod${mods.length === 1 ? '' : 's'} (${mods.map((mod) => `${mod.record.name} ${mod.sourceId}`).join(', ')})` +
+    `${environment.modResourcesLoaded === true ? '' : ', their textures and models not loaded (no resource loader)'}; ` +
+    `instance of environment ${environment.id}` +
+    `${warnings === 0 ? '' : `; ${warnings} warning${warnings === 1 ? '' : 's'} in the checks (mas environment checks --collection ${id})`}\n`
+  )
 }
 
 /** The latest release of the catalog the preparation just read (cached), or null with a warning. */
@@ -425,14 +438,19 @@ async function runPreviews(ctx: CommandContext, request: PreviewRequest): Promis
       const prepared = games.get(target.version)
       // Each collection's environment for the version prepared (wave U6A, D-215): its packs checked and
       // opened once here, so that a pack missing, refused or unreadable stops this collection, with its
-      // name, before any game is launched; the queue goes on with the next one.
+      // name, before any game is launched; the queue goes on with the next one. Wave U6B: so do its
+      // mods (D-222, D-225): missing, never approved, or any check that is an error.
       let access: GameAccess
       let latest: string | null
       try {
         if (prepared === undefined || prepared instanceof Error) {
           throw prepared ?? new Error(`${target.version} was not prepared`)
         }
-        const environment = await preparedEnvironment(prepared.game, target.manifest.profile.resourcePacks)
+        const environment = await preparedEnvironment(
+          prepared.game,
+          target.manifest.profile.resourcePacks,
+          target.manifest.profile.mods ?? [],
+        )
         if (environment !== null) io.stderr(environmentLine(target.id, environment))
         access = gameAccess(ctx, prepared.game, environment)
         latest = prepared.latest

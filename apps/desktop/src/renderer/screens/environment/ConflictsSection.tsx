@@ -26,6 +26,12 @@ const ALL = 'all'
 type SourceRow = NonNullable<EnvironmentView['conflicts']>[number]
 type OverrideRow = EnvironmentOverrides['items'][number]
 
+/** The word under a source's name; the kind list is open (docs/ASSET_FORMAT.md, B.1): an unknown kind reads as a pack. */
+function sourceKindKey(kind: string | undefined): string {
+  if (kind === 'game') return 'conflicts.game'
+  return kind === 'mod' ? 'conflicts.mod' : 'conflicts.pack'
+}
+
 export function ConflictLimits() {
   const { t } = useTranslation('environment')
   return (
@@ -81,7 +87,7 @@ function Conflicts({
         <span className="mas-cell-stack">
           <span>{name(row.source)}</span>
           <span className="mas-page__muted">
-            {t(sources.find((item) => item.id === row.source)?.kind === 'game' ? 'conflicts.game' : 'conflicts.pack')}
+            {t(sourceKindKey(sources.find((item) => item.id === row.source)?.kind))}
           </span>
         </span>
       ),

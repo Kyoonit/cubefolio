@@ -44,7 +44,7 @@ for (const text of ['100', '150'] as const) {
       const violations: Violation[] = []
       await openEnvironment(page, 'Crisp 26.2')
       await expect(page.getByText('Partially compatible').first()).toBeVisible()
-      await expect(page.getByText('The packs changed since the integrated images were drawn')).toBeVisible()
+      await expect(page.getByText('The packs or mods changed since the integrated images were drawn')).toBeVisible()
       await check(page, 'environment of Crisp 26.2', violations)
 
       await page.locator('.mas-env-details__summary').first().click()
@@ -107,6 +107,87 @@ for (const text of ['100', '150'] as const) {
       expectNoViolations(
         `environment-conflicts-${String(width)}-${text}`,
         `environment conflicts, window ${String(width)} px, text ${text} %`,
+        violations,
+      )
+    })
+
+    test(`environment: mods at ${String(width)} px, text ${text} %`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page, text)
+      const violations: Violation[] = []
+
+      // No support (D-219): a version whose agent runs Ornithe says why, and offers nothing else.
+      await openEnvironment(page, 'Vanilla 1.8.9')
+      await expect(page.getByText('runs on Ornithe, not on Fabric Loader', { exact: false })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Import mods (.jar)' })).toHaveCount(0)
+      await check(page, 'mods: no support', violations)
+
+      await openEnvironment(page, 'Icons 26.3')
+      await expect(page.getByText('No mod in the list', { exact: false })).toBeVisible()
+      await check(page, 'mods: empty', violations)
+
+      // The list, its checks, the elements of a mod by class (D-226).
+      await openEnvironment(page, 'Crisp 26.2')
+      const mods = page.locator('[data-mod-drop]')
+      await expect(mods.getByText('Ruby Tools', { exact: true }).first()).toBeVisible()
+      await expect(mods.getByText('No problem found', { exact: false })).toBeVisible()
+      await mods.locator('[data-mod] .mas-env-details__summary').first().click()
+      await check(page, 'mods: list', violations)
+
+      // A mod added: errors, warnings and notes after the checks (D-222).
+      await mods.getByRole('button', { name: 'Add Copper Pipes to the list' }).click()
+      await expect(mods.locator('[data-check="missing-dependency"]')).toBeVisible()
+      await expect(mods.locator('[data-check="missing-recommended"]')).toBeVisible()
+      await expect(mods.locator('[data-check="missing-suggested"]')).toBeVisible()
+      await check(page, 'mods: checks at each level', violations)
+
+      // The first launch is asked first (D-225), then the list is saved.
+      await mods.getByRole('button', { name: 'Save the mods…' }).click()
+      await expect(page.getByRole('dialog').locator('[data-mod-warning]')).toBeVisible()
+      await check(page, 'mods: first-launch warning', violations)
+      await page.getByRole('dialog').getByRole('button', { name: 'Accept and save', exact: true }).click()
+      await expect(page.getByText('The list is saved', { exact: true })).toBeVisible()
+      await check(page, 'mods: saved', violations)
+
+      // An import with a NeoForge jar refused (D-220).
+      await mods.getByRole('button', { name: 'Import mods (.jar)' }).click()
+      await expect(mods.locator('[data-refusal="loader-not-supported"]')).toBeVisible({ timeout: 10_000 })
+      await expect(mods.getByText('is a NeoForge mod (backpacks)', { exact: false })).toBeVisible()
+      await check(page, 'mods: import with refusals', violations)
+
+      // Files dropped on the part: the jar is imported, the text file is refused with a message.
+      await page.evaluate(() => {
+        const zone = document.querySelector('[data-mod-drop]')
+        const files = new DataTransfer()
+        files.items.add(new File(['jar'], 'glow-torches-1.0.jar'))
+        files.items.add(new File(['text'], 'notes.txt'))
+        zone?.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }))
+      })
+      await expect(mods.getByText('notes.txt is not a .jar file', { exact: false })).toBeVisible()
+      await expect(mods.getByText('Glow Torches', { exact: false }).first()).toBeVisible({ timeout: 10_000 })
+      await check(page, 'mods: files dropped', violations)
+
+      // The elements of the last generation: one more page, then a mod's elements failed to render.
+      const elements = page.locator('[data-elements]')
+      await elements.getByRole('button', { name: 'Show more' }).click()
+      await expect(elements.getByText('40 of', { exact: false })).toBeVisible()
+      await elements.getByLabel('Namespace').selectOption('rubytools')
+      await elements.getByLabel('Class', { exact: true }).selectOption('not-renderable')
+      await expect(elements.getByText('Failure: render_timeout', { exact: true })).toBeVisible()
+      await check(page, 'mods: elements by class', violations)
+      // U6B R-3: a reason holding a long texture path wraps after its separators, never past the page.
+      await elements.getByLabel('Class', { exact: true }).selectOption('registered')
+      await expect(elements.getByText('ruby_lens_leggings_trim_quartz', { exact: false })).toBeVisible()
+      await check(page, 'mods: a reason with a long path', violations)
+
+      await page.getByRole('button', { name: 'Copy diagnostics' }).click()
+      await expect(page.getByText(/The diagnostics are copied|The clipboard refused the copy/).first()).toBeVisible()
+      await check(page, 'mods: diagnostics', violations)
+
+      violations.push(...missingKeys(await missing(page)))
+      expectNoViolations(
+        `environment-mods-${String(width)}-${text}`,
+        `environment mods, window ${String(width)} px, text ${text} %`,
         violations,
       )
     })

@@ -46,6 +46,11 @@ export interface IpcClient {
   call<C extends IpcCommandName>(command: C, payload: IpcPayload<C>): Promise<IpcOutcome<IpcResult<C>>>
   /** Listens to one event; the listener only ever sees payloads that passed the schema. */
   on<E extends IpcEventName>(event: E, listener: (payload: IpcEventPayload<E>) => void): () => void
+  /**
+   * Wave U6B: the path on disk of a file dropped on the window (the preload's webUtils, or the
+   * simulated engine); '' when the file is not on disk or the bridge cannot say.
+   */
+  pathForFile(file: File): string
 }
 
 /** Code of a bridge that speaks another version of the contract. */
@@ -155,5 +160,15 @@ export function createIpcClient(bridge: MasBridge, options: IpcClientOptions = {
     })
   }
 
-  return { protocolVersion: bridge.protocolVersion, compatible, invoke, call, on }
+  // A preload of an older build has no pathForFile: its files are then named as not on disk.
+  const pathForFile = (file: File): string => {
+    try {
+      const path: unknown = (bridge as Partial<MasBridge>).pathForFile?.(file)
+      return typeof path === 'string' ? path : ''
+    } catch {
+      return ''
+    }
+  }
+
+  return { protocolVersion: bridge.protocolVersion, compatible, invoke, call, on, pathForFile }
 }

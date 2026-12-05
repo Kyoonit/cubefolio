@@ -161,32 +161,52 @@ function packsText(packs: readonly { name: string; sha256: string; allowIncompat
  * the same order, with the same acceptance, resolved for the version prepared; a collection without
  * packs takes the game alone. The window or the command line prepares the game again from
  * `profile.resourcePacks`. Names do not count (a renamed pack is the same pack).
+ *
+ * Wave U6B (D-219, D-223): the mods of `game.environment` must be exactly `profile.mods`, as a set of
+ * SHA-256 (Fabric Loader orders them), besides the packs; a collection without mods takes a game without
+ * any. The message names the packs and, when either side has mods, the mods of both.
  */
 export function assertEnvironment(manifest: CollectionManifest, game: GameAccess): void {
   const wanted = manifest.profile.resourcePacks
+  const wantedMods = manifest.profile.mods ?? []
   const environment = game.environment ?? null
   const given = environment?.packs.map((pack) => pack.ref) ?? []
+  const givenMods = environment?.mods?.map((mod) => mod.ref) ?? []
+  const modSet = (refs: readonly { sha256: string }[]) => [...new Set(refs.map((ref) => ref.sha256))].sort().join(',')
   const same =
     environment === null
-      ? wanted.length === 0
-      : wanted.length > 0 &&
+      ? wanted.length === 0 && wantedMods.length === 0
+      : (wanted.length > 0 || wantedMods.length > 0) &&
         environment.version === game.version &&
         given.length === wanted.length &&
         wanted.every(
           (ref, position) =>
             ref.sha256 === given[position]?.sha256 && ref.allowIncompatible === given[position]?.allowIncompatible,
-        )
+        ) &&
+        modSet(givenMods) === modSet(wantedMods)
   if (same) return
+  const withMods = wantedMods.length > 0 || givenMods.length > 0
+  const describe = (packs: Parameters<typeof packsText>[0], mods: readonly { name: string; sha256: string }[]) =>
+    withMods ? `${packsText(packs)} and ${modsText(mods)}` : packsText(packs)
   const prepared =
     environment === null
-      ? packsText([])
-      : `${packsText(given)}${environment.version === game.version ? '' : ` for ${environment.version}`}`
+      ? describe([], [])
+      : `${describe(given, givenMods)}${environment.version === game.version ? '' : ` for ${environment.version}`}`
   throw new WorkflowError(
     'invalid-input',
-    `the collection "${manifest.id}" renders with ${packsText(wanted)} and the game ${game.version} was prepared ` +
+    `the collection "${manifest.id}" renders with ${describe(wanted, wantedMods)} and the game ${game.version} was prepared ` +
       `with ${prepared}: its environment changed, prepare the game again`,
     [game.version],
   )
+}
+
+/** `no mod`, or the mods sorted by SHA-256 (a set), as `<name> (<12 hex>)`. */
+function modsText(mods: readonly { name: string; sha256: string }[]): string {
+  if (mods.length === 0) return 'no mod'
+  return [...mods]
+    .sort((a, b) => (a.sha256 < b.sha256 ? -1 : a.sha256 > b.sha256 ? 1 : 0))
+    .map((mod) => `${mod.name} (${mod.sha256.slice(0, 12)})`)
+    .join(', ')
 }
 
 // ---- Reading -------------------------------------------------------------------------------------

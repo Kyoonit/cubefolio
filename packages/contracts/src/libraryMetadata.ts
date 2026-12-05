@@ -227,8 +227,8 @@ export type IdMappings = z.infer<typeof IdMappingsSchema>
 
 /** Operations written in the history: those that have a report, and those that only change the manifest. */
 /**
- * `environment` (wave U6A, D-216): the resource packs of the collection changed. An application older
- * than U6A cannot read a history that holds one.
+ * `environment` (wave U6A, D-216): the resource packs of the collection changed; wave U6B, its mods
+ * too. An application older than U6A cannot read a history that holds one.
  */
 export const HISTORY_OPERATIONS = [...REPORT_KINDS, 'create', 'rename', 'duplicate', 'mappings', 'environment'] as const
 export type HistoryOperation = (typeof HISTORY_OPERATIONS)[number]
@@ -245,7 +245,8 @@ export type HistoryOperation = (typeof HISTORY_OPERATIONS)[number]
  * - `mapping-added`, `mapping-removed`: from, to, source (an ID_MAPPING_SOURCES value), note (absent
  *   without a note);
  * - `environment` (wave U6A): packs (how many the collection now renders with), added, removed, moved
- *   (counts against the previous list).
+ *   (counts against the previous list); wave U6B adds mods (how many), modsAdded, modsRemoved, given
+ *   only when the collection has or had mods, so that a line about packs alone stays as before.
  */
 export const HISTORY_SUMMARY_CODES = [
   'generation',

@@ -14,7 +14,9 @@ Since then, wave U4 added eleven 26.4 snapshots, wave U5A every release from 1.1
 the last patches of 1.8 to 1.12, and wave U5B the releases from 1.0 to 1.7.10: 93 versions in
 fourteen families
 ([`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md)). Wave U6A renders a collection with
-resource packs, chosen and ordered on its Environment screen (D-210 to D-218).
+resource packs, chosen and ordered on its Environment screen (D-210 to D-218). Wave U6B adds Fabric
+mods to that screen, from Minecraft 1.15, checked before any launch (D-219 to D-227); it is
+delivered and waits for the owner's validation.
 
 ## Milestones
 
@@ -40,7 +42,7 @@ to them: [`docs/MAJOR_UPDATE_PLAN.md`](docs/MAJOR_UPDATE_PLAN.md).
 | P2 | Equipped entities: armour, saddles, held items |
 | P2 | Rename suggestions between versions |
 | P3 | Entity poses and animations |
-| P3 | Modded content |
+| P3 | Modded content: Fabric mods since wave U6B (delivered, waiting for validation); NeoForge and Forge mods are wave U6C |
 | P3 | Linux and macOS |
 
 Full ranking: [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md), section 10.

@@ -21,6 +21,7 @@ import {
   type KeptOutput,
   type LibraryReport,
   type LibraryVerifyOutput,
+  type ModRef,
   type ReportKind,
   type ResourcePackRef,
   type Settings,
@@ -140,6 +141,8 @@ export interface SimCollection {
    * An integration removes it (simulatedEnvironments.ts).
    */
   renderedPacks?: readonly ResourcePackRef[]
+  /** Wave U6B: the mods the integrated images were drawn with; absent: those of the profile. */
+  renderedMods?: readonly ModRef[]
 }
 
 /** The folder name of a collection under collections/. */

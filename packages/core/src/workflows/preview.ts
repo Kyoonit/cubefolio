@@ -12,6 +12,11 @@
 // read the packs above the jar, its settings fingerprint covers the packs (any change renders every
 // element again) and its graph is 1.1 with `sources` and `providers`. A collection without packs
 // reads the jar alone and writes exactly the files of before the wave.
+//
+// Wave U6B (D-219, D-224): a collection with Fabric mods is previewed only with a game prepared with
+// exactly those mods, as a set (assertEnvironment); the mods' layers lie between the packs and the jar
+// when a mod loads mod resources; the settings fingerprint covers the mods; the files are 1.1 and name
+// mod sources. A collection without mods writes exactly the files of wave U6A.
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -30,6 +35,7 @@ import {
   type InventoryEntry,
   type JobRecord,
   libraryAssetPath,
+  type ModRef,
   metadataFilePath,
   NEW_DIR,
   operationId,
@@ -51,6 +57,7 @@ import {
 } from '@mas/contracts'
 import { buildReport } from '../diff/reportWriter.ts'
 import { environmentSources } from '../environments/environment.ts'
+import { openModLayers } from '../environments/modLayers.ts'
 import { openEnvironmentLayers } from '../environments/packLayers.ts'
 import type { OpenedLayers } from '../environments/types.ts'
 import {
@@ -83,7 +90,7 @@ import { canonicalJson, fingerprintTargets, renderSettingsDigest } from '../reso
 import { type LayeredResources, type LayerSource, layerResources } from '../resources/layeredSource.ts'
 import { buildResourceGraph, openVersionResources, type ResourceTarget } from '../resources/resourceGraph.ts'
 import { jobKey, planRender } from '../session/renderPlan.ts'
-import { RenderRunError, runRender } from '../session/renderRun.ts'
+import { RenderRunError, type RenderRunFailure, runRender } from '../session/renderRun.ts'
 import { sessionManifestPath } from '../session/sessionStore.ts'
 import {
   assertEnvironment,
@@ -437,7 +444,8 @@ class PreviewRun {
   /**
    * The session of a first generation: named after the request, the agent and the history of the
    * collection, so that an interrupted generation resumes its session while a generation made again
-   * after a discard renders afresh. With packs, also after the environment (D-216): an interrupted
+   * after a discard renders afresh. With packs or mods, also after the environment (D-216; its id
+   * covers the mods, D-223): an interrupted
    * generation has no plan yet, so nothing stops its packs from changing, and its images must not
    * mix two environments. Without packs the name is the one of before the wave.
    */
@@ -518,11 +526,9 @@ class PreviewRun {
     if (stage === 'enumerating') this.enumerationMs = elapsed
     else this.renderMs = elapsed
     if (result.failure !== null) {
-      throw new WorkflowError(
-        'render-failed',
-        `the session ${sessionId} of "${this.id}" failed (${result.failure.code}): ${result.failure.message}; its files are kept in ${dir}, run the same command again`,
-        [...(result.failure.keys ?? [])],
-      )
+      throw new WorkflowError('render-failed', renderFailureMessage(sessionId, this.id, result.failure, dir), [
+        ...(result.failure.keys ?? []),
+      ])
     }
     if (result.manifest.status === 'interrupted') {
       throw new WorkflowError(
@@ -642,6 +648,7 @@ class PreviewRun {
       this.request.kinds,
       settings,
       environment?.packs.map((pack) => pack.ref) ?? [],
+      environment?.mods?.map((mod) => mod.ref) ?? [],
     )
     const targets: PlanTarget[] = kept.map((item) => {
       const print = prints.fingerprints.get(item.key)
@@ -733,8 +740,9 @@ class PreviewRun {
         if (sha !== undefined) hashes[dep] = sha
       }
     }
-    // 1.1 only with packs (D-211): the sources, and the providers of the paths written that a pack
-    // holds. Without packs the object has the keys, in the order, of format 1.0.
+    // 1.1 only with an environment (D-211; mods, D-224): the sources, and the providers of the paths
+    // written that a pack or a mod layer holds. Without one the object has the keys, in the order, of
+    // format 1.0.
     const sources = environment === null ? undefined : environmentSources(environment)
     const resourceGraph: ResourceGraphFile = {
       format: FILE_FORMATS.resourceGraph.format,
@@ -906,59 +914,72 @@ class PreviewRun {
  * renders every element again, then compares it (planUpdate, `settings-changed`; D-216, D-217).
  * Without packs it is the formula of before the wave, byte for byte, so that no collection is
  * rendered again by the update of the application.
+ *
+ * Wave U6B (D-224): with mods, `{ renders, resourcePacks: [the packs' SHA-256, top first], mods: [their
+ * SHA-256, sorted] }`. The mods are a set (Fabric Loader orders them; environmentId too): a change of
+ * the set renders every element again, a name or an order does not. Without mods, the formulas above.
  */
 export function previewSettingsFingerprint(
   kinds: readonly RenderType[],
   settings: RenderSettings,
   resourcePacks: readonly Pick<ResourcePackRef, 'sha256'>[],
+  mods: readonly Pick<ModRef, 'sha256'>[] = [],
 ): string {
   const renders = kinds.map((render) => [render, renderSettingsDigest(render, settings)])
+  const packs = resourcePacks.map((pack) => pack.sha256)
+  if (mods.length > 0) {
+    return sha256Text(canonicalJson({ renders, resourcePacks: packs, mods: mods.map((mod) => mod.sha256).sort() }))
+  }
   if (resourcePacks.length === 0) return sha256Text(canonicalJson(renders))
-  return sha256Text(canonicalJson({ renders, resourcePacks: resourcePacks.map((pack) => pack.sha256) }))
+  return sha256Text(canonicalJson({ renders, resourcePacks: packs }))
 }
 
 /** What the resource graph and the fingerprints of a plan read; close it when done. */
 interface PlanResources {
   readonly source: LayerSource
-  /** The packs above the jar, or null when the jar is read alone (no environment). */
+  /** The environment's layers above the jar, or null when the jar is read alone (no environment). */
   readonly layered: LayeredResources | null
   close(): Promise<void>
 }
 
 /**
- * The jar of the version prepared, opened as before the wave; with an environment, its packs opened
- * above it (lot A's layers, top first, the jar last as GAME_SOURCE_ID, D-217). A pack that cannot be
- * opened (PackLayerError, a filter Java reads otherwise) stops the plan: nothing is written yet.
+ * The jar of the version prepared, opened as before the wave; with an environment, its layers opened
+ * above it, top first, the jar last as GAME_SOURCE_ID: the packs (lot A's layers, D-217), then, only
+ * when a mod of the environment loads mod resources (`modResourcesLoaded`, D-224), the mods' layers
+ * (openModLayers: the greatest mod id first). Without such a mod the game never reads a mod's assets/,
+ * so neither does the plan: a mod's element then has no file and is code-driven, and the render shows
+ * what the game draws (its missing-texture checkerboard, refused by the quality checks). A pack or a mod
+ * that cannot be opened (PackLayerError, ModLayerError) stops the plan: nothing is written yet, and what
+ * was opened is closed again.
  */
 async function openPlanResources(game: GameAccess): Promise<PlanResources> {
   const jar = await openVersionResources(game.clientJar, game.version)
   const environment = game.environment ?? null
   if (environment === null) return { source: jar, layered: null, close: () => jar.close() }
-  let packs: OpenedLayers
-  try {
-    packs = await openEnvironmentLayers(environment)
-  } catch (error) {
+  const opened: OpenedLayers[] = []
+  const closeOpened = async () => {
+    const results = await Promise.allSettled(opened.map((layers) => layers.close()))
     await jar.close()
+    const failed = results.find((result) => result.status === 'rejected')
+    if (failed !== undefined) throw failed.reason
+  }
+  try {
+    opened.push(await openEnvironmentLayers(environment))
+    const mods = environment.mods ?? []
+    if (environment.modResourcesLoaded === true && mods.length > 0) opened.push(await openModLayers(mods))
+  } catch (error) {
+    await closeOpened().catch(() => undefined)
     throw error
   }
-  const layered = layerResources([...packs.layers, { id: GAME_SOURCE_ID, source: jar }])
-  return {
-    source: layered,
-    layered,
-    async close() {
-      try {
-        await packs.close()
-      } finally {
-        await jar.close()
-      }
-    },
-  }
+  const layered = layerResources([...opened.flatMap((layers) => layers.layers), { id: GAME_SOURCE_ID, source: jar }])
+  return { source: layered, layered, close: closeOpened }
 }
 
 /**
- * resource-graph.json 1.1 `providers` (D-211): for each of `paths` that a pack holds, every source
- * holding it and not hidden from above, highest priority first (the game too when its jar holds it);
- * the first is the one whose bytes `resources` hashes. A path only the game holds is left out.
+ * resource-graph.json 1.1 `providers` (D-211): for each of `paths` that a pack or a mod layer (D-224)
+ * holds, every source holding it and not hidden from above, highest priority first (the game too when
+ * its jar holds it); the first is the one whose bytes `resources` hashes. A path only the game holds is
+ * left out.
  */
 function packProviders(layered: LayeredResources, paths: readonly string[]): Record<string, string[]> {
   const providers: Record<string, string[]> = {}
@@ -970,6 +991,31 @@ function packProviders(layered: LayeredResources, paths: readonly string[]): Rec
 }
 
 // ---- Small helpers -----------------------------------------------------------------------------------
+
+const CRASHED = 'the Minecraft client crashed: '
+
+/**
+ * The message of a session that failed. Running the same command again resumes it, except after a
+ * refusal of Fabric Loader (D-227, U6B R-1): the same mods are refused again, so the message gives the
+ * loader's sentence and what to do (change the mods it names; the whole report in the diagnostics).
+ */
+export function renderFailureMessage(
+  sessionId: string,
+  collectionId: string,
+  failure: RenderRunFailure,
+  dir: string,
+): string {
+  if (failure.code === 'game_crashed' && failure.crash === 'fabric-loader') {
+    const said = failure.message.startsWith(CRASHED) ? failure.message.slice(CRASHED.length) : failure.message
+    return (
+      `the session ${sessionId} of "${collectionId}" failed: Fabric Loader refused to start the game: ${said}. ` +
+      'Running it again changes nothing: fix the mods of the environment (remove or replace the mod the loader names, ' +
+      `or import what it needs yourself), then run it again. The whole report: mas environment diagnostics --collection ${collectionId} ` +
+      `(Copy diagnostics in the window); the session's files are kept in ${dir}`
+    )
+  }
+  return `the session ${sessionId} of "${collectionId}" failed (${failure.code}): ${failure.message}; its files are kept in ${dir}, run the same command again`
+}
 
 function jobKeyOf(job: JobRecord): string {
   return jobKey(job.render, job.id, job.variant, job.camera)

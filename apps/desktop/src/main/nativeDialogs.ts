@@ -22,6 +22,10 @@ export interface NativeStrings {
   readonly chooseFolder: Readonly<Record<PickerPurpose, string>>
   /** Name of the filter of the pack picker (.zip). */
   readonly packFilter: string
+  /** Title of the picker of mod jars (wave U6B, D-220). */
+  readonly chooseMods: string
+  /** Name of the filter of the mod picker (.jar). */
+  readonly modFilter: string
 }
 
 export const NATIVE_STRINGS: NativeStrings = {
@@ -55,6 +59,8 @@ export const NATIVE_STRINGS: NativeStrings = {
     'pack-folder': 'Choose the folder of a resource pack',
   },
   packFilter: 'Resource pack',
+  chooseMods: 'Choose Fabric mods (.jar)',
+  modFilter: 'Fabric mod',
 }
 
 /** The options of the system picker: a title, new folders allowed; a pack ZIP is one .zip file (wave U6A). */

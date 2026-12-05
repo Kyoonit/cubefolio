@@ -3,14 +3,24 @@
 // formats of the 26.x versions are invented (the others follow D-212's table), the files and their
 // providers are drawn from the element's key, and no pack is ever read. The rules mirror the engine's
 // (D-212 to D-218) closely enough to show every state of the Environment screen without a game.
+// Wave U6B: the Fabric mods kept (simulatedMods.ts), their import (`mod-import`), their checks, the
+// classes of the elements (D-226) and the text of "Copy diagnostics" (D-227).
 import {
   type AssetSource,
   type AssetSourcesView,
   comparePackFormats,
+  type ElementOrigin,
+  type ElementOriginCounts,
+  type EnvironmentElements,
   type EnvironmentOverrides,
   type EnvironmentView,
   GAME_SOURCE_ID,
   MAX_RESOURCE_PACKS,
+  MOD_RESOURCE_LOADER_IDS,
+  type ModImport,
+  type ModRecord,
+  type ModRef,
+  modSourceId,
   type PackCompatibility,
   type PackFormat,
   type PackFormatRange,
@@ -20,18 +30,23 @@ import {
   packSourceId,
   type ResourcePackRecord,
   type ResourcePackRef,
+  sortModRefs,
 } from '@mas/contracts'
 import { type IpcCommandName, type IpcPayload, type IpcResult } from '@mas/contracts/ipc'
+import { PRODUCT } from '../../shared/product.ts'
 import { fakeSha256, fnv } from './simulatedCatalog.ts'
 import { SimError } from './simulatedErrors.ts'
 import { makeIndex } from './simulatedIndex.ts'
+import { CHOSEN_MODS, DEMO_MODS, importOf, MOD_ELEMENTS, modChecksOf, modSupportOf } from './simulatedMods.ts'
 import { progressSteps, type OperationSpec } from './simulatedWorkflows.ts'
 import {
   catalogEntryOf,
+  DATA_DIR,
   force,
   indexOf,
   installOf,
   isoSecond,
+  join,
   lazy,
   type SimCollection,
   type SimLibrary,
@@ -244,9 +259,15 @@ const GAME = (version: string): AssetSource => ({
   sha256: null,
 })
 
-function sourcesOf(refs: readonly ResourcePackRef[], version: string): AssetSource[] {
+/** Highest priority first: the packs, then the mods, then the game (docs/ASSET_FORMAT.md, B.1). */
+function sourcesOf(
+  refs: readonly ResourcePackRef[],
+  version: string,
+  mods: readonly AssetSource[] = [],
+): AssetSource[] {
   return [
     ...refs.map((ref) => ({ id: packSourceId(ref.sha256), kind: 'resource-pack', name: ref.name, sha256: ref.sha256 })),
+    ...mods,
     GAME(version),
   ]
 }
@@ -254,6 +275,32 @@ function sourcesOf(refs: readonly ResourcePackRef[], version: string): AssetSour
 /** The packs the integrated images were drawn with: the profile's, unless the scenario says otherwise. */
 const renderedPacksOf = (collection: SimCollection): readonly ResourcePackRef[] =>
   collection.renderedPacks ?? collection.profile.resourcePacks
+
+/** The mods the integrated images were drawn with (wave U6B): the profile's, unless a change came since. */
+const renderedModsOf = (collection: SimCollection): readonly ModRef[] =>
+  collection.renderedMods ?? collection.profile.mods ?? []
+
+const sameModSet = (a: readonly ModRef[], b: readonly ModRef[]): boolean =>
+  a.length === b.length && sortModRefs(a).every((ref, index) => ref.sha256 === sortModRefs(b)[index]?.sha256)
+
+/** The ids a mod gives the game: its own, those it provides, its nested mods'. */
+const idsOf = (record: ModRecord): string[] => [
+  record.fabric.id,
+  ...record.fabric.provides,
+  ...record.nested.flatMap((nested) => (nested.fabric === null ? [] : [nested.fabric.id])),
+]
+
+/**
+ * The namespaces whose elements are a mod's (EnvironmentView.mods[].namespaces): its asset folders and
+ * the namespaces of the elements it registers, never an id or a `provides` that holds none (U6B review R).
+ */
+const namespacesOf = (record: ModRecord): string[] =>
+  [
+    ...new Set([
+      ...record.assetNamespaces,
+      ...(MOD_ELEMENTS[record.fabric.id] ?? []).map((element) => namespaceOfKey(element.key)),
+    ]),
+  ].sort()
 
 interface ElementFiles {
   readonly files: { readonly path: string; readonly providers: readonly string[] }[]
@@ -286,6 +333,8 @@ function filesOf(key: string, codeDriven: boolean, sources: readonly AssetSource
 
 /** Whether a pack holds a file: leaves and grass for a pack named after them, a share of the textures for the others. */
 function holds(source: AssetSource, path: string): boolean {
+  // The demonstration's mods hold files of their own namespaces only, never the game's.
+  if (source.kind === 'mod') return false
   const textures = path.includes('/textures/')
   const hash = fnv(`${source.id}|${path}`)
   if (/leaves/i.test(source.name)) return textures && /(leaves|grass)/.test(path)
@@ -340,7 +389,9 @@ export interface EnvironmentsContext {
 }
 
 export type EnvironmentCommand =
-  Extract<IpcCommandName, `environment.${string}` | `packs.${string}`> | 'dialog.choosePack'
+  | Extract<IpcCommandName, `environment.${string}` | `packs.${string}` | `mods.${string}`>
+  | 'dialog.choosePack'
+  | 'dialog.chooseMods'
 type Handler<C extends IpcCommandName> = (payload: IpcPayload<C>) => IpcResult<C>
 export type EnvironmentHandlers = { readonly [C in EnvironmentCommand]: Handler<C> }
 
@@ -360,15 +411,64 @@ function movedCount(before: readonly ResourcePackRef[], after: readonly Resource
   return sequence.length - tails.length
 }
 
+/** One element of the last generation with its class (D-226), before the filters. */
+type ElementItem = EnvironmentElements['items'][number]
+
+const namespaceOfKey = (key: string): string => key.slice(key.indexOf('/') + 1, key.indexOf(':'))
+
+function countOrigins(items: readonly ElementItem[]): ElementOriginCounts {
+  const counts: Partial<Record<ElementOrigin, number>> = {}
+  for (const item of items) counts[item.origin] = (counts[item.origin] ?? 0) + 1
+  return counts
+}
+
 export function createSimulatedEnvironments(context: EnvironmentsContext): {
   readonly handlers: EnvironmentHandlers
-  /** An integration ended: its images are drawn with the packs of the profile. */
+  /** An integration ended: its images are drawn with the packs and mods of the profile. */
   integrated(collectionId: string): void
+  /** The game's logs folder of a collection's instance (`environment-logs`); null before its first launch. */
+  logFolder(collectionId: string): string | null
 } {
   const { world } = context
   /** <data>/environments/packs/, newest import first. */
   const packs = new Map<string, ResourcePackRecord>(DEMO_PACKS.map((record) => [record.sha256, record]))
   const kept = (): ResourcePackRecord[] => [...packs.values()].sort((a, b) => b.importedAt.localeCompare(a.importedAt))
+  /** <data>/environments/mods/ (wave U6B), newest import first. */
+  const mods = new Map<string, ModRecord>(DEMO_MODS.map((record) => [record.sha256, record]))
+  const keptMods = (): ModRecord[] => [...mods.values()].sort((a, b) => b.importedAt.localeCompare(a.importedAt))
+
+  /** The mod sources of the integrated images: every mod, once a resource loader is among them (D-224). */
+  function modSourcesOf(refs: readonly ModRef[]): AssetSource[] {
+    const records = refs.flatMap((ref) => {
+      const record = mods.get(ref.sha256)
+      return record === undefined ? [] : [record]
+    })
+    const loads = records.some((record) =>
+      idsOf(record).some((id) => (MOD_RESOURCE_LOADER_IDS as readonly string[]).includes(id)),
+    )
+    if (!loads) return []
+    return sortModRefs(refs).map((ref) => ({
+      id: modSourceId(ref.sha256),
+      kind: 'mod',
+      name: ref.name,
+      sha256: ref.sha256,
+    }))
+  }
+
+  /** The instance of an environment: its id follows the packs and the mods (D-215). */
+  function instanceIdOf(collection: SimCollection): string {
+    const version = collection.minecraftVersion
+    const family = catalogEntryOf(version)?.family ?? 'unknown'
+    const parts = [
+      ...collection.profile.resourcePacks.map((ref) => ref.sha256),
+      ...sortModRefs(collection.profile.mods ?? []).map((ref) => `mod:${ref.sha256}`),
+    ]
+    const environment = parts.length === 0 ? '' : `__env-${fakeSha256(parts.join('|')).slice(0, 12)}`
+    return `${version}__${family}${environment}`
+  }
+
+  const logFolderOf = (collection: SimCollection): string | null =>
+    collection.revision === 0 ? null : join(DATA_DIR, 'instances', instanceIdOf(collection), 'logs')
 
   function lockOf(collection: SimCollection): EnvironmentView['locked'] {
     if (collection.frozen) return 'frozen'
@@ -404,16 +504,62 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     })
   }
 
+  /** The sources of the integrated images; null before the first integration or for the game alone. */
+  function renderedWithOf(collection: SimCollection): AssetSource[] | null {
+    if (collection.revision === 0) return null
+    const rendered = renderedPacksOf(collection)
+    const modSources = modSourcesOf(renderedModsOf(collection))
+    return rendered.length === 0 && modSources.length === 0
+      ? null
+      : sourcesOf(rendered, collection.minecraftVersion, modSources)
+  }
+
+  /** A mod's elements in the last integrated images, by class; null before they include it. */
+  function modElementCounts(collection: SimCollection, record: ModRecord | null): ElementOriginCounts | null {
+    if (record === null || collection.revision === 0 || indexOf(collection) === null) return null
+    if (!renderedModsOf(collection).some((ref) => ref.sha256 === record.sha256)) return null
+    return countOrigins(elementsOf(collection).filter((item) => item.mod === record.sha256))
+  }
+
+  function modsViewOf(
+    collection: SimCollection,
+  ): Pick<EnvironmentView, 'modSupport' | 'mods' | 'availableMods' | 'modChecks'> {
+    const version = collection.minecraftVersion
+    const modSupport = modSupportOf(world, version)
+    const refs = collection.profile.mods ?? []
+    const used = new Set(refs.map((ref) => ref.sha256))
+    const idOf = (item: { ref: ModRef; record: ModRecord | null }): string => item.record?.fabric.id ?? item.ref.name
+    return {
+      modSupport,
+      mods: refs
+        .map((ref) => {
+          const record = mods.get(ref.sha256) ?? null
+          return {
+            ref,
+            record,
+            namespaces: record === null ? [] : namespacesOf(record),
+            elements: modElementCounts(collection, record),
+          }
+        })
+        .sort((a, b) => idOf(a).localeCompare(idOf(b))),
+      availableMods: keptMods().filter((record) => !used.has(record.sha256)),
+      modChecks: modChecksOf(modSupport, version, refs, mods),
+    }
+  }
+
   function viewOf(collection: SimCollection): EnvironmentView {
     const version = collection.minecraftVersion
     const support = versionPacks(world, version)
     const used = new Set(collection.profile.resourcePacks.map((ref) => ref.sha256))
     const rendered = collection.revision === 0 ? [] : renderedPacksOf(collection)
-    const renderedWith = rendered.length === 0 ? null : sourcesOf(rendered, version)
+    const renderedWith = renderedWithOf(collection)
     const current = collection.profile.resourcePacks
-    const family = catalogEntryOf(version)?.family ?? 'unknown'
-    const environment =
-      current.length === 0 ? '' : `__env-${fakeSha256(current.map((ref) => ref.sha256).join('|')).slice(0, 12)}`
+    const modsChanged =
+      collection.revision > 0 && !sameModSet(renderedModsOf(collection), collection.profile.mods ?? [])
+    const modBytes = (collection.profile.mods ?? []).reduce(
+      (total, ref) => total + (mods.get(ref.sha256)?.bytes ?? 0),
+      0,
+    )
     return {
       collectionId: collection.id,
       name: collection.name,
@@ -432,18 +578,133 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
       locked: lockOf(collection),
       renderedWith,
       changedSinceRender:
-        collection.revision > 0 &&
-        rendered.map((ref) => ref.sha256).join('|') !== current.map((ref) => ref.sha256).join('|'),
+        modsChanged ||
+        (collection.revision > 0 &&
+          rendered.map((ref) => ref.sha256).join('|') !== current.map((ref) => ref.sha256).join('|')),
       rendering: { render: collection.profile.render, sizes: collection.profile.sizes ?? null },
       instance:
         collection.revision === 0
           ? null
           : {
-              id: `${version}__${family}${environment}`,
-              bytes: 418_204_330 + current.reduce((total, ref) => total + (packs.get(ref.sha256)?.bytes ?? 0), 0),
+              id: instanceIdOf(collection),
+              bytes:
+                418_204_330 + modBytes + current.reduce((total, ref) => total + (packs.get(ref.sha256)?.bytes ?? 0), 0),
             },
       conflicts: renderedWith === null ? null : conflictsOf(collection, renderedWith),
+      ...modsViewOf(collection),
     }
+  }
+
+  /**
+   * The elements of the last generation with their class (D-226), sorted by key: the game's from the
+   * index (drawn by code: generated; a pack wins a file: environment; else in the files), then the
+   * demonstration mods' (MOD_ELEMENTS) for each mod the images were drawn with.
+   */
+  function elementsOf(collection: SimCollection): ElementItem[] {
+    const index = indexOf(collection)
+    if (index === null || collection.revision === 0) return []
+    const sources = renderedWithOf(collection) ?? sourcesOf([], collection.minecraftVersion)
+    const game: ElementItem[] = index.records.flatMap((record) => {
+      if (record.status !== 'active') return []
+      const codeDriven = index.specs.get(record.key)?.codeDriven ?? false
+      const { winner } = filesOf(record.key, codeDriven, sources)
+      const origin: ElementOrigin =
+        winner === null ? 'generated' : winner === GAME_SOURCE_ID ? 'in-files' : 'environment'
+      return [
+        {
+          key: record.key,
+          namespace: namespaceOfKey(record.key),
+          mod: null,
+          origin,
+          failureCode: null,
+          reason:
+            origin === 'generated'
+              ? 'Drawn by the game code: the resource graph names no file for this image.'
+              : origin === 'environment'
+                ? 'Its image uses a file a resource pack of the environment holds.'
+                : null,
+          winner,
+          path: record.path,
+        },
+      ]
+    })
+    const firstPack = sources.find((source) => source.kind === 'resource-pack')?.id ?? null
+    const own: ElementItem[] = renderedModsOf(collection).flatMap((ref) => {
+      const record = mods.get(ref.sha256)
+      const elements = record === undefined ? undefined : MOD_ELEMENTS[record.fabric.id]
+      if (record === undefined || elements === undefined) return []
+      const modSource = modSourceId(record.sha256)
+      return elements.map((element) => {
+        const id = element.key.slice(element.key.indexOf(':') + 1)
+        const winner =
+          element.origin === 'environment' ? (firstPack ?? modSource) : element.origin === 'in-files' ? modSource : null
+        return {
+          key: element.key,
+          namespace: namespaceOfKey(element.key),
+          mod: record.sha256,
+          origin: element.origin,
+          failureCode: element.failureCode ?? null,
+          reason:
+            element.reason ??
+            (element.origin === 'environment'
+              ? 'Its image uses a file a resource pack of the environment holds.'
+              : null),
+          winner,
+          path: element.origin === 'not-renderable' ? null : `mods/${namespaceOfKey(element.key)}/${id}.png`,
+        }
+      })
+    })
+    return [...game, ...own].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  }
+
+  /** The plain text of "Copy diagnostics" (D-227): no user name, paths under `<data>` only. */
+  function diagnosticsOf(collection: SimCollection): string {
+    const view = viewOf(collection)
+    const support = view.modSupport
+    const lines = [
+      `${PRODUCT.name} environment diagnostics`,
+      `Collection: ${collection.name} (${collection.id}), revision ${String(collection.revision)}`,
+      `Minecraft: ${collection.minecraftVersion} (agent family ${support.family ?? 'none'})`,
+      `Loader: ${support.loader === null ? 'none' : `${support.loader.kind} ${support.loader.version}`}`,
+      `Java: ${support.java === null ? 'not installed yet' : String(support.java)}`,
+      `Instance: ${view.instance === null ? 'never launched' : `<data>\\instances\\${view.instance.id}`}`,
+      '',
+      `Resource packs (${String(view.packs.length)}, top first):`,
+      ...view.packs.map((pack) => `  - ${pack.ref.name}  sha256 ${pack.ref.sha256}`),
+      '',
+      `Mods (${String(view.mods.length)}):`,
+      ...view.mods.flatMap((mod) => {
+        const record = mod.record
+        if (record === null) return [`  - ${mod.ref.name}  sha256 ${mod.ref.sha256}  NO LONGER KEPT`]
+        const depends = Object.entries(record.fabric.depends).map(
+          ([id, predicates]) => `${id} ${predicates.join(' || ')}`,
+        )
+        return [
+          `  - ${record.name} ${record.fabric.version} (${record.fabric.id})  file ${record.fileName}`,
+          `      sha256 ${record.sha256}, ${String(record.nested.length)} nested jars, accepted ${record.approvedAt ?? 'never'}`,
+          `      depends: ${depends.length === 0 ? 'nothing' : depends.join('; ')}`,
+        ]
+      }),
+      '',
+      `Checks (${String(view.modChecks.checks.length)}):`,
+      ...view.modChecks.checks.map(
+        (check) =>
+          `  ${check.level.toUpperCase()} ${check.code}${check.mod === null ? '' : ` ${check.mod.id}`}` +
+          `${check.subject === null ? '' : ` -> ${check.subject}`}` +
+          `${check.expected === null ? '' : ` expected ${check.expected}`}${check.found === null ? '' : ` found ${check.found}`}`,
+      ),
+      '',
+      'Last lines of the game log:',
+      ...(view.instance === null
+        ? ['  (none: the game was never launched in this environment)']
+        : [
+            `  [10:40:02] [main/INFO]: Loading Minecraft ${collection.minecraftVersion} with Fabric Loader ${support.loader?.version ?? '?'}`,
+            `  [10:40:02] [main/INFO]: Loading ${String(view.mods.length + 3)} mods`,
+            '  [10:40:09] [Render thread/INFO]: Reloading ResourceManager: vanilla, fabric',
+            '  [10:40:31] [Render thread/INFO]: [mas-agent] hello sent, render revision 3',
+          ]),
+    ]
+    return lines.join('\n')
   }
 
   /** Elements of the last generation whose files a pack holds. */
@@ -539,6 +800,47 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     }
   }
 
+  /**
+   * What `environment.set` refuses in a list of mods (D-222): a version without Fabric Loader, a mod no
+   * longer kept. The other checks are errors at the launch only: the list is saved with them.
+   */
+  function refuseMods(collection: SimCollection, refs: readonly ModRef[]): void {
+    if (refs.length === 0) return
+    const version = collection.minecraftVersion
+    if (!modSupportOf(world, version).supported) {
+      throw new SimError('mods-not-supported', `Minecraft ${version} does not run Fabric Loader: it takes no mod.`)
+    }
+    for (const ref of refs) {
+      if (!mods.has(ref.sha256)) throw new SimError('mod-missing', `The mod "${ref.name}" is not kept.`, ref.sha256)
+    }
+  }
+
+  function importMods(paths: readonly string[]): { operationId: string } {
+    return context.start({
+      kind: 'mod-import',
+      collectionId: null,
+      steps: progressSteps('importing', paths.length, 'files', Math.min(paths.length, 3)),
+      changes: [],
+      version: null,
+      game: null,
+      finish: (): ModImport => {
+        const imported: ModImport['imported'] = []
+        const refused: ModImport['refused'] = []
+        for (const path of paths) {
+          const outcome = importOf(path, isoSecond(context.now()))
+          if (!('sha256' in outcome)) {
+            refused.push(outcome)
+            continue
+          }
+          const alreadyPresent = mods.has(outcome.sha256)
+          if (!alreadyPresent) mods.set(outcome.sha256, outcome)
+          imported.push({ mod: mods.get(outcome.sha256) ?? outcome, alreadyPresent })
+        }
+        return { imported, refused }
+      },
+    })
+  }
+
   function importPack(path: string, origin: ResourcePackRecord['origin']): { operationId: string } {
     const name =
       path
@@ -581,39 +883,100 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     'packs.list': () => ({ packs: kept() }),
     'packs.import': ({ path, origin }) => importPack(path, origin),
     'environment.get': ({ collectionId }) => viewOf(context.open(collectionId)),
-    'environment.set': ({ collectionId, resourcePacks }) => {
+    'environment.set': ({ collectionId, resourcePacks, mods: nextMods }) => {
       const collection = context.open(collectionId)
       refuse(collection, resourcePacks)
+      if (nextMods !== undefined) refuseMods(collection, nextMods)
+      // The mods of the new list never accepted are accepted by this command (D-225): the window sends
+      // it after a confirmation that gave the warning.
+      let approved = 0
+      for (const ref of nextMods ?? []) {
+        const record = mods.get(ref.sha256)
+        if (record === undefined || record.approvedAt !== null) continue
+        mods.set(ref.sha256, { ...record, approvedAt: isoSecond(context.now()) })
+        approved += 1
+      }
       const before = collection.profile.resourcePacks
-      const same =
+      const beforeMods = collection.profile.mods ?? []
+      const samePacks =
         before.length === resourcePacks.length &&
         before.every(
           (ref, index) =>
             ref.sha256 === resourcePacks[index]?.sha256 &&
             ref.allowIncompatible === resourcePacks[index]?.allowIncompatible,
         )
-      if (same) return viewOf(collection)
+      const sameMods = nextMods === undefined || sameModSet(beforeMods, nextMods)
+      if (samePacks && sameMods) {
+        if (approved > 0) context.changed([collection.id])
+        return viewOf(collection)
+      }
+      // The integrated images keep the sources they were drawn with until the next integration.
+      if (collection.revision > 0) {
+        collection.renderedPacks ??= before
+        collection.renderedMods ??= beforeMods
+      }
       const was = new Set(before.map((ref) => ref.sha256))
       const now = new Set(resourcePacks.map((ref) => ref.sha256))
-      const params = {
+      const params: Record<string, number> = {
         packs: resourcePacks.length,
         added: resourcePacks.filter((ref) => !was.has(ref.sha256)).length,
         removed: before.filter((ref) => !now.has(ref.sha256)).length,
         moved: movedCount(before, resourcePacks),
       }
-      collection.profile = { ...collection.profile, resourcePacks: resourcePacks.map((ref) => ({ ...ref })) }
-      const names = resourcePacks.map((ref) => ref.name).join(', ')
-      context.history(
-        collection,
-        'environment',
-        resourcePacks.length === 0
-          ? 'Resource packs changed: the game alone.'
-          : `Resource packs changed: ${names} (top first).`,
-        null,
-        { code: 'environment', params },
-      )
+      // collection.json keeps no `mods` without a mod (it stays 1.1, D-219), and lists them by SHA-256.
+      const finalMods = sortModRefs(nextMods ?? beforeMods).map((ref) => ({ ...ref }))
+      const profile = { ...collection.profile, resourcePacks: resourcePacks.map((ref) => ({ ...ref })) }
+      if (finalMods.length === 0) delete profile.mods
+      else profile.mods = finalMods
+      collection.profile = profile
+      const summaries: string[] = []
+      if (!samePacks) {
+        const names = resourcePacks.map((ref) => ref.name).join(', ')
+        summaries.push(
+          resourcePacks.length === 0
+            ? 'Resource packs changed: the game alone.'
+            : `Resource packs changed: ${names} (top first).`,
+        )
+      }
+      if (!sameMods) {
+        const wasMod = new Set(beforeMods.map((ref) => ref.sha256))
+        const nowMod = new Set(finalMods.map((ref) => ref.sha256))
+        params.mods = finalMods.length
+        params.modsAdded = finalMods.filter((ref) => !wasMod.has(ref.sha256)).length
+        params.modsRemoved = beforeMods.filter((ref) => !nowMod.has(ref.sha256)).length
+        summaries.push(
+          finalMods.length === 0
+            ? 'Mods changed: no mod.'
+            : `Mods changed: ${finalMods.map((ref) => ref.name).join(', ')}.`,
+        )
+      }
+      context.history(collection, 'environment', summaries.join(' '), null, { code: 'environment', params })
       context.changed([collection.id])
       return viewOf(collection)
+    },
+    'mods.list': () => ({ mods: keptMods() }),
+    'mods.import': ({ paths }) => importMods(paths),
+    'dialog.chooseMods': () => ({ paths: [...CHOSEN_MODS] }),
+    'environment.modChecks': ({ collectionId, mods: refs }) => {
+      const collection = context.open(collectionId)
+      const version = collection.minecraftVersion
+      return modChecksOf(modSupportOf(world, version), version, refs, mods)
+    },
+    'environment.elements': ({ collectionId, namespace, origin, offset, limit }) => {
+      const all = elementsOf(context.open(collectionId))
+      const kept = namespace === null ? all : all.filter((item) => item.namespace === namespace)
+      const items = origin === null ? kept : kept.filter((item) => item.origin === origin)
+      return {
+        collectionId,
+        namespace,
+        total: items.length,
+        counts: countOrigins(kept),
+        items: items.slice(offset, offset + limit),
+      }
+    },
+    'environment.diagnostics': ({ collectionId }) => {
+      const collection = context.open(collectionId)
+      return { collectionId, text: diagnosticsOf(collection), logFolder: logFolderOf(collection) }
     },
     'environment.overrides': ({ collectionId, source, offset, limit }) => {
       const items = overridesOf(context.open(collectionId), source)
@@ -654,7 +1017,13 @@ export function createSimulatedEnvironments(context: EnvironmentsContext): {
     handlers,
     integrated(collectionId) {
       const collection = context.library().collections.find((item) => item.id === collectionId)
-      if (collection !== undefined) delete collection.renderedPacks
+      if (collection === undefined) return
+      delete collection.renderedPacks
+      delete collection.renderedMods
+    },
+    logFolder(collectionId) {
+      const collection = context.library().collections.find((item) => item.id === collectionId)
+      return collection === undefined ? null : logFolderOf(collection)
     },
   }
 }

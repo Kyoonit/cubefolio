@@ -34,7 +34,7 @@ import { changeable, downloadProgress, workflowEnv } from './collectionOperation
 import { runningOn } from './collectionCommands.ts'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
 import { assertEnvironmentReady } from './environmentCommands.ts'
-import { EngineError } from './errors.ts'
+import { EngineError, launchRefusals } from './errors.ts'
 import { assertNotCleaning, assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
 import { collectionHasKeptOutputs } from './keptOutputs.ts'
 import { hasStaged, observeGameRun, type GameOperationKind } from './studioObserver.ts'
@@ -163,6 +163,7 @@ async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ op
   const id = target.summary.id
   // Read before the operation starts: whether the export stage may follow this run's integration.
   const hasKeptOutputs = await collectionHasKeptOutputs(settings, target.root, id)
+  const refusals = launchRefusals(version)
   const started = startWithVersion(ctx, version, {
     kind,
     collectionId: id,
@@ -184,19 +185,25 @@ async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ op
         },
         async (studio) => {
           const startedAt = Date.now()
+          // Read once the operation holds the collection: its packs and mods can no longer change (D-216).
+          const { profile } = await readCollectionManifest(target.dir)
           const game = await ctx.backend.prepareGame({
             dataDir,
             version,
-            // Read once the operation holds the collection: its packs can no longer change (D-216).
-            resourcePacks: (await readCollectionManifest(target.dir)).profile.resourcePacks,
+            resourcePacks: profile.resourcePacks,
+            mods: profile.mods ?? [],
             memoryMb: gameMemoryMb(settings),
             signal: op.signal,
             onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),
             watcher: studio.watcher,
+            onLaunchRefused: refusals.onLaunchRefused,
           })
           op.signal.throwIfAborted()
           const env = studio.env(workflowEnv(ctx, op, true))
-          const preview = await plan.render(game, env, op.signal)
+          // Wave U6B (D-227): a launch Fabric Loader refused ends with the loader's own sentence.
+          const preview = await plan.render(game, env, op.signal).catch((error: unknown) => {
+            throw refusals.explain(error)
+          })
           // Rendered and staged: nothing is left to cut.
           op.commit()
           studio.staged(hasStaged(preview.counts))
@@ -261,7 +268,7 @@ export const updateCommands = {
     await assertStagingFree(target.dir, id, wanted, 'preview')
     assertCanPlay(ctx, services, settings, wanted, `preview ${wanted} for "${id}"`)
     // Wave U6A: the packs are checked for the version previewed, now when it is installed.
-    await assertEnvironmentReady(ctx, dataDir, manifest.profile.resourcePacks, wanted)
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile, wanted)
     return startGameRun(ctx, {
       kind: 'preview',
       target,
@@ -303,7 +310,7 @@ export const updateCommands = {
     const dataDir = paths.dataDir.path
     const services = await ctx.backend.services(dataDir)
     assertCanPlay(ctx, services, settings, version, `regenerate elements of "${id}"`)
-    await assertEnvironmentReady(ctx, dataDir, manifest.profile.resourcePacks, version)
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile, version)
     return startGameRun(ctx, {
       kind: 'regenerate',
       target,

@@ -72,6 +72,7 @@ import { type SectionId } from '../layout/sections.ts'
 import { TitleBar } from '../layout/TitleBar.tsx'
 import { applyTheme } from '../styles/theme.ts'
 import { EnvironmentSpecimen } from './EnvironmentSpecimen.tsx'
+import { ModsSpecimen } from './ModsSpecimen.tsx'
 import {
   comparisonImages,
   dataUrlBytes,
@@ -350,6 +351,9 @@ function Specimens({ width }: { readonly width: string }) {
       </Specimen>
       <Specimen id="environment" title={t('environment:packs.title')} width={width}>
         <EnvironmentSpecimen />
+      </Specimen>
+      <Specimen id="mods" title={t('environment:mods.title')} width={width}>
+        <ModsSpecimen />
       </Specimen>
       <Specimen id="grid" title={t('sections.grid')} width={width}>
         <GridSpecimen />

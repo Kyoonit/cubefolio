@@ -33,6 +33,8 @@ import { Banner, Card, Section, StatTile, Tiles } from '../collections/PageParts
 import '../collections/screens.css'
 import { useEngineQuery, type EngineQuery } from '../collections/useEngineQuery.ts'
 import { errorProps } from '../collections/errorProps.ts'
+import { launchEnvironmentLines } from '../collections/profileText.ts'
+import { useCollectionEnvironment } from '../collections/useCollectionEnvironment.ts'
 import { errorMessage } from '../../shell/errors.ts'
 import { useFolderOpener } from '../settings/SettingsParts.tsx'
 import {
@@ -133,6 +135,8 @@ export function DashboardScreen() {
     setAsking(null)
   }
   const askedVersion = rows.find((row) => row.id === asking)?.collection.minecraftVersion ?? ''
+  // Wave U6B (review R): the packs and mods the game starts with, read once a collection is asked.
+  const askedEnvironment = useCollectionEnvironment(asking)
 
   const stagedRows = rows.filter((row) => row.facts?.status === 'staged')
   const problemRows = rows.filter((row) => row.facts?.status === 'problem' || row.facts?.status === 'recovering')
@@ -203,6 +207,7 @@ export function DashboardScreen() {
         description={t('studio:launch.confirm.description', { version: askedVersion })}
         affects={[
           t('studio:launch.confirm.prepare', { version: askedVersion }),
+          ...(askedEnvironment === null ? [] : launchEnvironmentLines(t, language, askedEnvironment)),
           t('studio:launch.confirm.renderAll'),
           t('studio:launch.confirm.staged'),
         ]}

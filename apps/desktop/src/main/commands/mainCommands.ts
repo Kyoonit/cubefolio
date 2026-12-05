@@ -1,7 +1,7 @@
 // The commands the main process answers itself (owner `main` in the contract): what touches the
 // window or the system. Electron is given through `deps`, so the tests call the handlers directly.
 import path from 'node:path'
-import { EXPORT_FILES, FILE_FORMATS } from '@mas/contracts'
+import { EXPORT_FILES, FILE_FORMATS, MAX_MOD_IMPORT_FILES } from '@mas/contracts'
 import {
   IpcCallError,
   type AppInfo,
@@ -12,9 +12,11 @@ import {
   type UpdateOpenRequest,
   type UpdateState,
 } from '@mas/contracts/ipc'
+import type { OpenDialogOptions } from 'electron'
 import { EXTERNAL_LINK_URLS, releasePageUrl } from '../../shared/product.ts'
 import { safeNoteLink } from '../updater/releaseNotes.ts'
 import type { CloseAnswer } from '../closeGuard.ts'
+import { NATIVE_STRINGS } from '../nativeDialogs.ts'
 import type { EngineReply } from '../engineHost.ts'
 import type { MainHandlers } from '../ipcRouter.ts'
 import type { WindowTheme } from './titleBar.ts'
@@ -31,6 +33,11 @@ export interface MainCommandDeps {
    * `pack-zip` a .zip file (wave U6A): one picker, so that index.ts needs no second one.
    */
   readonly chooseFolder: (purpose: PickerPurpose) => Promise<string | null>
+  /**
+   * Wave U6B: the system picker of mod jars, opened with modsDialogOptions() (several .jar files at
+   * once); the paths chosen, an empty list when the user cancels.
+   */
+  readonly chooseModJars: () => Promise<readonly string[]>
   readonly isDirectory: (folder: string) => Promise<boolean>
   /** shell.openPath: an empty string on success, the error otherwise. */
   readonly openPath: (folder: string) => Promise<string>
@@ -64,6 +71,20 @@ export type FolderPurpose = 'library' | 'export'
 
 /** What the system picker is opened for: a folder, or a resource pack, a ZIP or a folder (wave U6A, D-210). */
 export type PickerPurpose = FolderPurpose | 'pack-zip' | 'pack-folder'
+
+/**
+ * The system picker of mod jars (wave U6B, D-220): several files at once, filtered on `.jar`. The picker
+ * only names the files; the engine checks each one as untrusted input (a file typed past the filter is
+ * refused there as `not-a-jar`). Its texts are the main process's own (NATIVE_STRINGS: the main process
+ * has no i18n; the window's texts live in its locale files).
+ */
+export function modsDialogOptions(): OpenDialogOptions {
+  return {
+    title: NATIVE_STRINGS.chooseMods,
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: NATIVE_STRINGS.modFilter, extensions: ['jar'] }],
+  }
+}
 
 /** export.json larger than this is not an export's manifest (a few kilobytes in practice). */
 const MANIFEST_MAX_BYTES = 1_000_000
@@ -140,6 +161,17 @@ export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
     'dialog.choosePack': async ({ origin }) => ({
       path: await deps.chooseFolder(origin === 'zip' ? 'pack-zip' : 'pack-folder'),
     }),
+    // One import takes MAX_MOD_IMPORT_FILES jars at most: more is refused whole, never cut silently.
+    'dialog.chooseMods': async () => {
+      const paths = await deps.chooseModJars()
+      if (paths.length > MAX_MOD_IMPORT_FILES) {
+        throw new IpcCallError({
+          code: 'too-many-files',
+          message: `at most ${String(MAX_MOD_IMPORT_FILES)} jars can be imported at once (${String(paths.length)} chosen)`,
+        })
+      }
+      return { paths: [...paths] }
+    },
     'shell.openFolder': async (payload) => {
       const reply = await deps.engine.request('paths.folder', payload)
       if (!reply.ok) throw new IpcCallError(reply.error)

@@ -235,7 +235,8 @@ function readEntity(r: FieldReader, value: Json, where: string): AssetEntity {
 
 /**
  * `sources` of an index 1.1 (B.1, D-211), when present: one source or more, each with an id given
- * once; null when absent (an index 1.0, or the game alone). The kind is open (wave U6B adds `mod`).
+ * once; null when absent (an index 1.0, or the game alone). The kind is open: `mod` (wave U6B) is
+ * read like any kind, known or not.
  */
 function readSources(r: FieldReader, record: Json): readonly AssetSource[] | null {
   if (r.get(record, 'sources') === undefined) return null

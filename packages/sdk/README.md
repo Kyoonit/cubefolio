@@ -11,9 +11,9 @@ and D), which is authoritative.
 - **Read-only**: the SDK never writes anything and never reads outside the folder it is given, even
   through a symbolic link or a junction (see "Checks on opening").
 - **Formats read**: `mas.asset-index`, `mas.sprite-sheets` and `mas.export`, major 1 (any minor
-  `1.x`). SDK version: **1.2.0** (1.1: exports of several sizes, D-154; 1.2: the sources of the
-  images, index 1.1, D-211). The SDK's major follows the major of the formats it reads:
-  `@mas/sdk 2.x` will read `2.x` formats.
+  `1.x`). SDK version: **1.3.0** (1.1: exports of several sizes, D-154; 1.2: the sources of the
+  images, index 1.1, D-211; 1.3: the source kind `mod`, Fabric mods, D-224). The SDK's major follows
+  the major of the formats it reads: `@mas/sdk 2.x` will read `2.x` formats.
 
 ## Installation
 
@@ -66,7 +66,7 @@ lib.filter({ type: 'item', creativeTab: 'minecraft:combat' })
 lib.filter({ entityGroup: ['animal', 'aquatic'], status: 'active' })
 lib.resolve(asset)                            // absolute path of the PNG, always inside the folder
 await lib.sprites()                           // sheets/sprites.json, absolute paths of the sheets, or null
-lib.sources                                   // index 1.1: the packs, then the game; null for the game alone
+lib.sources                                   // index 1.1: the packs, the mods, then the game; null for the game alone
 lib.sourceOf(asset)                           // the source its image is drawn from, or null
 ```
 
@@ -152,6 +152,24 @@ they are present, the `source` of every element (null or a listed id; otherwise
 neither property is on the returned objects (absent, not null). An older SDK (1.1.0 or 1.0.0) reads
 an index 1.1 as well: it ignores both fields, as it ignores any unknown field.
 
+## Collections rendered with Fabric mods (SDK 1.3.0)
+
+A collection rendered with Fabric mods (wave U6B, D-224) writes the same `index.json` 1.1, with
+sources of the kind `mod` between the packs and the game: `id` is `mod-` and the first 12
+hexadecimal digits of the SHA-256 of the mod's jar, `name` the mod's name, `sha256` the jar's. A
+collection with mods and no pack lists its mods and the game. The elements a mod adds keep its
+namespace (`exampleblocks:marble`) and are read like the game's: `lib.icon('exampleblocks:marble')`,
+`lib.filter(…)`, `lib.resolve(asset)` (their images sit in a subfolder named after the namespace,
+read from `path` as always).
+
+```ts
+lib.sources?.filter((source) => source.kind === 'mod')   // the mods, highest priority first
+lib.sourceOf(lib.icon('exampleblocks:marble') ?? {})      // { id: 'mod-a1c2e3f40516', kind: 'mod', name: 'Example Blocks', … }
+```
+
+SDK 1.3.0 adds `mod` to `ASSET_SOURCE_KINDS`, the known kinds; nothing else changes in what it reads.
+SDK 1.2.0 already reads these indexes: it keeps a kind it does not know as written.
+
 ## Example: the launcher's icon chain
 
 `examples/hemisphere-sd.ts` produces, from an export of the `sprites-64` profile, the Shopping
@@ -185,8 +203,10 @@ The older SDK tests were retired (D-137) and are archived in the private reposit
 reading of `export.json` 1.1 and the opening of an export of several sizes; `test/indexSources.test.ts`
 (wave U6A) the reading of `index.json` 1.1 (`sources`, `source`), the schema copies against
 `packages/contracts/schemas/` byte for byte, and that the index type of `@mas/contracts` is readable
-through the SDK's (checked by the compiler). Synthetic JSON written by the `@mas/contracts`
-functions: no image of the game.
+through the SDK's (checked by the compiler); `test/modSources.test.ts` (wave U6B) the mod sources
+(the known kinds equal to the contracts' list, packs then mods then the game, a mod namespace read
+like the game's, an index of mods alone). Synthetic JSON written by the `@mas/contracts` functions:
+no image of the game.
 
 ## Limits
 

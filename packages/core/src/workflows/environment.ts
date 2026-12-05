@@ -6,6 +6,11 @@
 // sources of one element with the same element drawn by the game alone. Reads go through the
 // library's readers; the one write goes through library/collection.ts (a transaction, I-5, I-6).
 // Nothing here renders or changes an image.
+//
+// Wave U6B (D-219, D-222, D-225, D-226): the view also says whether the version takes Fabric mods, the
+// collection's mods with their namespaces and their elements by class, the mods kept, and the checks
+// of the saved list; a change may carry the mods (a set), approves the new ones after the warning of
+// their first launch and writes collection.json 1.2. A change of the packs alone writes as in U6A.
 import { readFile, stat } from 'node:fs/promises'
 import {
   type AssetIndex,
@@ -23,21 +28,29 @@ import {
   GAME_SOURCE_ID,
   LIBRARY_DIR,
   metadataFilePath,
+  type ModChecks,
+  ModChecksSchema,
+  ModListSchema,
+  type ModRecord,
+  type ModRef,
+  type ModSupport,
   type PackCompatibility,
   type PackFormat,
   type ResourceGraph,
   type ResourcePackRecord,
   type ResourcePackRef,
   ResourcePackRefSchema,
+  sortModRefs,
 } from '@mas/contracts'
 import { z } from 'zod'
 import { packCompatibility } from '../environments/compatibility.ts'
-import { resolveEnvironment } from '../environments/environment.ts'
+import { EnvironmentError, resolveEnvironment } from '../environments/environment.ts'
+import { checkMods, describeModCheck, type ModCheckEntry } from '../environments/modChecks.ts'
 import { isTexturePackEra, packLimitFor, versionPackFormat } from '../environments/packFormats.ts'
-import type { PackStore } from '../environments/types.ts'
+import type { ModGame, ModStore, PackStore } from '../environments/types.ts'
 import { compareImages } from '../imaging/compare.ts'
 import { decodePng } from '../imaging/png.ts'
-import { openCollection, readCollectionManifest, setCollectionResourcePacks } from '../library/collection.ts'
+import { openCollection, readCollectionManifest, setCollectionEnvironment } from '../library/collection.ts'
 import { readCollectionIndex } from '../library/indexBuilder.ts'
 import { collectionFolder, type LibraryHandle, readLibraryManifest } from '../library/library.ts'
 import { listStagedVersions } from '../library/staging.ts'
@@ -45,6 +58,7 @@ import { assertNotFrozen, type DiskEnvironment, LibraryError } from '../library/
 import type { Logger } from '../platform/logger.ts'
 import { safeJoin } from '../platform/safePath.ts'
 import { isPendingStaging, readResourceGraphFile } from './context.ts'
+import { classifyElements, modNamespaces, originCounts, readLastGeneration } from './modElements.ts'
 import { type LibraryRef, WorkflowError } from './types.ts'
 
 /** The instance an environment launches the game in, and its disk use (EnvironmentView `instance`). */
@@ -59,13 +73,37 @@ export interface EnvironmentAccess {
   /** An operation works on the collection now: lock `busy`. */
   readonly busy?: boolean | undefined
   /**
-   * The instance of the environment of these packs (top first) and its disk use, null when never
-   * prepared. Absent: null. Workflows may not read minecraft/ (docs/ARCHITECTURE.md, 3.2): the caller
-   * names the folder (`instanceFolderName`) and measures it.
+   * The instance of the environment of these packs (top first) and mods (a set; [] for a packs-only
+   * environment, whose instance keeps its U6A name) and its disk use, null when never prepared.
+   * Absent: null. Workflows may not read minecraft/ (docs/ARCHITECTURE.md, 3.2): the caller names the
+   * folder (`instanceFolderName`) and measures it.
    */
-  readonly instance?: ((resourcePacks: readonly ResourcePackRef[]) => Promise<EnvironmentInstance | null>) | undefined
+  readonly instance?:
+    | ((resourcePacks: readonly ResourcePackRef[], mods: readonly ModRef[]) => Promise<EnvironmentInstance | null>)
+    | undefined
   /** Collections that could not be read while looking for a vanilla image are logged here. */
   readonly logger?: Logger | undefined
+  /** Wave U6B (D-220): the mods kept under <data>/environments/mods/. */
+  readonly modStore: ModStore
+  /**
+   * Wave U6B (D-222): what the collection's version gives mods (its agent family, the family's Fabric
+   * Loader, the Java of its runtime, the agent's mod id); null when the version has no agent: no mod.
+   */
+  readonly modGame: ModGame | null
+  /**
+   * Wave U6B (D-227), for the diagnostics: the `logs/` folder of the environment's instance, null
+   * before its first launch (absent: null).
+   */
+  readonly logFolder?: string | null | undefined
+  /**
+   * Wave U6B (D-227): the tail of the instance's `logs/latest.log`, already filtered and bounded by the
+   * caller (minecraft/fabricLog.ts fabricLogTail); null when there is no log. Absent: no log.
+   */
+  readonly logTail?: (() => Promise<string | null>) | undefined
+  /** Wave U6B (D-227): the engine data folder, written `<data>` in the diagnostics. */
+  readonly dataDir?: string | undefined
+  /** Wave U6B (D-227): the user's home folder, written `~` in the diagnostics. */
+  readonly homeDir?: string | undefined
 }
 
 // ---- Reading ---------------------------------------------------------------------------------------
@@ -170,10 +208,51 @@ function conflictsOf(index: AssetIndex | null, graph: ResourceGraph | null): Env
   }))
 }
 
+// ---- Mods (wave U6B) ------------------------------------------------------------------------------------
+
+/** What the version gives mods (D-219): supported when its agent family runs Fabric Loader. */
+function modSupportOf(game: ModGame | null): ModSupport {
+  if (game === null) return { supported: false, family: null, loader: null, java: null }
+  return {
+    supported: game.loader?.kind === 'fabric',
+    family: game.family,
+    loader: game.loader === null ? null : { kind: game.loader.kind, version: game.loader.version },
+    java: game.javaMajor,
+  }
+}
+
+/** The game the checks read: the caller's, or a version without agent (every mod `mods-not-supported`). */
+function checkedGame(version: string, game: ModGame | null): ModGame {
+  return game ?? { version, family: null, loader: null, javaMajor: null, agentModId: null }
+}
+
+/** Each mod of `refs` (sorted by SHA-256) with its record, null when the store no longer keeps it. */
+async function modEntries(store: ModStore, refs: readonly ModRef[]): Promise<ModCheckEntry[]> {
+  const entries: ModCheckEntry[] = []
+  for (const ref of sortModRefs(refs)) entries.push({ ref, record: await store.get(ref.sha256) })
+  return entries
+}
+
+/** The SHA-256 of the mods the images were drawn with, sorted (index.json 1.1 `sources` of kind `mod`). */
+function renderedMods(index: AssetIndex | null): string[] {
+  return (index?.sources ?? [])
+    .flatMap((source) => (source.kind === 'mod' && source.sha256 !== null ? [source.sha256] : []))
+    .sort()
+}
+
+/** The mods of a collection's profile (collection.json 1.2); [] without the key (1.0, 1.1). */
+const profileModsOf = (manifest: CollectionManifest): ModRef[] => [...(manifest.profile.mods ?? [])]
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
 /**
  * The environment of a collection (`environment.get`, `mas environment show`). Throws LibraryError
  * (`not-found`…) for the collection, VersionPackFormatError when the client jar given says no pack
- * format. A pack record that cannot be read is shown as not kept (`record` null); the store logs why.
+ * format. A pack or mod record that cannot be read is shown as not kept (`record` null); the store
+ * logs why. Wave U6B: `modSupport` from the caller's ModGame; `mods` sorted by mod id (a mod no longer
+ * kept by its name), each with the namespaces it claims and its elements of the last integrated
+ * images by class (D-226; null when those images were not drawn with it); `availableMods`, the mods
+ * kept that the collection does not use; `modChecks`, the checks a generation would run now.
  */
 export async function environmentView(
   library: LibraryRef,
@@ -183,6 +262,7 @@ export async function environmentView(
   const { dir, manifest } = await readCollection(library, collectionId)
   const version = manifest.minecraftVersion
   const profilePacks = manifest.profile.resourcePacks
+  const profileMods = profileModsOf(manifest)
   const versionFormat = await versionPackFormat(version, access.clientJar)
   const kept = (await access.store.list()).packs
   const bySha = new Map(kept.map((record) => [record.sha256, record]))
@@ -190,6 +270,39 @@ export async function environmentView(
   const index = await readCollectionIndex(dir)
   const graph = index?.sources === undefined ? null : await readGraph(dir)
   const drawnWith = renderedPacks(index)
+  const drawnMods = renderedMods(index)
+  const keptMods = (await access.modStore.list()).mods
+  const modBySha = new Map(keptMods.map((record) => [record.sha256, record]))
+  const usedMods = new Set(profileMods.map((ref) => ref.sha256))
+  const entries = await modEntries(access.modStore, profileMods)
+  const modChecks: ModChecks =
+    entries.length === 0 ? { launchable: true, checks: [] } : checkMods(entries, checkedGame(version, access.modGame))
+  // Elements by class only when the last integrated images were drawn with mods (D-226).
+  const classified =
+    drawnMods.length === 0
+      ? []
+      : classifyElements(
+          await readLastGeneration(dir, manifest, access.logger),
+          [...new Set([...drawnMods, ...usedMods])].flatMap((sha) => {
+            const record = modBySha.get(sha) ?? entries.find((entry) => entry.ref.sha256 === sha)?.record
+            return record === undefined || record === null ? [] : [record]
+          }),
+        )
+  const mods = entries
+    .map(({ ref, record }) => ({
+      ref,
+      record,
+      namespaces: record === null ? [] : modNamespaces(record, drawnMods.includes(ref.sha256) ? classified : null),
+      elements:
+        record === null || !drawnMods.includes(ref.sha256)
+          ? null
+          : originCounts(classified.filter((element) => element.mod === ref.sha256)),
+    }))
+    .sort(
+      (a, b) =>
+        byText(a.record?.fabric.id ?? a.ref.name, b.record?.fabric.id ?? b.ref.name) ||
+        byText(a.ref.sha256, b.ref.sha256),
+    )
   const view: EnvironmentView = {
     collectionId: manifest.id,
     name: manifest.name,
@@ -207,14 +320,45 @@ export async function environmentView(
       .map((record) => ({ record, compatibility: compatibilityOf(record, version, versionFormat) })),
     locked: await environmentLock(manifest, dir, access.busy === true),
     renderedWith: index?.sources ?? null,
-    // Before the first integration nothing was drawn, so nothing changed since (D-216).
+    // Before the first integration nothing was drawn, so nothing changed since (D-216). Mods are a set.
     changedSinceRender:
-      manifest.revision > 0 && drawnWith.join(',') !== profilePacks.map((ref) => ref.sha256).join(','),
+      manifest.revision > 0 &&
+      (drawnWith.join(',') !== profilePacks.map((ref) => ref.sha256).join(',') ||
+        drawnMods.join(',') !== [...usedMods].sort().join(',')),
     rendering: { render: manifest.profile.render, sizes: manifest.profile.sizes ?? null },
-    instance: (await access.instance?.(profilePacks)) ?? null,
+    instance: (await access.instance?.(profilePacks, profileMods)) ?? null,
     conflicts: conflictsOf(index, graph),
+    modSupport: modSupportOf(access.modGame),
+    mods,
+    availableMods: keptMods.filter((record) => !usedMods.has(record.sha256)),
+    modChecks,
   }
   return EnvironmentViewSchema.parse(view)
+}
+
+export interface ModChecksRequest {
+  readonly collectionId: string
+  /** The mods to check (a set), usually the list being edited, not yet saved. */
+  readonly mods: readonly ModRef[]
+}
+
+/**
+ * The checks a generation would run on these mods for the collection's version (`environment.modChecks`,
+ * D-222), without writing anything: the list being edited on the Environment screen, before it is
+ * saved. WorkflowError `invalid-input` for a list the contract refuses (a mod twice, too many).
+ */
+export async function environmentModChecks(
+  library: LibraryRef,
+  request: ModChecksRequest,
+  access: Pick<EnvironmentAccess, 'modStore' | 'modGame'>,
+): Promise<ModChecks> {
+  const parsed = ModListSchema.safeParse(request.mods)
+  if (!parsed.success)
+    throw new WorkflowError('invalid-input', `the list of mods is not valid: ${parsed.error.message}`)
+  const { manifest } = await readCollection(library, request.collectionId)
+  if (parsed.data.length === 0) return { launchable: true, checks: [] }
+  const entries = await modEntries(access.modStore, parsed.data)
+  return ModChecksSchema.parse(checkMods(entries, checkedGame(manifest.minecraftVersion, access.modGame)))
 }
 
 // ---- Changing ----------------------------------------------------------------------------------------
@@ -222,6 +366,11 @@ export async function environmentView(
 export interface SetEnvironmentRequest {
   /** The packs, top first (the first wins). */
   readonly resourcePacks: readonly ResourcePackRef[]
+  /**
+   * Wave U6B (D-219): the mods, a set; absent: the collection's mods are kept as they are. Sent only
+   * after the confirmation that gives the warning before a mod's first launch (D-225).
+   */
+  readonly mods?: readonly ModRef[] | undefined
   /** I-6: sent only after a confirmation that says the next generation or update renders every element again. */
   readonly confirm: boolean
 }
@@ -233,7 +382,7 @@ export interface SetEnvironmentOptions {
 
 /** Throws the error of a lock: FrozenCollectionError, WorkflowError `staging-not-empty`, LibraryError `locked`. */
 async function refuseLocked(manifest: CollectionManifest, dir: string, busy: boolean): Promise<void> {
-  const attempted = `change the resource packs of the collection "${manifest.id}"`
+  const attempted = `change the ${manifest.profile.mods === undefined ? 'resource packs' : 'environment'} of the collection "${manifest.id}"`
   const lock = await environmentLock(manifest, dir, busy)
   if (lock === 'frozen') assertNotFrozen(manifest, attempted)
   if (lock === 'staged') {
@@ -270,6 +419,18 @@ const RefListSchema = z.array(ResourcePackRefSchema)
  * nothing again. An acceptance is a standing permission, kept on any pack, a compatible one included:
  * a later version (an update) that calls the pack made for another version then loads it (D-216).
  * Returns the new view.
+ *
+ * Wave U6B: `mods` (a set) replaces the collection's mods; absent, they are kept. A list the contract
+ * refuses (a mod twice, more than MAX_MODS) is `invalid-input`. The same locks as the packs. Of the
+ * checks (D-222), only `mods-not-supported` (the version's agent family does not run Fabric Loader)
+ * and `mod-missing` (a mod no longer kept) refuse the change, as EnvironmentError of those problems
+ * with every check attached: any other error (a dependency still to import, a mod never approved…)
+ * is saved, the view shows it and a generation refuses it. A mod keeps the name it was chosen under,
+ * a new one takes its record's. Once the locks and the checks pass, under the collection lock, the
+ * mods of the request are approved (D-225: the confirmation gave the warning; a mod approved before
+ * keeps its date), then the transaction writes collection.json 1.2 (mods in SHA-256 order) and the
+ * history line with its mod counts. A change of the packs alone on a collection without mods writes
+ * exactly what U6A wrote: no `mods` key, 1.1 or 1.0.
  */
 export async function setEnvironment(
   library: LibraryRef,
@@ -281,7 +442,9 @@ export async function setEnvironment(
   if (request.confirm !== true) {
     throw new WorkflowError(
       'not-confirmed',
-      `changing the resource packs of "${collectionId}" is confirmed first: the next generation or update renders every element again`,
+      request.mods === undefined
+        ? `changing the resource packs of "${collectionId}" is confirmed first: the next generation or update renders every element again`
+        : `changing the environment of "${collectionId}" is confirmed first: the next generation or update renders every element again, and a mod runs its own code on this computer`,
     )
   }
   const parsed = RefListSchema.safeParse(request.resourcePacks)
@@ -297,6 +460,14 @@ export async function setEnvironment(
       twice.map((ref) => ref.sha256),
     )
   }
+  let requestedMods: ModRef[] | null = null
+  if (request.mods !== undefined) {
+    const mods = ModListSchema.safeParse(request.mods)
+    if (!mods.success) {
+      throw new WorkflowError('invalid-input', `the list of mods is not valid: ${mods.error.message}`)
+    }
+    requestedMods = mods.data
+  }
   const busy = access.busy === true
   const { manifest, dir } = await readCollection(library, collectionId)
   await refuseLocked(manifest, dir, busy)
@@ -309,18 +480,76 @@ export async function setEnvironment(
     name: chosenAs.get(ref.sha256) ?? records.get(ref.sha256)?.name ?? ref.name,
     allowIncompatible: ref.allowIncompatible,
   }))
-  await setCollectionResourcePacks(library, collectionId, named, {
-    ...(options.now === undefined ? {} : { now: options.now }),
-    ...(options.disk === undefined ? {} : { disk: options.disk }),
-    // Under the collection lock, once recovered: nothing was staged nor integrated meanwhile.
-    check: async (collection) => {
-      await refuseLocked(collection.manifest, collection.dir, busy)
-      if (collection.manifest.minecraftVersion !== manifest.minecraftVersion) {
-        await resolveEnvironment(access.store, refs, collection.manifest.minecraftVersion, access.clientJar)
-      }
+  const wantedMods = requestedMods ?? profileModsOf(manifest)
+  const modsChosenAs = new Map(profileModsOf(manifest).map((ref) => [ref.sha256, ref.name]))
+  const modRecords = await refuseMods(wantedMods, manifest.minecraftVersion, access)
+  const namedMods = sortModRefs(
+    wantedMods.map((ref) => ({
+      sha256: ref.sha256,
+      name: modsChosenAs.get(ref.sha256) ?? modRecords.get(ref.sha256)?.name ?? ref.name,
+    })),
+  )
+  const now = options.now ?? (() => new Date())
+  await setCollectionEnvironment(
+    library,
+    collectionId,
+    // Absent `mods`: the collection's own, untouched (a packs-only collection stays without the key).
+    requestedMods === null ? { resourcePacks: named } : { resourcePacks: named, mods: namedMods },
+    {
+      now,
+      ...(options.disk === undefined ? {} : { disk: options.disk }),
+      // Under the collection lock, once recovered: nothing was staged nor integrated meanwhile.
+      check: async (collection) => {
+        await refuseLocked(collection.manifest, collection.dir, busy)
+        if (collection.manifest.minecraftVersion !== manifest.minecraftVersion) {
+          await resolveEnvironment(access.store, refs, collection.manifest.minecraftVersion, access.clientJar)
+          await refuseMods(wantedMods, collection.manifest.minecraftVersion, access)
+        }
+        // D-225: the confirmation gave the warning; approve() keeps the date of a mod approved before.
+        if (requestedMods !== null && requestedMods.length > 0) {
+          await access.modStore.approve(
+            requestedMods.map((ref) => ref.sha256),
+            now(),
+          )
+        }
+      },
     },
-  })
+  )
   return environmentView(library, collectionId, access)
+}
+
+/**
+ * The records of `mods`, once the two checks that refuse a change have passed (D-222): EnvironmentError
+ * `mods-not-supported` when the version's agent family does not run Fabric Loader, `mod-missing` for a
+ * mod no longer kept, with every check attached. Other errors are left to the generation.
+ */
+async function refuseMods(
+  mods: readonly ModRef[],
+  version: string,
+  access: Pick<EnvironmentAccess, 'modStore' | 'modGame'>,
+): Promise<Map<string, ModRecord>> {
+  if (mods.length === 0) return new Map()
+  const entries = await modEntries(access.modStore, mods)
+  const modChecks = checkMods(entries, checkedGame(version, access.modGame))
+  const unsupported = modChecks.checks.find((check) => check.code === 'mods-not-supported')
+  if (unsupported !== undefined) {
+    throw new EnvironmentError('mods-not-supported', version, describeModCheck(unsupported), null, null, {
+      mod: null,
+      modChecks,
+    })
+  }
+  const missing = entries.find((entry) => entry.record === null)
+  if (missing !== undefined) {
+    throw new EnvironmentError(
+      'mod-missing',
+      version,
+      `the mod ${missing.ref.name} (${missing.ref.sha256}) is no longer kept`,
+      null,
+      null,
+      { mod: missing.ref, modChecks },
+    )
+  }
+  return new Map(entries.flatMap((entry) => (entry.record === null ? [] : [[entry.ref.sha256, entry.record]])))
 }
 
 // ---- The elements a pack touches ----------------------------------------------------------------------

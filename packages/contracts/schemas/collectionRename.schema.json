@@ -273,6 +273,28 @@
                 "minimum": 16,
                 "maximum": 2048
               }
+            },
+            "mods": {
+              "maxItems": 256,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "sha256",
+                  "name"
+                ]
+              }
             }
           },
           "required": [

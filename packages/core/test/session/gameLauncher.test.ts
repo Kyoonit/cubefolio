@@ -25,9 +25,10 @@ const ENVIRONMENT: InstanceEnvironment = {
   id: 'env-0123456789ab',
   resourcePacks: [{ path: 'C:/data/environments/packs/a.zip', sha256: 'a'.repeat(64), acceptIncompatible: false }],
 }
+const FABRIC: InstalledGame['loader'] = { kind: 'fabric', version: '0.20.1' }
 const EXIT: GameExit = { code: 0, signal: null, forced: false, crash: null, durationMs: 1 }
 
-function launcherWith(environment: InstanceEnvironment | undefined) {
+function launcherWith(environment: InstanceEnvironment | undefined, loader: InstalledGame['loader'] = FABRIC) {
   const specs: InstanceSpec[] = []
   const requests: LaunchRequest[] = []
   const starts: GameStart[] = []
@@ -61,7 +62,7 @@ function launcherWith(environment: InstanceEnvironment | undefined) {
     runtime,
     instances,
     agent: { entry: { family: 'fabric-1.21.5-1.21.11' }, jarPath: 'C:/agents/mas-agent.jar' } as unknown as AgentChoice,
-    game: { gameVersion: '1.21.11', profileId: 'fabric-loader-0.20.1-1.21.11' } as unknown as InstalledGame,
+    game: { gameVersion: '1.21.11', profileId: 'fabric-loader-0.20.1-1.21.11', loader } as unknown as InstalledGame,
     java: { component: 'java-runtime-delta' } as unknown as JavaRuntime,
     environment,
     logDir: 'C:/data/sessions/s1',
@@ -113,5 +114,28 @@ describe('createGameLauncher and the environment', () => {
     expect(Object.keys(run.specs[0] ?? {})).toEqual(['gameVersion', 'family', 'agentJar'])
     const started = run.records.find((record) => record.message === 'starting the game')
     expect(started).not.toHaveProperty('environment')
+  })
+})
+
+// Wave U6B (D-227): a Fabric launch the loader refuses exits at once instead of waiting on its error
+// window (FabricGuiEntry.displayError, SystemProperties.NO_GUI); the agent properties are unchanged.
+describe('createGameLauncher and the loader flags', () => {
+  it('adds fabric.noGui after the agent properties of a Fabric launch', async () => {
+    const run = launcherWith(undefined)
+    await run.launcher.start(PROPERTIES)
+    expect(run.requests[0]?.extraJvmArgs).toEqual([
+      '-Dmas.port=1',
+      '-Dmas.token=t',
+      '-Dmas.session=s1',
+      '-Dmas.out=C:/data/sessions/s1/out',
+      '-Dfabric.noGui=true',
+    ])
+  })
+
+  it('leaves an Ornithe launch with the agent properties alone', async () => {
+    const run = launcherWith(undefined, { kind: 'ornithe', version: '0.20.1' })
+    await run.launcher.start(PROPERTIES)
+    expect(run.requests[0]?.extraJvmArgs).not.toContain('-Dfabric.noGui=true')
+    expect(run.requests[0]?.extraJvmArgs).toHaveLength(4)
   })
 })

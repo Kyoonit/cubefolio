@@ -35,8 +35,8 @@ export interface Library {
   /** export.json of an export folder; null for the LIBRARY/ folder of a collection. */
   readonly export: ExportManifest | null
   /**
-   * index.json 1.1: the sources of the images (resource packs, then the game), highest priority
-   * first; null for an index of the game alone.
+   * index.json 1.1: the sources of the images (resource packs, then mods, then the game), highest
+   * priority first; null for an index of the game alone.
    */
   readonly sources: readonly AssetSource[] | null
   /** The element of that key, or undefined. */

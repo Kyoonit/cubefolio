@@ -24,8 +24,10 @@ import {
   METADATA_FILES,
   metadataFilePath,
   parseLibraryFile,
+  type ModRef,
   REPORTS_DIR,
   type ResourcePackRef,
+  sortModRefs,
   TRACKS_LATEST_RELEASE,
 } from '@mas/contracts'
 import { errorCode } from '../platform/atomicWrite.ts'
@@ -478,20 +480,56 @@ export async function setCollectionResourcePacks(
   resourcePacks: readonly ResourcePackRef[],
   options: SetResourcePacksOptions = {},
 ): Promise<ResourcePacksSet> {
+  return setCollectionEnvironment(library, collectionId, { resourcePacks }, options)
+}
+
+/** The environment written by setCollectionEnvironment (wave U6B). */
+export interface CollectionEnvironmentInput {
+  /** The packs, top first. */
+  readonly resourcePacks: readonly ResourcePackRef[]
+  /** The mods, a set (written in SHA-256 order); absent: the collection's mods are kept as they are. */
+  readonly mods?: readonly ModRef[] | undefined
+}
+
+/** The mods of a profile in the order collection.json writes them, `{sha256, name}` only. */
+const writtenMods = (mods: readonly ModRef[]): ModRef[] =>
+  sortModRefs(mods).map((mod) => ({ sha256: mod.sha256, name: mod.name }))
+
+/**
+ * Writes the resource packs and, when given, the mods of a collection's profile (waves U6A and U6B,
+ * D-210, D-216, D-219): as setCollectionResourcePacks, with `profile.mods` written in SHA-256 order
+ * (sortModRefs) and collection.json 1.2 while there are mods; an empty list removes the key (1.1 or
+ * 1.0 again, by collectionFormatVersion). `mods` absent keeps the profile's mods, key and bytes. The
+ * history line counts the mods (`mods`, `modsAdded`, `modsRemoved`) only when the collection has or
+ * had mods: a change of the packs alone of a collection without mods writes exactly what U6A wrote.
+ * The same packs, mods and names write nothing.
+ */
+export async function setCollectionEnvironment(
+  library: LibraryHandle | string,
+  collectionId: string,
+  input: CollectionEnvironmentInput,
+  options: SetResourcePacksOptions = {},
+): Promise<ResourcePacksSet> {
   const now = options.now ?? (() => new Date())
   return withCollection(library, collectionId, options, async (collection) => {
     const current = collection.manifest
-    assertNotFrozen(current, `change the resource packs of the collection "${collectionId}"`)
+    const subject = input.mods === undefined && current.profile.mods === undefined ? 'resource packs' : 'environment'
+    assertNotFrozen(current, `change the ${subject} of the collection "${collectionId}"`)
     const before = current.profile.resourcePacks
-    const after = resourcePacks.map((pack) => ({
+    const after = input.resourcePacks.map((pack) => ({
       sha256: pack.sha256,
       name: pack.name,
       allowIncompatible: pack.allowIncompatible,
     }))
-    const profile = { ...current.profile, resourcePacks: after }
+    const modsBefore = current.profile.mods ?? []
+    const modsAfter = input.mods === undefined ? modsBefore : writtenMods(input.mods)
+    // The key keeps its place in the profile (a new one comes last), absent rather than empty (D-219).
+    const profile: CollectionProfile = { ...current.profile, resourcePacks: after }
+    if (modsAfter.length === 0) delete profile.mods
+    else profile.mods = modsAfter
     const next = validManifest({ ...current, formatVersion: collectionFormatVersion(profile), profile })
     await options.check?.(collection)
-    const same =
+    const samePacks =
       before.length === after.length &&
       before.every(
         (pack, index) =>
@@ -499,13 +537,17 @@ export async function setCollectionResourcePacks(
           pack.name === after[index]?.name &&
           pack.allowIncompatible === after[index]?.allowIncompatible,
       )
-    if (same) return { manifest: current, changed: false, journal: null }
+    const sameMods =
+      modsBefore.length === modsAfter.length &&
+      modsBefore.every((mod, index) => mod.sha256 === modsAfter[index]?.sha256 && mod.name === modsAfter[index]?.name)
+    if (samePacks && sameMods) return { manifest: current, changed: false, journal: null }
     const line = environmentHistoryEntry({
       at: now(),
       revision: current.revision,
       minecraftVersion: current.minecraftVersion,
       before,
       after,
+      ...(modsBefore.length === 0 && modsAfter.length === 0 ? {} : { modsBefore, modsAfter }),
     })
     const history = appendHistory(await readHistory(collection.dir), line)
     const result = await runTransaction(

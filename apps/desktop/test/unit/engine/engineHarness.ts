@@ -23,7 +23,12 @@ import type {
 import { readSettings, writeSettings, type Recycler } from '@mas/core'
 import { createEngine } from '../../../src/engine/engine.ts'
 import type { EnginePort } from '../../../src/engine/port.ts'
-import { createTestBackend, TEST_VERSIONS, type TestBackend } from '../../../src/engine/testing/testBackend.ts'
+import {
+  createTestBackend,
+  TEST_VERSIONS,
+  type TestBackend,
+  type TestBackendOptions,
+} from '../../../src/engine/testing/testBackend.ts'
 
 export class IpcFailure extends Error {
   readonly error: IpcError
@@ -68,9 +73,7 @@ export interface TestEngine {
   exportResult(snapshot: OperationSnapshot): ExportRunOutput
 }
 
-export async function startTestEngine(
-  options: { renderDelayMs?: number; prepareDelayMs?: number } = {},
-): Promise<TestEngine> {
+export async function startTestEngine(options: TestBackendOptions = {}): Promise<TestEngine> {
   const root = await mkdtemp(path.join(tmpdir(), 'cubefolio-engine-test-'))
   const dirs = {
     config: path.join(root, 'config'),

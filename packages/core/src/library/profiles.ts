@@ -85,8 +85,8 @@ function fieldOf(path: readonly PropertyKey[]): string {
  * the studio can render, categories that each have their render turned on and renders that each
  * keep a category, languages the version offers (when `languages` is given), `sizes` ascending with
  * `render.size` the largest (D-153). A size that is not a multiple of 16 is a warning, and so is each
- * size of `sizes` that does not divide `render.size`. Resource packs are refused: they are chosen
- * afterwards with `environment.set` (D-216). An empty list: the profile is valid.
+ * size of `sizes` that does not divide `render.size`. Resource packs and mods are refused: they are
+ * chosen afterwards with `environment.set` (D-216, D-225). An empty list: the profile is valid.
  */
 export function validateProfile(profile: unknown, context: ProfileContext): ProfileProblem[] {
   const problems: ProfileProblem[] = []
@@ -109,6 +109,13 @@ export function validateProfile(profile: unknown, context: ProfileContext): Prof
     error(
       'resourcePacks',
       'a new collection starts with the game alone: choose its resource packs afterwards on its Environment screen (mas environment set)',
+    )
+  }
+  // Wave U6B (D-225): the same for mods, whose first launch also needs the user's approval.
+  if ((valid.mods?.length ?? 0) > 0) {
+    error(
+      'mods',
+      'a new collection starts with the game alone: choose its mods afterwards on its Environment screen (mas environment set)',
     )
   }
 

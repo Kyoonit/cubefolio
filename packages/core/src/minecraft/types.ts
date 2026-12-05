@@ -221,7 +221,10 @@ export interface MinecraftRuntime {
 export interface InstanceSpec {
   readonly gameVersion: string
   readonly family: string
-  /** The verified agent jar copied alone into mods/. */
+  /**
+   * The verified agent jar copied into mods/: alone for the game alone or packs only, beside the
+   * environment's mods otherwise (wave U6B, D-223).
+   */
   readonly agentJar: string
   /**
    * Wave U6A (D-215): the environment of the collection; absent for the game alone, which keeps the
@@ -242,17 +245,27 @@ export interface InstanceResourcePack {
   readonly acceptIncompatible: boolean
 }
 
+/** A Fabric mod the instance loads, kept by Cubefolio (<data>/environments/mods/<sha256>.jar). */
+export interface InstanceMod {
+  readonly path: string
+  /** SHA-256 of the jar: the copy in mods/ is checked against it. */
+  readonly sha256: string
+}
+
 /**
  * What a collection's environment asks of its instance (D-215). The instance folder is
  * <version>__<family>__<id>; the packs are copied into game/resourcepacks/ and written in
  * options.txt in the version's own option names, lowest priority first as the game stores them.
- * Wave U6B adds the mods synchronised into mods/ next to the agent.
+ * Wave U6B (D-223): the mods are copied into mods/ next to the agent, which is synchronised to that
+ * set (a copy that matches its SHA-256 is kept, anything else in mods/ goes).
  */
 export interface InstanceEnvironment {
   /** environmentId (environments/environment.ts): `env-<12 hex>`. */
   readonly id: string
-  /** Top first: the first wins. At least one. */
+  /** Top first: the first wins. Empty only when there are mods. */
   readonly resourcePacks: readonly InstanceResourcePack[]
+  /** Wave U6B: the mods, a set. Absent or empty: the agent alone in mods/, as before. */
+  readonly mods?: readonly InstanceMod[] | undefined
 }
 
 /** An instance prepared and locked for one launch. Release the lock with release(). */
@@ -298,7 +311,8 @@ export class InstanceLockedError extends Error {
 
 export interface InstanceManager {
   /**
-   * Locks the instance, then rewrites mods/ (the agent only), resourcepacks/ (an environment's packs,
+   * Locks the instance, then lays out mods/ (the agent, and an environment's mods, wave U6B: each copy
+   * checked by SHA-256, anything else removed), resourcepacks/ (an environment's packs,
    * checked by SHA-256; untouched without an environment) and options.txt for the family and the packs, with
    * the data version of the game when the file has none (COMP-04).
    */
@@ -317,10 +331,14 @@ export interface GameStart {
 }
 
 export interface CrashEvidence {
-  readonly kind: 'crash-report' | 'jvm-crash' | 'exit-code'
-  /** The crash report or hs_err file, when there is one. */
+  /**
+   * `fabric-loader` (wave U6B, D-227): no crash report, but the game's log (logs/latest.log) shows
+   * Fabric Loader refusing the launch (minecraft/fabricLog.ts).
+   */
+  readonly kind: 'crash-report' | 'jvm-crash' | 'fabric-loader' | 'exit-code'
+  /** The crash report, hs_err file or game log, when there is one. */
   readonly file: string | null
-  /** First meaningful line (crash description, JVM error), for the user. */
+  /** First meaningful line (crash description, JVM error, the loader's own sentence), for the user. */
   readonly summary: string
 }
 

@@ -17,10 +17,11 @@ export const FILE_FORMATS = {
   libraryJournal: { format: 'mas.library-journal', version: '1.0' },
   /**
    * collections/<id>/collection.json (A.5). 1.1: `profile.sizes`, optional (D-153), and resource packs
-   * in `profile.resourcePacks` (D-210); a collection of one size without packs is still written 1.0
-   * (collectionFormatVersion).
+   * in `profile.resourcePacks` (D-210); 1.2: Fabric mods in `profile.mods`, optional (D-219). Each
+   * collection is written with the lowest version its profile needs (collectionFormatVersion): one of
+   * one size without packs or mods is still 1.0, one with packs alone 1.1.
    */
-  collection: { format: 'mas.collection', version: '1.1' },
+  collection: { format: 'mas.collection', version: '1.2' },
   /** LIBRARY/index.json, the public index (part B). 1.1: `sources` and `source`, optional (D-211). */
   assetIndex: { format: 'mas.asset-index', version: ASSET_FORMAT_VERSION },
   /** UPDATED/<version>/update-plan.json (A.1). */
@@ -52,6 +53,8 @@ export const FILE_FORMATS = {
   spriteSheets: { format: 'mas.sprite-sheets', version: '1.0' },
   /** <data>/environments/packs/<sha256>.json, an imported resource pack (wave U6A, D-210). */
   resourcePack: { format: 'mas.resource-pack', version: '1.0' },
+  /** <data>/environments/mods/<sha256>.json, an imported Fabric mod (wave U6B, D-220). */
+  mod: { format: 'mas.mod', version: '1.0' },
 } as const
 export type FileFormatName = keyof typeof FILE_FORMATS
 

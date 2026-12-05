@@ -1,8 +1,9 @@
 // Isolated game instances under <data>/instances/: one folder per (version, family) for the game
 // alone, and one per environment of a collection, <version>__<family>__<env-id> (wave U6A, D-215).
 // The engine owns these folders and never reads or writes %APPDATA%\.minecraft or another launcher
-// (I-3). Every launch starts by locking the instance, emptying mods/ down to the agent jar, laying
-// resourcepacks/ out to the environment's packs and rewriting options.txt for the family and the packs.
+// (I-3). Every launch starts by locking the instance, synchronising mods/ to the agent jar and the
+// environment's mods (wave U6B, D-223), laying resourcepacks/ out to the environment's packs and
+// rewriting options.txt for the family and the packs.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
@@ -20,6 +21,7 @@ import { GRAPHICS_BACKENDS, InstanceError, InstanceLockedError, type GraphicsBac
 import type {
   InstanceEnvironment,
   InstanceManager,
+  InstanceMod,
   InstanceResourcePack,
   InstanceSpec,
   OptionsPreset,
@@ -280,29 +282,6 @@ function checkId(kind: string, id: string): void {
   }
 }
 
-const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
-
-async function emptyDirectory(dir: string): Promise<void> {
-  for (const entry of await readdir(dir)) await rm(safeJoin(dir, entry), { recursive: true, force: true })
-}
-
-async function copyVerified(source: string, target: string): Promise<void> {
-  const data = await readFile(source)
-  await atomicWriteFile(target, data)
-  const copied = sha256(await readFile(target))
-  if (copied !== sha256(data))
-    throw new InstanceError(`the copy of ${basename(source)} does not match its source (SHA-256)`)
-}
-
-/**
- * mods/ holds the agent jar alone. Wave U6B synchronises the environment's mods here, next to the
- * agent, instead of emptying the folder (D-215).
- */
-async function layOutMods(modsDir: string, agentJar: string, jarName: string): Promise<void> {
-  await emptyDirectory(modsDir)
-  await copyVerified(agentJar, safeJoin(modsDir, jarName))
-}
-
 /** `env-<12 hex>`: environmentId of environments/environment.ts, part of the folder name. */
 const ENVIRONMENT_ID = /^env-[0-9a-f]{12}$/
 
@@ -312,33 +291,84 @@ export function instanceFolderName(spec: Pick<InstanceSpec, 'gameVersion' | 'fam
   return spec.environment === undefined ? shared : `${shared}__${spec.environment.id}`
 }
 
+/** The name of a mod's copy in game/mods/ (D-223): stable, from its SHA-256, like a pack's. */
+export function instanceModFileName(sha256: string): string {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new InstanceError(`not a SHA-256 of a mod: ${JSON.stringify(sha256)}`)
+  return `cubefolio-mod-${sha256.slice(0, 16)}.jar`
+}
+
+/**
+ * Whether Fabric Loader 0.20.1, the loader of every agent family, proposes a file of mods/ as a mod,
+ * by its name: DirectoryModCandidateFinder.isValidFile wants `fileName.endsWith(".jar")` (case counted)
+ * and `!fileName.startsWith(".")`. It also wants a regular file once links are followed
+ * (Files.isRegularFile) that is not hidden (Files.isHidden) and walks mods/ itself only (maxDepth 1).
+ */
+export function isFabricModFileName(name: string): boolean {
+  return name.endsWith('.jar') && !name.startsWith('.')
+}
+
+/**
+ * Whether Fabric Loader loads this entry of mods/: its name, then a regular file once links are
+ * followed, as Files.isRegularFile (an entry that cannot be read is not one). Files.isHidden reads the
+ * DOS attribute on Windows, which Node cannot: a hidden "*.jar" counts as loaded, so it is removed
+ * rather than left, and a kept copy is a file Cubefolio wrote itself, never hidden.
+ */
+async function fabricLoads(dir: string, name: string): Promise<boolean> {
+  if (!isFabricModFileName(name)) return false
+  const info = await stat(safeJoin(dir, name)).catch(() => null)
+  return info?.isFile() === true
+}
+
+/** A copy cut short by atomicWriteFile (`.<name>.<12 hex>.tmp`) of a jar Cubefolio writes into mods/. */
+const JAR_WRITE_LEFTOVER = /^\..+\.jar\.[0-9a-f]{12}\.tmp$/
+
 interface PackCopy {
   readonly pack: InstanceResourcePack
   /** Its name in game/resourcepacks/ (instancePackFileName). */
   readonly fileName: string
 }
 
-/** The environment's packs and the names of their copies. InstanceError for an id or a list it cannot use. */
-function packCopiesOf(environment: InstanceEnvironment): PackCopy[] {
+interface ModCopy {
+  readonly mod: InstanceMod
+  /** Its name in game/mods/ (instanceModFileName). */
+  readonly fileName: string
+}
+
+/**
+ * The environment's packs and mods and the names of their copies. InstanceError for an id or a list it
+ * cannot use: an environment holds a pack or a mod (the game alone uses the shared instance), each once.
+ */
+function copiesOf(environment: InstanceEnvironment): { packs: PackCopy[]; mods: ModCopy[] } {
   if (!ENVIRONMENT_ID.test(environment.id)) {
     throw new InstanceError(`invalid environment id for an instance folder: ${JSON.stringify(environment.id)}`)
   }
-  if (environment.resourcePacks.length === 0) {
+  const mods = environment.mods ?? []
+  if (environment.resourcePacks.length === 0 && mods.length === 0) {
     throw new InstanceError(
-      `environment ${environment.id} has no resource pack: the game alone uses the shared instance`,
+      `environment ${environment.id} has neither resource pack nor mod: the game alone uses the shared instance`,
     )
   }
-  const copies = environment.resourcePacks.map((pack) => ({ pack, fileName: instancePackFileName(pack.sha256) }))
-  const names = new Set<string>()
-  for (const { pack, fileName } of copies) {
-    if (names.has(fileName)) {
+  const packs = environment.resourcePacks.map((pack) => ({ pack, fileName: instancePackFileName(pack.sha256) }))
+  const packNames = new Set<string>()
+  for (const { pack, fileName } of packs) {
+    if (packNames.has(fileName)) {
       throw new InstanceError(
         `environment ${environment.id} lists the resource pack ${pack.sha256} twice, or two packs named ${fileName}`,
       )
     }
-    names.add(fileName)
+    packNames.add(fileName)
   }
-  return copies
+  const modCopies = mods.map((mod) => ({ mod, fileName: instanceModFileName(mod.sha256) }))
+  const modNames = new Set<string>()
+  for (const { mod, fileName } of modCopies) {
+    if (modNames.has(fileName)) {
+      throw new InstanceError(
+        `environment ${environment.id} lists the mod ${mod.sha256} twice, or two mods named ${fileName}`,
+      )
+    }
+    modNames.add(fileName)
+  }
+  return { packs, mods: modCopies }
 }
 
 async function sha256OfFile(file: string): Promise<string> {
@@ -356,31 +386,126 @@ async function isCopyOf(file: string, expected: string): Promise<boolean> {
   return info !== null && info.isFile() && (await sha256OfFile(file)) === expected
 }
 
-/**
- * Copies a kept pack to `target`, streamed, atomically, then checks the copy. InstanceError, the
- * copy removed, when the kept pack is missing or no longer matches its SHA-256, or the copy differs.
- */
-async function copyPack(pack: InstanceResourcePack, target: string): Promise<void> {
-  if (!(await stat(pack.path).catch(() => null))?.isFile()) {
-    throw new InstanceError(`the resource pack ${pack.sha256} is not kept any more: ${pack.path} is missing`)
+/** A file Cubefolio keeps (a pack, a mod, the agent) and what its errors say. */
+interface KeptFile {
+  readonly path: string
+  readonly sha256: string
+  /** The kept file is gone. */
+  readonly missing: string
+  /** The kept file no longer has its SHA-256 (changed behind Cubefolio, or while it was copied). */
+  readonly changed: string
+}
+
+const keptPack = (pack: InstanceResourcePack): KeptFile => ({
+  path: pack.path,
+  sha256: pack.sha256,
+  missing: `the resource pack ${pack.sha256} is not kept any more: ${pack.path} is missing`,
+  changed: `the kept pack ${pack.path} does not match its SHA-256 ${pack.sha256}`,
+})
+
+const keptMod = (mod: InstanceMod): KeptFile => ({
+  path: mod.path,
+  sha256: mod.sha256,
+  missing: `the mod ${mod.sha256} is not kept any more: ${mod.path} is missing`,
+  changed: `the kept mod ${mod.path} does not match its SHA-256 ${mod.sha256}`,
+})
+
+/** The agent jar, verified by agentCatalog before the launch: its SHA-256 is read here to keep a right copy. */
+async function keptAgent(agentJar: string): Promise<KeptFile> {
+  if (!(await stat(agentJar).catch(() => null))?.isFile())
+    throw new InstanceError(`the agent jar is missing: ${agentJar}`)
+  return {
+    path: agentJar,
+    sha256: await sha256OfFile(agentJar),
+    missing: `the agent jar is missing: ${agentJar}`,
+    changed: `the agent jar ${agentJar} changed while it was copied`,
   }
+}
+
+/**
+ * Copies a kept file to `target`, streamed, atomically, then checks the copy: the bytes read must
+ * have the SHA-256 the file is kept under (the store file could have changed), and so must the copy.
+ * InstanceError, the copy removed, when the kept file is missing or does not match, or the copy differs.
+ */
+async function copyKept(file: KeptFile, target: string): Promise<void> {
+  if (!(await stat(file.path).catch(() => null))?.isFile()) throw new InstanceError(file.missing)
   const source = createHash('sha256')
   async function* chunks(): AsyncGenerator<Uint8Array> {
-    for await (const chunk of createReadStream(pack.path)) {
+    for await (const chunk of createReadStream(file.path)) {
       source.update(chunk as Buffer)
       yield chunk as Buffer
     }
   }
   await atomicWriteFile(target, chunks())
   let problem: string | null = null
-  if (source.digest('hex') !== pack.sha256)
-    problem = `the kept pack ${pack.path} does not match its SHA-256 ${pack.sha256}`
-  else if ((await sha256OfFile(target)) !== pack.sha256)
-    problem = `the copy of ${basename(pack.path)} does not match its source (SHA-256)`
+  if (source.digest('hex') !== file.sha256) problem = file.changed
+  else if ((await sha256OfFile(target)) !== file.sha256)
+    problem = `the copy of ${basename(file.path)} does not match its source (SHA-256)`
   if (problem !== null) {
     await rm(target, { force: true })
     throw new InstanceError(problem)
   }
+}
+
+interface ModsLayout {
+  readonly copied: number
+  readonly kept: number
+  /** Entries removed: what Fabric would have loaded besides the set, and copies cut short. */
+  readonly removed: readonly string[]
+  /** Entries Fabric never loads (folders, other names), left where they are. */
+  readonly left: readonly string[]
+}
+
+/**
+ * game/mods/ synchronised to its set (D-223): the agent jar under its own name and one copy per mod of
+ * the environment, never emptied and filled again. A copy whose name is listed exactly and whose
+ * SHA-256 is right is kept; anything else Fabric Loader would load goes, with a copy cut short and an
+ * entry taking a copy's name in other letter cases (one file on Windows' disks, which Fabric would not
+ * load as such); what Fabric never loads is left and reported. Without mods, mods/ ends with the agent
+ * alone as before wave U6B (D-215).
+ */
+async function layOutMods(
+  modsDir: string,
+  agentJar: string,
+  jarName: string,
+  copies: readonly ModCopy[],
+): Promise<ModsLayout> {
+  const wanted = new Map<string, KeptFile>([[jarName, await keptAgent(agentJar)]])
+  for (const { mod, fileName } of copies) {
+    if (wanted.has(fileName))
+      throw new InstanceError(`the copy of the mod ${mod.sha256} would take the name of ${fileName}`)
+    wanted.set(fileName, keptMod(mod))
+  }
+  const byLowerCase = new Set([...wanted.keys()].map((name) => name.toLowerCase()))
+  const entries = await readdir(modsDir)
+  const removed: string[] = []
+  const left: string[] = []
+  for (const entry of entries) {
+    if (wanted.has(entry)) continue
+    const path = safeJoin(modsDir, entry)
+    if (byLowerCase.has(entry.toLowerCase()) || JAR_WRITE_LEFTOVER.test(entry)) {
+      // A folder or a link of that name is removed as such, never followed.
+      await rm(path, { recursive: true, force: true })
+      removed.push(entry)
+    } else if (await fabricLoads(modsDir, entry)) {
+      // A regular file or a link to one: the link goes, never the file it points to.
+      await rm(path, { force: true })
+      removed.push(entry)
+    } else left.push(entry)
+  }
+  let copied = 0
+  let kept = 0
+  for (const [fileName, file] of wanted) {
+    const target = safeJoin(modsDir, fileName)
+    if (entries.includes(fileName) && (await isCopyOf(target, file.sha256))) {
+      kept++
+      continue
+    }
+    await rm(target, { recursive: true, force: true })
+    await copyKept(file, target)
+    copied++
+  }
+  return { copied, kept, removed, left }
 }
 
 /**
@@ -410,7 +535,7 @@ async function layOutResourcePacks(
     }
     // A folder or a link of that name is removed as such, never followed.
     await rm(target, { recursive: true, force: true })
-    await copyPack(pack, target)
+    await copyKept(keptPack(pack), target)
     copied++
   }
   return { copied, kept, removed }
@@ -449,10 +574,12 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
       const graphicsBackend = graphicsBackendForFamily(spec.family, env)
       const preset = optionsForInstance(spec.family, spec.gameVersion, env)
       // D-214: the packs in the version's own option names, refused here (texture packs, two packs in
-      // 1.6.x) before anything is written. The game alone keeps the preset alone, byte for byte.
-      const packCopies = environment === undefined ? [] : packCopiesOf(environment)
+      // 1.6.x) before anything is written. The game alone keeps the preset alone, byte for byte, and so
+      // does an environment of mods only (D-223): no pack line, the game keeps what it chose itself.
+      const copies = environment === undefined ? { packs: [], mods: [] } : copiesOf(environment)
+      const packCopies = copies.packs
       const wanted: OptionsPreset =
-        environment === undefined
+        packCopies.length === 0
           ? preset
           : {
               ...preset,
@@ -462,8 +589,8 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
               ),
             }
       const jarName = basename(spec.agentJar)
-      if (!jarName.toLowerCase().endsWith('.jar'))
-        throw new InstanceError(`the agent file is not a jar: ${spec.agentJar}`)
+      if (!isFabricModFileName(jarName))
+        throw new InstanceError(`the agent file is not a jar Fabric Loader loads from mods/: ${spec.agentJar}`)
 
       const dir = safeJoin(instancesDir, instanceFolderName(spec))
       const gameDir = safeJoin(dir, 'game')
@@ -498,7 +625,13 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
         ]) {
           await mkdir(folder, { recursive: true })
         }
-        await layOutMods(modsDir, spec.agentJar, jarName)
+        const mods = await layOutMods(modsDir, spec.agentJar, jarName, copies.mods)
+        if (mods.left.length > 0) {
+          logger?.warn('mods/ holds entries Fabric Loader never loads: left in place', {
+            instance: dir,
+            entries: mods.left,
+          })
+        }
         const packs =
           environment === undefined ? null : await layOutResourcePacks(safeJoin(gameDir, 'resourcepacks'), packCopies)
 
@@ -531,6 +664,10 @@ export function createInstanceManager(options: InstanceManagerOptions): Instance
           ...(environment === undefined || packs === null
             ? {}
             : { environment: environment.id, resourcePacks: packCopies.length, packCopies: packs }),
+          ...(copies.mods.length === 0
+            ? {}
+            : { mods: copies.mods.length, modCopies: { copied: mods.copied, kept: mods.kept } }),
+          ...(mods.removed.length === 0 ? {} : { modsRemoved: mods.removed }),
         })
       } catch (error) {
         await lock.release()

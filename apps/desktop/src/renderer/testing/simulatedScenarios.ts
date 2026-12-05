@@ -11,6 +11,7 @@ import {
   type HistorySummaryCode,
   type HistorySummaryParams,
   type Settings,
+  sortModRefs,
 } from '@mas/contracts'
 import { type OperationSnapshot, type StudioLogLine } from '@mas/contracts/ipc'
 import { keptAssetChanges } from './simulatedAssetChanges.ts'
@@ -25,6 +26,7 @@ import {
   type SimSetup,
 } from './simulatedIndex.ts'
 import { CRISP, OLD_GLASS, PASTEL, refOf, withPackImages } from './simulatedEnvironments.ts'
+import { FABRIC_API, modRefOf, RUBY_TOOLS } from './simulatedMods.ts'
 import { lazyStagedPlan, makeReport, unreadableReport } from './simulatedReports.ts'
 import { checkedFilesOf } from './simulatedWorkflows.ts'
 import {
@@ -551,7 +553,12 @@ function environmentDemos(): SimCollection[] {
     kind: 'custom',
     version: '26.2',
     createdAt: '2026-11-21T10:00:00Z',
-    profile: { ...FULL, resourcePacks: [refOf(PASTEL, true), refOf(CRISP)] },
+    // Wave U6B: Fabric API (its resource loader among its nested jars) and Ruby Tools, both accepted.
+    profile: {
+      ...FULL,
+      resourcePacks: [refOf(PASTEL, true), refOf(CRISP)],
+      mods: sortModRefs([modRefOf(FABRIC_API), modRefOf(RUBY_TOOLS)]),
+    },
     chain: [{ version: '26.2', at: '2026-11-21T10:40:00Z' }],
   })
   crisp.renderedPacks = [refOf(CRISP), refOf(PASTEL, true)]

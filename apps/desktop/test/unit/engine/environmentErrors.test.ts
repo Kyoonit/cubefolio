@@ -17,14 +17,19 @@ import {
   PackLayerError,
   PackPatternError,
   PackRecordError,
+  ModImportError,
+  ModLayerError,
+  ModRecordError,
   storePaths,
   VersionPackFormatError,
   type ResolvedEnvironment,
+  type ResolvedMod,
   type ResolvedPack,
 } from '@mas/core'
+import { MOD_IMPORT_REFUSALS, type ModChecks } from '@mas/contracts'
 import { describe, expect, it } from 'vitest'
 import { createSystemBackend, instanceEnvironmentOf } from '../../../src/engine/backend.ts'
-import { ipcErrorOf } from '../../../src/engine/errors.ts'
+import { ipcErrorOf, launchRefusals } from '../../../src/engine/errors.ts'
 
 const ERRORS_JSON = new URL('../../../src/renderer/i18n/locales/en/errors.json', import.meta.url)
 
@@ -124,6 +129,109 @@ describe('errors of environments', () => {
     expect(error.detail).toContain('version: 1.21.5')
     expect(error.detail).toContain(`pack: Faithful (${SHA})`)
     expect(error.detail).toContain('accept it: Environment of the collection, Resource packs')
+  })
+})
+
+describe('errors of mods (wave U6B)', () => {
+  const MOD = { sha256: 'd'.repeat(64), name: 'Copper Pipes' }
+
+  it('give each refusal of a mod import its own translated code, with the loader and the mod id', async () => {
+    const codes = await translatedCodes()
+    for (const code of MOD_IMPORT_REFUSALS) {
+      const error = ipcErrorOf(new ModImportError(code, 'C:\\mods\\x.jar', `refused: ${code}`, { detail: 'a/b' }))
+      expect(error.code, code).toBe(code)
+      expect(typeof codes[code], code).toBe('string')
+    }
+    const neoforge = ipcErrorOf(
+      new ModImportError('loader-not-supported', 'C:\\mods\\b.jar', 'a NeoForge mod', {
+        loader: 'neoforge',
+        modId: 'backpacks',
+      }),
+    )
+    expect(neoforge.detail).toContain('loader: neoforge')
+    expect(neoforge.detail).toContain('mod id: backpacks')
+    expect(neoforge.detail).toContain('file: C:\\mods\\b.jar')
+    // The window's own refusal of a drop beyond 64 jars (lot D) is translated too.
+    expect(typeof codes['too-many-files']).toBe('string')
+  })
+
+  it('name the mod and every failing check of an environment that cannot launch', () => {
+    const checks: ModChecks = {
+      launchable: false,
+      checks: [
+        {
+          code: 'missing-dependency',
+          level: 'error',
+          effect: 'no-launch',
+          mod: { sha256: MOD.sha256, id: 'copper_pipes', name: MOD.name, version: '1.0.0' },
+          file: 'pipes.jar',
+          subject: 'fabric-api',
+          expected: '*',
+          found: null,
+        },
+        {
+          code: 'missing-suggested',
+          level: 'info',
+          effect: 'none',
+          mod: { sha256: MOD.sha256, id: 'copper_pipes', name: MOD.name, version: '1.0.0' },
+          file: 'pipes.jar',
+          subject: 'modmenu',
+          expected: '*',
+          found: null,
+        },
+      ],
+    }
+    const error = ipcErrorOf(
+      new EnvironmentError('mod-checks', '26.2', 'Copper Pipes needs fabric-api', null, null, {
+        mod: MOD,
+        modChecks: checks,
+      }),
+    )
+    expect(error.code).toBe('mod-checks')
+    expect(error.detail).toContain(`mod: Copper Pipes (${MOD.sha256})`)
+    expect(error.detail).toContain('check missing-dependency: The mod "Copper Pipes"')
+    expect(error.detail).not.toContain('check missing-suggested')
+    const notApproved = ipcErrorOf(
+      new EnvironmentError('mod-not-approved', '26.2', 'never accepted', null, null, { mod: MOD }),
+    )
+    expect(notApproved.detail).toContain('approve it: Environment of the collection, Mods')
+  })
+
+  it('give a mod that cannot be read its own codes, never a pack error', async () => {
+    const codes = await translatedCodes()
+    const resolved = {
+      ref: MOD,
+      record: { sha256: MOD.sha256, name: MOD.name },
+      jarPath: 'C:\\data\\environments\\mods\\x.jar',
+      nestedJarPaths: {},
+      sourceId: `mod-${MOD.sha256.slice(0, 12)}`,
+    } as unknown as ResolvedMod
+    const layer = ipcErrorOf(new ModLayerError(resolved, 'the mod Copper Pipes cannot be read: import it again'))
+    expect(layer.code).toBe('mod-unreadable')
+    expect(layer.detail).toContain(`mod: Copper Pipes (${MOD.sha256})`)
+    const record = ipcErrorOf(new ModRecordError(MOD.sha256, 'not JSON'))
+    expect(record.code).toBe('mod-record-unreadable')
+    for (const code of [layer.code, record.code, 'fabric-launch-refused', 'environment-not-launched']) {
+      expect(typeof codes[code], code).toBe('string')
+    }
+  })
+
+  it('say the loader sentence of a launch Fabric Loader refused, and only then', () => {
+    const failure = new Error('the session s1 failed (game_crashed)')
+    const quiet = launchRefusals('26.2')
+    expect(quiet.explain(failure)).toBe(failure)
+    const refusals = launchRefusals('26.2')
+    refusals.onLaunchRefused({
+      kind: 'fabric-loader',
+      file: 'C:\\i\\game\\logs\\latest.log',
+      summary: 'Incompatible mods found!',
+    })
+    const explained = ipcErrorOf(refusals.explain(failure))
+    expect(explained.code).toBe('fabric-launch-refused')
+    expect(explained.message).toContain('Incompatible mods found!')
+    expect(explained.detail).toContain('log: C:\\i\\game\\logs\\latest.log')
+    const aborted = Object.assign(new Error('cancelled'), { name: 'AbortError' })
+    expect(refusals.explain(aborted)).toBe(aborted)
   })
 })
 

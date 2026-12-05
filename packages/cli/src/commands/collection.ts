@@ -244,6 +244,15 @@ function describeProfile(profile: CollectionProfile): string {
         ? 'none, the game alone'
         : `${profile.resourcePacks.map((ref) => `${ref.name} (pack-${ref.sha256.slice(0, 12)}${ref.allowIncompatible ? ', accepted' : ''})`).join(', ')}, top first`,
     ],
+    // Wave U6B (D-219): a set, only when there are some (a collection without mods prints as before).
+    ...(profile.mods === undefined || profile.mods.length === 0
+      ? []
+      : [
+          [
+            'Mods',
+            `${profile.mods.map((ref) => `${ref.name} (mod-${ref.sha256.slice(0, 12)})`).join(', ')}; Fabric Loader orders them`,
+          ] as [string, string],
+        ]),
     [
       'Comparison',
       `at most ${compare.maxChannelDelta} per channel, ${compare.maxDifferentPixelsPercent} % of the pixels; control sample ${compare.controlSamplePercent} %`,

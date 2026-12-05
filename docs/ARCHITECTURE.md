@@ -21,7 +21,7 @@ references).
 │  packages/cli (mas)   same engine,        │ library/    collections, transactions│      │
 │                       without Electron    │ diff/       comparison, update plan  │      │
 │                                           │ workflows/  complete sequences       │      │
-│                                           │ environments/ resource packs, layers │      │
+│                                           │ environments/ packs, mods, layers    │      │
 │                                           │ export/     PNG, JSON, CSV, ZIP, sprites
 │                                           └──────────────┬────────────────────┘      │
 └──────────────────────────────────────────────────────────┼───────────────────────────┘
@@ -87,9 +87,9 @@ The tree above is the target. What really exists (state of wave 05 for the rende
 | Folder | Actual content |
 |---|---|
 | `packages/contracts` | `agentProtocol` (envelope and fourteen messages: `hello`, `welcome`, `ready`, `heartbeat`, `log`, `error`, `shutdown`, `bye`, then `enumerate`, `inventory`, `render`, `rendered`, `failed`, `cancel`), `agentsManifest` (manifest of the built agents), `cliOutput` (`--json` outputs of the command line), `renderSettings`, `sessionManifest`, `visualExpectations`, `assetNaming`, `assetFormat` (format version number; contract 1.0 frozen in wave 09, D-97), `exportProfile`, `spriteSheets`, `exportManifest` and `exportCliOutput` (wave 09: export profiles, `sprites.json`, `export.json`, outputs of `mas export`), `doctor`, `settings` (including the licence attestation), `jsonSchemas`; JSON schemas generated in `schemas/` |
-| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP), since wave U6A `src/environments/` (resource packs of collection environments); `minecraft`, `session` and `environments` each have their own `README.md` |
+| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP), since wave U6A `src/environments/` (resource packs of collection environments, and since wave U6B their Fabric mods); `minecraft`, `session` and `environments` each have their own `README.md` |
 | `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status` (and `diff\|scan`, wave U4), `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
-| `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0 (1.2.0 since wave U6A), read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
+| `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0 (1.2.0 since wave U6A, 1.3.0 since wave U6B), read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
 | `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`) |
 | `agents/adapters` | One standalone Gradle build per family, one jar per declared version (93 versions after waves U5A and U5B). On Fabric: `fabric-26` (26.2, 26.3, eleven 26.4 snapshots), `fabric-1.21.5-1.21.11`, `fabric-1.21.2-1.21.4`, `fabric-1.20.5-1.21.1`, `fabric-1.19.3-1.20.4`, `fabric-1.17-1.19.2`, `fabric-1.15-1.16`; on Ornithe: `legacy-1.13-1.14`, `legacy-1.9-1.12` (1.9.4, 1.10.2, 1.11.2, 1.12.2), `legacy-1.8` (1.8, 1.8.9), `legacy-1.7` (1.7.2 to 1.7.10), `legacy-1.6` (1.6.1, 1.6.2, 1.6.4), `legacy-1.3-1.5` (1.3.1 to 1.5.2), `legacy-1.0-1.2` (1.0, 1.1, 1.2.1 to 1.2.5). Icons, block views and entity portraits (`docs/VERSION_COMPATIBILITY.md`, `agents/README.md`) |
 | `scripts/eslint/` | Local ESLint extension: rules `mas/boundaries` and `mas/filename-case` |
@@ -142,6 +142,11 @@ export).
   `mas.resource-pack`, the packs of a profile), `environmentViews` (what the window and `mas packs`,
   `mas environment` show) and `assetSources` (the sources of an image, index and graph 1.1): wave
   U6A, D-210 to D-218.
+- `mods` (wave U6B, D-219 to D-227): fabric.mod.json as read, the mod record `mas.mod`, the mods of
+  a profile (`collection.json` 1.2), the import and its refusals, the checks before a launch with
+  their levels and effects (`MOD_CHECK_RULES`), the ids Cubefolio treats specially (renderers it
+  refuses, resource loaders, Fabric Loader's own mods) and the classes of elements; the views of
+  mods, elements and diagnostics are in `environmentViews`, the source kind `mod` in `assetSources`.
 - `updatePlan`, `report`, `journal`.
 - `ipc`: commands and events between window and engine.
 
@@ -154,16 +159,16 @@ engine process of the application.
 
 | Folder | Role | Main interfaces |
 |---|---|---|
-| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process; version series, support status of a version and the files a comparison of assets needs (wave U4); families from 1.0, language code per version, the legacy asset indexes laid out by name before a launch (`legacyAssets.ts`) and the ASM 4.1 of old versions left off the classpath (`legacyClasspath.ts`), Ornithe's id of Mojang 1.0 (`loaderInstaller.ts`) (wave U5) | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices`; `versionSeries`, `supportOf`, `canRender`, `fetchVersionAssets` (wave U4) |
+| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process; version series, support status of a version and the files a comparison of assets needs (wave U4); families from 1.0, language code per version, the legacy asset indexes laid out by name before a launch (`legacyAssets.ts`) and the ASM 4.1 of old versions left off the classpath (`legacyClasspath.ts`), Ornithe's id of Mojang 1.0 (`loaderInstaller.ts`) (wave U5); an environment's mods in the instance's `mods/` and Fabric Loader's lines and launch errors read from the game's log (`fabricLog.ts`) (wave U6B) | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices`; `versionSeries`, `supportOf`, `canRender`, `fetchVersionAssets` (wave U4); `readFabricLog`, `fabricLogTail` (wave U6B) |
 | `session/` | Protocol server, handshake, session life cycle, launching the game with the agent, session logs (wave 02); render plan, job queue with back-pressure, quality checks, session manifest, resume and quarantine, visual expectations (wave 03) | `RenderSession`, `SessionLauncher`, `AgentLink`, `startAgentServer`, `createGameLauncher`; `planRender`, `runRender`, `checkRenderedFile`, `createManifestWriter`, `readSessionManifest`, `evaluateExpectations` (wave 03) |
 | `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06); comparison of the assets of two versions (`assetDiff.ts`, wave U4); layered resource sources, the jar at the bottom and the packs above it, read like a jar by the graph and the fingerprints (`layeredSource.ts`, wave U6A, D-217) | `openResourceReader`, `openVersionResources`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint`; `visualPlaceOf`, `readAssetInventory`, `compareAssetInventories` (wave U4); `layerResources` (wave U6A) |
-| `environments/` | The resource packs of collection environments (wave U6A, D-210 to D-217): the pack store under `<data>/environments/packs/` (import of a ZIP or a folder as untrusted input, by SHA-256, never deleted), `pack.mcmeta`, the pack format of a version and the compatibility of a pack with it by that version's own rule, the environment of a collection, its packs opened as layers (overlays, filter); detail in its `README.md` | `createPackStore`, `PackImportError`, `parsePackMetadata`, `versionPackFormat`, `packLimitFor`, `packCompatibility`, `environmentId`, `resolveEnvironment`, `environmentSources`, `EnvironmentError`, `openEnvironmentLayers` |
+| `environments/` | The resource packs of collection environments (wave U6A, D-210 to D-217): the pack store under `<data>/environments/packs/` (import of a ZIP or a folder as untrusted input, by SHA-256, never deleted), `pack.mcmeta`, the pack format of a version and the compatibility of a pack with it by that version's own rule, the environment of a collection, its packs opened as layers (overlays, filter). Their Fabric mods (wave U6B, D-219 to D-224): the mod store under `<data>/environments/mods/` (a jar imported as untrusted input, its nested jars extracted, never deleted), `fabric.mod.json`, Fabric Loader's versions and predicates, the Java of a jar's classes, the checks before a launch, the mods opened as layers when a resource loader is there; detail in its `README.md` | `createPackStore`, `PackImportError`, `parsePackMetadata`, `versionPackFormat`, `packLimitFor`, `packCompatibility`, `environmentId`, `resolveEnvironment`, `environmentSources`, `EnvironmentError`, `openEnvironmentLayers`; `createModStore`, `ModImportError`, `parseFabricModJson`, `matchesPredicate`, `fabricMinecraftVersion`, `classFileMajor`, `checkMods`, `describeModCheck`, `agentModIdOf`, `openModLayers`, `stripInvisible`, `showInvisible` (`displayText.ts`: the invisible and bidirectional characters of a jar's text) (wave U6B) |
 | `imaging/` | PNG reading and writing, pixel hash, image measurements, comparison of two images (pure functions); comparison of two PNG files and difference image (wave 06); reduction of an image to a maximum size, by area average in premultiplied alpha, without native dependency (`resize.ts`, wave 08, D-82); writing of a PNG in bands of rows for large sprite sheets (`pngStream.ts`, wave 09, D-91, Node only) | `decodePng`, `encodePng`, `pixelHash`, `imageStats`, `compareImages`, `silhouetteIoU`; `compareImageBuffers`, `differenceImage`; `resizeToFit`, `fittedSize`; `createPngStreamEncoder` |
 | `library/` | Library, collections, profiles, index, staging area, journal, verification (wave 06); search index of the explorer, in memory, one simple typo tolerated (`search.ts`, wave 08, D-83) | `initLibrary`, `openLibrary`, `createCollection`, `openCollection`, `runTransaction`, `recoverCollection`, `buildAssetIndex`, `verifyCollection`; `buildSearchIndex` |
 | `diff/` | Comparison of an enumeration with a collection, update plan, integration plan, reports (wave 06) | `planUpdate`, `applyRenderResults`, `applyDecisions`, `planIntegration`, `buildReport`, `renderReportHtml` |
 | `export/` | Exports of a collection to a self-contained folder or a ZIP file (wave 09, ASSET_FORMAT part C): provided and personal profiles, plan and writing, sizes without enlargement, the export's `index.json`, CSV, sprite sheets, HTML catalogue, streamed ZIP (through `platform/zipWriter.ts` since wave U6A); described after the table | `listExportProfiles`, `findExportProfile`, `saveExportProfile`, `deleteExportProfile`, `planExport`, `runExport`, `exportDestination`, `ExportError`, `buildSpriteSheets`, `csvText`, `catalogueHtml` |
 | `watch/` | Detection of a new Minecraft version (wave 06) | `checkLatestRelease` |
-| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82); asset comparisons over files the caller fetches, and the file that keeps their results (`versionScan.ts`, wave U4); a collection's environment: its view, its change after approval, the elements a pack overrides and the conflict view of one element (`environment.ts`, wave U6A, D-216, D-218) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath`; `diffVersions`, `scanVersions`, `readAssetChanges`, `saveAssetChange`, `currentAssetChange` (wave U4); `environmentView`, `setEnvironment`, `environmentOverrides`, `environmentAsset` (wave U6A) |
+| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82); asset comparisons over files the caller fetches, and the file that keeps their results (`versionScan.ts`, wave U4); a collection's environment: its view, its change after approval, the elements a pack overrides and the conflict view of one element (`environment.ts`, wave U6A, D-216, D-218); the checks of a draft list of mods, the class of each element of the last generation (`modElements.ts`) and the diagnostics text (`environmentDiagnostics.ts`) (wave U6B, D-222, D-226, D-227) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath`; `diffVersions`, `scanVersions`, `readAssetChanges`, `saveAssetChange`, `currentAssetChange` (wave U4); `environmentView`, `setEnvironment`, `environmentOverrides`, `environmentAsset` (wave U6A); `environmentModChecks`, `environmentElements`, `environmentDiagnostics` (wave U6B) |
 | `platform/` | Paths, settings, atomic writes, safe join of paths coming from outside, logging (wave 00); safe reading of archives, file locks, process tree (wave 02); the streamed ZIP writer, moved from `export/` in wave U6A because the pack store zips folders with it too (`zipWriter.ts`, D-94, D-210) | `resolvePaths`, `loadPaths`, `readSettings`, `atomicWriteFile`, `safeJoin`, `safeJoinReal`, `createLogger`, `extractArchive`, `readArchiveEntry`, `acquireLock`, `killProcessTree`; `createZipWriter`, `ZipLimitError` |
 
 Allowed dependencies between folders (an arrow = "may import"):
@@ -181,7 +186,12 @@ library, resources, imaging, minecraft ─▶ platform
 `environments` (wave U6A) imports `resources` only, for the layer types of `layeredSource.ts`;
 `workflows` imports it (preview, integration and the environment views), and `minecraft` does not:
 the instance manager receives the packs of an instance as plain data (`InstanceEnvironment`,
-`minecraft/types.ts`), built by the caller.
+`minecraft/types.ts`), built by the caller. Wave U6B keeps these arrows: the mods reach the instance
+the same way (`InstanceEnvironment.mods`, each jar's path and SHA-256), and what the checks need of
+the game (the version, its agent family and Fabric Loader, the major of its Java, the agent's mod id)
+is a plain `ModGame` the caller builds from `minecraft/`, never read by `environments` or `workflows`
+themselves.
+
 
 `library`, `resources` and `imaging` import no other folder of `core` (the table in
 `scripts/eslint/mas-plugin.mjs` gives them an empty list; `platform` and `contracts` are free):
@@ -274,6 +284,21 @@ an `EnvironmentAccess` the caller fills: the pack store, the client jar of the v
 it is not installed, whether an operation holds the collection (`busy`), and the instance folder and
 its size (the caller names it, `workflows` not importing `minecraft`).
 
+Wave U6B: the environment the caller resolves holds the profile's mods too (`profile.mods`,
+`ResolvedEnvironment.mods`, with their checks and `modResourcesLoaded`). A preview refuses a game
+prepared with other mods than the profile's, as a set (`assertEnvironment`), opens the mods' layers
+between the packs and the jar only when a mod loads mod resources (D-224), and folds the mods into
+the settings fingerprint; without mods every file is written as in U6A. `EnvironmentAccess` gains the
+mod store (`modStore`), what the version gives mods (`modGame`, null when the version has no agent),
+the instance of a list of packs and mods (`instance(resourcePacks, mods)`), and for the diagnostics
+the instance's logs folder and the tail of its game log (`logFolder`, `logTail`) and the data and
+home folders the text replaces by `<data>` and `~` (`dataDir`, `homeDir`): all filled by the engine
+or the command line from `minecraft/`, which `workflows` does not import (D-227). The command line
+and the engine build the same `GameAccess` and launch the instance named by the environment id.
+`setEnvironment` takes optional `mods` (absent: the collection's mods untouched),
+`environmentModChecks` gives the checks of a draft list, and `environmentElements` takes an optional
+`{ modStore, logger }`, without which no namespace has a mod owner.
+
 #### `minecraft/` and `session/` as wave 02 built them
 
 File-by-file detail: `packages/core/src/minecraft/README.md` and
@@ -297,6 +322,19 @@ File-by-file detail: `packages/core/src/minecraft/README.md` and
   at every launch, and the lines of `options.txt` that select them in the version's own option names
   (`resourcePackOptions.ts`: `skin` in 1.6.x, `resourcePacks` and `incompatibleResourcePacks` from
   1.7.2, with `file/<name>` ids from 1.13). `createGameLauncher` passes the environment through.
+- Wave U6B (D-223, D-227): the `environment` also carries its mods (`InstanceEnvironment.mods`, each
+  kept jar and its SHA-256; absent or empty for packs alone). `mods/` is then synchronised rather than
+  emptied (`layOutMods`): the agent and one copy of each mod, `cubefolio-mod-<16 hex>.jar`, a copy
+  that matches its SHA-256 kept, a missing or changed one copied again; of the other entries only what
+  Fabric Loader would load (`DirectoryModCandidateFinder`: regular, non-hidden `*.jar` files not
+  starting with `.`) is removed, the rest is left and logged. Without mods it holds the agent alone,
+  as before. Every Fabric launch carries `-Dfabric.noGui=true` (`session/gameLauncher.ts`,
+  `loaderJvmArgs`), read by Fabric Loader only to skip its error window on a refused launch (D-227).
+  `fabricLog.ts` reads what Fabric Loader writes into the game's `logs/latest.log`: its launch errors
+  (`readFabricLog`, the kinds of `FABRIC_LOG_ERROR_KINDS`, `mixin-config` included) and a tail of its
+  lines and the errors for the diagnostics (`fabricLogTail`). `gameProcess.ts` turns such an error
+  into the crash evidence `fabric-loader`, only when the game ended on its own.
+
 
 Differences from the original plan, written down so they are not lost:
 
@@ -345,7 +383,8 @@ another repository. It never writes and never reads outside the folder it is giv
   `mas.sprite-sheets` and `mas.export` 1.x. `examples/hemisphere-sd.ts` shows the launcher's icon
   chain (ASSET_FORMAT D.5). Installation and detail: `packages/sdk/README.md`.
 - Versions: 1.1.0 (wave U3) reads exports of several sizes (D-154); 1.2.0 (wave U6A) reads the
-  `sources` and `source` of an index 1.1 (D-211).
+  `sources` and `source` of an index 1.1 (D-211); 1.3.0 (wave U6B) knows the source kind `mod`
+  (D-224).
 
 ### 3.5 `agents/` — the capture agents
 
@@ -480,16 +519,16 @@ wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `expor
 `testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
-**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 73 commands, each with a
-request schema, a result schema and an owner (`main` for 18, including the six
-`appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2, and `dialog.choosePack` of
-wave U6A; `engine` for the other 55); 7 events (`engine.status`,
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 79 commands, each with a
+request schema, a result schema and an owner (`main` for 19, including the six
+`appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2, `dialog.choosePack` of
+wave U6A and `dialog.chooseMods` of wave U6B; `engine` for the other 60); 7 events (`engine.status`,
 `operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
-`appUpdate.state`); 12 long operations
+`appUpdate.state`); 13 long operations
 (`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,
 `collections.verify`, `collections.regenerate`, `updates.preview`, `versions.install`,
-`cache.clean`, `exports.run` since wave 09, `versions.scan` since wave U4 and `packs.import` since
-wave U6A), which answer with an `op-…` identifier then each time send a complete
+`cache.clean`, `exports.run` since wave 09, `versions.scan` since wave U4, `packs.import` since
+wave U6A and `mods.import` since wave U6B), which answer with an `op-…` identifier then each time send a complete
 snapshot; error codes (`{ code, message, detail? }`, those of core pass through unchanged). A
 new command is added to the contract first. Wave 08 added the commands of the explorer
 (`explorer.search`, `explorer.asset`, `explorer.across`, `thumbnails.ensure`), of updates
@@ -545,6 +584,30 @@ overlay or a damaged kept ZIP), `pack-pattern` (`PackPatternError` alone),
 (`PackRecordError`: a record that cannot be read, or a kept ZIP of another size). A studio tile of
 a run with packs has the source `resource-packs` (`IMAGE_SOURCES`, D-157). Screens: `screens/environment/` (routes `environment` and `environment-asset`), opened
 from a collection's page.
+
+**Mods (wave U6B, D-219 to D-227).** Six more commands: on the `main` side `dialog.chooseMods`
+(one or several `.jar` files, at most 64); on the engine side `mods.list`, `mods.import` (an
+operation of kind `mod-import`, stage `importing`, cancellable, result `ModImport`: each jar kept or
+refused with its code, a refused jar not stopping the others), `environment.modChecks` (the checks
+of a list of mods for the collection's version, what the confirmation shows; nothing is changed),
+`environment.elements` (one page of the elements of the last generation with their class, D-226)
+and `environment.diagnostics` (the text of "Copy diagnostics" and the instance's logs folder,
+D-227). `environment.set` carries the mods and the approval with the packs. The bridge gains
+`pathForFile`, the path of a file dropped on the window (the jars dragged onto the Mods part), and
+`shell.openFolder` and `paths.folder` the target `environment-logs` (the game's `logs/` of the
+instance of a collection's environment). Before a generation, an update or a regeneration, the environment is
+checked with its mods as with its packs, and a launch refused by the checks or failed in Fabric
+Loader names the mod and the rule. The error codes add, for mods, the `EnvironmentError` problems
+`mods-not-supported`, `mod-missing`, `mod-not-approved` and `mod-checks` (with the failing checks)
+and the `ModImportError` codes of D-220 (`loader-not-supported` for a NeoForge or Forge jar among
+them), with `mod-unreadable` (`ModLayerError`), `mod-record-unreadable` (`ModRecordError`),
+`fabric-launch-refused` (a launch Fabric Loader refused: its sentence, the log in the detail),
+`environment-not-launched` and `too-many-files`. The engine answers in
+`src/engine/environmentCommands.ts` (`mods.import` refuses a relative path, `invalid-path`) and
+`settingsCommands.ts` (`paths.folder`); `backend.ts` builds the `ModGame` (`modGameOf`) and the
+instance's mods, and `errors.ts` explains each code. The window takes a dropped file's path through
+`IpcClient.pathForFile` (empty when the file is not on disk). A studio tile of a run with mods keeps
+the sources of `IMAGE_SOURCES` (`vanilla`, `resource-packs`): there is no value of its own for mods.
 
 **Window routes** (`src/renderer/navigation/navigation.ts`, D-86): a union of seventeen
 screens (`environment` and `environment-asset` since wave U6A); a route may carry what the screen opens (explorer filter, collection of the updates,
@@ -602,8 +665,13 @@ Three distinct locations, never mixed.
                <version>__<family>__env-<12 hex>\  Instance of an environment (wave U6A, D-215): the
                                              same, plus game\resourcepacks\ (copies of its packs,
                                              cubefolio-<16 hex>.zip, checked at every launch)
+                                             and, with mods (wave U6B, D-223), game\mods\ holding
+                                             the agent and copies of its mods,
+                                             cubefolio-mod-<16 hex>.jar
   environments\ packs\<sha256>.zip, .json    Resource packs imported (wave U6A, D-210): kept by
                                              SHA-256, never deleted, not downloadable again
+               mods\<sha256>.jar, .json      Fabric mods imported (wave U6B, D-220): kept the same
+               mods\nested\<sha256>.jar      way; the jars nested in them, by their own SHA-256
   sessions\    <id>\                         session.log, game.log; session.json (manifest
                                              mas-session/1), images\, rejected\,
                                              contact-sheet.html (wave 03);
@@ -633,8 +701,9 @@ Three distinct locations, never mixed.
   while a render holds a session (D-120).
 - `environments\` is not a cache part: `mas cache clean` and Settings › Cache never touch it. A pack
   removed from there by hand makes the collections that use it refuse to render (`pack-missing`)
-  until the same pack is imported again. Each environment instance takes the room of an instance
-  plus its packs, and is listed and cleaned with the other instances.
+  until the same pack is imported again; a mod or one of its nested jars likewise (`mod-missing`).
+  Each environment instance takes the room of an instance plus its packs and mods, and is listed
+  and cleaned with the other instances.
 - Uninstalling removes the application, not the data or the library.
 - The library detail is in [ASSET_FORMAT.md](ASSET_FORMAT.md).
 
@@ -650,6 +719,9 @@ Three distinct locations, never mixed.
                     (every pack kept, compatible or accepted, within the version's limit),
                     and the environment's own instance receives its packs and their
                     options.txt lines.
+                    With Fabric mods (wave U6B): the mods are checked against the
+                    version, its Fabric Loader and its Java (D-222) and must be approved
+                    (D-225); the instance's mods\ receives the agent and the mods.
 3. Launch           session/ opens the local server (127.0.0.1, single-use token), launches the
                     client with the -Dmas.* properties, waits for hello and answers welcome.
 4. Studio           The agent enters the studio world and sends ready; its capabilities are
@@ -687,6 +759,7 @@ explicit step (I-6).
 | Download cut or file damaged | The partial `.part` file is kept and resumed (`Range`); a wrong fingerprint deletes it; three attempts per URL, then the next URL; in the end, `DownloadError` with the list of attempts. Nothing is installed without a verified fingerprint. |
 | Offline | The version catalogue falls back to its dated copy, with a warning; loader profiles and Java runtimes already installed are read back from disk. Open point: a loader library without SHA-1 in its profile makes the `.sha1` file be requested at each installation, even if already present; an offline restart is therefore not guaranteed. |
 | Instance already in use | `InstanceLockedError`; a lock left by a dead process on the same machine is taken over, with a warning. |
+| Mods refused or failed (wave U6B) | Before any launch, a mod no longer kept, not approved or failing a check of level error refuses the render with the mod and the rule (`EnvironmentError`, D-222, D-225). A launch Fabric Loader stops is read from the game's log (`readFabricLog`) and named; nothing is rendered and the collection is unchanged. "Copy diagnostics" gives the whole state (D-227). |
 | The engine dies during a session | On the engine side, the exit hooks kill the game's tree; if the engine is killed without being able to react, the agent's watchdog closes the game, then `Runtime.halt(70)` after 15 s. No orphan Java. |
 | Disk full | Space checked per volume before any download (`InsufficientSpaceError`, margin of 256 MiB); check before generation (later); clear error during, without corruption (atomic writes). |
 
@@ -724,6 +797,11 @@ Summary; the detail is in [SECURITY.md](../SECURITY.md).
 - Archive reading protected against outgoing paths and abusive sizes. An imported resource pack is
   untrusted input: a ZIP is checked as a whole (names, links, encryption, entry count, real sizes)
   on the copy that is kept, a folder is walked without following any link or junction (D-210).
+  An imported mod is untrusted input in the same way (its jar and the jars nested in it, D-220),
+  and more: once launched, a mod is code that runs with the user's rights. Cubefolio checks what a
+  mod declares, not what it does; the environment instance isolates the user's own Minecraft
+  (I-3), it is not a sandbox. The first launch of a set of mods therefore needs the owner's
+  approval after a warning that says so (D-225), and no mod is ever downloaded.
 - Protocol server bound to `127.0.0.1`, single-use token per session.
 - No account sign-in (D-06). No embedded secret.
 
@@ -732,7 +810,8 @@ Summary; the detail is in [SECURITY.md](../SECURITY.md).
 | Evolution | Extension point already planned |
 |---|---|
 | Resource packs | Done in wave U6A (D-210 to D-218): the profile lists the packs, the environment's own instance loads them, the fingerprints read the winning file of each dependency. |
-| Fabric mods (U6B) | A mod list beside the packs in the profile, mod layers between the jar and the packs (`layerResources`), `mods/` of the environment instance synchronised instead of emptied (`layOutMods`), a source kind `mod` in the index. |
+| Fabric mods | Done in wave U6B (D-219 to D-227): the profile lists the mods beside the packs, the mods' layers sit between the packs and the jar when a mod loads mod resources (`layerResources`), `mods/` of the environment instance is synchronised instead of emptied, the index has a source kind `mod`. |
+| NeoForge and Forge mods (U6C) | The store already names those jars (`loader-not-supported`), and the source kind `mod` and the element classes do not depend on the loader. What is missing: a reader of `neoforge.mods.toml` and `mods.toml`, the checks of those loaders, and capture agents for them (none exists). |
 | Equipment, saddles, held items, poses | The entity render job carries a `staging` field (equipment, pose) ignored in version 1. |
 | Several viewing angles | The camera is a named preset of the job; adding one does not change the protocol. |
 | Animations | The job carries a frozen `tick`; a sequence is a list of jobs. |

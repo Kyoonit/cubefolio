@@ -36,8 +36,11 @@ export const ENTITY_GROUPS = [
   'other',
 ] as const
 export const CAMERA_PRESETS = ['default', 'front', 'side', 'back'] as const
-/** Known kinds of source in format 1.1 (B.1, D-211); wave U6B adds `mod`. */
-export const ASSET_SOURCE_KINDS = ['game', 'resource-pack'] as const
+/**
+ * Known kinds of source in format 1.1 (B.1, D-211): the game, a resource pack, and since wave U6B a
+ * Fabric mod (`mod`, D-224, SDK 1.3.0). The list stays open: read an unknown kind as a source.
+ */
+export const ASSET_SOURCE_KINDS = ['game', 'resource-pack', 'mod'] as const
 /** Id of the game's own source, the client jar of the collection's version (B.1). */
 export const GAME_SOURCE_ID = 'minecraft'
 
@@ -89,15 +92,19 @@ export interface AssetCounts {
 
 /**
  * A source the images of a collection are drawn from (mas.asset-index 1.1, B.1, D-211): the game's
- * client jar (`minecraft`), or a resource pack of the collection's environment (`pack-<12 hex>`).
+ * client jar (`minecraft`), a resource pack of the collection's environment (`pack-<12 hex>`), or a
+ * Fabric mod of it (`mod-<12 hex>`, wave U6B, D-224). Listed packs first, then mods, the game last.
  */
 export interface AssetSource {
-  /** `minecraft` for the game, `pack-` and the first 12 hexadecimal digits of the pack's SHA-256. */
+  /**
+   * `minecraft` for the game; `pack-` or `mod-` and the first 12 hexadecimal digits of the SHA-256 of
+   * the pack file or of the mod's jar.
+   */
   readonly id: string
   readonly kind: AssetSourceKind
-  /** The game: `Minecraft <version>`; a pack: the name it was imported under. */
+  /** The game: `Minecraft <version>`; a pack: the name it was imported under; a mod: its name. */
   readonly name: string
-  /** SHA-256 of the pack file as Cubefolio keeps it; null for the game. */
+  /** SHA-256 of the pack file or of the mod's jar as Cubefolio keeps it; null for the game. */
   readonly sha256: string | null
 }
 

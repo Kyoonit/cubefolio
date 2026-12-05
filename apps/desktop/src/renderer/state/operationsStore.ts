@@ -1,6 +1,6 @@
-// Long operations of the engine (generate, integrate, discard, verify, cache-clean): started by a
-// command that answers an `op-…` id, then followed through `operation.updated`, each event carrying
-// the full snapshot. Snapshots may arrive out of order (an event and an `operations.list` answer
+// Long operations of the engine (generate, integrate, discard, verify, cache-clean, imports of packs and
+// mods): started by a command that answers an `op-…` id, then followed through `operation.updated`, each
+// event carrying the full snapshot. Snapshots may arrive out of order (an event and an `operations.list` answer
 // crossing): an older one never replaces a newer one, and a finished operation never runs again.
 import {
   type CacheSelection,
@@ -49,6 +49,8 @@ export interface OperationsStore extends ReadableStore<OperationsStoreState> {
   exportRun(payload: IpcPayload<'exports.run'>): Promise<IpcOutcome<OperationStarted>>
   /** Keeps a resource pack, a ZIP or a folder the system picker named (wave U6A, D-210). */
   importPack(payload: IpcPayload<'packs.import'>): Promise<IpcOutcome<OperationStarted>>
+  /** Keeps Fabric mod jars, chosen in the system picker or dropped on the window (wave U6B, D-220). */
+  importMods(payload: IpcPayload<'mods.import'>): Promise<IpcOutcome<OperationStarted>>
   cancel(operationId: string): Promise<IpcOutcome<{ cancelled: boolean }>>
   /** The engine stopped under the running operations: they are marked interrupted at once. */
   markInterrupted(status: NonNullable<EngineStoreState['status']>): void
@@ -133,6 +135,9 @@ export function createOperationsStore(context: StoreContext): OperationsStore {
     },
     async importPack(payload) {
       return started('packs.import', await request(context, 'packs.import', payload))
+    },
+    async importMods(payload) {
+      return started('mods.import', await request(context, 'mods.import', payload))
     },
     async verifyCollection(collectionId) {
       return started('collections.verify', await request(context, 'collections.verify', { id: collectionId }))

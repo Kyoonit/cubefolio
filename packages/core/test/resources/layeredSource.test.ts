@@ -108,5 +108,28 @@ describe('a layered source', () => {
   it('refuses no layer and a layer given twice', () => {
     expect(() => layerResources([])).toThrow()
     expect(() => layerResources([jar, jar])).toThrow(/twice/)
+    const source = memory({ [STONE]: 's' })
+    expect(() =>
+      layerResources([
+        { id: 'mod-aaaaaaaaaaaa', source },
+        { id: 'mod-aaaaaaaaaaaa', source },
+      ]),
+    ).toThrow(/twice/)
+  })
+
+  it('names one source once when several of its layers hold a file (U6B P2-3: the containers of a mod)', async () => {
+    // Mod A (mod-aaaaaaaaaaaa) holds the containers zzz and aaa, mod B (mod-bbbbbbbbbbbb) the container
+    // mmm: the game's order by container id is zzz, mmm, aaa, so A's layers sit above and below B's.
+    const zzz: ResourceLayer = { id: 'mod-aaaaaaaaaaaa', source: memory({ [STONE]: 'zzz stone' }) }
+    const mmm: ResourceLayer = { id: 'mod-bbbbbbbbbbbb', source: memory({ [STONE]: 'mmm stone', [DIRT]: 'mmm dirt' }) }
+    const aaa: ResourceLayer = { id: 'mod-aaaaaaaaaaaa', source: memory({ [STONE]: 'aaa stone', [DIRT]: 'aaa dirt' }) }
+    const layered = layerResources([zzz, mmm, aaa, jar])
+    expect(layered.layers).toEqual(['mod-aaaaaaaaaaaa', 'mod-bbbbbbbbbbbb', 'minecraft'])
+    expect(layered.winner(STONE)).toBe('mod-aaaaaaaaaaaa')
+    expect(Buffer.from(await layered.read(STONE)).toString('utf8')).toBe('zzz stone')
+    expect(layered.providers(STONE)).toEqual(['mod-aaaaaaaaaaaa', 'mod-bbbbbbbbbbbb', 'minecraft'])
+    expect(layered.winner(DIRT)).toBe('mod-bbbbbbbbbbbb')
+    expect(layered.providers(DIRT)).toEqual(['mod-bbbbbbbbbbbb', 'mod-aaaaaaaaaaaa', 'minecraft'])
+    expect(await layered.sha256(DIRT)).toBe(sha('mmm dirt'))
   })
 })

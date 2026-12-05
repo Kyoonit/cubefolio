@@ -1,12 +1,16 @@
 // What this SDK reads: the public formats of docs/ASSET_FORMAT.md (parts B and C), major 1, and the
 // fixed places of their files in a LIBRARY/ folder or an export folder.
 
-/** Version of this SDK. Its major is the major of the formats it reads (D-95): @mas/sdk 1.x reads 1.x. */
-export const SDK_VERSION = '1.2.0'
+/**
+ * Version of this SDK. Its major is the major of the formats it reads (D-95): @mas/sdk 1.x reads 1.x.
+ * 1.3.0 (wave U6B, D-224): the source kind `mod` is a known kind.
+ */
+export const SDK_VERSION = '1.3.0'
 
 /**
  * Version of the asset index format this SDK was written for (docs/ASSET_FORMAT.md, B.1): 1.1 adds
- * `sources` and each element's `source` (wave U6A, D-211), read since SDK 1.2.0.
+ * `sources` and each element's `source` (wave U6A, D-211), read since SDK 1.2.0; the kind `mod` of
+ * wave U6B needs no new minor (the kind is open).
  */
 export const ASSET_FORMAT_VERSION = '1.1'
 

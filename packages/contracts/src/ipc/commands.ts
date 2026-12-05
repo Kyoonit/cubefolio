@@ -14,10 +14,14 @@ import { CollectionProfileSchema, ProfileRenderSchema } from '../collection.ts'
 import { PACK_ORIGINS, ResourcePackListSchema } from '../environment.ts'
 import {
   AssetSourcesViewSchema,
+  EnvironmentDiagnosticsSchema,
+  EnvironmentElementsSchema,
   EnvironmentOverridesSchema,
   EnvironmentViewSchema,
+  GameNamespaceSchema,
   PacksListSchema,
 } from '../environmentViews.ts'
+import { ELEMENT_ORIGINS, MAX_MOD_IMPORT_FILES, ModChecksSchema, ModListSchema, ModsListSchema } from '../mods.ts'
 import { OperationIdSchema, RelativePathSchema } from '../collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema, CollectionPathSchema } from '../library.ts'
 import {
@@ -232,13 +236,20 @@ export const CacheSelectionSchema = z
 export type CacheSelection = z.infer<typeof CacheSelectionSchema>
 
 /** Folders the window may ask the system to open; the engine resolves them, never the window. */
-export const FOLDER_TARGETS = ['library', 'collection', 'logs', 'data', 'config'] as const
+/**
+ * `environment-logs` (wave U6B, D-227): the game's `logs/` folder of the instance a collection's
+ * environment launches (latest.log, where Fabric Loader writes), created by its first launch.
+ */
+export const FOLDER_TARGETS = ['library', 'collection', 'logs', 'data', 'config', 'environment-logs'] as const
 export type FolderTarget = (typeof FOLDER_TARGETS)[number]
+
+/** Folder targets that name a collection. */
+const COLLECTION_FOLDER_TARGETS: ReadonlySet<FolderTarget> = new Set(['collection', 'environment-logs'])
 
 const FolderRequestSchema = z
   .object({ target: z.enum(FOLDER_TARGETS), collectionId: CollectionIdSchema.optional() })
-  .refine((request) => (request.target === 'collection') === (request.collectionId !== undefined), {
-    message: 'collectionId is given exactly for the collection target',
+  .refine((request) => COLLECTION_FOLDER_TARGETS.has(request.target) === (request.collectionId !== undefined), {
+    message: 'collectionId is given exactly for the collection and environment-logs targets',
   })
 
 /** Links the window may open in the system browser (apps/desktop/src/shared/product.ts). */
@@ -346,6 +357,8 @@ export const IPC_COMMANDS = {
    * the dialog was cancelled.
    */
   'dialog.choosePack': main(z.object({ origin: z.enum(PACK_ORIGINS) }), z.object({ path: folder.nullable() })),
+  /** Wave U6B: chooses one or several mod jars to import (.jar); an empty list when cancelled. */
+  'dialog.chooseMods': main(empty, z.object({ paths: z.array(folder).max(MAX_MOD_IMPORT_FILES) })),
   'shell.openFolder': main(FolderRequestSchema, z.object({ opened: z.boolean() })),
   'shell.openExternal': main(z.object({ link: z.enum(EXTERNAL_LINKS) }), z.object({ opened: z.boolean() })),
   /** Colours of the title bar buttons follow the theme (Windows title bar overlay). */
@@ -468,7 +481,17 @@ export const IPC_COMMANDS = {
    * not kept or incompatible, for a partial pack not accepted, and beyond the version's limit.
    */
   'environment.set': engine(
-    z.object({ collectionId: CollectionIdSchema, resourcePacks: ResourcePackListSchema, confirm }),
+    z.object({
+      collectionId: CollectionIdSchema,
+      resourcePacks: ResourcePackListSchema,
+      /**
+       * Wave U6B: the mods, a set (D-219); absent: the collection's mods are kept as they are. Sent only
+       * after a confirmation that also gives the warning before the first launch of a mod (D-225): the
+       * mods never accepted before are accepted by this command.
+       */
+      mods: ModListSchema.optional(),
+      confirm,
+    }),
     EnvironmentViewSchema,
   ),
   /** Elements of the last generation whose files a pack holds (`source` null: every pack), one page. */
@@ -486,6 +509,33 @@ export const IPC_COMMANDS = {
     z.object({ collectionId: CollectionIdSchema, key: AssetKeySchema }),
     AssetSourcesViewSchema,
   ),
+
+  // ---- engine: mods (wave U6B)
+  /** The Fabric mods kept under <data>/environments/mods/, newest import first. */
+  'mods.list': engine(empty, ModsListSchema),
+  /**
+   * Checks one or several jars as untrusted input and keeps each Fabric mod by its SHA-256; a jar
+   * refused does not stop the others. The result is ModImport (operation kind `mod-import`).
+   */
+  'mods.import': operation(z.object({ paths: z.array(folder).min(1).max(MAX_MOD_IMPORT_FILES) })),
+  /**
+   * The checks of a list of mods for a collection's version before it is saved (D-222): what the
+   * confirmation shows, with the same rules as the launch. Changes nothing.
+   */
+  'environment.modChecks': engine(z.object({ collectionId: CollectionIdSchema, mods: ModListSchema }), ModChecksSchema),
+  /** The elements of the last generation with their class (D-226), filtered by namespace and origin, one page. */
+  'environment.elements': engine(
+    z.object({
+      collectionId: CollectionIdSchema,
+      namespace: GameNamespaceSchema.nullable(),
+      origin: z.enum(ELEMENT_ORIGINS).nullable(),
+      offset: count,
+      limit: z.int().min(1).max(500),
+    }),
+    EnvironmentElementsSchema,
+  ),
+  /** The plain-text report of "Copy diagnostics" (D-227), and the instance's logs folder. */
+  'environment.diagnostics': engine(z.object({ collectionId: CollectionIdSchema }), EnvironmentDiagnosticsSchema),
 
   // ---- engine: explorer (wave 08)
   /** Search, filters and one page of the grid, over the index the engine keeps in memory. */

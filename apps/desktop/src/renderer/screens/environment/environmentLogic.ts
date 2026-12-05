@@ -1,7 +1,8 @@
 // The rules of the Environment screen (wave U6A): the draft priority list and its moves, what the
-// confirmation says before `environment.set` (I-6, D-216), why a list cannot be saved (the engine's
-// refusals, said before sending), and the words of a compatibility verdict (D-212). Pure: the screen
-// and the tests agree. Keys are in the `environment` namespace.
+// confirmation says before `environment.set` (I-6, D-216; wave U6B adds the mods, D-225), why a list
+// cannot be saved (the engine's refusals, said before sending), and the words of a compatibility verdict
+// (D-212). Pure: the screen and the tests agree. Keys are in the `environment` namespace. The rules of
+// the mods themselves are in modsLogic.ts.
 import {
   type AssetSource,
   type AssetSourcesView,
@@ -9,6 +10,8 @@ import {
   type EnvironmentView,
   GAME_SOURCE_ID,
   MAX_RESOURCE_PACKS,
+  type ModCheck,
+  type ModRef,
   type PackCompatibility,
   type PackFormatRange,
   packFormatText,
@@ -20,6 +23,15 @@ import {
 import { type TFunction } from 'i18next'
 import { type StatusKind } from '../../components/StatusBadge.tsx'
 import { formatNumber, formatPercent } from '../collections/format.ts'
+import {
+  type EnvironmentMod,
+  isolated,
+  modRefsOf,
+  modsRequest,
+  refusingErrors,
+  sameModSet,
+  unapprovedMods,
+} from './modsLogic.ts'
 
 /** A key of the `environment` namespace and its values. */
 export interface EnvLine {
@@ -199,6 +211,18 @@ export interface Confirmation {
   readonly description: EnvLine
   readonly affects: readonly EnvLine[]
   readonly untouched: readonly EnvLine[]
+  /**
+   * Wave U6B (D-225): the warning before the first launch of a mod, when the list saved holds mods never
+   * accepted (its title names them, then three sentences); null otherwise.
+   */
+  readonly warning: readonly EnvLine[] | null
+}
+
+/** Wave U6B: the mods of the confirmation: the draft (null: unchanged) and the checks of what is saved. */
+export interface ModsToConfirm {
+  readonly draft: readonly EnvironmentMod[] | null
+  /** The checks of the list saved (the draft's, else the view's); null while they are read. */
+  readonly checks: readonly ModCheck[] | null
 }
 
 /**
@@ -214,17 +238,32 @@ export function samePacks(a: readonly ResourcePackRef[], b: readonly ResourcePac
  * that no image is touched now, and what the next generation or update renders again: every element
  * when the packs or their order change, nothing for an acceptance alone. An acceptance of a pack the
  * version calls compatible is said as one for later versions (an update) that call it partial.
+ *
+ * Wave U6B: when the save carries mods (modsRequest), the mods added and removed, each mod accepted to
+ * run on this computer with the warning before its first launch (D-225), the errors the checks still
+ * find (the list may be saved, the generation is refused until they are solved, D-222), and every
+ * element rendered again when the set of mods changes (the settings fingerprint covers it, D-224).
  */
-export function confirmationOf(view: EnvironmentView, draft: readonly EnvironmentPack[]): Confirmation {
+export function confirmationOf(
+  view: EnvironmentView,
+  draft: readonly EnvironmentPack[],
+  mods: ModsToConfirm | null = null,
+): Confirmation {
   const saved = refsOf(view.packs)
   const changes = packChanges(saved, refsOf(draft))
   const partial = new Set(
     draft.filter((pack) => pack.compatibility?.verdict === 'partial').map((pack) => pack.ref.sha256),
   )
   const version = view.minecraftVersion
+  const sentMods = mods === null ? undefined : modsRequest(view, mods.draft)
+  const modLines = sentMods === undefined || mods === null ? null : modConfirmation(view, sentMods, mods)
+  const sameMods = sentMods === undefined || sameModSet(modRefsOf(view.mods), sentMods)
   return {
-    title: line('confirm.title', { name: view.name }),
-    description: line('confirm.description', { name: view.name, version }),
+    title: line(modLines === null ? 'confirm.title' : 'confirm.titleEnvironment', { name: view.name }),
+    description: line(modLines === null ? 'confirm.description' : 'confirm.descriptionEnvironment', {
+      name: view.name,
+      version,
+    }),
     affects: [
       ...changes.added.map(({ ref, position }) => line('confirm.added', { name: ref.name, position })),
       ...changes.removed.map((ref) => line('confirm.removed', { name: ref.name })),
@@ -239,22 +278,79 @@ export function confirmationOf(view: EnvironmentView, draft: readonly Environmen
           ? line('confirm.unaccepted', { name: ref.name })
           : line('confirm.unacceptedAhead', { name: ref.name, version }),
       ),
+      ...(modLines?.affects ?? []),
       line('confirm.file'),
       view.revision === 0
-        ? line('confirm.rerenderFirst')
-        : samePacks(saved, refsOf(draft))
+        ? line(modLines === null ? 'confirm.rerenderFirst' : 'confirm.rerenderFirstEnvironment')
+        : samePacks(saved, refsOf(draft)) && sameMods
           ? line('confirm.noRerender')
           : line('confirm.rerender'),
     ],
-    untouched: [line('confirm.untouched.images'), line('confirm.untouched.packs'), line('confirm.untouched.minecraft')],
+    untouched: [
+      line('confirm.untouched.images'),
+      line('confirm.untouched.packs'),
+      ...(modLines === null ? [] : [line('confirm.untouched.mods')]),
+      line('confirm.untouched.minecraft'),
+    ],
+    warning: modLines?.warning ?? null,
   }
 }
 
-/** The banner once `saved` replaced the list of `before`: what the next generation or update renders. */
-export function savedLine(before: EnvironmentView, saved: readonly ResourcePackRef[]): EnvLine {
-  return before.revision > 0 && samePacks(refsOf(before.packs), saved)
-    ? line('save.savedAcceptance')
-    : line('save.savedBody')
+/** The lines of the mods saved: added, removed, accepted (with the warning, D-225), errors left (D-222). */
+function modConfirmation(
+  view: EnvironmentView,
+  sent: readonly ModRef[],
+  mods: ModsToConfirm,
+): { readonly affects: EnvLine[]; readonly warning: EnvLine[] | null } {
+  const before = new Set(view.mods.map((mod) => mod.ref.sha256))
+  const after = new Set(sent.map((ref) => ref.sha256))
+  const list = mods.draft ?? view.mods
+  const accepted = unapprovedMods(list)
+  const errors = refusingErrors(mods.checks ?? [])
+  const names = accepted.map((mod) => mod.ref.name)
+  return {
+    affects: [
+      ...list
+        .filter((mod) => !before.has(mod.ref.sha256))
+        .map((mod) => line('confirm.modAdded', { name: isolated(mod.ref.name) })),
+      ...view.mods
+        .filter((mod) => !after.has(mod.ref.sha256))
+        .map((mod) => line('confirm.modRemoved', { name: isolated(mod.ref.name) })),
+      ...names.map((name) => line('confirm.modApproved', { name: isolated(name) })),
+      ...(errors.length === 0 ? [] : [line('confirm.modErrors', { count: errors.length })]),
+    ],
+    warning: firstLaunchWarning(names),
+  }
+}
+
+/**
+ * D-225: the warning before the first launch of mods never accepted: their names, that a mod runs its
+ * own code with this Windows account's rights, that the separate game folder is no sandbox, and to add
+ * only mods from trusted sources. Null without such a mod.
+ */
+export function firstLaunchWarning(names: readonly string[]): EnvLine[] | null {
+  if (names.length === 0) return null
+  return [
+    line('confirm.warning.title', { names: names.map(isolated).join(', '), count: names.length }),
+    line('confirm.warning.code'),
+    line('confirm.warning.sandbox'),
+    line('confirm.warning.trust'),
+  ]
+}
+
+/**
+ * The banner once `saved` replaced the list of `before`: what the next generation or update renders.
+ * Wave U6B: `savedMods`, the mods environment.set carried (absent: unchanged); a new set of mods renders
+ * every element again, an acceptance alone nothing.
+ */
+export function savedLine(
+  before: EnvironmentView,
+  saved: readonly ResourcePackRef[],
+  savedMods?: readonly ModRef[],
+): EnvLine {
+  const sameMods = savedMods === undefined || sameModSet(modRefsOf(before.mods), savedMods)
+  if (before.revision > 0 && samePacks(refsOf(before.packs), saved) && sameMods) return line('save.savedAcceptance')
+  return line(savedMods === undefined || savedMods.length === 0 ? 'save.savedBody' : 'save.savedBodyMods')
 }
 
 /**

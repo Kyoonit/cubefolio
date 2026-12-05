@@ -1,7 +1,9 @@
-// The profile of a collection in words, for the detail and the wizard's recap (its sizes, wave U3).
+// The profile of a collection in words, for the detail and the wizard's recap (its sizes, wave U3), and
+// its environment (packs U6A, mods U6B) for the detail and the confirmations of a generation or update.
 import { ASSET_CATEGORIES, collectionSizes, type CollectionProfile } from '@mas/contracts'
 import { type TFunction } from 'i18next'
 import { type Property } from '../../components/PropertyList.tsx'
+import { isolated } from '../environment/modsLogic.ts'
 import { formatList, formatNumber } from './format.ts'
 import { RENDER_VIEWS } from './wizardLogic.ts'
 
@@ -60,6 +62,71 @@ export function entitiesText(t: TFunction, language: string, profile: Collection
     babies: t(include.includeBabies ? 'collections:profile.babiesIn' : 'collections:profile.babiesOut'),
     fish: t(`collections:fish.${include.tropicalFish}`),
   })
+}
+
+type ProfileEnvironment = Pick<CollectionProfile, 'resourcePacks' | 'mods'>
+
+/** The resource packs of a profile (wave U6A): none, or how many and their names, top first. */
+export function packsText(t: TFunction, language: string, profile: ProfileEnvironment): string {
+  const packs = profile.resourcePacks
+  if (packs.length === 0) return t('collections:detail.profile.packsNone')
+  return t('collections:detail.profile.packsList', {
+    count: packs.length,
+    names: formatList(
+      language,
+      packs.map((pack) => pack.name),
+    ),
+  })
+}
+
+/**
+ * The Fabric mods of a profile (wave U6B, D-219), said as the packs are: none, or how many and their
+ * names, each isolated (`isolated`: a name read from a jar cannot reorder the sentence, review P3-6).
+ */
+export function modsText(t: TFunction, language: string, profile: ProfileEnvironment): string {
+  const mods = profile.mods ?? []
+  if (mods.length === 0) return t('collections:detail.profile.modsNone')
+  return t('collections:detail.profile.modsList', {
+    count: mods.length,
+    names: formatList(
+      language,
+      mods.map((mod) => isolated(mod.name)),
+    ),
+  })
+}
+
+/**
+ * What the confirmation of a generation or an update says of the environment (U6B review R): the packs the
+ * game loads and the mods it starts with (their own code runs, D-225); nothing for the game alone, so a
+ * vanilla collection's confirmation is unchanged.
+ */
+export function launchEnvironmentLines(t: TFunction, language: string, profile: ProfileEnvironment): string[] {
+  const packs = profile.resourcePacks
+  const mods = profile.mods ?? []
+  return [
+    ...(packs.length === 0
+      ? []
+      : [
+          t('collections:launchEnvironment.packs', {
+            count: packs.length,
+            names: formatList(
+              language,
+              packs.map((pack) => pack.name),
+            ),
+          }),
+        ]),
+    ...(mods.length === 0
+      ? []
+      : [
+          t('collections:launchEnvironment.mods', {
+            count: mods.length,
+            names: formatList(
+              language,
+              mods.map((mod) => isolated(mod.name)),
+            ),
+          }),
+        ]),
+  ]
 }
 
 /** The lines of a profile: content, render, entities and names. */

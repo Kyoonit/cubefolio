@@ -41,7 +41,9 @@ export interface GameAccess {
    * Wave U6A (D-217): the environment the sessions launch the game with, resolved by the caller from
    * the collection's `profile.resourcePacks` for `version`; absent or null for the game alone. A
    * workflow refuses a collection whose packs are not exactly these (same packs, same order), and
-   * reads its resource graph and fingerprints through the same packs.
+   * reads its resource graph and fingerprints through the same packs. Wave U6B (D-223, D-224): with
+   * the collection's `profile.mods` too, which must be exactly the environment's mods (a set); the
+   * mods' assets are read only when a mod of the environment loads mod resources.
    */
   readonly environment?: ResolvedEnvironment | null | undefined
   /**
