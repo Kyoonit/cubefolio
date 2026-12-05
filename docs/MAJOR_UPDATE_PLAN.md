@@ -15,7 +15,7 @@ confused with the development waves 00 to 11 that the decisions refer to.
 | U3 | Size presets, several sizes in one generation, live render feed | Medium | Delivered on 4 December 2026 (branch `feature/u3-sizes-live-feed`), validated by the owner on 4 December 2026; see section 11 |
 | U4 | Version support model, snapshot rendering, asset change detection | Large | Delivered on 4 December 2026 (branch `feature/u4-snapshots-versions`), validated by the owner on 4 December 2026; see section 12 |
 | U5 | Missing versions after 1.8 (U5A), versions before 1.8 (U5B) | Very large | Delivered on 5 December 2026 (branch `feature/u5-historical-versions`), validated by the owner on 5 December 2026; see section 13 |
-| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B and U6C planned |
+| U6 | Collection environments: resource packs (U6A), Fabric mods (U6B), NeoForge (U6C) | Very large | U6A delivered on 5 December 2026 (branch `feature/u6a-resource-packs`), validated by the owner on 5 December 2026; see section 14. U6B delivered on 5 December 2026 (branch `feature/u6b-fabric-mods`), waiting for the owner's validation; see section 15. U6C planned |
 | U7 | Shared render cache, comparator, provenance, metadata, history, search | Medium | Planned |
 
 ## 2. Audit
@@ -1117,3 +1117,147 @@ cobblestone), **U6A Range** (34 with `supported_formats` 34 to 46: oak planks).
   1.21.4 game cache out of `u5-trial`.
 
 **Validated** by the owner on 5 December 2026. **Next.** U6B (Fabric mods), in a new session.
+
+## 15. U6B report (5 December 2026)
+
+Branch `feature/u6b-fabric-mods`, from `2a826c7` (U6A validated). Commits: `6ea11bf` (the code, the
+tests, the decisions D-219 to D-227 and the documentation), then this report. Not pushed, not merged
+into `main`.
+
+**Delivered.** A collection of a version whose capture agent runs Fabric Loader (1.15 and later) can
+render with Fabric mods: the user imports one or several jars (file picker or drag and drop), sees
+before saving what each mod needs and what is wrong, with the effect on the images and a solution,
+accepts the mods behind a warning before their first launch, and the next generation runs the real
+game with the mods in its own instance. Each element is classed by where it comes from, "Copy
+diagnostics" gives a plain text for a report, and the game's logs open from the screen. NeoForge and
+Forge jars are recognised and refused with "not supported yet" (U6C). Nothing is ever downloaded
+(D-37).
+
+| Item | Result | Decision |
+|---|---|---|
+| `collection.json` 1.2 | `profile.mods`, a set of `{sha256, name}` written in SHA-256 order, at most 256, only when there are mods; an application that writes 1.1 refuses to change a 1.2 collection (`newer-format`), so it can never drop the mods. Vanilla and packs-only collections keep 1.0 and 1.1 byte for byte | D-219 |
+| Mod store and import | `<data>\environments\mods\<sha256>.jar` and its record (`mas.mod` 1.0), nested jars (depth 4, 512 at most) in `nested\`; each jar checked as untrusted input on the copy kept (names, links, encryption, entries, sizes, compression ratio, a jar that nests itself); `fabric.mod.json` read with Fabric Loader 0.20.1's own rules; `neoforge.mods.toml` / `mods.toml` refused `loader-not-supported` with the mod id, a Quilt jar named; thirteen refusal codes; several jars per import, each kept or refused on its own; temporary files of a cut import cleaned after one hour; hidden bidirectional characters stripped from names | D-220 |
+| Java class version | The highest class file version of the jar and its nested jars (`module-info` and multi-release classes left out), checked against the version's Java | D-221 |
+| Checks before any launch | Eighteen codes, each with a level and its effect on the images: missing mod, not accepted, renderer replaced (Sodium, Iris and others, also through `provides` or nested), duplicate id, missing dependency, dependency / Minecraft / loader / Java version, class version, `breaks`, server-only, `conflicts`, recommended and suggested mods, no resource loader, version not checked. Version predicates and the Minecraft id as Fabric Loader 0.20.1 reads them (proved by running the loader's own classes on 929 version ids, 101 game jars and a 50 × 38 predicate matrix); MixinExtras and the loader's jar count as present. A generation is refused while any check is an error; the list may be saved while a dependency is still to import | D-222 |
+| Instances | One instance per environment (packs and mods); `mods\` kept in step with the list (the agent and `cubefolio-mod-<16 hex>.jar` copies checked by SHA-256; only what Fabric would load is removed); nested jars checked by SHA-256 at every launch | D-223 |
+| Mods as sources | Source kind `mod` (`mod-<12 hex>`), between the packs and the game; the mods' `assets\` are layers only when a mod provides `fabric-resource-loader-v0` (as the game reads them only then), one layer per jar, the greatest mod id on top; the settings fingerprint covers the mods (a change renders every element again); without mods the U6A formulas byte for byte | D-224 |
+| Warning before the first launch | The confirmation (window) and `mas environment set --yes` say that a mod runs its own code with the user's rights and that the separate game folder is not a sandbox; a launch refuses a mod never accepted | D-225 |
+| Class of each element | In the files, registered at load (code-driven because a file is missing), generated at run time, dependent on the environment, not renderable (with its failure code), from the last integrated generation; filtered by namespace and class, page by page | D-226 |
+| Diagnostics and logs | `environment.diagnostics` (versions, family, loader, Java, packs, mods with file, SHA-256, dependencies, nested jars, the checks in sentences, the instance and the Fabric lines of the game log; the data folder as `<data>`, the home folder as `~`); the instance's `logs\` folder; a launch Fabric Loader refuses ends within seconds with the loader's own sentence (`-Dfabric.noGui=true` on every Fabric launch, read only when the loader shows an error) | D-227 |
+| Window | The Environment page's Mods part: support of the version, the list with badges, mods kept, import by button and drop, the checks after each change, one confirmation for packs and mods with the warning, element classes, Copy diagnostics, Open logs; the collection page and the Generate and Update confirmations name the mods | D-218, D-225 |
+| Command line | `mas mods list`, `mas mods import`, `mas environment show`, `set --mod / --no-mods / --yes`, `checks`, `elements`, `diagnostics` | D-222, D-225 |
+
+`docs/MAINTENANCE.md` gains section 10, "Fabric mods: the id lists and a new Fabric Loader version".
+The SDK goes to 1.3.0 (source kind `mod`).
+
+Work method. Shared contracts first (`mods.ts`, `collection.ts` 1.2, the views, the IPC commands,
+`environment.modChecks` added before the lots for the window's confirmation), written and tested by
+this session; then Opus sub-agents only, each on its own files: A1 (metadata, versions, checks), A2
+(store, layers, environment), C (instances, Fabric log, crash evidence), D (window), T (the test mods),
+P (the "before" half of the proof), B1 (generation path), B2 (environment workflows), E1 (engine), E2
+(command line), F (documentation and SDK), R (trials with the real game), X1 and X2 (the fixes). Every
+report went into a ledger kept by this session. No Sonnet agent was used.
+
+**Independent review.** One read-only review by an Opus agent that wrote none of the code, of the
+whole diff (failed: no blocking point, one major, three minor, nine notes). It found the approval
+required on every launch path of the engine and the command line, `ModGame` built the same way by
+both, the vanilla collections written as before, the locks applied to mods and the downgrade refused.
+Each point, test first (red, then green), or written as a limit:
+
+- **Major, fixed.** 31 sentences of the documentation waited for facts: each one now states the
+  proved fact or a limit.
+- **Fixed.** D-223 said everything else in `mods\` is removed while the code keeps what Fabric never
+  loads: the text follows the code. `fabric.noGui` had no decision: D-227 gives it. A nested mod was
+  merged into its outer jar's layer and ordered by the outer mod's id: one layer per jar now (D-224).
+  A `breaks "*"` against a mod of unknown version was ignored: refused as the loader does. Nested
+  jars were checked by size only: by SHA-256. A forced stop could read as a Fabric refusal: only the
+  loader's error lines count. Bidirectional characters in mod names could mislead the warning:
+  stripped at import, isolated on screen. Temporary files of a cut import stayed: cleaned after one
+  hour. The file dialog's strings were hard-coded: in the native strings.
+- **Written as limits.** The approval is written just before the library transaction and stays if it
+  fails (per mod, harmless) (D-225).
+
+**Checks** (5 December 2026, on the committed tree):
+
+- `npm run check`: exit 0. ESLint without warning, Prettier, `tsc --build`, then "Repository
+  hygiene: 1554 files inspected, no game file, no image outside the allow-list, no secret.", "Docs
+  check: 29 Markdown files, 96 relative links, all resolve.", "Product check: electron-builder.yml
+  agrees with product.ts".
+- `npm test`: exit 0. Vitest "Test Files 109 passed (109)", "Tests 1076 passed | 1 skipped (1077)"
+  (the skipped one needs the right to create a symbolic link); Playwright "257 passed (5.2m)" (with
+  the Mods part at 375, 768, 1024, 1280 and 1440 px, text 100 % and 150 %, and its specimen from 280
+  to 900 px: no internal scroll, no broken word, no missing key, no focus outline).
+- `npm run build`: exit 0 (main, preload and renderer "✓ built").
+- `npm run agents:build`: exit 0, 94 Gradle builds "BUILD SUCCESSFUL", none failed, "Agents
+  manifest: 93 agent(s) in agents/dist/agents.json", "Agents: build succeeded." No agent file
+  changed in this wave.
+
+**Trials** (real game, data isolated under `.mas-data/u6b-trial/` with `MAS_CONFIG_DIR`,
+`MAS_DATA_DIR`, `MAS_LIBRARY_DIR`; the 1.21.4 game cache copied, not linked, from the U5 trial; the
+owner's library and data were not opened). The test mods were built from our own source in the trial
+folder (no third-party mod, no Fabric API): **U6B Gems** (`u6b_gems`: a ruby item and block with our
+own generated textures, `hollow_gem` whose texture is missing, `prism` without a model, a nested
+`u6b_gems_core`), **U6B Resource Loader** (`provides: fabric-resource-loader-v0`: a mixin that reads
+each mod's assets as a pack above the game, in mod id order), and twelve small jars for the checks and
+refusals (`sodium` by its id, a missing dependency, an old Minecraft, `breaks`, `conflicts`,
+server-only, Java 99 classes, NeoForge, Forge, Quilt, no metadata, an unsafe entry). Without Fabric
+API, a mod cannot register in `onInitialize` on 1.21.4 (the registries are frozen before it runs):
+Gems registers from a mixin at the head of `BuiltInRegistries.freeze()`.
+
+- **Vanilla and pack collections unchanged.** The code before the wave (`2a826c7`, in a temporary
+  worktree under `.claude/worktrees/`) generated "Vanilla 1.21.4" and "Packs 1.21.4" (64 px, icons,
+  block views and entities: 2,384 integrated, 21 failed each, the usual 17 and four tropical fish
+  outside the margin at 64 px); the library was copied and updated by the U6B code. Of 4,808 files,
+  4,800 are identical byte for byte (every image, `fingerprints.json`, `resource-graph.json`,
+  `index.json`), the rest differ only by dates, sessions, reports, revision and history lines; the
+  settings fingerprints, format versions (1.0 vanilla, 1.1 packs), instance names and the instances'
+  `mods\`, `resourcepacks\` and `options.txt` are unchanged ("RESULT: IDENTICAL", run again after
+  the fixes with the same result). A seven-fault negative test proved the comparison catches changes.
+- **Command line.** `mas mods import` of the 14 jars: 9 kept, 5 refused with their codes (NeoForge and
+  Forge with their mod ids). "Gems 1.21.4" (snapshot 1.21.4, 64 px) with Gems and the resource loader:
+  `collection.json` 1.2; generation 44.6 s, 2,386 images integrated, `render check` "2599 passed, 0
+  failed", `library verify` clean; the ruby and its block drawn from the mod's own files (source
+  `mod-3b5240061578`), `hollow_gem` and `prism` not renderable (`missing_texture`). The Sodium-like,
+  missing-dependency, old-Minecraft and Java 99 collections refused in under 3 s with their sentence
+  and no game started; a 1.12.2 collection refused (`mods-not-supported`). A mod whose mixin names a
+  missing class (only Fabric can see it) stopped the game in 7.0 s with the loader's sentence and "fix
+  the mods of the environment"; without `fabric.noGui` the loader would have opened an error window
+  and waited. Gems without the resource loader: the two warnings, its four elements not renderable,
+  the vanilla images unchanged. After the fixes, the update of "Gems 1.21.4" found 2,386 unchanged.
+- **The application** (`npm run build`, then `npx electron .` in `apps/desktop` with the trial
+  folders, driven over the remote debugging port; jars dropped on the Mods part): refusals and checks
+  shown, the confirmation with the first-launch warning, a generation of 2,599 images and its
+  integration, the element classes, Copy diagnostics (3,874 characters, no user name), Open logs.
+  Two defects it found were fixed and covered by tests (the long texture paths of the classes widened
+  the page at 375 px; 25 armour trim icons were classed "registered"), and one in the command line
+  (a Fabric refusal said to run the same command again).
+- **Disk use per instance.** About 38 MB per environment instance, of which 29.4 MB is Fabric's
+  remapped client jar (as for every instance since U6A); the mod store of the trial holds 39.6 KB.
+- **Installer.** Not rebuilt: no agent was added and no dependency changed.
+
+**Limits and points for the owner.**
+
+- **Older applications.** A version before U6B refuses to change a collection with mods (format 1.2)
+  with an explicit error and nothing written (D-219). A collection without mods is unaffected.
+- **Fabric API.** Its own mods were not used (none is downloaded): the order in which it reads the
+  mods' resources is assumed from our test loader (greatest mod id on top) and is written as a limit
+  (D-224). Without a resource loader, a mod's elements are not renderable, which the checks warn about.
+- **Checks.** Fabric Loader's solver is approximated, exact when each mod id has one jar; two top-level
+  jars with one id are refused (the loader would keep one silently). `schemaVersion` 0, an empty
+  dependency list and a dependency listed twice are refused though the loader accepts them; the
+  Minecraft version is not checked before 18w47b nor for April Fools versions (a note) (D-222). The
+  Java checked is the one the version file asks for, not the installed runtime's reading.
+- **Classes.** A missing model and a missing texture both give `missing_texture`; generated textures
+  (trims) are recognised by name; a vanilla image that the mods' textures change through the atlas
+  (`experience_bottle` in the trial) stays `generated` (D-226).
+- **Instances.** A matching copy in `mods\` is not hashed again from the store; two imports of the same
+  jar at the same moment may fail with a file lock (the second is simply repeated).
+- **Trial leftovers outside Git**, for the owner to delete (recursive deletions are refused to
+  Claude): `.mas-data\u6b-trial` (trial libraries, the data folder with its instances and mod store,
+  the test mods and their sources, scripts, screenshots and logs), and the temporary worktree of the
+  proof: `node .mas-data/u6b-trial/tools/link-head-worktree.cjs --unlink`, then
+  `git worktree remove --force .claude/worktrees/u6b-head`. The U6A worktree
+  `.claude/worktrees/u6a-head` is still registered too. `.mas-data\u5-trial` and `u6a-trial` were only
+  read (the game cache was copied out of `u5-trial`).
+
+**Waiting** for the owner's validation. **Next.** U6C (NeoForge, Forge), in a new session.
