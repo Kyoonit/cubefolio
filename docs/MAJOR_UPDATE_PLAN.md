@@ -764,3 +764,175 @@ and data were not opened).
 1.8), in a new session. The app refused to start it at once (too many sessions started or working):
 it waits as a card for the owner to start, with its brief (branch `feature/u5-historical-versions`
 from the tip of `feature/u4-snapshots-versions`).
+
+## 13. U5 report (5 December 2026)
+
+Branch `feature/u5-historical-versions`, from `feature/u4-snapshots-versions` at `846d677`. Commits
+`ca1d0eb` (the wave, with the fixes of its reviews), `b79b81e` (the `gradlew` scripts of the eight
+new families made executable: the hygiene check reads the index, and found them once committed) and
+this report. Not pushed, not merged into `main`.
+
+**Delivered.** Ninety-three versions now have an agent, in fourteen families, against eighteen versions
+in six families before the wave: every release from 1.0 to 1.21.11 that Mojang lists, except 1.8.1 to
+1.8.8, 1.9 to 1.9.3, 1.10, 1.10.1, 1.11, 1.11.1, 1.12 and 1.12.1 (the plan names one release per line
+for those), and 26.2 to 26.4-rc-1 as before.
+
+| Item | Result | Decision |
+|---|---|---|
+| U5A, neighbours of the existing families | `legacy-1.8` adds 1.8.9; `legacy-1.9-1.12` adds 1.9.4, 1.10.2 and 1.11.2; `fabric-1.15-1.16` covers 1.15 to 1.16.5 (nine versions); `fabric-1.19.3-1.20.4` covers 1.19.3 to 1.20.4 (seven); `fabric-1.21.5-1.21.11` covers 1.21.5 to 1.21.11 (seven). Each version has its own jar, built from source variants spelled with the same number of digits | D-170, D-173, D-174, D-176, D-178, D-181 |
+| U5A, the families on demand | `legacy-1.13-1.14` (Ornithe and Feather, eight versions: Fabric has no intermediary before 1.14), `fabric-1.17-1.19.2` (eight), `fabric-1.20.5-1.21.1` (four), `fabric-1.21.2-1.21.4` (three, with the main render target of 1.21.2) | D-164, D-175, D-177, D-179, D-180 |
+| U5A, options per version | `options.txt` per family and per version (`lang:en_US` before 1.11, `en_us` from 1.11); identifiers and translation keys follow each version | D-164, D-171 |
+| U5B, go or no-go | 1.7.10 **go** (`legacy-1.7`, 786 of 804 jobs, `render check` passed, a second run identical) and 1.5.2 **go** (`legacy-1.3-1.5`, 626 of 643); then the eras: `legacy-1.7` (1.7.2 to 1.7.10), `legacy-1.6` (1.6.1, 1.6.2, 1.6.4), `legacy-1.3-1.5` (nine releases from 1.3.1 to 1.5.2), `legacy-1.0-1.2` (1.0 to 1.2.5) | D-191 to D-194, D-202 |
+| U5B, engine work (A-10) | Legacy asset indexes (`virtual`, `map_to_resources`) laid out at every launch, SHA-1 checked; the classpath of old versions (Mojang's `launchwrapper` arguments, no duplicate ASM); option presets for the old option names; Ornithe's id of Mojang 1.0; Windows device names refused only where a file is written; asset comparison before 1.6 | D-185, D-186, D-187, D-191, D-201 |
+| U5B, the `textures` resource epoch | Before 1.8 there are no model files: an element depends on the sprites the agent names, else on whole texture folders (a whole `terrain.png` atlas before 1.5); the resource graph format stays 1.0 | D-182, D-183 |
+| U5B, identity before registry names | Before 1.7.2, each element takes the 1.7.10 name of the same numeric id, the numeric id is kept, and the translation key is the version's own; the `minecraft:minecart#chest` key of 1.0 to 1.4.7 can be joined to 1.5's `minecraft:minecartchest` by an id mapping line | D-184, D-194 |
+| U5B, quality checks | The `opaqueSprite` hint (an icon whose every texel passes the slot's alpha test is opaque by the game, not by a fault); the missing texture of the versions before 1.6 recognised; every check reads the job's entry and version | D-188, D-189, D-190 |
+| U5B, `partial` statuses | None needed: every render type (icons, block views, entity portraits) was proven on every declared version. What cannot be drawn is refused element by element with `unsupported` (block views drawn only in a world before 1.8, the item entity before 1.11) | D-172, D-196 |
+| Determinism found by the wave | The guardian's eye looks straight ahead in every family (the check asked for by U4); full light for what reads the level's light (falling block, paintings); falling block and legacy portraits at a fixed spot; chest icons at a fixed date; hanging decorations placed again after loading; primed TNT drawn plain (fuse 75 in Fabric, 79 before); the armor stand at rest, its base plate square to its body; display entities built by the game's own tick; rescaled normals before 1.15; one TextureFX rule and the slot state of 1.3 for 1.0 to 1.7 | D-165 to D-169, D-197 to D-200, D-205 to D-207 |
+| Agents and build | `agents/common`: the studio's report is made before `ready`, and a failure to encode it ends the session at once (`studio_failed`) instead of after 120 s; build guards refuse a version outside a family; the render revision written in Java and in `gradle.properties` is checked by a test | D-203, D-204 |
+
+`docs/MAINTENANCE.md` gains section 2.6, "Adding a version before 1.8" (section 8 of this plan, "an era
+before 1.8"). `docs/VERSION_COMPATIBILITY.md` gives every version's results (section 7) and what
+changed between neighbours.
+
+Work method. Shared contracts first (families, presets, the resource epoch, revisions), written and
+tested by this session; then Opus sub-agents only, each on its own family or engine area and its own
+trial folder, with a ledger of every report; a documentation agent kept the decisions in step with
+the code (five rounds). No Sonnet agent was used.
+
+**Independent reviews.** Five read-only reviews by Opus agents that wrote none of the code reviewed:
+
+- **Engine, command line, contracts, scripts** (OK with reservations). Major: the TextureFX cells of
+  1.0 to 1.4 (water, lava, portal, fire, compass, clock) were not driven by code: fixed, animated by
+  one rule (D-198). Fixed test-first: the key order of `options.txt` for `fabric-26`
+  (`optionsPreset.test.ts`), a corrupt asset index failing without context (`legacyAssets.test.ts`).
+  A rule naming weekly snapshots by the next family was later found wrong (below) and reverted.
+- **Adapters A** (the seven Fabric families and `legacy-1.13-1.14`; no blocking point). Primed TNT
+  flashed white in Fabric (fuse 80), the armor stand wobbled outside 1.21.2 to 1.21.4, the text
+  display was empty from 1.20 (never ticked): all three fixed in every family (D-205 to D-207);
+  `legacy-1.13-1.14` built any unknown version as 1.14: now refused.
+- **Adapters B** (`legacy-1.0-1.2` to `legacy-1.9-1.12` and `agents/common`; failed, three major).
+  1.0 to 1.2.5 lacked the slot state of 1.3 (ice and water translucent); the TextureFX frames of 1.0
+  to 1.2.5 followed another rule than 1.3 to 1.4 (lava differed on 260,096 pixels at 1.2.5/1.3.1);
+  1.8 to 1.14 did not rescale normals (TNT, minecarts, the end crystal darker). All three fixed and
+  proven across the era boundaries (D-197 to D-199); also the 120 s wait on a report failure, the
+  version guards of `legacy-1.6` and `legacy-1.7`, an unknown dynamic texture now failing at once,
+  the armor stand at rest and the 1.8 falling block at the fixed spot.
+- **The fixes** (failed, three major). The armor stand's base plate turned against its body in 1.8
+  to 1.14 (fixed: the plate's own yaw at 180, D-206); 1.3.1 to 1.4.7 drew only the plain minecart
+  (fixed: chest and furnace minecarts as in 1.0 to 1.2.5, D-194); the weekly-snapshot rule of
+  `expectedFamily` named the wrong family for 18w43a, 16w32a and 20w06a (reverted to the date rule
+  test-first, `families.test.ts` red 2 then green; the limit is pinned by a test, D-158, D-191). Also
+  fixed: the `unsupported` guard of display entities in 1.19.3 to 1.20.4.
+- **The last fixes** (OK with reservations, no blocking or major point; it replayed the image hashes
+  of both sweeps, the plate's measures, the jars' bytecode and `expectedFamily` on Mojang's real
+  catalog). Fixed: D-191 named 14w20a where the catalog dates 14w19a last; the changelog named only
+  1.8 collections for the re-render that 1.12.2 collections get too; the notices test read only
+  literal `bundled("…")` lines (it now also reads every class of the built agent jars, red first on
+  Gson's 153 classes); the test's release dates; a 1.5.1 session made before the minecart change;
+  and a test now pins the minecart catalog of 1.0 to 1.4.7 (`legacyCatalogs.test.ts`).
+- **Found while measuring the installer** (this session): sixteen agent jars carry Gson 2.2.4,
+  whose jar has no licence file, and the installer's notices did not list it. Fixed test-first
+  (`agentNotices.test.ts`, red 2 then green): the notices list every library an agent carries, with
+  its licence text, and the test fails when an adapter bundles one the list does not declare (D-209).
+
+**Checks run.**
+
+Last run on 5 December 2026, after the last review's fixes (`npm run check` again on the committed
+tree, with this report):
+
+- `npm run check`: lint, `tsc --build`, "Repository hygiene: 1431 files inspected, no game file, no
+  image outside the allow-list, no secret.", "Docs check: 28 Markdown files, 94 relative links, all
+  resolve.", "Product check: electron-builder.yml agrees with product.ts (io.github.kyoonit.cubefolio,
+  Cubefolio, Kyoonit/cubefolio, no mirror)." Exit 0.
+- `npm test`: Vitest "Test Files 56 passed (56) / Tests 584 passed (584)"; Playwright "216 passed
+  (3.7m)". Exit 0.
+- `npm run build`: three bundles "✓ built", exit 0 (no application code changed after it).
+- `npm run agents:build` (JDK 25, 93 jars, 3 min 19 s): "Agents manifest: 93 agent(s) in
+  agents/dist/agents.json", "Agents: build succeeded." Exit 0.
+- `npm run dist` and `npm run release:inspect`: below (Installer).
+
+**Trials** (real game, RTX 3080, data isolated under `.mas-data/u5-trial/` with `MAS_CONFIG_DIR`,
+`MAS_DATA_DIR`, `MAS_LIBRARY_DIR`; the owner's library and data were not opened).
+
+- **Every version.** Each of the 93 versions had complete generations (icons, block views, entity
+  portraits, 512 px, supersample 4) during its family's work, with a second run identical
+  (`docs/VERSION_COMPATIBILITY.md`, section 7). Then a sweep with the built jars: a complete
+  generation and `render check` of all 93 versions, three games at a time ("[sweep] done, 0 family
+  run(s) with a failure"); every image passed, and the only failures are those each version's row
+  explains (`unsupported`, `empty_render`, the `missing_texture` of `lockedchest` in 1.5.1 to 1.6.4
+  and of the `farmland` and `lit_furnace` icons in 1.8 and 1.8.9, drawn so by the game). After the
+  last fixes, the five families they touched were built and swept again (30 versions, all passed):
+  against the first sweep, only the armor stand changed in 1.8 to 1.14.4, 1.3.1 to 1.4.7 gained the
+  three minecarts in place of the plain one, and 1.5.2, 1.19.3 and 1.20.4 were identical (635, 2,227
+  and 2,434 images).
+- **The application** (`npm run build`, then `npx electron .` in `apps/desktop` with the trial
+  folders, driven over the remote debugging port). Library created in the trial folder; Versions
+  lists 103 stable releases, 82 of them **Supported**, and 93 versions with snapshots, each
+  supported one naming its family (1.0 to 1.2.5 `legacy-1.0-1.2`, 1.3.1 to 1.5.2 `legacy-1.3-1.5`,
+  and so on). The wizard on 1.7.10 suggested **Historical**; **Generate** ran the real game:
+  "788 new, 16 failed" in about a minute; integrated as revision 1, frozen, 788 PNG on disk (291
+  blocks, 350 items, 147 entities); **Verify**: "No anomaly found."; the Explorer shows the icons
+  with the game's names. Each of the 788 images, against the command-line generation of the same
+  version: identical, none changed.
+- **Installer.** `npm run dist` with the 93 agents: 147,784,106 bytes, against 125,847,684 with
+  eighteen (+21.9 MB, +17.4 %); 29,279,990 bytes of agents staged (93 jars and `agents.json`; the
+  jars of 1.0 to 1.5.2 are the largest, about 480 KB, as they carry Gson); `npm run release:inspect`
+  passed ("Inspection passed: no game file, no loader, no Java runtime, no test engine, no fake
+  agent; every agent jar matches agents.json."). The installer's third-party notices list Gson 2.2.4
+  with its licence (D-209). Nothing was installed.
+
+**Limits and points for the owner.**
+
+- **Render revisions raised** (section 7): `legacy-1.8` 1 to 2, `legacy-1.9-1.12` 1 to 2,
+  `fabric-1.15-1.16` 0 to 1, `fabric-1.19.3-1.20.4` 1 to 3, `fabric-1.21.5-1.21.11` 1 to 2 (`fabric-26`
+  stays 2, unreleased). The next update of a collection of those versions renders every element again;
+  the elements the fixes changed (guardians, falling block, paintings, TNT, the armor stand, entities
+  with rescaled normals) come out modified once.
+- **The spawner minecart of 1.5 to 1.7.10** is darker (58.0) than in 1.8 (71.5) and 1.15.2 (75.4): its
+  mob turns rescaling off by a direct GL call before 1.8, which no state manager lets the agent
+  intercept (D-197).
+- **Legacy against Fabric framing.** Across 1.14.4 to 1.15 every tall mob is drawn about 2 px higher and
+  0.7 % larger by the legacy families; about 45,000 pixels of colour differ per entity because 1.15
+  rewrote entity lighting (the game) (D-206).
+- **Variant labels before 1.19.3** keep the old names (`darkbrown`, `grey`, `caerbannog`); the game
+  names them `dark_brown`, `gray`, `evil` from 1.19.3, so a comparison across 1.19.2/1.19.3 shows them
+  removed and added (D-177).
+- **The 1.19.3 tall grass tint** (D-178) and the **thrown potion** drawn as a stand-in by
+  `legacy-1.9-1.12` (1.12.2 included) are kept as the game gives them; **experimental content** of
+  1.20.5 and 1.20.6 (`update_1_21`) is off; the **fabulous** graphics mode of 1.21.5 and later is not
+  handled. Flagged items are listed with `enabled: false`, as before.
+- **No assemblies before 1.8**, and block views drawn only in a world are `unsupported` there (D-196).
+- **1.5.2 and older games** make their own network calls at launch (skins, snooper): the game's, not
+  Cubefolio's.
+- **Weekly snapshots of a parallel-patch period** (14w02a, during 1.7.5 to 1.7.10; 15w31a, before
+  1.8.9) are named by the older line's family in a refusal: the catalog does not say which release
+  a weekly snapshot leads to (D-158, D-191).
+- **Proven by real runs only:** the angle of the armor stand's plate and the `studio_failed` path of
+  `MasAgent` when the report cannot be encoded (a proof jar: 1.7 s instead of 120 s) have no unit
+  test; the adapters have no Java tests. `node scripts/build-agents.mjs --try` with a version outside
+  `legacy-1.6` or `legacy-1.7` stops at configuration, on the family's guard, before any compile.
+- **Seen in the window, not from this wave:** opened on a folder without a library, the dashboard's
+  failed request ("collections.list", "This folder holds no library yet") stays in the operations
+  list after the library is created, until **Clear what has ended**.
+- **Downloads made by the trials**, all from Mojang's, Ornithe's and Fabric's hosts with their
+  fingerprints: the version files, client jars, libraries and asset indexes of the 93 versions.
+- **Ownership attestation** carried over from the earlier trials' settings, not given again.
+- **Trial leftovers outside Git**, for the owner to delete (recursive deletions are refused to
+  Claude): `.mas-data\u5-trial` (the trial data of every family: game caches, sessions, libraries,
+  trial jars, logs, scripts, the decompiled game code of the `decomp\` folders and the 405 MB of
+  `fabric-26\scan`). It holds 30 directory junctions, under `fix-report`, `fix-fabric-1` and
+  `fix-fabric-2` (`<family>\data\minecraft` and `data\runtimes`, pointing at the family caches):
+  remove each with `rmdir` first, which removes the link only, before deleting the folder, or a
+  recursive deletion could also empty the caches they point at. `.mas-data\release\agents` (the 93
+  staged agents, 29 MB) and `apps\desktop\dist` (the installer built for the measure and its
+  unpacked app, 542 MB, never installed). In `agents\dist`, six jars of earlier waves that
+  `agents.json` does not list (`mas-agent-fabric-26-0.2.0+26.3.jar`, `0.3.0+26.3`, `0.4.0+26.3`,
+  `0.5.0+26.4-pre-2`, `mas-agent-legacy-1.8-0.2.0+1.8.jar`, `0.3.0+1.8`). The adapters' `build\` and
+  `.gradle\` folders (Gradle output, ignored by Git), and in `%USERPROFILE%\.gradle` the Loom and
+  Ploceus artefacts of the 93 versions. Outside the project, the session's scratch folder
+  `%TEMP%\claude\s\900412316978\scratchpad` (notes and decompiled game classes of the agents'
+  investigations). `.mas-data\u3-trial` and `.mas-data\u4-trial` were not touched, apart from
+  copying the U4 game cache into the U5 trial.
+
+**Next.** U6A (resource packs), after the owner's validation, in a new session.
