@@ -12,9 +12,8 @@
 // notifications sit above the band, and the page keeps room under its content for them, so that a
 // notice never hides a control the page cannot scroll out from under it. Beside the content, the
 // inspector sticks under the context bar while it fits between them and the notices
-// (data-sticky="true"). An inspector with a pinned block (`data-mas-pin`, layout/Inspector.tsx: the
-// preview of the explorer's sheet) keeps that block stuck instead, the rest following in the page
-// flow under it (data-sticky="pin", D-140); a block that does not fit either scrolls with the page.
+// (data-sticky="true"); a taller one sticks too, cut to that room, and scrolls inside itself
+// (data-sticky="scroll", D-242: the owner's exception to "no internal scroll").
 // Pure: slots in, no state of the application.
 import { type ReactNode, useEffect, useRef } from 'react'
 
@@ -28,11 +27,6 @@ export interface FrameProps {
   readonly notifications?: ReactNode
   /** The current screen. */
   readonly children: ReactNode
-}
-
-/** The block of the inspector that stays in view (layout/Inspector.tsx), if it has one. */
-function pinOf(content: HTMLElement | null): HTMLElement | null {
-  return content?.querySelector<HTMLElement>('[data-mas-pin]') ?? null
 }
 
 export function Frame({ titleBar, rail, contextBar, inspector, activity, notifications, children }: FrameProps) {
@@ -61,10 +55,10 @@ export function Frame({ titleBar, rail, contextBar, inspector, activity, notific
       const aside = inspectorArea.current
       if (aside !== null) {
         const room = window.innerHeight - top - bottom - notes
-        const pin = pinOf(inspectorContent.current)
-        // The pinned block counts what it holds, even past its box (an error, wrapped labels).
-        let sticky = height(inspectorContent.current) <= room ? 'true' : 'false'
-        if (pin !== null) sticky = Math.max(height(pin), pin.scrollHeight) <= room + 1 ? 'pin' : 'false'
+        // What the sheet holds, not its box: cut to the room, the box no longer tells.
+        const sheet = inspectorContent.current?.firstElementChild
+        const full = sheet instanceof HTMLElement ? height(sheet) : height(inspectorContent.current)
+        const sticky = full <= room + 1 ? 'true' : 'scroll'
         if (aside.dataset['sticky'] !== sticky) aside.dataset['sticky'] = sticky
       }
     }
@@ -82,21 +76,19 @@ export function Frame({ titleBar, rail, contextBar, inspector, activity, notific
     const arrivals = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watchNotes)
     if (notesArea.current !== null) arrivals?.observe(notesArea.current, { childList: true })
     watchNotes()
-    // The pinned block comes with the sheet of each selection: followed as it is drawn again.
-    let pinned: HTMLElement | null = null
-    const watchPin = (): void => {
-      const pin = pinOf(inspectorContent.current)
-      if (pin === pinned) return
-      if (pinned !== null) observer.unobserve(pinned)
-      pinned = pin
-      if (pin !== null) observer.observe(pin)
+    // The sheet comes with each selection: its own height is followed as it is drawn again.
+    let watched: Element | null = null
+    const watchSheet = (): void => {
+      const sheet = inspectorContent.current?.firstElementChild ?? null
+      if (sheet === watched) return
+      if (watched !== null) observer.unobserve(watched)
+      watched = sheet
+      if (sheet !== null) observer.observe(sheet)
       update()
     }
-    const redraws = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watchPin)
-    if (inspectorContent.current !== null) {
-      redraws?.observe(inspectorContent.current, { childList: true, subtree: true })
-    }
-    watchPin()
+    const redraws = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watchSheet)
+    if (inspectorContent.current !== null) redraws?.observe(inspectorContent.current, { childList: true })
+    watchSheet()
     window.addEventListener('resize', update)
     return () => {
       observer.disconnect()

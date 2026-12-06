@@ -138,6 +138,54 @@ for (const text of ['100', '150'] as const) {
   }
 }
 
+// ---- D-242: beside the content, the explorer's sheet stays still while the page scrolls; a sheet
+// taller than the window scrolls inside itself (the owner's exception to "no internal scroll").
+
+/** Runs in the page: where the inspector's content sits and whether it scrolls inside itself. */
+function sheetBox(): { top: number; bottom: number; scrolls: boolean; contentTop: number } {
+  const content = document.querySelector<HTMLElement>('.mas-frame__inspector-content')
+  if (content === null) throw new Error('no inspector')
+  const box = content.getBoundingClientRect()
+  const first = content.querySelector<HTMLElement>('.mas-inspector__body')
+  return {
+    top: Math.round(box.top),
+    bottom: Math.round(box.bottom),
+    scrolls: content.scrollHeight > content.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(content).overflowY),
+    contentTop: Math.round(first?.getBoundingClientRect().top ?? 0),
+  }
+}
+
+// The sheet is beside the content from a 64 em workspace: at 150 % text that needs a wider window.
+for (const [width, text] of [
+  [1280, '100'],
+  [1440, '100'],
+  [1920, '150'],
+] as const) {
+  {
+    test(`app: the explorer's sheet stays still while the page scrolls at ${String(width)} px, text ${text} %`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await openApp(page, 'populated', text)
+      await page.locator('nav.mas-rail button', { hasText: 'Explorer' }).click()
+      await page.locator('.mas-vgrid__cell').first().click()
+      await expect(page.locator('.mas-frame__inspector-content .mas-inspector__body')).toBeVisible()
+      await page.waitForTimeout(300)
+      const before = await page.evaluate(sheetBox)
+      await page.mouse.move(300, 500)
+      await page.mouse.wheel(0, 900)
+      await page.waitForTimeout(400)
+      const after = await page.evaluate(sheetBox)
+      // The whole sheet, details included, does not move with the page.
+      expect(after.contentTop).toBe(before.contentTop)
+      expect(after.top).toBe(before.top)
+      // It never runs past the window: what does not fit scrolls inside the sheet.
+      expect(after.bottom).toBeLessThanOrEqual(800)
+      expect(after.scrolls).toBe(true)
+    })
+  }
+}
+
 test('app: no focus outline after click and Tab', async ({ page }) => {
   await openApp(page, 'populated', '100')
   expectNoViolations('app-focus', 'app, focus', await focusViolations(page))

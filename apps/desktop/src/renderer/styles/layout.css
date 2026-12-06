@@ -108,31 +108,25 @@
     border-inline-start: 1px solid var(--mas-line);
   }
 
-  .mas-frame__inspector[data-sticky='true'] > .mas-frame__inspector-content {
+  .mas-frame__inspector[data-sticky='true'] > .mas-frame__inspector-content,
+  .mas-frame__inspector[data-sticky='scroll'] > .mas-frame__inspector-content {
     position: sticky;
     inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
   }
 
   /*
-   * A pinned block (D-140): it stays under the context bar for the whole height of the content, so
-   * every box between the column and the block grows to that height (a sticky box never leaves its
-   * parent); the details after it follow in the page flow and pass under it.
+   * A sheet taller than the room between the context bar and the activity band and notices stays
+   * still too, and scrolls inside itself (D-242, the owner's exception to "no internal scroll",
+   * replacing the pinned block of D-140). Vertical only; the page never scrolls it.
    */
-  .mas-frame__inspector[data-sticky='pin'],
-  .mas-frame__inspector[data-sticky='pin'] :has([data-mas-pin]) {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .mas-frame__inspector[data-sticky='pin'] :has([data-mas-pin]) {
-    flex: 1 0 auto;
-    min-inline-size: 0;
-  }
-
-  .mas-frame__inspector[data-sticky='pin'] [data-mas-pin] {
-    position: sticky;
-    z-index: 1;
-    inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
+  .mas-frame__inspector[data-sticky='scroll'] > .mas-frame__inspector-content {
+    box-sizing: border-box;
+    max-block-size: calc(
+      100dvh - var(--mas-titlebar-height) - var(--mas-contextbar-height, 0px) - var(--mas-activity-height, 0px) -
+        var(--mas-notes-height, 0px)
+    );
+    overflow: hidden auto;
+    overscroll-behavior: contain;
   }
 }
 

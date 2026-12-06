@@ -6971,6 +6971,33 @@ reviewed" of U6C.
   exact when a closed plan is invalid.
 - **Reversible**: yes.
 
+### D-242 — The sheet beside the content stays still and scrolls inside itself
+
+**Status: Accepted (6 December 2026, after wave U7, the owner's decision).** Amends D-140 and the
+rule "no internal scroll" (UI_DESIGN section 3, rule 2).
+
+- **Context.** The owner found, trying the application, that in the explorer the text of the sheet
+  under the selected element moved up and down with the page: D-140 kept the preview (image, name,
+  main actions) stuck beside the grid while the details followed the page and slid under it, and
+  showed in the gap above it.
+- **Decision.** Asked to choose between a sheet whose sections fold to fit the window, a sheet that
+  scrolls with the page as one block, and a sheet with its own scrollbar, the owner chose its own
+  scrollbar. Beside the content (workspace from 64 em), the inspector sticks under the context bar in
+  every case; when what it holds is taller than the room between the context bar, the activity band
+  and the notices, it is cut to that room and scrolls inside itself, vertically only
+  (`overflow: hidden auto`, `overscroll-behavior: contain`). `layout/Frame.tsx` measures the sheet
+  itself (not its cut box) and sets `data-sticky` to `true` or `scroll`; the `pin` state is gone.
+  Below 64 em nothing changes: the sheet is in the page and a compact bar keeps the selection in view.
+- **Second exception to "no internal scroll"**, after the navigation rail. The layout checker
+  (`test/layout/checks.ts`) allows the vertical scroll of exactly that box; its horizontal overflow is
+  still a fault.
+- **Proof.** `test/layout/app.spec.ts` "the explorer's sheet stays still while the page scrolls" at
+  1280 and 1440 px (text 100 %) and 1920 px (text 150 %): the sheet and its details do not move when
+  the page scrolls 900 px, its bottom stays in the window, and it scrolls inside itself. It failed
+  before the change (details moved by 1,061 px).
+- **Limits.** Every inspector beside the content follows the rule, not only the explorer's.
+- **Reversible**: yes (restore the `pin` state of D-140).
+
 ---
 
 ## Part 3 — Tool versions at design time

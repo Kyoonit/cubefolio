@@ -1,10 +1,9 @@
 // The inspector (docs/UI_DESIGN.md, section 2): the sheet of the selected element. Frame puts it on
-// the right on a wide window and under the content below that. It never scrolls on its own.
+// the right on a wide window and under the content below that. Beside the content it stays still
+// while the page scrolls; taller than the window, it scrolls inside itself (Frame, D-242).
 //
-// A sheet longer than the window gives its head and its `pinned` part (the preview: image, name,
-// main actions) to a block marked `data-mas-pin`: beside the content, Frame keeps that block stuck
-// under the context bar while the rest of the sheet (`children`, the details) follows in the page
-// flow under it (D-140). Without `pinned`, the whole inspector sticks while it fits the window.
+// A sheet may group its head and its `pinned` part (the preview: image, name, main actions) in a
+// block marked `data-mas-pin` that its owner measures (D-140); the details (`children`) follow it.
 import { X } from 'lucide-react'
 import { type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'

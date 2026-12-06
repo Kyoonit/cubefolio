@@ -43,7 +43,7 @@ its interface textures (brand usage rules, D-14).
 | Navigation rail | The eight sections, icon and label | Full height, fixed. The only zone allowed to scroll on its own. |
 | Context bar | Active collection (selector), Minecraft version, synchronisation state | Stuck to the top. Always visible. |
 | Workspace | The current screen | **The page** scrolls. |
-| Inspector | Detail of the selection | Stuck to the right on a large screen (the explorer pins its preview there, details in the page flow, D-140); below 1024 px, a compact bar under the context bar and the sheet in the page. |
+| Inspector | Detail of the selection | Stuck to the right on a large screen, still while the page scrolls; taller than the window, it scrolls inside itself (D-242); below 1024 px, a compact bar under the context bar and the sheet in the page. |
 | Activity bar | Render session, integration, export, update | Stuck to the bottom. Collapsed when nothing is running. A click leads to the screen concerned. |
 | Notifications | End of an operation, engine incident, resumption of a journal | Bottom right, above the activity bar; three at most. The page keeps their height free below its content (`--mas-notes-height`, measured by `Frame`): a notification never hides a control that cannot be cleared by scrolling. Successes and information disappear by themselves after 8 s; warnings and errors stay until closed. |
 
@@ -150,8 +150,10 @@ These rules come from the owner's permanent instructions. They are not up for di
    then not raised again. As built: `styles/base.css`.
 2. **No internal scrolling.** No frame scrolls inside the page, neither table, nor list, nor tabs,
    nor journal, at every width and at 150% text size. In order: reduce (margins, font, field width),
-   split into several lines, stack (table turned into cards, container queries). The only exception:
-   the navigation rail. Direct consequences:
+   split into several lines, stack (table turned into cards, container queries). Two exceptions:
+   the navigation rail, and the inspector beside the content when it is taller than the window: it
+   stays still while the page scrolls and scrolls inside itself, vertically only (D-242, the owner's
+   decision of 6 December 2026). Direct consequences:
    - the explorer grid is virtualised on the **window's** scrolling;
    - a journal shows its last lines and opens the full journal in a dedicated page;
    - a long table is paginated or stacked;
@@ -217,10 +219,11 @@ As delivered (`renderer/screens/explorer/`):
   collection), compare with a variant, "see in the other versions" (F-306: the screen says when the
   element does not exist in a version).
 - The sheet has two parts (D-140). Its **preview** (name, image, badges, copy the identifier or the
-  key, open the file or its folder) stays pinned under the context bar beside the grid, whatever the
-  scroll; its image takes what the window leaves, so the preview always fits. Its **details** follow
-  in the page flow under the preview. A new selection shows at once (name and thumbnail from the
-  grid).
+  key, open the file or its folder) comes first; its image takes what the window leaves. Its
+  **details** follow under the preview. Beside the grid the whole sheet stays still under the context
+  bar while the page scrolls; when it is taller than the window it scrolls inside itself (D-242,
+  replacing the pinned preview with the details in the page flow, which slid under the preview). A
+  new selection shows at once (name and thumbnail from the grid).
 - The control row above the grid: Collection, Search and Entity gallery on one line, labels above,
   controls aligned top and bottom, the search hint and the "did you mean" under the whole row. On a
   narrow page the row wraps (collection and gallery, then the search), then stacks.

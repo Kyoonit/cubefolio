@@ -245,7 +245,8 @@ Two rules hold on every screen ([docs/UI_DESIGN.md](docs/UI_DESIGN.md), section 
    (`apps/desktop/src/renderer/styles/base.css`), and no replacement indicator: no ring, shadow or
    coloured border on focus. This departs on purpose from accessibility guidelines that recommend a
    visible focus.
-2. **No internal scrolling, ever**: only the page scrolls (one exception: the navigation rail). No
+2. **No internal scrolling, ever**: only the page scrolls (two exceptions: the navigation rail, and the inspector beside the content
+   when it is taller than the window, D-242). No
    frame scrolls inside the page, horizontally or vertically (tables, tabs, step bars, lists), at any
    width and at 150 % text size. In this order: shrink (margins, font, field width), wrap onto several
    lines, then stack (table into cards, container queries). Check it on the development pages: each
