@@ -9,6 +9,14 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.2] — Every version, environments, shared render cache
+
+Second public beta. Collections now cover every release of Minecraft: Java Edition from 1.0 to 26.3
+and the snapshots, can render with resource packs and Fabric or NeoForge mods, reuse identical
+renders across collections, and compare any two versions. Updating from 1.0.0-beta.1: if your
+installed beta.1 does not offer this update, download `Cubefolio-Setup-1.0.0-beta.2.exe` below and
+run it once; your settings, data and library are kept, and later versions arrive by themselves.
+
 ### Added
 
 - **Several sizes.** A new collection can be wanted at several sizes (16 to 2,048 px): Minecraft
