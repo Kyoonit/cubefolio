@@ -26,6 +26,7 @@ import { OperationIdSchema, RelativePathSchema } from '../collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema, CollectionPathSchema } from '../library.ts'
 import {
   CollectionCreateSchema,
+  CollectionDeleteSchema,
   CollectionDuplicateSchema,
   CollectionListSchema,
   CollectionRenameSchema,
@@ -193,7 +194,10 @@ export const CollectionDetailSchema = z.object({
   staged: UpdateShowSchema.nullable(),
   /** Why an action is not offered: frozen, staged, unsupported version… keyed by action; an action
    * missing from the record is offered (partial record: zod 4 records over an enum need every key). */
-  unavailable: z.partialRecord(z.enum(['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard']), nonEmpty),
+  unavailable: z.partialRecord(
+    z.enum(['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard', 'delete']),
+    nonEmpty,
+  ),
 })
 export type CollectionDetail = z.infer<typeof CollectionDetailSchema>
 
@@ -214,6 +218,17 @@ export const CollectionNameCheckSchema = z.object({
   suggestion: nonEmpty.nullable(),
 })
 export type CollectionNameCheck = z.infer<typeof CollectionNameCheckSchema>
+
+/**
+ * D-243: what `collections.delete` did, as `mas collection delete --yes --json` says it, plus the
+ * exports that were kept in step with the collection: they are no longer refreshed (their files stay
+ * where they are), and a warning when that list could not be updated.
+ */
+export const CollectionDeletedSchema = CollectionDeleteSchema.extend({
+  keptOutputsStopped: count,
+  warnings: z.array(nonEmpty),
+})
+export type CollectionDeleted = z.infer<typeof CollectionDeletedSchema>
 
 export const CacheDetailSchema = z.object({
   /** The parts of the data folder; the render cache detail is `renders` below, not repeated here. */
@@ -467,6 +482,11 @@ export const IPC_COMMANDS = {
     }),
     CollectionDuplicateSchema,
   ),
+  /**
+   * D-243: sends the folder of the collection to the Windows Recycle Bin, then removes it from
+   * library.json (a frozen collection too). Sent only from the window's confirmation dialog.
+   */
+  'collections.delete': engine(z.object({ id: CollectionIdSchema, confirm }), CollectionDeletedSchema),
   /** First generation: prepares the version, previews everything as new and accepts it all. */
   'collections.generate': operation(z.object({ id: CollectionIdSchema })),
   'collections.integrate': operation(z.object({ id: CollectionIdSchema, confirm })),

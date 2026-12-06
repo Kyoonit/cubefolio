@@ -15,6 +15,8 @@
     "busy": "Another operation is already working on it, or holds its folder. Wait until it has ended.",
     "name-taken": "Another collection, or another folder of the library, already has the folder this name gives. Choose another name.",
     "folder-in-use": "Windows still keeps a file of the folder open: an Explorer window, a terminal, an antivirus. Close it and try again. Nothing was changed.",
+    "not-recycled": "Windows did not take the folder into the Recycle Bin: it is on a network or removable drive, the Recycle Bin is turned off or too small, or a program keeps a file of it open. The details say why. Nothing was deleted and the collection stays in the library.",
+    "delete-incomplete": "The folder of the collection is in the Windows Recycle Bin, but the library could not be updated: it still lists the collection, without its folder. Restore the folder from the Recycle Bin to keep the collection, or delete the collection again to remove it from the list.",
     "cancelled": "The operation was cancelled.",
     "internal": "An unexpected error occurred in the engine.",
     "protocol-mismatch": "The capture agent and the application do not speak the same protocol version.",

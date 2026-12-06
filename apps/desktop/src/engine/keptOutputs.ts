@@ -11,7 +11,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { EXPORT_FILES, keptOutputKey, MAX_KEPT_OUTPUTS, type KeptOutput, type Settings } from '@mas/contracts'
-import { readArchiveEntry, realPathOf, updateSettings } from '@mas/core'
+import { readArchiveEntry, readSettings, realPathOf, updateSettings } from '@mas/core'
 import { EngineError } from './errors.ts'
 
 /** What identifies the library of a kept output: the real path of its root (a link or `subst` drive resolved). */
@@ -184,6 +184,29 @@ export async function forgetKeptOutput(
     }
     return withKeptOutputs(settings, kept)
   })
+}
+
+/**
+ * D-243: a deleted collection keeps no export in step: every line of that library and collection goes
+ * (a later collection given the same id must not inherit them). The exported files stay where they
+ * are. Answers how many lines went; nothing is written when there is none.
+ */
+export async function forgetCollectionKeptOutputs(
+  settingsFile: string,
+  library: string,
+  collectionId: string,
+): Promise<number> {
+  if (keptOutputsOf(await readSettings(settingsFile), library, collectionId).length === 0) return 0
+  let forgotten = 0
+  await updateSettings(settingsFile, (settings) => {
+    const gone = new Set(keptOutputsOf(settings, library, collectionId))
+    forgotten = gone.size
+    return withKeptOutputs(
+      settings,
+      allKeptOutputs(settings).filter((output) => !gone.has(output)),
+    )
+  })
+  return forgotten
 }
 
 /**

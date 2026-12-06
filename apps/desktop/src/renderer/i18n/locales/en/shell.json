@@ -171,6 +171,11 @@
     "engineCrashed": "Running operations were interrupted. The engine is restarted automatically; your collections are unchanged.",
     "engineRestarted": "Everything has been read again.",
     "errorTitle": "Request failed: {{source}}",
+    "deleted": {
+      "title": "{{name}} deleted",
+      "recycled": "Its folder is in the Windows Recycle Bin, where it can be restored. Exports written elsewhere were not touched.",
+      "missing": "Its folder was already missing: the library no longer lists it."
+    },
     "update": {
       "availableTitle": "Version {{version}} is available",
       "availableMessage": "Open Settings to read the notes and download it. Nothing is installed without your say.",

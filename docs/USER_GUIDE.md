@@ -118,7 +118,7 @@ On the left, the **navigation rail** lists the eight sections:
 | Section | Used for |
 |---|---|
 | **Dashboard** | See where the library stands and what to do next. A single main action is offered depending on the state. |
-| **Collections** | Create, open, generate, rename, duplicate, verify and export collections. |
+| **Collections** | Create, open, generate, rename, duplicate, verify, export and delete collections. |
 | **Explorer** | Browse the images, search, filter, open an element's sheet, compare. |
 | **Versions** | See the Minecraft versions, which ones are supported, and how much space they take. |
 | **Rendering Studio** | Follow live what the game does during a render. |
@@ -259,7 +259,8 @@ does not change until you integrate them:
 A **Historical** collection becomes frozen at that moment.
 
 On a collection's page you also find **Verify**, **Rename** (see below), **Duplicate** (the copy
-keeps the images and the profile, with its own history), **Export** and **Open the folder**, as well
+keeps the images and the profile, with its own history), **Export**, **Open the folder** and **Delete the
+collection** (see below), as well
 as the **History** of its operations. Under a generation, a preview or a regeneration, the history
 lists the **Environment changes since the previous generation**: each change of packs or mods made
 since the previous rendering, with its date.
@@ -293,6 +294,32 @@ names the folder of a new collection and of a copy. The collection's identifier 
 - A library made by an earlier version keeps its folders (named after the identifiers) until each
   collection is renamed. Once a folder follows a name, an earlier version of Cubefolio can no longer
   open the library.
+
+### Delete a collection
+
+**Delete the collection**, at the end of the buttons of a collection's page (in red), removes a
+collection you no longer want, a frozen historical collection included. A dialog asks you to
+confirm it first: it names the collection, its folder and its number of images, says when it is a
+historical collection (the record of its Minecraft version goes with it), and lists what stays.
+**Cancel** is the first button and has the focus; only **Delete** deletes.
+
+- **Nothing is deleted for good.** The collection's folder (its images, index, history and reports)
+  is sent to the **Windows Recycle Bin**, then the collection leaves the library's list. A notice
+  says so and you are back on the list of collections.
+- **Exports already written elsewhere are not touched.** Exports that were kept in step with the
+  collection are no longer refreshed (their files stay where they are).
+- **Restoring.** In the Recycle Bin, **Restore** puts the folder back in the library's collections
+  folder, with all its files. The library does **not** list it again by itself: the verification of
+  the library (Reports) shows it as a folder the library does not list. Its images can be used from
+  the folder directly.
+- **When it is refused.** Nothing is changed when the collection is being generated, integrated,
+  verified or exported, when an interrupted change is not settled yet, when another program holds
+  the collection, or when Windows does not take the folder into the Recycle Bin (a network or
+  removable drive, a Recycle Bin turned off or too small, a file kept open): the page says why. If
+  the folder reached the Recycle Bin but the library could not be updated, the page says so: restore
+  the folder to keep the collection, or delete the collection again to remove it from the list.
+- From the command line: `mas collection delete <id>` says what would be deleted; add `--yes` to
+  delete it.
 
 ### Render with resource packs: the Environment screen
 

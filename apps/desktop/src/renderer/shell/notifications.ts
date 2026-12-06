@@ -143,6 +143,13 @@ export function describeNotification(i18n: I18n, notification: AppNotification, 
         message: i18n.t('shell:notice.update.proposedMessage'),
         action: { kind: 'install-update' },
       }
+    case 'collection-deleted':
+      return {
+        ...base,
+        title: i18n.t('shell:notice.deleted.title', { name: content.name }),
+        message: i18n.t(`shell:notice.deleted.${content.folder === 'recycle-bin' ? 'recycled' : 'missing'}`),
+        action: { kind: 'open', route: { screen: 'collections' } },
+      }
     case 'error':
       return {
         ...base,

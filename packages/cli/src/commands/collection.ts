@@ -1,4 +1,4 @@
-// `mas collection create|list|show|rename|duplicate|regenerate` (wave 06, section 6.2): the
+// `mas collection create|list|show|rename|duplicate|delete|regenerate` (wave 06, section 6.2): the
 // collections of a library. The profile is validated at creation (supported version, resolution,
 // categories, variants, languages, comparison thresholds); a frozen collection refuses every change
 // with the engine's explanation. `regenerate` goes the update path (update.ts).
@@ -8,6 +8,7 @@ import {
   CLI_OUTPUT_SCHEMA_VERSION,
   COLLECTION_KINDS,
   CollectionCreateSchema,
+  CollectionDeleteSchema,
   CollectionDuplicateSchema,
   CollectionIdSchema,
   CollectionListSchema,
@@ -34,6 +35,9 @@ import {
   collectionShowOutput,
   createCollection,
   defaultProfile,
+  deleteCollection,
+  describeCollectionDeletion,
+  type CollectionDeletionFacts,
   duplicateCollection,
   isRenderingLine,
   openLibrary,
@@ -66,7 +70,7 @@ import {
 } from './shared.ts'
 import { regenerateCommand } from './update.ts'
 
-export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|duplicate|regenerate> [options]
+export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|duplicate|delete|regenerate> [options]
 
   mas collection create <id> --type ${COLLECTION_KINDS.join('|')} --version <version> [--name <name>]
                         [--size 512 | --sizes 32,128,512] [--supersample 1|2|4] [--glint ${GLINT_MODES.join('|')}] [--padding <percent>]
@@ -96,6 +100,12 @@ export const COLLECTION_USAGE = `Usage: mas collection <create|list|show|rename|
       Copies a collection, file by file, into a new one (staging area and journals stay behind),
       in a folder named after its display name.
       The copy of a frozen collection stays frozen unless it becomes current or snapshot.
+  mas collection delete <id> [--yes] [--library <folder>] [--json]
+      Sends the folder of the collection to the Windows Recycle Bin, then removes it from the
+      library (a frozen collection too). Without --yes, says what would be deleted, changes nothing
+      and exits with 1. Refused while another program holds the collection or a transaction is open;
+      nothing is ever deleted for good, and exports written elsewhere are not touched. A folder
+      restored from the Recycle Bin is not listed by the library again.
   mas collection regenerate --collection <id> (--keys <key,...> | --category <category,...>)
                             [--accept-license-ownership] [--library <folder>] [--json]
       Renders the elements asked for again, with the version of the collection, into its staging
@@ -504,6 +514,79 @@ async function duplicate(ctx: CommandContext, args: readonly string[]): Promise<
   return EXIT_OK
 }
 
+/** The output of `delete --json` (D-243), before (`deleted: false`) or after the deletion. */
+function deleteOutput(root: string, facts: CollectionDeletionFacts, deleted: boolean) {
+  const { folder, ...collection } = facts
+  return { schema: CLI_OUTPUT_SCHEMA_VERSION, library: root, deleted, collection, folder } as const
+}
+
+/** `name (id)`, or the id alone when collection.json cannot be read or names it the same. */
+function namedCollection(facts: CollectionDeletionFacts): string {
+  return facts.name === null || facts.name === facts.id ? facts.id : `"${facts.name}" (${facts.id})`
+}
+
+async function remove(ctx: CommandContext, args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseCommand(
+    args,
+    { ...LIBRARY_OPTION, yes: { type: 'boolean', default: false } },
+    COLLECTION_USAGE,
+    { min: 1, max: 1, names: 'collection id' },
+  )
+  if (values.help) {
+    ctx.io.stdout(COLLECTION_USAGE)
+    return EXIT_OK
+  }
+  const id = positionals[0] ?? ''
+  const json = ctx.json || values.json
+  const root = await libraryFolder(ctx, values.library, COLLECTION_USAGE)
+  await openLibraryFolder(ctx, root)
+  if (!values.yes) {
+    const facts = await describeCollectionDeletion(root, id, { onWarning: warningsTo(ctx) })
+    if (json) printJson(ctx.io, CollectionDeleteSchema, deleteOutput(root, facts, false))
+    else {
+      const what = [
+        facts.kind,
+        facts.minecraftVersion === null ? null : `Minecraft ${facts.minecraftVersion}`,
+        facts.revision === null ? null : `revision ${facts.revision}`,
+        facts.frozen === true ? 'frozen' : null,
+        facts.elements === null ? null : `${facts.elements} element(s)`,
+      ].filter((part) => part !== null)
+      ctx.io.stdout(
+        facts.folder === 'missing'
+          ? `Would remove the collection ${namedCollection(facts)} from the library: its folder ${facts.path} is ` +
+              'already missing, so nothing goes to the Recycle Bin.\n'
+          : `Would send the folder ${facts.path} of the collection ${namedCollection(facts)} (${what.join(', ')}) ` +
+              `to the Windows Recycle Bin, then remove the collection from the library.\n` +
+              `  Folder: ${facts.dir}\n` +
+              '  It can be restored from the Recycle Bin, but the library does not list a restored folder again.\n' +
+              '  Exports written elsewhere are not touched.\n',
+      )
+    }
+    ctx.io.stderr(
+      `mas collection delete: nothing was changed; run it again with --yes to delete it ` +
+        `(mas collection delete ${id} --yes)\n`,
+    )
+    return EXIT_FAILURE
+  }
+  const deleted = await deleteCollection(root, id, {
+    confirm: true,
+    onWarning: warningsTo(ctx),
+    ...(ctx.deps.recycle === undefined ? {} : { recycle: ctx.deps.recycle }),
+  })
+  if (json) {
+    printJson(ctx.io, CollectionDeleteSchema, deleteOutput(root, deleted, true))
+    return EXIT_OK
+  }
+  ctx.io.stdout(
+    deleted.folder === 'recycle-bin'
+      ? `Collection ${namedCollection(deleted)} deleted: its folder ${deleted.path} is in the Windows Recycle Bin, ` +
+          'and the library no longer lists it. Exports written elsewhere were not touched.\n'
+      : `Collection ${namedCollection(deleted)} deleted: its folder ${deleted.path} was already missing; the ` +
+          'library no longer lists it.\n',
+  )
+  return EXIT_OK
+}
+
 export async function collectionCommand(ctx: CommandContext, args: readonly string[]): Promise<number> {
   const [sub, ...rest] = args
   if (sub === '--help' || sub === '-h') {
@@ -515,6 +598,7 @@ export async function collectionCommand(ctx: CommandContext, args: readonly stri
   if (sub === 'show') return show(ctx, rest)
   if (sub === 'rename') return rename(ctx, rest)
   if (sub === 'duplicate') return duplicate(ctx, rest)
+  if (sub === 'delete') return remove(ctx, rest)
   if (sub === 'regenerate') return regenerateCommand(ctx, rest)
   throw new UsageError(sub === undefined ? 'missing sub-command' : `unknown sub-command "${sub}"`, COLLECTION_USAGE)
 }

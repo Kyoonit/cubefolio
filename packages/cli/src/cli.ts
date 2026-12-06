@@ -98,8 +98,10 @@ Commands:
                     [--size 512] [--supersample 4] [--glint off] [--kinds ...] [--categories ...]
                     [--languages ...] [--max-channel-delta 3] [--library <folder>] [--json]
       Create a collection with its profile, validated first (see "mas collection --help")
-  collection list | show <id> | rename <id> <name> | duplicate <source> <new-id> [--library <folder>] [--json]
-      List, describe, rename or copy collections; a frozen collection refuses every change
+  collection list | show <id> | rename <id> <name> | duplicate <source> <new-id> | delete <id> [--yes]
+             [--library <folder>] [--json]
+      List, describe, rename, copy or delete collections (a deleted folder goes to the Recycle Bin,
+      only with --yes); a frozen collection refuses every change but its deletion
   collection regenerate --collection <id> (--keys <key,...> | --category <category,...>)
                         [--accept-license-ownership] [--library <folder>] [--json]
       Render chosen elements again into the staging area, then review and integrate them as an update

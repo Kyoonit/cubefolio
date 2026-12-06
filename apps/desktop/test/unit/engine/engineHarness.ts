@@ -73,7 +73,15 @@ export interface TestEngine {
   exportResult(snapshot: OperationSnapshot): ExportRunOutput
 }
 
-export async function startTestEngine(options: TestBackendOptions = {}): Promise<TestEngine> {
+/** D-243: the engine's Recycle Bin in a test (a fake): keepAside by default. */
+export interface TestEngineOptions {
+  readonly recycle?: Recycler
+}
+
+export async function startTestEngine(
+  options: TestBackendOptions = {},
+  engineOptions: TestEngineOptions = {},
+): Promise<TestEngine> {
   const root = await mkdtemp(path.join(tmpdir(), 'cubefolio-engine-test-'))
   const dirs = {
     config: path.join(root, 'config'),
@@ -120,7 +128,7 @@ export async function startTestEngine(options: TestBackendOptions = {}): Promise
       cwd: root,
     }),
     progressIntervalMs: 0,
-    recycle: keepAside,
+    recycle: engineOptions.recycle ?? keepAside,
     log: (message, detail) => {
       logs.push(
         detail === undefined

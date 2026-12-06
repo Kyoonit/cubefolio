@@ -58,6 +58,7 @@ import {
   collectionDir,
   detailOf,
   folderOf,
+  force,
   idFromName,
   isoSecond,
   join,
@@ -861,6 +862,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         history: [],
       }
       delete copy.renameRefusal
+      delete copy.deleteRefusal
       history(copy, 'duplicate', `Copied from "${id}".`, null)
       lib.collections.push(copy)
       changed([copyId])
@@ -873,6 +875,41 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       }
     },
 
+    // D-243: the folder "to the Recycle Bin", then out of the library; a frozen collection too.
+    'collections.delete': ({ id }) => {
+      const collection = open(id)
+      refuseBusy(id)
+      const path = `collections/${folderOf(collection)}`
+      const dir = collectionDir(libraryDir(), folderOf(collection))
+      if (collection.deleteRefusal !== undefined) {
+        throw new SimError(
+          collection.deleteRefusal,
+          `the folder ${path} of the collection "${id}" was not sent to the Recycle Bin (not-local-drive: it is on a removable drive): nothing was changed, the collection stays in the library`,
+        )
+      }
+      const lib = library()
+      lib.collections = lib.collections.filter((item) => item.id !== id)
+      changed([id])
+      return {
+        schema: CLI_OUTPUT_SCHEMA_VERSION,
+        library: libraryDir(),
+        deleted: true,
+        collection: {
+          id,
+          name: collection.problem === null ? collection.name : null,
+          kind: collection.kind,
+          frozen: collection.problem === null ? collection.frozen : null,
+          minecraftVersion: collection.problem === null ? collection.minecraftVersion : null,
+          revision: collection.problem === null ? collection.revision : null,
+          path,
+          dir,
+          elements: collection.index === null ? null : force(collection.index).active,
+        },
+        folder: 'recycle-bin' as const,
+        keptOutputsStopped: 0,
+        warnings: [],
+      }
+    },
     'versions.list': () => versionsListOf(world, iso()),
     'watch.check': () => watchCheckOf(libraryDir(), library(), iso()),
     'cache.status': () => withRenderCache(cacheDetailOf(world, workflows.lockedVersions()), world, renderCacheLocked()),

@@ -51,6 +51,7 @@ export * from './session/expectations.ts'
 
 export * from './library/library.ts'
 export * from './library/collection.ts'
+export * from './library/deletion.ts'
 export {
   checkCollectionName,
   chooseCollectionFolder,

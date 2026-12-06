@@ -14,6 +14,7 @@ export const COLLECTION_ACTIONS: readonly CollectionAction[] = [
   'duplicate',
   'integrate',
   'discard',
+  'delete',
 ]
 
 const WRITE_ACTIONS: ReadonlySet<CollectionAction> = new Set([
@@ -80,7 +81,9 @@ export function unavailableReason(
   const manifest = detail.show.collection
   const status = detail.facts.status
   if (WRITE_ACTIONS.has(action) && status === 'problem') return key('problem')
-  if (WRITE_ACTIONS.has(action) && (status === 'recovering' || detail.show.transactionOpen)) return key('recovering')
+  // D-243: a cut transaction is settled before a deletion too (a frozen or unreadable collection can be deleted).
+  if ((WRITE_ACTIONS.has(action) || action === 'delete') && (status === 'recovering' || detail.show.transactionOpen))
+    return key('recovering')
   if (manifest.frozen && FROZEN_ACTIONS.has(action)) return key('frozen')
   if (action === 'generate') {
     if (detail.staged?.plan?.status === 'staged') return key('staged')
@@ -103,7 +106,7 @@ export function unavailableReason(
 /**
  * The actions the detail shows at all. A frozen collection never offers to generate or rename it
  * (its banner says why); a collection never generated has nothing to verify; integrate and discard
- * appear with the staged images only.
+ * appear with the staged images only. Delete is always shown (D-243), a frozen collection included.
  */
 export function visibleActions(detail: CollectionDetail): CollectionAction[] {
   const frozen = detail.show.collection.frozen

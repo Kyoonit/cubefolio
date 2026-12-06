@@ -178,6 +178,38 @@ export const CollectionDuplicateSchema = z
   .meta({ title: 'mas collection duplicate', description: 'Output of `mas collection duplicate --json`.' })
 export type CollectionDuplicateOutput = z.infer<typeof CollectionDuplicateSchema>
 
+/**
+ * Where the folder of a deleted collection is (D-243): `present` before the deletion (without --yes),
+ * `recycle-bin` once Windows sent it there, `missing` when it was already gone (only the line of
+ * library.json is removed then).
+ */
+export const COLLECTION_DELETE_FOLDER_STATES = ['present', 'recycle-bin', 'missing'] as const
+
+export const CollectionDeleteSchema = z
+  .object({
+    schema: schemaVersion,
+    library: libraryPath,
+    /** False: --yes was not given and nothing was changed (what would be deleted is described). */
+    deleted: z.boolean(),
+    collection: z.object({
+      id: CollectionIdSchema,
+      /** From collection.json; null when it cannot be read. */
+      name: nonEmpty.nullable(),
+      kind: z.enum(COLLECTION_KINDS),
+      frozen: z.boolean().nullable(),
+      minecraftVersion: MinecraftVersionSchema.nullable(),
+      revision: count.nullable(),
+      /** The folder, relative to the library, and its absolute path. */
+      path: CollectionPathSchema,
+      dir: nonEmpty,
+      /** Active elements of LIBRARY/index.json; null before the first integration or when unreadable. */
+      elements: count.nullable(),
+    }),
+    folder: z.enum(COLLECTION_DELETE_FOLDER_STATES),
+  })
+  .meta({ title: 'mas collection delete', description: 'Output of `mas collection delete --json`.' })
+export type CollectionDeleteOutput = z.infer<typeof CollectionDeleteSchema>
+
 // ---------------------------------------------------------------------------------------------
 // mas watch check
 

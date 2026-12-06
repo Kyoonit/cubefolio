@@ -19,6 +19,8 @@ export type NotificationContent =
   | { readonly type: 'update-install-proposed'; readonly version: string }
   /** Wave U2: the last installation did not finish (once per failure). */
   | { readonly type: 'update-install-failed'; readonly version: string; readonly installedVersion: string }
+  /** D-243: a collection was deleted; its folder went to the Recycle Bin (or was already missing). */
+  | { readonly type: 'collection-deleted'; readonly name: string; readonly folder: 'recycle-bin' | 'missing' }
 
 export interface AppNotification {
   readonly id: string

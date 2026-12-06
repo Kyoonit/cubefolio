@@ -63,6 +63,7 @@ priority and the wave that delivers it. Context and reasons are in the project's
 | F-306 | Find an element in all collections; say clearly when it does not exist in a version. | P0 | 06, 08 |
 | F-307 | Mapping table between old and modern identifiers, documented and hand-correctable. | P1 | 06 |
 | F-308 | Duplicate a profile, rename a collection, change its folder. | P1 | 07 |
+| F-309 | Delete a collection after a warning that asks to confirm it; its folder goes to the Windows Recycle Bin, never deleted for good (D-243, owner's request of 6 December 2026; not counted in the state at 1.0 below). | P1 | after U7 |
 
 ## 4. Differential update
 

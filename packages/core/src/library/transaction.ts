@@ -88,6 +88,10 @@ export const LIBRARY_ERROR_CODES = [
   'name-taken',
   /** Windows keeps a file of the collection folder open, so the folder cannot be moved (D-139). */
   'folder-in-use',
+  /** Windows did not send the folder of a deleted collection to the Recycle Bin: nothing changed (D-243). */
+  'not-recycled',
+  /** The folder of a deleted collection is in the Recycle Bin but library.json still lists it (D-243). */
+  'delete-incomplete',
 ] as const
 export type LibraryErrorCode = (typeof LIBRARY_ERROR_CODES)[number]
 

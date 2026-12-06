@@ -44,6 +44,7 @@ import {
 } from './availability.ts'
 import { statusView } from './collectionStatus.ts'
 import { DuplicateForm, RenameForm } from './CollectionForms.tsx'
+import { DeleteCollectionButton, DeleteRefusal } from './DeleteCollection.tsx'
 import { detailProps, errorProps } from './errorProps.ts'
 import { formatDate, formatNumber } from './format.ts'
 import { latestGeneration, stagedSummary } from './generationLogic.ts'
@@ -89,6 +90,8 @@ export function CollectionScreen({ id }: { readonly id: string }) {
   const [refusedAction, setRefusedAction] = useState<CollectionAction | null>(null)
   // A generation runs the game and renders every element: it is confirmed first (UI_DESIGN, 5.5).
   const [confirmingGenerate, setConfirmingGenerate] = useState(false)
+  // D-243: the refusal of the last deletion asked, shown under the header.
+  const [deleteError, setDeleteError] = useState<IpcError | null>(null)
 
   useEffect(() => {
     void app.collections.loadDetail(id)
@@ -150,6 +153,7 @@ export function CollectionScreen({ id }: { readonly id: string }) {
       <div className="mas-page">
         <div>{back}</div>
         <ScreenHeader title={title} description={<span className="mas-page__mono">{breakable(id)}</span>} />
+        {deleteError === null ? null : <DeleteRefusal error={deleteError} />}
         {detail.status === 'error' && detail.error !== null ? (
           <ErrorState
             title={problem === null ? t('detail.error.title') : t('detail.error.unreadable')}
@@ -163,6 +167,21 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                 <Button variant="quiet" icon={FolderOpen} onClick={() => void openFolder('collection')}>
                   {t('detail.actions.folder')}
                 </Button>
+                {row === null ? null : (
+                  <DeleteCollectionButton
+                    id={id}
+                    subject={{
+                      name: title,
+                      kind: row.collection.kind,
+                      frozen: row.collection.frozen,
+                      version: row.collection.minecraftVersion,
+                      folder: row.collection.path,
+                      elements: null,
+                    }}
+                    disabled={runningFor(active, id) !== null}
+                    onRefused={setDeleteError}
+                  />
+                )}
               </>
             }
           />
@@ -184,9 +203,9 @@ export function CollectionScreen({ id }: { readonly id: string }) {
   const shown = visibleActions(data)
   const headerActions = shown.filter(
     (action): action is 'generate' | 'verify' | 'rename' | 'duplicate' =>
-      action !== 'integrate' && action !== 'discard',
+      action !== 'integrate' && action !== 'discard' && action !== 'delete',
   )
-  const reasons = headerActions.flatMap((action) => {
+  const reasons = [...headerActions, ...shown.filter((action) => action === 'delete')].flatMap((action) => {
     const reason = reasonOf(action)
     return reason === null ? [] : [{ id: action, action: t(`detail.actions.${action}`), reason: reasonText(t, reason) }]
   })
@@ -310,10 +329,24 @@ export function CollectionScreen({ id }: { readonly id: string }) {
             <Button icon={FolderOpen} onClick={() => void openFolder('collection')}>
               {t('detail.actions.folder')}
             </Button>
+            <DeleteCollectionButton
+              id={id}
+              subject={{
+                name: manifest.name,
+                kind: manifest.kind,
+                frozen: manifest.frozen,
+                version: manifest.minecraftVersion,
+                folder: data.show.dir,
+                elements: data.counts?.total ?? null,
+              }}
+              disabled={reasonOf('delete') !== null || starting !== null}
+              onRefused={setDeleteError}
+            />
           </>
         }
       />
       <ReasonList items={reasons} />
+      {deleteError === null ? null : <DeleteRefusal error={deleteError} />}
       {folderError === null ? null : (
         <ErrorState size="inline" title={t('detail.folderFailed')} {...errorProps(i18n, folderError)} />
       )}

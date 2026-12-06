@@ -146,6 +146,8 @@ export interface SimCollection {
   folder?: string
   /** A scenario where Windows keeps a file of this folder open: every rename is refused (`folder-in-use`). */
   renameRefusal?: 'folder-in-use'
+  /** D-243: a scenario where Windows does not take this folder into the Recycle Bin (`not-recycled`). */
+  deleteRefusal?: 'not-recycled'
   /**
    * The packs the integrated images were drawn with (wave U6A, D-216); absent: those of the profile.
    * An integration removes it (simulatedEnvironments.ts).
@@ -656,7 +658,7 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
   }
 }
 
-export type UnavailableAction = 'generate' | 'rename' | 'duplicate' | 'verify' | 'integrate' | 'discard'
+export type UnavailableAction = 'generate' | 'rename' | 'duplicate' | 'verify' | 'integrate' | 'discard' | 'delete'
 /** An action absent from the map is offered. */
 export type Unavailable = Partial<Record<UnavailableAction, string>>
 
@@ -673,6 +675,9 @@ export function unavailableOf(
       collection.problem ?? 'A transaction was cut: it is replayed or undone when the collection is next opened.'
     for (const action of ['generate', 'rename', 'duplicate', 'integrate', 'discard'] as const)
       unavailable[action] = reason
+    // D-243: a collection that cannot be read can be deleted; a cut transaction is settled first.
+    if (status === 'recovering') unavailable.delete = reason
+    if (context.busy) unavailable.delete ??= 'An operation runs on this collection.'
     return unavailable
   }
   if (collection.frozen) {
@@ -693,7 +698,7 @@ export function unavailableOf(
   }
   if (context.busy) {
     const reason = 'An operation runs on this collection.'
-    for (const action of ['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard'] as const) {
+    for (const action of ['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard', 'delete'] as const) {
       unavailable[action] ??= reason
     }
   }

@@ -86,6 +86,7 @@
       "verify": "Verify",
       "rename": "Rename",
       "duplicate": "Duplicate",
+      "delete": "Delete the collection",
       "folder": "Open the folder",
       "logs": "Open the logs folder",
       "environment": "Environment"
@@ -443,6 +444,25 @@
   "forms": {
     "refused": "The change was refused",
     "untouched": "Nothing was changed.",
+    "delete": {
+      "title": "Delete the collection \"{{name}}\"?",
+      "description": "Its folder goes to the Windows Recycle Bin and the collection leaves the library. Nothing is deleted for good: the folder can be restored from the Recycle Bin.",
+      "folder": "The folder {{folder}} goes to the Recycle Bin.",
+      "images_one": "With it go its {{count, number}} image, its index, its history and its reports.",
+      "images_other": "With it go its {{count, number}} images, its index, its history and its reports.",
+      "noImages": "With it go its profile, its history and its reports (no image is integrated yet).",
+      "historical": "This is a historical collection, frozen as the faithful record of Minecraft {{version}}: that record goes with it.",
+      "frozen": "This collection is frozen: deleting it is allowed, changing it is not.",
+      "listed": "The collection is removed from the library's list.",
+      "kept": "Exports kept in step with it are no longer refreshed.",
+      "exports": "Exports already written elsewhere stay where they are, untouched.",
+      "others": "The other collections, the installed versions and the render cache.",
+      "restore": "A folder restored from the Recycle Bin gets its files back, but the library does not list it again by itself.",
+      "confirm": "Delete",
+      "refused": "The collection was not deleted",
+      "untouched": "Nothing was changed: the collection stays in the library.",
+      "incomplete": "The collection is partly deleted"
+    },
     "rename": {
       "title": "Rename the collection",
       "name": "Name",

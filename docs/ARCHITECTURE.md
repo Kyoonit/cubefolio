@@ -262,13 +262,17 @@ Only `library/transaction.ts` and `library/staging.ts` write into a library
 never writes into a library: it writes its destination, kept outside the library, and
 `settings.json`, only from `exporter.ts`, `destination.ts`, `zipWriter.ts` (in `platform/` since
 wave U6A) and `profiles.ts` (same rule). The pack store (`environments/packStore.ts`) writes only
-under `<data>/environments/packs/`, never into a library.
+under `<data>/environments/packs/`, never into a library. Deleting a collection (D-243,
+`library/deletion.ts`) removes nothing itself: the collection's folder is sent to the Windows Recycle Bin
+by `platform/recycleBin.ts` (the helper of D-93, never a permanent deletion), then `library.json` is
+replaced through `transaction.ts`.
 
 | File | Role | Main functions |
 |---|---|---|
 | `library/transaction.ts` | Journaled transaction, recovery after a cut, collection and library locks, refusal of frozen collections, links and full disk | `runTransaction`, `recoverCollection`, `acquireCollectionLock`, `acquireLibraryLock`, `requireWriteLock`, `assertNotFrozen`, `assertDiskReady`, `LibraryError` |
 | `library/staging.ts` | Staging area: pending images, difference images, update plan, discard | `stageImage`, `stageDiffImage`, `writeUpdatePlan`, `readUpdatePlan`, `listStagedVersions`, `discardStaging` |
 | `library/library.ts`, `collection.ts` | Library folder; creation, opening, renaming, freezing and duplication of collections | `initLibrary`, `openLibrary`, `withLibraryLock`, `listCollections`; `createCollection`, `openCollection`, `renameCollection`, `freezeCollection`, `duplicateCollection` |
+| `library/deletion.ts` | Deletion of a collection (D-243), confirmed: checks (library lock, safe and real path inside the library, no link, collection lock, no open journal), the folder to the Recycle Bin, then its line out of `library.json`; `not-recycled` and `delete-incomplete` said plainly | `deleteCollection`, `describeCollectionDeletion` |
 | `library/indexBuilder.ts` | Public index of a collection; the PNG decoder is a parameter (`PngDecoder`); since wave U6A, the `sources` of an index 1.1 and the `source` of each element (D-211) | `buildAssetIndex`, `buildAssetRecord`, `imageFacts`, `readCollectionIndex`; `recordSource`, `indexSources` |
 | `library/naming.ts`, `categories.ts`, `profiles.ts`, `history.ts`, `archive.ts` | Collision-free asset paths, categories (rules, carry-overs, corrections), profiles, history, archive copies of replaced images | `assignPaths`, `decideCategory`, `validateProfile`, `appendHistory`, `integrationImageSteps` |
 | `library/verifier.ts` | Verification of a collection | `verifyCollection` |
@@ -552,10 +556,10 @@ wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `expor
 `testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
-**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 80 commands, each with a
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 81 commands, each with a
 request schema, a result schema and an owner (`main` for 19, including the six
 `appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2, `dialog.choosePack` of
-wave U6A and `dialog.chooseMods` of wave U6B; `engine` for the other 61); 7 events (`engine.status`,
+wave U6A and `dialog.chooseMods` of wave U6B; `engine` for the other 62, `collections.delete` of D-243 included); 7 events (`engine.status`,
 `operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
 `appUpdate.state`); 14 long operations
 (`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,

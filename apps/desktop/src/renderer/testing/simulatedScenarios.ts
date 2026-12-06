@@ -537,6 +537,8 @@ function populatedLibrary(): SimLibrary {
   for (const item of collections) item.folder = collectionFolderName(item.name)
   // Windows keeps a file of this one open (an Explorer window): its rename is always refused.
   snapshot.renameRefusal = 'folder-in-use'
+  // ...and does not take it into the Recycle Bin either (D-243): its deletion is refused, nothing changed.
+  snapshot.deleteRefusal = 'not-recycled'
   return { collections, orphans: [] }
 }
 

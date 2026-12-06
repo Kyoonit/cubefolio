@@ -6998,6 +6998,59 @@ rule "no internal scroll" (UI_DESIGN section 3, rule 2).
 - **Limits.** Every inspector beside the content follows the rule, not only the explorer's.
 - **Reversible**: yes (restore the `pin` state of D-140).
 
+### D-243 — Deleting a collection: confirmed, to the Recycle Bin, never for good
+
+**Status: Accepted (6 December 2026, the owner's request: "add the possibility to delete a
+collection, with a warning to confirm the deletion").**
+
+- **Context.** I-5 forbids automatic deletion and I-6 asks for explicit approval before any change
+  to a collection. Until now a collection could only be deleted by hand, outside the application.
+- **Decision.** Deleting is an explicit action of the user, confirmed, and recoverable. The
+  collection's folder is sent to the Windows Recycle Bin, then its line leaves `library.json`. A
+  frozen (historical) collection can be deleted too: deleting it is not modifying it, and the
+  confirmation says that the record of its version goes with it. Exports already written elsewhere
+  are never touched; the exports kept in step with it (D-155) are no longer kept (their lines leave
+  `settings.json`, their files stay), so that a later collection given the same id does not inherit
+  them.
+- **Recycle Bin.** The helper of D-93 (`platform/recycleBin.ts`: `IFileOperation` run by Windows
+  PowerShell with a fixed script, the path in an environment variable, a fixed local drive only,
+  any item Windows would delete for good refused, success only once the item is in the Recycle Bin and
+  gone from its place). `Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory` with
+  `OnlyErrorDialogs`, considered in the brief, stays rejected for the reason D-93 gives: it can delete
+  for good, without a word, a folder too large for the Recycle Bin.
+- **Order** (`packages/core/src/library/deletion.ts`, `deleteCollection`), under `library.lock`:
+  `confirm: true` (else `not-confirmed`); `library.json` writable (`newer-format` checked before
+  anything moves); no folder rename unsettled (`library-journal.json`: `journal-open`); the folder
+  from `library.json`, joined by `safeJoin`, real path inside the real library (`safeJoinReal`),
+  neither it nor `collections/` a link or junction (`SafePathError`); the collection lock
+  (`locked` when another process holds it); no transaction journal (`METADATA/journal.json`:
+  `journal-open`). Then the Recycle Bin: any refusal is `not-recycled` with Windows' reason, and
+  nothing changed. Then `library.json`, replaced atomically as before; a failure there, once the folder
+  is in the Recycle Bin, is `delete-incomplete`, whose message names the Recycle Bin and says what to
+  do (I-8). A collection whose folder is already missing only loses its line (`folder: missing`):
+  that is how a `delete-incomplete` is finished.
+- **Engine and window.** `collections.delete` (`{ id, confirm: true }`, result
+  `CollectionDeletedSchema`: the CLI's `CollectionDeleteSchema` plus `keptOutputsStopped` and
+  `warnings`) holds the collection like a rename (D-139): refused `busy` while an operation, an
+  export or a verification of the library holds it; `collections.get` gives `unavailable.delete`.
+  The window's "Delete the collection" is a `danger` button that opens a `ConfirmDialog` (tone
+  `danger`, Cancel first and focused, confirm "Delete"); success: a notice and back to the list.
+- **Command line.** `mas collection delete <id> [--yes] [--json]`: without `--yes` it describes the
+  deletion (`deleted: false`, `folder: present`), changes nothing and exits with 1.
+- **Proof.** Tests written failing first: `packages/core/test/library/delete.test.ts` (12: success,
+  frozen, unconfirmed, unknown, locked by another process and by this one, journal open, library
+  journal open, junction leading outside, Windows' refusal, `delete-incomplete` then finished),
+  `packages/cli/test/collectionDelete.test.ts` (3), `apps/desktop/test/unit/engine/deleteCollection.test.ts`
+  (4), `apps/desktop/test/unit/deleteCollection.test.ts` (5) and the layout spec
+  `apps/desktop/test/layout/collectionDelete.spec.ts` (10). All use a fake Recycle Bin; the real one
+  is exercised by the existing guarded test of D-93 (`MAS_TEST_RECYCLE_BIN=1`).
+- **Limits.** A folder restored from the Recycle Bin is not listed again: the library has no command
+  to add an existing folder back (it shows as a folder the library does not list). The restored
+  folder holds the `collection.lock` of the deletion, taken over as stale once the process that
+  deleted has exited. The size of the folder is not shown in the dialog (it would mean walking every
+  file); its number of images is. Not tried on a real library in the application yet.
+- **Reversible**: yes (remove the command; nothing written in a library changes format).
+
 ---
 
 ## Part 3 — Tool versions at design time

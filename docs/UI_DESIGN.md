@@ -538,6 +538,28 @@ Under a generation, preview or regeneration line, the history lists "Environment
 previous generation:", each environment line with its date and its usual summary
 (`historyText.environmentChangesFor`, `.mas-history-changes`; wave U7, D-239).
 
+### Deleting a collection (D-243)
+
+- **The action.** "Delete the collection" is the last button of the header of a collection's page, a
+  `danger` button with the `Trash2` icon (`screens/collections/DeleteCollection.tsx`), shown for every
+  collection, a frozen one included, and on the page of a collection that cannot be read. Disabled,
+  with its reason in the list under the header, while an operation or an export holds the
+  collection, a cut transaction is not settled, or a folder rename of the library is not settled.
+- **The dialog.** The shared `ConfirmDialog`, tone `danger`: the title names the collection; "Will
+  change" gives the folder (its full path) sent to the Windows Recycle Bin, its number of images,
+  that a historical collection's record goes with it (or that a frozen one may be deleted), that it
+  leaves the list and that its kept outputs are no longer refreshed; "Will not change" says that the
+  exports already written stay, the other collections, versions and render cache, and that a folder
+  restored from the Recycle Bin is not listed again (`deleteLogic.deletionLines`). **Cancel** comes
+  first and has the focus; the confirm button says **Delete**. While the engine works, neither
+  button, Escape nor the backdrop closes it.
+- **After.** Success: a `success` notice ("<name> deleted", the Recycle Bin named, **Open** the
+  collections) and back to the list. Refusal: an inline `ErrorState` under the header, "The
+  collection was not deleted" with "Nothing was changed"; `delete-incomplete` says instead that the
+  collection is partly deleted and what to do.
+- **Proof.** `test/layout/collectionDelete.spec.ts`: the dialog, the list after deletion and the
+  refusal at 375 to 1440 px, text 100 % and 150 %, without internal scroll, broken word or missing key.
+
 ### Reports and report
 
 - The list of reports (generation, update, verification), newest to oldest, filtered by collection,

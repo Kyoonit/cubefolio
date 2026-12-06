@@ -46,6 +46,7 @@ import { LibraryManifestSchema } from './library.ts'
 import { LibraryJournalSchema } from './libraryJournal.ts'
 import {
   CollectionCreateSchema,
+  CollectionDeleteSchema,
   CollectionDuplicateSchema,
   CollectionListSchema,
   CollectionRenameSchema,
@@ -104,6 +105,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   'category-overrides': CategoryOverridesSchema,
   collection: CollectionManifestSchema,
   collectionCreate: CollectionCreateSchema,
+  collectionDelete: CollectionDeleteSchema,
   collectionDuplicate: CollectionDuplicateSchema,
   collectionList: CollectionListSchema,
   collectionRename: CollectionRenameSchema,

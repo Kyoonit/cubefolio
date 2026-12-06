@@ -16,6 +16,7 @@ import {
   type GameLauncherOptions,
   type MinecraftServices,
   type PreparedVersion,
+  type Recycler,
   type SessionLauncher,
 } from '@mas/core'
 import { buildStoredZip, createFakeGame, fakeEntry, syntheticClientJarFiles } from '@mas/core/testing'
@@ -95,6 +96,8 @@ export interface FixtureOptions {
   readonly neoforge?: boolean
   /** Wave U6C: the launcher of the games instead of the fake agent's (a loader that refuses the launch). */
   readonly launcher?: (options: GameLauncherOptions) => SessionLauncher
+  /** D-243: where `mas collection delete --yes` sends a folder (a fake: never the machine's Recycle Bin). */
+  readonly recycle?: Recycler
 }
 
 const mcmeta = (packFormat: number) => JSON.stringify({ pack: { pack_format: packFormat, description: 'A test pack' } })
@@ -204,6 +207,7 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
     },
     now: () => NOW,
     onInterrupt: () => () => undefined,
+    ...(options.recycle === undefined ? {} : { recycle: options.recycle }),
   }
 
   const mas = async (...args: string[]): Promise<Run> => {

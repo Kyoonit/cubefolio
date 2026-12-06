@@ -128,6 +128,12 @@ project's archived private repository.
 - **Faster library listing.** With many collections waiting for review, listing and showing them is
   about ten times faster (about 2 s instead of 22 to 34 s for 45 collections of 2,461 waiting images
   each, from the command line), with the same results.
+- **Delete a collection.** **Delete the collection**, on a collection's page, asks to confirm in a
+  dialog that names the collection, its folder and its images, then sends the folder to the Windows
+  Recycle Bin and removes the collection from the library; a frozen historical collection can be
+  deleted too. Nothing is deleted for good, and exports already written are not touched; a folder
+  restored from the Recycle Bin is not listed again by the library. From the command line:
+  `mas collection delete <id>` says what it would delete, `--yes` deletes it.
 
 ### Changed
 
