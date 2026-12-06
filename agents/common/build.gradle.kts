@@ -18,7 +18,7 @@ dependencies {
     // Provided by the game at run time, never bundled.
     compileOnly("com.google.code.gson:gson:$gsonOfTheGame")
     testImplementation("com.google.code.gson:gson:$gsonOfTheGame")
-    testImplementation(platform("org.junit:junit-bom:5.14.5"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     gsonLatestRuntime("com.google.code.gson:gson:$gsonLatest")
