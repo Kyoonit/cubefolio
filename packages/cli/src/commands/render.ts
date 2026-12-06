@@ -28,7 +28,7 @@ import {
 import {
   findIdenticalVariants,
   isNoVisual,
-  qualityInputFor,
+  qualityInputForJob,
   type ExpectationReport,
   type RenderProgress,
   type RenderRunResult,
@@ -684,16 +684,7 @@ async function renderCheck(ctx: CommandContext, args: readonly string[]): Promis
   const rendered = manifest.jobs.filter((job) => job.status === 'rendered')
   io.stderr(`Checking ${rendered.length} images of session ${manifest.sessionId}...\n`)
   const results = await mapPool(rendered, CHECK_CONCURRENCY, (job) =>
-    deps.render.checkRenderedFile(
-      join(sessionDir, job.file),
-      qualityInputFor(
-        job.render,
-        manifest.settings,
-        job.result === null
-          ? null
-          : { width: job.result.width, height: job.result.height, pixelHash: job.result.pixelHash },
-      ),
-    ),
+    deps.render.checkRenderedFile(join(sessionDir, job.file), qualityInputForJob(job, manifest)),
   )
   const failures: RenderCheck['failures'] = []
   rendered.forEach((job, index) => {

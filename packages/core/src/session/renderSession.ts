@@ -539,6 +539,7 @@ export function createRenderSession(options: RenderSessionOptions): RenderSessio
       protocol: agent.protocol,
       hello: { ...agent.hello, token: REDACTED },
       ready,
+      ...(options.launcher.coverage === undefined ? {} : { coverage: [...options.launcher.coverage] }),
       durations: {
         launchToHelloMs: Math.round(helloAt - launchedAt),
         helloToReadyMs: Math.round(readyAt - helloAt),

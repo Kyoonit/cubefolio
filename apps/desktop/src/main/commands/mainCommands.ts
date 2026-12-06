@@ -1,7 +1,7 @@
 // The commands the main process answers itself (owner `main` in the contract): what touches the
 // window or the system. Electron is given through `deps`, so the tests call the handlers directly.
 import path from 'node:path'
-import { EXPORT_FILES, FILE_FORMATS } from '@mas/contracts'
+import { EXPORT_FILES, FILE_FORMATS, MAX_MOD_IMPORT_FILES } from '@mas/contracts'
 import {
   IpcCallError,
   type AppInfo,
@@ -9,10 +9,14 @@ import {
   type ExternalLink,
   type IpcCommandName,
   type UpdateInstallResult,
+  type UpdateOpenRequest,
   type UpdateState,
 } from '@mas/contracts/ipc'
-import { EXTERNAL_LINK_URLS } from '../../shared/product.ts'
+import type { OpenDialogOptions } from 'electron'
+import { EXTERNAL_LINK_URLS, releasePageUrl } from '../../shared/product.ts'
+import { safeNoteLink } from '../updater/releaseNotes.ts'
 import type { CloseAnswer } from '../closeGuard.ts'
+import { NATIVE_STRINGS } from '../nativeDialogs.ts'
 import type { EngineReply } from '../engineHost.ts'
 import type { MainHandlers } from '../ipcRouter.ts'
 import type { WindowTheme } from './titleBar.ts'
@@ -24,8 +28,16 @@ export interface MainCommandDeps {
     readonly restart: () => EngineStatus
     readonly request: (command: IpcCommandName, payload: unknown) => Promise<EngineReply>
   }
-  /** The system folder picker, titled for its purpose; null when the user cancels. */
-  readonly chooseFolder: (purpose: FolderPurpose) => Promise<string | null>
+  /**
+   * The system picker, titled for its purpose; null when the user cancels. A folder, or for
+   * `pack-zip` a .zip file (wave U6A): one picker, so that index.ts needs no second one.
+   */
+  readonly chooseFolder: (purpose: PickerPurpose) => Promise<string | null>
+  /**
+   * Wave U6B: the system picker of mod jars, opened with modsDialogOptions() (several .jar files at
+   * once); the paths chosen, an empty list when the user cancels.
+   */
+  readonly chooseModJars: () => Promise<readonly string[]>
   readonly isDirectory: (folder: string) => Promise<boolean>
   /** shell.openPath: an empty string on success, the error otherwise. */
   readonly openPath: (folder: string) => Promise<string>
@@ -44,12 +56,35 @@ export interface MainCommandDeps {
     readonly check: () => Promise<UpdateState>
     readonly download: () => Promise<UpdateState>
     readonly install: (when: 'now' | 'on-quit') => Promise<UpdateInstallResult>
+    /** Wave U2: address of a link of the notes of the version offered now; null when unknown. */
+    readonly noteLink: (version: string, link: number) => string | null
+    /** Wave U2: the installer's log file; null when this build keeps none. */
+    readonly installerLogFile: () => string | null
+    /** Wave U2: the notice of a failed installation goes, with its marker. */
+    readonly dismissFailure: () => Promise<UpdateState>
   }
   readonly log?: (message: string, detail?: unknown) => void
 }
 
 /** What a folder is chosen for: the title of the picker says it. */
 export type FolderPurpose = 'library' | 'export'
+
+/** What the system picker is opened for: a folder, or a resource pack, a ZIP or a folder (wave U6A, D-210). */
+export type PickerPurpose = FolderPurpose | 'pack-zip' | 'pack-folder'
+
+/**
+ * The system picker of mod jars (wave U6B, D-220): several files at once, filtered on `.jar`. The picker
+ * only names the files; the engine checks each one as untrusted input (a file typed past the filter is
+ * refused there as `not-a-jar`). Its texts are the main process's own (NATIVE_STRINGS: the main process
+ * has no i18n; the window's texts live in its locale files).
+ */
+export function modsDialogOptions(): OpenDialogOptions {
+  return {
+    title: NATIVE_STRINGS.chooseMods,
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: NATIVE_STRINGS.modFilter, extensions: ['jar'] }],
+  }
+}
 
 /** export.json larger than this is not an export's manifest (a few kilobytes in practice). */
 const MANIFEST_MAX_BYTES = 1_000_000
@@ -92,12 +127,51 @@ export function externalLinkUrl(link: ExternalLink): string {
   return url
 }
 
+/** Opens what the updates panel names (wave U2): never an address the window gave. */
+async function openUpdateTarget(deps: MainCommandDeps, request: UpdateOpenRequest): Promise<{ opened: boolean }> {
+  if (request.target === 'installer-log') {
+    const file = deps.updates.installerLogFile()
+    if (file === null || !(await deps.isFile(file).catch(() => false))) return { opened: false }
+    const problem = await deps.openPath(file)
+    if (problem !== '') deps.log?.('the installer log could not be opened', problem)
+    return { opened: problem === '' }
+  }
+  const url =
+    request.target === 'release-page'
+      ? releasePageUrl(request.version)
+      : deps.updates.noteLink(request.version, request.link)
+  // Checked again as the notes were (D-145): https, a host, no credentials, bounded.
+  if (url === null || safeNoteLink(url) === null) return { opened: false }
+  try {
+    await deps.openExternal(url)
+    return { opened: true }
+  } catch (error) {
+    deps.log?.('the link could not be opened', error instanceof Error ? error.message : error)
+    return { opened: false }
+  }
+}
+
 export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
   return {
     'app.info': () => deps.appInfo(),
     'engine.status': () => deps.engine.status(),
     'engine.restart': () => deps.engine.restart(),
     'dialog.chooseFolder': async ({ purpose }) => ({ path: await deps.chooseFolder(purpose) }),
+    // The engine checks the pack as untrusted input (D-210): the picker only names it.
+    'dialog.choosePack': async ({ origin }) => ({
+      path: await deps.chooseFolder(origin === 'zip' ? 'pack-zip' : 'pack-folder'),
+    }),
+    // One import takes MAX_MOD_IMPORT_FILES jars at most: more is refused whole, never cut silently.
+    'dialog.chooseMods': async () => {
+      const paths = await deps.chooseModJars()
+      if (paths.length > MAX_MOD_IMPORT_FILES) {
+        throw new IpcCallError({
+          code: 'too-many-files',
+          message: `at most ${String(MAX_MOD_IMPORT_FILES)} jars can be imported at once (${String(paths.length)} chosen)`,
+        })
+      }
+      return { paths: [...paths] }
+    },
     'shell.openFolder': async (payload) => {
       const reply = await deps.engine.request('paths.folder', payload)
       if (!reply.ok) throw new IpcCallError(reply.error)
@@ -168,6 +242,8 @@ export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
     'appUpdate.check': () => deps.updates.check(),
     'appUpdate.download': () => deps.updates.download(),
     'appUpdate.install': ({ when }) => deps.updates.install(when),
+    'appUpdate.open': (request) => openUpdateTarget(deps, request),
+    'appUpdate.dismissFailure': () => deps.updates.dismissFailure(),
     'app.answerClose': ({ answer }) => {
       // Answered at once: with `stop-and-close` the window goes away once the engine has stopped.
       void deps.answerClose(answer)

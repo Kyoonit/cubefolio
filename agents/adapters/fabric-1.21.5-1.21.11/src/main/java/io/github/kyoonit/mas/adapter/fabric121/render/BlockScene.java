@@ -1,26 +1,16 @@
 package io.github.kyoonit.mas.adapter.fabric121.render;
 
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.blockentity.state.BannerRenderState;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.state.CameraRenderState;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
@@ -28,7 +18,7 @@ import org.joml.Vector3f;
 /**
  * A block view (RENDERING_GUIDE.md, section 7): one or more block states placed at their offsets,
  * seen through the GUI block transform (30 degrees around X, 225 around Y), full-bright, with the GUI
- * 3D item lighting. Each part is drawn as the 1.21.11 level draws that block:
+ * 3D item lighting. Each part is drawn as the level of its version draws that block ({@link Draw}):
  *
  * <ul>
  * <li>its block model when its render shape is {@code MODEL}, exactly as the game's single block
@@ -36,16 +26,14 @@ import org.joml.Vector3f;
  * layer, the default tint of its block colour);</li>
  * <li>its block entity model when the block has a block entity with a renderer (chests, beds, signs,
  * banners, heads, end portals...): a block entity of that state, placed in the studio world but
- * never added to it, is read by the game's renderer ({@code extractRenderState}) and submitted through
- * the game's block entity dispatcher. 1.21.11 has no state-aware special block model (26.x has):
- * this is the only game path that draws a double chest, the two halves of a bed or a wall sign by
- * their block state.</li>
+ * never added to it, drawn by the game's block entity renderer. 1.21.5 to 1.21.11 have no
+ * state-aware special block model (26.x has): this is the only game path that draws a double chest,
+ * the two halves of a bed or a wall sign by their block state.</li>
  * </ul>
  *
- * <p>The block entity render state is made independent of the world around it, as the level would
- * show it at full light and at instant 0: full-bright light, and a banner's wave at phase 0 (the
- * game derives it from the position and the game time, which runs even when the daylight cycle is
- * stopped).
+ * <p>The block entity is drawn independent of the world around it, as the level would show it at
+ * full light and at instant 0: full-bright light, and a banner's wave at phase 0 (the game derives
+ * it from the position and the game time, which runs even when the daylight cycle is stopped).
  *
  * <p>Placement model: a point of the scene lands at {@code offset + unit * position} canvas widths
  * from the canvas centre (x to the right, y down), {@code position} being in blocks, after the
@@ -68,9 +56,8 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     private final List<Part> parts;
-    /** The block entity render state of each part, or null. */
-    private final List<BlockEntityRenderState> blockEntities = new ArrayList<>();
-    private final CameraRenderState camera = new CameraRenderState();
+    /** The block entity view of each part, or null. */
+    private final List<Draw.BlockEntityView> blockEntities = new ArrayList<>();
     private final float centerX;
     private final float centerY;
     private final float centerZ;
@@ -85,7 +72,7 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         int maxY = Integer.MIN_VALUE;
         int maxZ = Integer.MIN_VALUE;
         for (Part part : this.parts) {
-            blockEntities.add(blockEntityState(part));
+            blockEntities.add(blockEntityView(part));
             minX = Math.min(minX, part.dx());
             minY = Math.min(minY, part.dy());
             minZ = Math.min(minZ, part.dz());
@@ -113,14 +100,13 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     List<Part> parts() {
         return parts;
     }
-
     /**
      * The game's renderer for the block entity of {@code state}, or null when the block has none or
      * the game draws none for it.
      */
-    static BlockEntityRenderer<BlockEntity, BlockEntityRenderState> blockEntityRenderer(BlockState state) {
+    static Object blockEntityRenderer(BlockState state) {
         BlockEntity entity = newBlockEntity(state, STUDIO_POS);
-        return entity == null ? null : rendererOf(entity);
+        return entity == null ? null : Draw.blockEntityRenderer(entity);
     }
 
     private static BlockEntity newBlockEntity(BlockState state, BlockPos pos) {
@@ -131,32 +117,16 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         return entity == null || !entity.getType().isValid(state) ? null : entity;
     }
 
-    private static BlockEntityRenderer<BlockEntity, BlockEntityRenderState> rendererOf(BlockEntity entity) {
-        BlockEntityRenderDispatcher dispatcher = Minecraft.getInstance().getBlockEntityRenderDispatcher();
-        return dispatcher.getRenderer(entity);
-    }
-
-    private static BlockEntityRenderState blockEntityState(Part part) {
-        Minecraft mc = Minecraft.getInstance();
+    private static Draw.BlockEntityView blockEntityView(Part part) {
         BlockPos pos = STUDIO_POS.offset(part.dx(), part.dy(), part.dz());
         BlockEntity entity = newBlockEntity(part.state(), pos);
-        if (entity == null) {
-            return null;
-        }
-        BlockEntityRenderer<BlockEntity, BlockEntityRenderState> renderer = rendererOf(entity);
-        if (renderer == null) {
+        if (entity == null || Draw.blockEntityRenderer(entity) == null) {
             return null;
         }
         // In the studio world so that the renderer reads the block state (a chest without a level is
         // drawn as a single chest facing south), but never added to it.
-        entity.setLevel(mc.level);
-        BlockEntityRenderState state = renderer.createRenderState();
-        renderer.extractRenderState(entity, state, 0.0F, Vec3.atCenterOf(pos), null);
-        state.lightCoords = GameFacts.FULL_BRIGHT;
-        if (state instanceof BannerRenderState banner) {
-            banner.phase = 0.0F;
-        }
-        return state;
+        entity.setLevel(Minecraft.getInstance().level);
+        return Draw.BlockEntityView.of(entity);
     }
 
     @Override
@@ -165,8 +135,8 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     @Override
-    public Lighting.Entry lighting() {
-        return Lighting.Entry.ITEMS_3D;
+    public StudioLight lighting() {
+        return StudioLight.ITEMS_3D;
     }
 
     @Override
@@ -175,8 +145,7 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     @Override
-    public void submit(PoseStack pose, SubmitNodeStorage storage, int canvas, Placement placement) {
-        Minecraft mc = Minecraft.getInstance();
+    public void draw(PoseStack pose, int canvas, Placement placement) {
         float scale = placement.unit * canvas;
         pose.pushPose();
         pose.translate(canvas / 2.0F + placement.offsetX * canvas, canvas / 2.0F + placement.offsetY * canvas, 0.0F);
@@ -189,16 +158,11 @@ final class BlockScene implements RenderBackend.Prepared, GpuCanvas.Scene {
             pose.pushPose();
             pose.translate((float) part.dx(), (float) part.dy(), (float) part.dz());
             if (state.getRenderShape() == RenderShape.MODEL) {
-                // BlockRenderDispatcher#renderSingleBlock, through the dispatcher's block model nodes.
-                int tint = mc.getBlockColors().getColor(state, null, null, 0);
-                storage.submitBlockModel(pose, ItemBlockRenderTypes.getRenderType(state),
-                        mc.getBlockRenderer().getBlockModel(state), (tint >> 16 & 0xFF) / 255.0F,
-                        (tint >> 8 & 0xFF) / 255.0F, (tint & 0xFF) / 255.0F, GameFacts.FULL_BRIGHT,
-                        OverlayTexture.NO_OVERLAY, 0);
+                Draw.blockModel(state, pose);
             }
-            BlockEntityRenderState blockEntity = blockEntities.get(i);
+            Draw.BlockEntityView blockEntity = blockEntities.get(i);
             if (blockEntity != null) {
-                mc.getBlockEntityRenderDispatcher().submit(blockEntity, pose, storage, camera);
+                blockEntity.draw(pose);
             }
             pose.popPose();
         }

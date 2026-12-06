@@ -17,6 +17,10 @@ export type NotificationContent =
   | { readonly type: 'update-available'; readonly version: string; readonly prerelease: boolean }
   /** The operations that delayed the installation are over: install now? */
   | { readonly type: 'update-install-proposed'; readonly version: string }
+  /** Wave U2: the last installation did not finish (once per failure). */
+  | { readonly type: 'update-install-failed'; readonly version: string; readonly installedVersion: string }
+  /** D-243: a collection was deleted; its folder went to the Recycle Bin (or was already missing). */
+  | { readonly type: 'collection-deleted'; readonly name: string; readonly folder: 'recycle-bin' | 'missing' }
 
 export interface AppNotification {
   readonly id: string
@@ -39,11 +43,11 @@ export interface NotificationsStore extends ReadableStore<NotificationsStoreStat
   clear(): void
 }
 
-/** The tone of an operation that ended. */
+/** The tone of an operation that ended; a check that could not compare every version is a warning. */
 export function toneOfOperation(operation: OperationSnapshot): NotificationTone {
   switch (operation.state) {
     case 'succeeded':
-      return 'success'
+      return operation.kind === 'scan' && (operation.result?.failed.length ?? 0) > 0 ? 'warning' : 'success'
     case 'cancelled':
       return 'info'
     case 'interrupted':

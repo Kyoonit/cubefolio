@@ -17,6 +17,11 @@ export const OFFICIAL_HOSTS: readonly string[] = Object.freeze([
   // Ornithe: loader for Minecraft 1.8 (wave 01 result).
   'meta.ornithemc.net',
   'maven.ornithemc.net',
+  // NeoForge (wave U6C, D-233): the installer jar (SHA-1 from the `.sha1` file next to it, D-31) and the
+  // libraries its profiles list with their SHA-1 (the others are on libraries.minecraft.net). Mojang's
+  // client mappings, which the installer's DOWNLOAD_MOJMAPS would fetch unchecked, come from Mojang's
+  // hosts above with the version file's SHA-1.
+  'maven.neoforged.net',
   // Nothing else: the real installs of 26.3 and 1.8 contact only the hosts above (D-37).
   // A new loader or repository is added here by a reviewed change, never at run time.
 ])

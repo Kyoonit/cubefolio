@@ -2,8 +2,12 @@
 // reads them (B.3): any 1.x is read, unknown fields are ignored, another major is refused clearly.
 import { z } from 'zod'
 
-/** Format version written in every exported index ("formatVersion"). A reader refuses an unknown major. */
-export const ASSET_FORMAT_VERSION = '1.0'
+/**
+ * The latest format version of the public index ("formatVersion"). A reader refuses an unknown major.
+ * 1.1 (wave U6A, D-211): `sources` and each element's `source`, written only by a collection that
+ * renders with resource packs; an index without them is still written 1.0 (assetIndexFormatVersion).
+ */
+export const ASSET_FORMAT_VERSION = '1.1'
 
 /** `format` and the `formatVersion` this version of the studio writes, for every file of a library. */
 export const FILE_FORMATS = {
@@ -11,30 +15,56 @@ export const FILE_FORMATS = {
   library: { format: 'mas.library', version: '1.1' },
   /** library-journal.json, the library-level operation in progress (A.6, D-139). */
   libraryJournal: { format: 'mas.library-journal', version: '1.0' },
-  /** collections/<id>/collection.json (A.5). */
-  collection: { format: 'mas.collection', version: '1.0' },
-  /** LIBRARY/index.json, the public index (part B). */
+  /**
+   * collections/<id>/collection.json (A.5). 1.1: `profile.sizes`, optional (D-153), and resource packs
+   * in `profile.resourcePacks` (D-210); 1.2: Fabric mods in `profile.mods`, optional (D-219); 1.3:
+   * `profile.modLoader` `neoforge` with NeoForge mods (wave U6C, D-231). Each collection is written with
+   * the lowest version its profile needs (collectionFormatVersion): one of one size without packs or mods
+   * is still 1.0, one with packs alone 1.1, one with Fabric mods 1.2.
+   */
+  collection: { format: 'mas.collection', version: '1.3' },
+  /** LIBRARY/index.json, the public index (part B). 1.1: `sources` and `source`, optional (D-211). */
   assetIndex: { format: 'mas.asset-index', version: ASSET_FORMAT_VERSION },
-  /** UPDATED/<version>/update-plan.json (A.1). */
-  updatePlan: { format: 'mas.update-plan', version: '1.0' },
+  /**
+   * UPDATED/<version>/update-plan.json (A.1). 1.1: `cache` and each entry's `cached`, written only by a
+   * preview that used the shared render cache (wave U7, D-235); any other plan is still written 1.0
+   * (updatePlanFormatVersion).
+   */
+  updatePlan: { format: 'mas.update-plan', version: '1.1' },
   /** METADATA/journal.json and METADATA/journals/<id>.json (A.6). */
   journal: { format: 'mas.journal', version: '1.0' },
   /** REPORTS/<id>.json (A.6). */
   report: { format: 'mas.report', version: '1.0' },
   /** METADATA/fingerprints.json (A.6). */
   fingerprints: { format: 'mas.fingerprints', version: '1.0' },
-  /** METADATA/resource-graph.json (A.6). */
-  resourceGraph: { format: 'mas.resource-graph', version: '1.0' },
+  /**
+   * METADATA/resource-graph.json (A.6). 1.1: `sources` and `providers`, written only with resource
+   * packs (D-211); a graph without them is still written 1.0 (resourceGraphFormatVersion).
+   */
+  resourceGraph: { format: 'mas.resource-graph', version: '1.1' },
   /** METADATA/category-overrides.json (A.3). */
   categoryOverrides: { format: 'mas.category-overrides', version: '1.0' },
   /** METADATA/id-mappings.json (A.6). */
   idMappings: { format: 'mas.id-mappings', version: '1.0' },
   /** METADATA/history.json (A.6). 1.1: summaryCode and summaryParams, optional. */
   history: { format: 'mas.history', version: '1.1' },
-  /** export.json at the root of an export (C.2). */
-  exportManifest: { format: 'mas.export', version: '1.0' },
+  /**
+   * export.json at the root of an export (C.2). 1.1: `sizes` and `contents.sizes`, written only by an
+   * export of several sizes (D-154); an export of one size is still written 1.0
+   * (exportManifestFormatVersion). 1.2: `environment`, written only by the export of a collection that
+   * renders with resource packs or mods (wave U7, D-238).
+   */
+  exportManifest: { format: 'mas.export', version: '1.2' },
   /** sheets/sprites.json of an export (C.4). */
   spriteSheets: { format: 'mas.sprite-sheets', version: '1.0' },
+  /** <data>/environments/packs/<sha256>.json, an imported resource pack (wave U6A, D-210). */
+  resourcePack: { format: 'mas.resource-pack', version: '1.0' },
+  /**
+   * <data>/environments/mods/<sha256>.json, an imported mod (wave U6B, D-220). 1.1: NeoForge mods
+   * (`loader: "neoforge"`, wave U6C, D-230); a Fabric mod's record is still written 1.0
+   * (modRecordFormatVersion).
+   */
+  mod: { format: 'mas.mod', version: '1.1' },
 } as const
 export type FileFormatName = keyof typeof FILE_FORMATS
 

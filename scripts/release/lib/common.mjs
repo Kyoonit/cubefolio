@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { isScript } from '../../isScript.mjs'
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
@@ -70,8 +71,8 @@ export async function guarded(usage, ctx, body) {
 
 /** Calls `main` with the command line when the module is the script that node was started with. */
 export function runAsScript(metaUrl, main) {
-  const started = process.argv[1]
-  if (started !== undefined && pathToFileURL(resolve(started)).href === metaUrl) {
+  // Compared by real path: started through a junction, the script still runs (scripts/isScript.mjs).
+  if (isScript(metaUrl)) {
     main(process.argv.slice(2), makeContext()).then(
       (code) => {
         process.exitCode = code

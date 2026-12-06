@@ -1,6 +1,7 @@
 package io.github.kyoonit.mas.adapter.fabric120.render;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.kyoonit.mas.adapter.fabric120.GameCalls;
 import io.github.kyoonit.mas.bridge.RenderFailure;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +28,6 @@ import net.minecraft.world.level.block.GlowLichenBlock;
 import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.HangingRootsBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
-import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.SporeBlossomBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
@@ -154,7 +154,7 @@ final class GameFacts {
     }
 
     /**
-     * Plants for classification (ASSET_FORMAT.md, A.3): vegetation ({@code BushBlock} in 1.20.1, the
+     * Plants for classification (ASSET_FORMAT.md, A.3): vegetation ({@code BushBlock} up to 1.20.4, the
      * class 26.x calls {@code VegetationBlock}), crops, vines, cacti, cane… not leaves.
      */
     static boolean isPlant(Block block) {
@@ -169,6 +169,7 @@ final class GameFacts {
     /** Crops with growth stages (catalog predicate {@code crop}). */
     static boolean isCrop(Block block) {
         return block instanceof CropBlock || block instanceof StemBlock || block instanceof NetherWartBlock
-                || block instanceof CocoaBlock || block instanceof SweetBerryBushBlock || block instanceof PitcherCropBlock;
+                || block instanceof CocoaBlock || block instanceof SweetBerryBushBlock
+                || GameCalls.isPitcherCrop(block);
     }
 }

@@ -41,11 +41,24 @@ function resultMessage(i18n: I18n, operation: OperationSnapshot): string {
         ? i18n.t('shell:notice.result.verifyClean')
         : i18n.t('shell:notice.result.verifyFindings', { count: findings })
     }
+    case 'scan': {
+      const compared = operation.result?.results.length ?? 0
+      const failed = operation.result?.failed.length ?? 0
+      return failed === 0
+        ? i18n.t('shell:notice.result.scan', { count: compared })
+        : i18n.t('shell:notice.result.scanFailed', { count: failed, compared })
+    }
     case 'export':
       return i18n.t('shell:notice.result.export', {
         count: operation.result?.manifest.counts.assets ?? 0,
         destination: operation.result?.destination ?? '',
       })
+    case 'pack-import': {
+      const name = operation.result?.pack.name ?? ''
+      return operation.result?.alreadyPresent === true
+        ? i18n.t('shell:notice.result.pack-importPresent', { name })
+        : i18n.t('shell:notice.result.pack-import', { name })
+    }
     default:
       return i18n.t(`shell:notice.result.${operation.kind}`)
   }
@@ -114,7 +127,14 @@ export function describeNotification(i18n: I18n, notification: AppNotification, 
         message: i18n.t(
           content.prerelease ? 'shell:notice.update.availableBeta' : 'shell:notice.update.availableMessage',
         ),
-        action: { kind: 'open', route: { screen: 'settings' } },
+        action: { kind: 'open', route: { screen: 'settings', section: 'updates' } },
+      }
+    case 'update-install-failed':
+      return {
+        ...base,
+        title: i18n.t('shell:notice.update.failedTitle', { version: content.version }),
+        message: i18n.t('shell:notice.update.failedMessage', { version: content.installedVersion }),
+        action: { kind: 'open', route: { screen: 'settings', section: 'updates' } },
       }
     case 'update-install-proposed':
       return {
@@ -122,6 +142,13 @@ export function describeNotification(i18n: I18n, notification: AppNotification, 
         title: i18n.t('shell:notice.update.proposedTitle', { version: content.version }),
         message: i18n.t('shell:notice.update.proposedMessage'),
         action: { kind: 'install-update' },
+      }
+    case 'collection-deleted':
+      return {
+        ...base,
+        title: i18n.t('shell:notice.deleted.title', { name: content.name }),
+        message: i18n.t(`shell:notice.deleted.${content.folder === 'recycle-bin' ? 'recycled' : 'missing'}`),
+        action: { kind: 'open', route: { screen: 'collections' } },
       }
     case 'error':
       return {

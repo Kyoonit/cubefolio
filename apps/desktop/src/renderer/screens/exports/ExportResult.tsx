@@ -1,6 +1,7 @@
 // How an export ended (wave 09): what was written and where, the previous export sent to the Recycle
 // Bin or left aside (never deleted for good, D-93), the notes of the engine, and the opening of the folder (or of the folder of the ZIP
 // file). An export that failed or was cancelled says why and that nothing valid-looking is left.
+// Wave U3: the size or sizes written, the `<N>px/` folders, and whether it is kept in step.
 import type { ExportRunOutput } from '@mas/contracts'
 import { type IpcError, type OperationSnapshot } from '@mas/contracts/ipc'
 import { FolderOpen, RotateCcw } from 'lucide-react'
@@ -14,14 +15,18 @@ import { useAppState } from '../../state/appStateContext.ts'
 import { formatBytes } from '../../shell/format.ts'
 import { errorProps } from '../collections/errorProps.ts'
 import { formatDuration, formatNumber } from '../collections/format.ts'
+import { sizesFact, type TextOf } from './exportLogic.ts'
 import { exportWarnings } from './exportWarnings.ts'
 import './exports.css'
+import { SizeFolders } from './ExportSummary.tsx'
 
 export interface ExportResultProps {
   /** A finished export. */
   readonly operation: OperationSnapshot
   /** Back to the choices of the export, to export again. */
   readonly onAgain: () => void
+  /** The export was asked to be kept in step with the collection (wave U3, D-155). */
+  readonly keptInStep?: boolean
 }
 
 /**
@@ -64,8 +69,9 @@ function baseName(file: string): string {
   )
 }
 
-export function ExportResult({ operation, onAgain }: ExportResultProps) {
+export function ExportResult({ operation, onAgain, keptInStep = false }: ExportResultProps) {
   const { t, i18n } = useTranslation('exports')
+  const say = (item: TextOf) => t(item.key, item.values)
   const language = i18n.language
   const app = useAppState()
   const [openError, setOpenError] = useState<IpcError | null>(null)
@@ -98,7 +104,7 @@ export function ExportResult({ operation, onAgain }: ExportResultProps) {
     if (!outcome.ok) setOpenError(outcome.error)
     else if (!outcome.value.opened) setOpenError({ code: 'not-opened', message: t('result.notOpened') })
   }
-  const { counts } = result.manifest
+  const { counts, sizes } = result.manifest
 
   return (
     <div className="mas-export-result" role="status">
@@ -119,10 +125,16 @@ export function ExportResult({ operation, onAgain }: ExportResultProps) {
           <dt className="mas-facts__label">{t('result.duration')}</dt>
           <dd className="mas-facts__value mas-num">{formatDuration(language, result.durationMs)}</dd>
         </div>
+        <div className="mas-facts__pair">
+          <dt className="mas-facts__label">{sizes === undefined ? t('summary.imageSize') : t('summary.imageSizes')}</dt>
+          <dd className="mas-facts__value mas-num">{say(sizesFact(sizes ?? [result.manifest.size]))}</dd>
+        </div>
       </dl>
+      {sizes === undefined ? null : <SizeFolders sizes={sizes} />}
       <p className="mas-export-summary__label">{result.zip ? t('result.zipFile') : t('result.folder')}</p>
       <p className="mas-page__mono mas-export-summary__path">{breakable(result.destination)}</p>
       <PreviousExportNote result={result} />
+      {keptInStep ? <p className="mas-page__muted">{t('result.kept')}</p> : null}
       {result.warnings.length === 0 ? null : (
         <div>
           <p className="mas-export-summary__label">{t('result.warnings')}</p>

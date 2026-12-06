@@ -279,6 +279,40 @@
         "mismatches"
       ]
     },
+    "cache": {
+      "type": "object",
+      "properties": {
+        "bucketIds": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "checkKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+          }
+        },
+        "mismatches": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+          }
+        }
+      },
+      "required": [
+        "bucketIds",
+        "checkKeys",
+        "mismatches"
+      ]
+    },
     "counts": {
       "type": "object",
       "properties": {
@@ -954,6 +988,17 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -989,6 +1034,10 @@
                 "type": "null"
               }
             ]
+          },
+          "cached": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

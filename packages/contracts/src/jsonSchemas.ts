@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { ProtocolMessageSchema } from './agentProtocol.ts'
 import { AgentsManifestSchema } from './agentsManifest.ts'
+import { AssetChangesFileSchema, VersionsDiffSchema, VersionsScanSchema } from './assetChanges.ts'
 import { AssetIndexSchema } from './assetIndex.ts'
 import {
   BenchRenderSchema,
@@ -21,18 +22,31 @@ import {
 } from './cliOutput.ts'
 import { CollectionManifestSchema } from './collection.ts'
 import { DoctorReportSchema } from './doctor.ts'
+import { ResourcePackRecordSchema } from './environment.ts'
+import {
+  AssetSourcesViewSchema,
+  EnvironmentDiagnosticsSchema,
+  EnvironmentElementsSchema,
+  EnvironmentOverridesSchema,
+  EnvironmentViewSchema,
+  PackImportSchema,
+  PacksListSchema,
+} from './environmentViews.ts'
+import { ModImportSchema, ModRecordSchema, ModsListSchema } from './mods.ts'
 import {
   ExportPlanSchema,
   ExportProfileShowSchema,
   ExportProfilesListSchema,
   ExportRunSchema,
 } from './exportCliOutput.ts'
-import { ExportManifestSchema, PUBLIC_SCHEMA_NAMES } from './exportManifest.ts'
+import { RenderCacheBucketSchema } from './renderCache.ts'
+import { ExportManifestSchema, ExportManifestWithoutEnvironmentSchema, PUBLIC_SCHEMA_NAMES } from './exportManifest.ts'
 import { JournalSchema } from './journal.ts'
 import { LibraryManifestSchema } from './library.ts'
 import { LibraryJournalSchema } from './libraryJournal.ts'
 import {
   CollectionCreateSchema,
+  CollectionDeleteSchema,
   CollectionDuplicateSchema,
   CollectionListSchema,
   CollectionRenameSchema,
@@ -52,7 +66,7 @@ import {
   ResourceGraphSchema,
 } from './libraryMetadata.ts'
 import { LibraryReportSchema } from './libraryReport.ts'
-import { BuildInfoSchema, UpdateSignatureSchema } from './release.ts'
+import { BuildInfoSchema, InstallAttemptSchema, UpdateSignatureSchema } from './release.ts'
 import { SessionManifestSchema } from './sessionManifest.ts'
 import { SettingsSchema } from './settings.ts'
 import { SpriteSheetsSchema } from './spriteSheets.ts'
@@ -84,18 +98,25 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   exportProfilesList: ExportProfilesListSchema,
   exportRun: ExportRunSchema,
   buildInfo: BuildInfoSchema,
+  installAttempt: InstallAttemptSchema,
   benchRender: BenchRenderSchema,
   cacheClean: CacheCleanSchema,
   cacheStatus: CacheStatusSchema,
   'category-overrides': CategoryOverridesSchema,
   collection: CollectionManifestSchema,
   collectionCreate: CollectionCreateSchema,
+  collectionDelete: CollectionDeleteSchema,
   collectionDuplicate: CollectionDuplicateSchema,
   collectionList: CollectionListSchema,
   collectionRename: CollectionRenameSchema,
   collectionShow: CollectionShowSchema,
   contactSheet: ContactSheetSchema,
   doctorReport: DoctorReportSchema,
+  environmentAsset: AssetSourcesViewSchema,
+  environmentDiagnostics: EnvironmentDiagnosticsSchema,
+  environmentElements: EnvironmentElementsSchema,
+  environmentOverrides: EnvironmentOverridesSchema,
+  environmentShow: EnvironmentViewSchema,
   find: FindSchema,
   fingerprints: FingerprintsSchema,
   history: HistorySchema,
@@ -108,6 +129,11 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   libraryVerify: LibraryVerifySchema,
   mappingsChange: MappingsChangeSchema,
   mappingsList: MappingsListSchema,
+  mod: ModRecordSchema,
+  modImport: ModImportSchema,
+  modsList: ModsListSchema,
+  packImport: PackImportSchema,
+  packsList: PacksListSchema,
   referenceBless: ReferenceBlessSchema,
   referenceCompare: ReferenceCompareSchema,
   referenceGallery: ReferenceGallerySchema,
@@ -115,6 +141,8 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   renderRun: RenderRunSchema,
   report: LibraryReportSchema,
   'resource-graph': ResourceGraphSchema,
+  'render-cache-bucket': RenderCacheBucketSchema,
+  'resource-pack': ResourcePackRecordSchema,
   sessionManifest: SessionManifestSchema,
   sessionSmoke: SessionSmokeSchema,
   settings: SettingsSchema,
@@ -126,6 +154,9 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   updatePreview: UpdatePreviewSchema,
   updateShow: UpdateShowSchema,
   versionInstall: VersionInstallSchema,
+  versionsDiff: VersionsDiffSchema,
+  versionsScan: VersionsScanSchema,
+  'asset-changes': AssetChangesFileSchema,
   versionStatus: VersionStatusSchema,
   versionsList: VersionsListSchema,
   visualExpectations: VisualExpectationsSchema,
@@ -162,4 +193,13 @@ export function assetIndexSchemaText(): string {
  */
 export function publicSchemaText(name: (typeof PUBLIC_SCHEMA_NAMES)[keyof typeof PUBLIC_SCHEMA_NAMES]): string {
   return jsonSchemaText(PUBLIC_SCHEMAS[name])
+}
+
+/**
+ * The text of export-manifest-v1 copied into an export (wave U7, D-238): the published schema (with
+ * `environment`) for an export that has an environment, else the schema of mas.export 1.1 exactly, so
+ * that an export of a collection without packs or mods keeps every byte it had before the wave.
+ */
+export function exportManifestSchemaText(withEnvironment: boolean): string {
+  return jsonSchemaText(withEnvironment ? ExportManifestSchema : ExportManifestWithoutEnvironmentSchema)
 }

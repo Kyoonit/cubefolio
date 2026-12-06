@@ -49,6 +49,24 @@
                   }
                 ]
               },
+              "sizes": {
+                "minItems": 2,
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "source"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 2048
+                    }
+                  ]
+                }
+              },
               "layout": {
                 "default": "category",
                 "type": "string",

@@ -1,6 +1,7 @@
 # Packaging of the desktop application (wave 10, lot D): NSIS installer, per user, x64, Windows 10/11.
 # Run from apps/desktop by `npm run dist` / `npm run dist:dir` (root scripts build out/ first).
-# Its values must agree with src/shared/product.ts.
+# appId, productName, artifactName and publish must agree with src/shared/product.ts (the single
+# source of the product's identity): npm run check refuses this file otherwise (scripts/check-product.mjs).
 #
 # What the package holds
 #   app.asar              out/** and package.json only: electron-vite bundles every dependency into

@@ -17,6 +17,7 @@ any disk-writing API elsewhere (`writeFile`, `rename`, `copyFile`, `cp`, `mkdir`
 | `folderRename.ts` | The folder a name gives (`checkCollectionName`), the journaled move of a collection folder on rename, `recoverLibrary` (D-139) |
 | `library.ts` | `initLibrary`, `openLibrary` (runs `recoverLibrary` first), `listCollections` |
 | `collection.ts` | `createCollection`, `openCollection`, `renameCollection`, `duplicateCollection`, `freezeCollection` |
+| `deletion.ts` | `deleteCollection` (confirmed: the folder to the Windows Recycle Bin, then out of `library.json`, D-243), `describeCollectionDeletion` (read only) |
 | `profiles.ts`, `naming.ts`, `categories.ts`, `indexBuilder.ts`, `history.ts`, `verifier.ts` | Profiles, names, categories, index, history, verification (package LA): they prepare, `transaction.ts` writes |
 
 ## The transactional model (D-12, confirmed and refined)
@@ -142,6 +143,9 @@ used as for any transaction (they are not part of the collection's content).
 
 Duplication: the copy of a frozen collection stays frozen, unless it becomes a `current` or
 `snapshot` collection (provisional: the most cautious choice).
+
+Deletion (D-243): a frozen collection can be deleted, by an explicit and confirmed action; deleting
+it is not changing it. Its folder goes to the Windows Recycle Bin whole, never deleted for good.
 
 ## Known limits
 

@@ -2,13 +2,13 @@
   "kind": {
     "current": "Current",
     "historical": "Historical",
-    "snapshot": "Snapshot",
+    "snapshot": "Fixed version",
     "custom": "Custom"
   },
   "kindDescription": {
     "current": "Follows the latest stable version of Minecraft; updated by difference.",
     "historical": "Fixed on one version; frozen after its first integration.",
-    "snapshot": "A snapshot of Minecraft, to try what is coming.",
+    "snapshot": "Stays on the version you choose, without being frozen: it can be generated again.",
     "custom": "Your own selection; can be frozen when you choose."
   },
   "status": {
@@ -86,8 +86,10 @@
       "verify": "Verify",
       "rename": "Rename",
       "duplicate": "Duplicate",
+      "delete": "Delete the collection",
       "folder": "Open the folder",
-      "logs": "Open the logs folder"
+      "logs": "Open the logs folder",
+      "environment": "Environment"
     },
     "folderFailed": "The folder could not be opened",
     "folderNotOpened": "Windows did not open the folder.",
@@ -136,7 +138,17 @@
       "kind": "Kind",
       "created": "Created",
       "generated": "Last generation",
-      "folder": "Folder"
+      "folder": "Folder",
+      "packs": "Resource packs",
+      "packsNone": "None: the game alone",
+      "packsList_one": "{{count, number}} pack: {{names}}",
+      "packsList_other": "{{count, number}} packs, top first: {{names}}",
+      "mods": "Mods",
+      "modsNone": "None",
+      "modsList_one": "{{count, number}} Fabric mod: {{names}}",
+      "modsList_other": "{{count, number}} Fabric mods: {{names}}",
+      "modsListNeoforge_one": "{{count, number}} NeoForge mod: {{names}}",
+      "modsListNeoforge_other": "{{count, number}} NeoForge mods: {{names}}"
     },
     "history": {
       "title": "History",
@@ -148,7 +160,39 @@
       "revision": "Revision",
       "version": "Minecraft",
       "summary": "What changed",
-      "engineDetail": "Engine detail"
+      "engineDetail": "Engine detail",
+      "environmentChanges": "Environment changes since the previous generation:",
+      "environmentDate": "{{date}}:"
+    },
+    "kept": {
+      "title": "Exports kept in step",
+      "sub": "After each integration of this collection in the studio, these exports are made again at the same place.",
+      "loading": "Reading the exports kept in step",
+      "failed": "The exports kept in step could not be read",
+      "empty": "No export is kept in step. When you export the whole collection, tick “Keep this export in step with the collection”.",
+      "profile": "Profile",
+      "sizes": "Sizes",
+      "sizesOfProfile": "Those of the profile",
+      "kind": "Written as",
+      "zip": "One ZIP file",
+      "folder": "A folder",
+      "since": "Kept since",
+      "lastRun": "Last export",
+      "never": "Not made again yet: it will be after the next integration.",
+      "ok": "Done",
+      "runFailed": "Failed",
+      "okOn": "on {{date}}",
+      "failedOn": "on {{date}}:",
+      "stop": "Stop keeping in step",
+      "stopFailed": "The export is still kept in step",
+      "confirm": {
+        "title": "Stop keeping this export in step?",
+        "description": "The export at {{path}} will no longer be made again after an integration of the collection.",
+        "affects": "Its line in the studio's settings (settings.json)",
+        "files": "The exported files, which stay where they are",
+        "collection": "The collection and the library",
+        "confirm": "Stop keeping in step"
+      }
     }
   },
   "historyOperation": {
@@ -162,7 +206,8 @@
     "create": "Creation",
     "rename": "Rename",
     "duplicate": "Duplicate",
-    "mappings": "Identifier mappings"
+    "mappings": "Identifier mappings",
+    "environment": "Environment"
   },
   "historySummary": {
     "withParts": "{{head}}: {{parts}}",
@@ -180,7 +225,10 @@
       "verification_one": "{{count, number}} anomaly found",
       "verification_other": "{{count, number}} anomalies found",
       "mappingAdded": "Mapping {{from}} → {{to}} added",
-      "mappingRemoved": "Mapping {{from}} → {{to}} removed"
+      "mappingRemoved": "Mapping {{from}} → {{to}} removed",
+      "environment_one": "Environment changed: {{count, number}} resource pack",
+      "environment_other": "Environment changed: {{count, number}} resource packs",
+      "environmentNone": "Environment changed: the game alone, no resource pack"
     },
     "part": {
       "new_one": "{{count, number}} new",
@@ -208,13 +256,34 @@
       "elements_other": "{{count, number}} elements checked",
       "checkedFiles_one": "{{count, number}} file read",
       "checkedFiles_other": "{{count, number}} files read",
-      "note": "note: {{note}}"
+      "note": "note: {{note}}",
+      "packsAdded_one": "{{count, number}} pack added",
+      "packsAdded_other": "{{count, number}} packs added",
+      "packsRemoved_one": "{{count, number}} pack removed",
+      "packsRemoved_other": "{{count, number}} packs removed",
+      "packsMoved_one": "{{count, number}} pack moved",
+      "packsMoved_other": "{{count, number}} packs moved",
+      "mods_one": "{{count, number}} mod",
+      "mods_other": "{{count, number}} mods",
+      "modsNone": "no mod",
+      "modsAdded_one": "{{count, number}} mod added",
+      "modsAdded_other": "{{count, number}} mods added",
+      "modsRemoved_one": "{{count, number}} mod removed",
+      "modsRemoved_other": "{{count, number}} mods removed"
     },
     "source": {
       "flattening": "after the flattening of 1.13",
       "rename": "after a rename",
       "manual": "added by hand"
     }
+  },
+  "launchEnvironment": {
+    "packs_one": "The game loads {{count, number}} resource pack: {{names}}",
+    "packs_other": "The game loads {{count, number}} resource packs, top first: {{names}}",
+    "mods_one": "The game starts with {{count, number}} Fabric mod, which runs its own code on this computer: {{names}}",
+    "mods_other": "The game starts with {{count, number}} Fabric mods, which run their own code on this computer: {{names}}",
+    "modsNeoforge_one": "The game starts with NeoForge and {{count, number}} NeoForge mod, which runs its own code on this computer: {{names}}",
+    "modsNeoforge_other": "The game starts with NeoForge and {{count, number}} NeoForge mods, which run their own code on this computer: {{names}}"
   },
   "unavailable": {
     "running": "An operation is running on this collection.",
@@ -259,7 +328,11 @@
     "preview": "Update preview",
     "regenerate": "Regeneration",
     "install": "Version installation",
-    "export": "Export"
+    "export": "Export",
+    "scan": "Asset change check",
+    "pack-import": "Resource pack import",
+    "mod-import": "Mod import",
+    "compare": "Version comparison"
   },
   "stage": {
     "queued": "Waiting to start",
@@ -276,7 +349,8 @@
     "verifying": "Verifying",
     "cleaning": "Cleaning",
     "stopping": "Stopping",
-    "exporting": "Exporting"
+    "exporting": "Exporting",
+    "importing": "Importing the pack"
   },
   "step": {
     "preparing": "Prepare",
@@ -370,6 +444,25 @@
   "forms": {
     "refused": "The change was refused",
     "untouched": "Nothing was changed.",
+    "delete": {
+      "title": "Delete the collection \"{{name}}\"?",
+      "description": "Its folder goes to the Windows Recycle Bin and the collection leaves the library. Nothing is deleted for good: the folder can be restored from the Recycle Bin.",
+      "folder": "The folder {{folder}} goes to the Recycle Bin.",
+      "images_one": "With it go its {{count, number}} image, its index, its history and its reports.",
+      "images_other": "With it go its {{count, number}} images, its index, its history and its reports.",
+      "noImages": "With it go its profile, its history and its reports (no image is integrated yet).",
+      "historical": "This is a historical collection, frozen as the faithful record of Minecraft {{version}}: that record goes with it.",
+      "frozen": "This collection is frozen: deleting it is allowed, changing it is not.",
+      "listed": "The collection is removed from the library's list.",
+      "kept": "Exports kept in step with it are no longer refreshed.",
+      "exports": "Exports already written elsewhere stay where they are, untouched.",
+      "others": "The other collections, the installed versions and the render cache.",
+      "restore": "A folder restored from the Recycle Bin gets its files back, but the library does not list it again by itself.",
+      "confirm": "Delete",
+      "refused": "The collection was not deleted",
+      "untouched": "Nothing was changed: the collection stays in the library.",
+      "incomplete": "The collection is partly deleted"
+    },
     "rename": {
       "title": "Rename the collection",
       "name": "Name",
@@ -442,7 +535,9 @@
     "entitiesValue": "{{scale}}; cameras: {{cameras}}; {{babies}}; tropical fish: {{fish}}",
     "babiesIn": "babies included",
     "babiesOut": "adults only",
-    "names": "Languages of the names"
+    "names": "Languages of the names",
+    "sizes": "Sizes",
+    "sizesSeveral": "{{sizes}}; Minecraft renders {{master}}, the exports derive the others"
   },
   "wizard": {
     "title": "New collection",
@@ -480,9 +575,9 @@
       "installed": "Installed",
       "supported": "Capture agent: {{family}}",
       "reason": {
-        "family-none": "No capture agent: no family of versions covers it.",
-        "family-without-agent": "No capture agent: the {{family}} family has none yet.",
-        "version-not-declared": "No capture agent: the {{family}} agent is not built for this version."
+        "no-family": "No capture agent: the families start at 1.8.",
+        "no-agent": "No capture agent is built for this exact version yet (family {{family}}).",
+        "agent-unusable": "Its capture agent cannot be used. The engine says:"
       },
       "hidden_one": "{{count, number}} other version of the catalog is hidden.",
       "hidden_other": "{{count, number}} other versions of the catalog are hidden."
@@ -518,9 +613,15 @@
     "render": {
       "fromSettings": "These values come from the render defaults of Settings.",
       "fromDefault": "These are the default values; Settings can change them for every new collection.",
-      "size": "Size of the images",
+      "sizes": "Sizes of the images",
       "sizeValue": "{{size}} px",
-      "sizeHint": "Side of every image, in pixels.",
+      "sizesHint": "Side of every image, in pixels. Tick several sizes to keep the collection ready at each of them.",
+      "sizesHintSeveral": "Minecraft renders the largest size, {{size}}, once per element. The smaller sizes are reduced from it by the exports, never enlarged.",
+      "sizeMaster": "Rendered by Minecraft",
+      "sizeDerived": "Derived by the exports",
+      "sizeRatio": "{{size}} px (÷{{ratio}})",
+      "sizesUneven_one": "{{sizes}} is not a whole division of {{master}}: its images are reduced by an uneven ratio and may look slightly blurred. It stays allowed.",
+      "sizesUneven_other": "{{sizes}} are not whole divisions of {{master}}: their images are reduced by an uneven ratio and may look slightly blurred. They stay allowed.",
       "padding": "Margin (%)",
       "paddingHint": "Around block views and entity portraits, from 0 to {{max}} %. Inventory icons keep the game's framing.",
       "supersample": "Supersampling",
@@ -576,6 +677,8 @@
       "camerasNone": "Choose at least one camera.",
       "languageBase": "English (en_us) must stay.",
       "sizeRange": "Between {{min}} and {{max}} pixels.",
+      "sizesNone": "Choose at least one size.",
+      "sizesTooMany": "At most {{max}} sizes.",
       "paddingRange": "A number from 0 to {{max}}.",
       "languageInvalid": "{{code}} is not a language code of Minecraft.",
       "languageTwice": "{{code}} is already listed."

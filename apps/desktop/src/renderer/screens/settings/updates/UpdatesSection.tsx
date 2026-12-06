@@ -2,11 +2,14 @@
 // automatic settings, a check whose result is always shown, then what the phase offers: download
 // with its progress, install and restart or when the application closes. An installation refused
 // while a long operation runs says which one and that it will be proposed again. The main process
-// does all of it; this only shows its state (appUpdate.state) and asks. Release notes are plain text.
-import { UPDATE_CHANNELS, type UpdateChannel } from '@mas/contracts'
-import { type UpdateErrorCode, type UpdateState } from '@mas/contracts/ipc'
-import { Download, Info, RefreshCw, RotateCw, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
+// does all of it; this only shows its state (appUpdate.state) and asks. Wave U2: the release notes
+// are parsed blocks (ReleaseNotesView), a failed installation has its panel above the status, the
+// errors that the release page gets around offer it, and the window names what to open, never an
+// address (appUpdate.open).
+import { defaultUpdateChannel, UPDATE_CHANNELS, type UpdateChannel } from '@mas/contracts'
+import { type UpdateState } from '@mas/contracts/ipc'
+import { Download, ExternalLink, Info, RefreshCw, RotateCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../components/Button.tsx'
 import { Checkbox } from '../../../components/Checkbox.tsx'
@@ -24,9 +27,14 @@ import { operationTitle, stageLabel } from '../../../shell/operationText.ts'
 import { Segmented } from '../../../shell/Segmented.tsx'
 import { useNameOf } from '../../../shell/useNameOf.ts'
 import { InlineError, SettingRow, SettingsSection } from '../SettingsParts.tsx'
+import { InstallFailurePanel } from './InstallFailurePanel.tsx'
+import { ReleaseNotesView } from './ReleaseNotesView.tsx'
 import {
   canCheck,
+  downloadResumes,
   downloadShare,
+  offersReleasePage,
+  retryNoteOf,
   updateErrorDetail,
   waitingOf,
   waitsForHigherStable,
@@ -42,6 +50,9 @@ export function UpdatesSection() {
   const saving = useStore(app.settings, (state) => state.saving)
   const live = useStore(app.operations, (state) => state.active)
   const update = view.state.data
+  const now = useNowUntil(update?.error?.code === 'rate-limited' ? update.nextRetryAt : null)
+  // With no channel chosen, the one of the installed version (a pre-release follows beta).
+  const channel = settings.channel ?? defaultUpdateChannel(update?.installedVersion ?? '')
 
   return (
     <SettingsSection id="updates" title={t('updates.title')} description={t('updates.description')}>
@@ -56,16 +67,16 @@ export function UpdatesSection() {
       ) : (
         <>
           <SettingRow label={t('updates.installed')} hint={update.installedVersion} mono />
-          <SettingRow label={t('updates.channel.label')} hint={t(`updates.channel.hint.${settings.channel}`)}>
+          <SettingRow label={t('updates.channel.label')} hint={t(`updates.channel.hint.${channel}`)}>
             <Segmented<UpdateChannel>
               label={t('updates.channel.label')}
-              value={settings.channel}
+              value={channel}
               disabled={saving}
               options={UPDATE_CHANNELS.map((value) => ({ value, label: t(`updates.channel.${value}`) }))}
               onChange={(channel) => void app.settings.updateUpdates({ channel })}
             />
           </SettingRow>
-          {waitsForHigherStable(update, settings.channel) ? (
+          {waitsForHigherStable(update, channel) ? (
             <p className="mas-panel__note" data-testid="updates-no-downgrade">
               <Icon icon={Info} size="sm" />
               <span>{t('updates.channel.noDowngrade', { version: update.installedVersion })}</span>
@@ -85,17 +96,34 @@ export function UpdatesSection() {
             disabled={saving}
             onChange={(autoDownload) => void app.settings.updateUpdates({ autoDownload })}
           />
+          {update.installFailure === null ? null : (
+            <InstallFailurePanel
+              failure={update.installFailure}
+              dismissing={view.pending === 'dismiss-failure'}
+              onOpenLog={() => void app.appUpdate.open({ target: 'installer-log' })}
+              onOpenReleasePage={() =>
+                void app.appUpdate.open({ target: 'release-page', version: update.installFailure?.version ?? null })
+              }
+              onDismiss={() => void app.appUpdate.dismissFailure()}
+            />
+          )}
           <div className="mas-panel__actions">
             <Button
               icon={RefreshCw}
               loading={view.pending === 'check' || update.phase === 'checking'}
-              disabled={!canCheck(update, view.pending !== null)}
+              disabled={!canCheck(update, view.pending !== null, now)}
               onClick={() => void app.appUpdate.check()}
             >
               {t('updates.check')}
             </Button>
           </div>
           <UpdateStatus update={update} waiting={waitingOf(update, view.refusal, live)} />
+          {view.notOpened === null ? null : (
+            <p className="mas-panel__note" role="status" data-testid="updates-not-opened">
+              <Icon icon={Info} size="sm" />
+              <span>{t(`updates.notOpened.${view.notOpened}`)}</span>
+            </p>
+          )}
           {view.actionError === null ? null : (
             <InlineError title={t('updates.actionFailed')} error={view.actionError} />
           )}
@@ -116,6 +144,8 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
       : t('updates.checkedAt', { time: formatDateTime(update.lastCheckedAt, language) })
   const version = update.available?.version ?? ''
   const detail = updateErrorDetail(update)
+  const openReleasePage = (): void =>
+    void app.appUpdate.open({ target: 'release-page', version: update.available?.version ?? null })
 
   switch (update.phase) {
     case 'unavailable':
@@ -146,7 +176,11 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
         <div className="mas-updates__status" data-phase="up-to-date">
           <p className="mas-updates__line" role="status">
             <StatusBadge status="ok">{t('updates.upToDate.badge')}</StatusBadge>
-            <span>{t('updates.upToDate.text', { version: update.installedVersion })}</span>
+            <span>
+              {t(waitsForHigherStable(update, update.channel) ? 'updates.upToDate.noStable' : 'updates.upToDate.text', {
+                version: update.installedVersion,
+              })}
+            </span>
           </p>
           {checkedAt === null ? null : <p className="mas-panel__text">{checkedAt}</p>}
         </div>
@@ -162,9 +196,19 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
               untouched={t('updates.error.untouched', { version: update.installedVersion })}
               code={update.error.code}
               {...(detail === undefined ? {} : { detail })}
+              {...(offersReleasePage(update)
+                ? {
+                    action: (
+                      <Button icon={ExternalLink} loading={pending === 'open'} onClick={openReleasePage}>
+                        {t('updates.releasePage')}
+                      </Button>
+                    ),
+                  }
+                : {})}
             />
           )}
-          <RetryNote code={update.error?.code ?? null} nextRetryAt={update.nextRetryAt} />
+          <RetryNote update={update} />
+          {offersReleasePage(update) ? <p className="mas-panel__text">{t('updates.error.releasePageHint')}</p> : null}
           {checkedAt === null ? null : <p className="mas-panel__text">{checkedAt}</p>}
         </div>
       )
@@ -186,6 +230,7 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
   const available = update.available
   const progress = update.progress
   const share = downloadShare(progress)
+  const resumes = downloadResumes(update)
   return (
     <div className="mas-updates__status" data-phase={update.phase}>
       <p className="mas-updates__line" role="status">
@@ -202,6 +247,12 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
           {t('updates.available.released', { date: formatDateTime(available.releaseDate, language) })}
         </p>
       )}
+      {available?.source === 'mirror' ? (
+        <p className="mas-panel__note" data-testid="updates-mirror">
+          <Icon icon={ShieldCheck} size="sm" />
+          <span>{t('updates.available.mirror')}</span>
+        </p>
+      ) : null}
       {update.phase === 'downloading' && progress !== null ? (
         <ProgressBar
           label={t('updates.downloading', { version })}
@@ -215,13 +266,20 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
           })}
         />
       ) : null}
+      {resumes > 0 ? (
+        <p className="mas-panel__note" data-testid="updates-resumes">
+          <Icon icon={Info} size="sm" />
+          <span>{t('updates.resumed', { count: resumes })}</span>
+        </p>
+      ) : null}
       {available === null ? null : (
-        <>
-          <p className="mas-updates__notes-title">{t('updates.notes.title')}</p>
-          <p className="mas-updates__notes" data-testid="updates-notes">
-            {available.notes.trim() === '' ? t('updates.notes.none') : available.notes}
-          </p>
-        </>
+        <ReleaseNotesView
+          notes={available.notes}
+          onOpenLink={(noteVersion, link) =>
+            void app.appUpdate.open({ target: 'note-link', version: noteVersion, link })
+          }
+          onOpenReleasePage={() => void app.appUpdate.open({ target: 'release-page', version: available.version })}
+        />
       )}
       {update.phase === 'available' ? (
         <div className="mas-panel__actions">
@@ -240,21 +298,35 @@ function UpdateStatus({ update, waiting }: { readonly update: UpdateState; reado
   )
 }
 
-function RetryNote({
-  code,
-  nextRetryAt,
-}: {
-  readonly code: UpdateErrorCode | null
-  readonly nextRetryAt: string | null
-}) {
+/** When the next attempt comes: after a network failure or a stalled download, or once the server's wait is over. */
+function RetryNote({ update }: { readonly update: UpdateState }) {
   const { t, i18n } = useTranslation('settings')
-  if (code !== 'network' || nextRetryAt === null) return null
+  const note = retryNoteOf(update)
+  if (note === null) return null
+  const time = formatDateTime(note.at, i18n.language)
   return (
     <p className="mas-panel__note" data-testid="updates-retry">
       <Icon icon={Info} size="sm" />
-      <span>{t('updates.error.retry', { time: formatDateTime(nextRetryAt, i18n.language) })}</span>
+      <span>
+        {note.kind === 'rate-limited' ? t('updates.error.waitUntil', { time }) : t('updates.error.retry', { time })}
+      </span>
     </p>
   )
+}
+
+/**
+ * The time now, drawn again when `until` passes (the end of the server's wait), so that "Check for
+ * updates" comes back by itself even when no automatic check follows.
+ */
+function useNowUntil(until: string | null): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (until === null) return
+    const left = Date.parse(until) - Date.now()
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(0, left + 250), 2 ** 31 - 1))
+    return () => clearTimeout(timer)
+  }, [until])
+  return now
 }
 
 function Downloaded({ update, waiting }: { readonly update: UpdateState; readonly waiting: Waiting | null }) {

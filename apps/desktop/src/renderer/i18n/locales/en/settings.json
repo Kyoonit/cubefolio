@@ -26,7 +26,7 @@
     "description": "The settings proposed for a new collection.",
     "size": {
       "label": "Image size",
-      "hint": "Width and height of each image, in pixels.",
+      "hint": "Width and height of each image, in pixels. In the wizard, a new collection can take several sizes: the largest is rendered, the others are derived by the exports.",
       "value": "{{size}} px"
     },
     "supersample": {
@@ -82,7 +82,7 @@
   },
   "cache": {
     "title": "Cache",
-    "description": "What the application downloaded or prepared to run the game. It can be cleaned at any time: it is downloaded again when needed.",
+    "description": "What the application downloaded or prepared to run the game. It can be cleaned at any time: game files are downloaded again and cached renders are made again by the game when needed.",
     "unreadable": "The cache could not be read",
     "total": "In total: {{size}}",
     "refresh": "Read again",
@@ -106,6 +106,10 @@
       "catalog": {
         "label": "Version list",
         "description": "The list of versions read from Mojang's servers."
+      },
+      "renders": {
+        "label": "Shared render cache",
+        "description": "Images the game rendered, shared across collections and reused only for the exact same version, settings, agent and environment. Cleaning it never touches a library."
       }
     },
     "partDescription_one": "{{description}} {{size}} · {{count, number}} file",
@@ -123,18 +127,34 @@
     "confirm": {
       "title": "Clean the cache?",
       "description": "About {{size}} will be freed. What is deleted is downloaded again when a render needs it.",
+      "descriptionRendered": "About {{size}} will be freed. The images deleted are rendered again by the game when a collection needs them.",
+      "descriptionBoth": "About {{size}} will be freed. The game files deleted are downloaded again when a render needs them; the images of the shared render cache are rendered again by the game.",
       "confirm": "Clean"
     },
     "untouched": {
       "collections": "Your collections and their images",
       "minecraft": "Your own Minecraft installation",
       "settings": "Your settings and your licence statement"
+    },
+    "renders": {
+      "facts": "What the shared render cache holds",
+      "buckets": "Rendering contexts",
+      "refused": "Contexts refused after a check",
+      "entries": "Entries",
+      "images": "Images",
+      "refusedNote": "A refused context is never used again: a check render gave other bytes than the image it held. It stays until the cache is cleaned.",
+      "locked": "An operation renders with this cache: it can be cleaned once the operation ends.",
+      "again": "The shared render cache: its images are rendered by the game again when a collection needs them."
     }
   },
   "appearance": {
     "title": "Appearance",
     "theme": "Theme",
-    "hint": "The system theme follows the light or dark mode of Windows."
+    "hint": "The system theme follows the light or dark mode of Windows.",
+    "reduceMotion": {
+      "label": "Reduce animations",
+      "description": "The render feed of the Rendering Studio shows its images without motion. When Windows asks for fewer animations, the studio always follows it, whatever this switch says."
+    }
   },
   "folders": {
     "title": "Folders",
@@ -197,16 +217,22 @@
     },
     "upToDate": {
       "badge": "Up to date",
-      "text": "Version {{version}} is the latest one for this channel."
+      "text": "Version {{version}} is the latest one for this channel.",
+      "noStable": "No stable version higher than {{version}} is published yet."
     },
     "available": {
       "headline": "Version {{version}}",
       "prerelease": "Pre-release",
-      "released": "Published on {{date}}."
+      "released": "Published on {{date}}.",
+      "mirror": "Found on the mirror; the signature was checked."
     },
     "notes": {
       "title": "Release notes",
-      "none": "No notes were published with this version."
+      "none": "No notes were published with this version.",
+      "noneForVersion": "No notes were published with this version.",
+      "truncated": "The notes were too long to show in full; the rest is on the release page.",
+      "incomplete": "Earlier changes are listed on the release page.",
+      "host": "({{host}})"
     },
     "download": "Download",
     "downloading": "Downloading version {{version}}",
@@ -238,9 +264,19 @@
     "error": {
       "untouched": "Your version {{version}} and your library are unchanged.",
       "retry": "Another attempt is planned around {{time}}.",
+      "waitUntil": "The update server asked to wait until {{time}}. Nothing is asked of it before then, a check included.",
+      "releasePageHint": "You can also download the installer by hand from the release page.",
       "network": {
         "title": "The update server could not be reached",
         "description": "Check your internet connection. The application tries again by itself, and you can check again now."
+      },
+      "rate-limited": {
+        "title": "The update server asked to wait",
+        "description": "It receives too many requests at the moment. The application checks again by itself once the wait is over."
+      },
+      "stalled": {
+        "title": "The download stopped receiving data",
+        "description": "No data arrived for a minute, again after the download was started again by itself. The application tries again later, and you can check again now."
       },
       "signature": {
         "title": "The signature of the update is not valid",
@@ -262,6 +298,29 @@
         "title": "The update failed",
         "description": "Something unexpected stopped the update. Nothing was changed; try again."
       }
+    },
+    "releasePage": "Open the release page",
+    "resumed_one": "The connection stalled; the download started again (once).",
+    "resumed_other": "The connection stalled; the download started again ({{count, number}} times).",
+    "notOpened": {
+      "release-page": "The release page could not be opened.",
+      "note-link": "This link could not be opened: check for updates again to read the notes afresh.",
+      "installer-log": "The installer's log could not be opened: it is no longer there."
+    },
+    "failure": {
+      "badge": "Not installed",
+      "title": "The update to {{version}} did not finish",
+      "started": {
+        "now": "The installation was started on {{time}}, from \"Install and restart\".",
+        "on-quit": "The installation was started on {{time}}, when the application closed."
+      },
+      "still": "{{product}} {{version}} is still installed and works as before.",
+      "untouched": "Your library, its collections and your settings were not touched.",
+      "lines": "What the installer wrote",
+      "noLines": "The installer's log holds nothing about this attempt.",
+      "noLog": "The installer wrote no log: it may not have started.",
+      "openLog": "Open the installer's log",
+      "dismiss": "Dismiss"
     }
   }
 }

@@ -11,21 +11,31 @@
 // each descriptor must claim exactly its version. Without that line, one plain run.
 // Works when the repository path contains spaces; exits with the first failing build's code.
 // --root <folder> builds the agents of another tree.
+//   node scripts/build-agents.mjs --try <version> [--adapter <name>] [--root <folder>]
+// Compiles one adapter (fabric-26 by default) against a version it does not declare, with each of its
+// source variants (src/mc*), newest first: "compiles" or "needs adaptation" (wave U4). Nothing is
+// built into agents/dist/ and no version is declared by this: only a real trial does that. The
+// dependencies of an undeclared version have no checksum yet, so Gradle's verification only warns
+// for this run (--dependency-verification=lenient, D-130 stays strict for every build).
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readTry, variantsOf } from './agentTry.mjs'
+import { isScript } from './isScript.mjs'
 
 const TASKS = { build: ['build'], test: ['check'] }
+const USAGE = `Usage: node scripts/build-agents.mjs build|test [--root <folder>]
+       node scripts/build-agents.mjs --try <version> [--adapter <name>] [--root <folder>]`
 
-const [mode, option, folder, ...rest] = process.argv.slice(2)
-const rootGiven = option === '--root' && folder !== undefined
-if (!Object.hasOwn(TASKS, mode) || rest.length > 0 || (option !== undefined && !rootGiven)) {
-  console.error('Usage: node scripts/build-agents.mjs build|test [--root <folder>]')
+function usage() {
+  console.error(USAGE)
   process.exit(2)
 }
-const root = rootGiven ? resolve(folder) : join(dirname(fileURLToPath(import.meta.url)), '..')
+
+// The tree whose agents are built: set by main() from --root, this repository by default.
+let root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function builds() {
   const found = [join(root, 'agents', 'common')]
@@ -38,7 +48,7 @@ function builds() {
   return found
 }
 
-function gradle(dir, tasks, extra) {
+function gradle(dir, tasks, extra, capture = false) {
   const args = [...tasks, '--console=plain', '--warning-mode=fail', ...extra]
   if (process.env.CI) args.push('--no-daemon')
   // gradlew.bat is a batch file, which Windows starts only through cmd.exe. With /s, cmd removes the
@@ -48,18 +58,24 @@ function gradle(dir, tasks, extra) {
     const script = join(dir, 'gradlew.bat')
     return spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${script}" ${args.join(' ')}"`], {
       cwd: dir,
-      stdio: 'inherit',
+      ...(capture ? { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } : { stdio: 'inherit' }),
       windowsVerbatimArguments: true,
     })
   }
-  return spawnSync(join(dir, 'gradlew'), args, { cwd: dir, stdio: 'inherit' })
+  return spawnSync(join(dir, 'gradlew'), args, {
+    cwd: dir,
+    ...(capture ? { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } : { stdio: 'inherit' }),
+  })
 }
 
 const FAMILY = /^[a-z][a-z0-9.-]*$/
 // A game version given to Gradle as a property: a plain word, safe on a cmd.exe command line.
 const GAME_VERSION = /^[0-9A-Za-z][0-9A-Za-z._-]*$/
 const JAR_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*\.jar$/
-const LOADERS = ['fabric', 'ornithe']
+// AGENT_LOADERS of @mas/contracts, spelled out: this script has no npm dependency.
+export const LOADERS = ['fabric', 'ornithe', 'neoforge']
+// RENDER_TYPES of @mas/contracts, spelled out: this script has no npm dependency.
+const RENDER_TYPES = ['inventory', 'blockstate', 'entity']
 const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0
 const isCount = (value, min) => Number.isInteger(value) && value >= min
 const posix = (path) => path.replaceAll('\\', '/')
@@ -135,6 +151,15 @@ function readDescriptor(dir, name) {
   ) {
     throw bad(`"loader" must be {"kind": ${LOADERS.join(' | ')}, "version": non-empty}`)
   }
+  if (
+    d.coverage !== undefined &&
+    (!Array.isArray(d.coverage) ||
+      d.coverage.length === 0 ||
+      !d.coverage.every((value) => RENDER_TYPES.includes(value)) ||
+      new Set(d.coverage).size !== d.coverage.length)
+  ) {
+    throw bad(`"coverage" is not a list of ${RENDER_TYPES.join(', ')}`)
+  }
   if (!isNonEmptyString(d.jar) || d.jar.includes('\0') || /^[\\/]/.test(d.jar) || /^[A-Za-z]:/.test(d.jar)) {
     throw bad('"jar" is not a relative path')
   }
@@ -154,23 +179,32 @@ function readDescriptor(dir, name) {
       renderRevision: d.renderRevision,
       protocol: d.protocol,
       gameVersions: d.gameVersions,
+      ...(d.coverage === undefined ? {} : { coverage: d.coverage }),
       loader: { kind: loader.kind, version: loader.version },
       jar: { file: jarName },
     },
   }
 }
 
-/** Copies the jars to agents/dist/ and writes agents.json; throws DescriptorError on a conflict. */
-function publish(found) {
+/**
+ * Throws DescriptorError when two manifest entries claim one game version for the same choice of the
+ * engine, or one jar name. A version has at most one NeoForge agent (chosen only for NeoForge mods)
+ * and at most one other agent, Fabric or Ornithe (D-228).
+ */
+export function checkClaims(entries) {
   const versionOwner = new Map()
   const jarOwner = new Map()
-  for (const { entry } of found) {
+  for (const entry of entries) {
+    const neoforge = entry.loader.kind === 'neoforge'
     for (const version of entry.gameVersions) {
-      const other = versionOwner.get(version)
+      const key = `${neoforge ? 'neoforge' : 'other'}\0${version}`
+      const other = versionOwner.get(key)
       if (other !== undefined) {
-        throw new DescriptorError(`game version ${version} is claimed by two agents: ${other} and ${entry.family}`)
+        throw new DescriptorError(
+          `game version ${version} is claimed by two ${neoforge ? 'NeoForge ' : ''}agents: ${other} and ${entry.family}`,
+        )
       }
-      versionOwner.set(version, entry.family)
+      versionOwner.set(key, entry.family)
     }
     const other = jarOwner.get(entry.jar.file)
     if (other !== undefined) {
@@ -178,6 +212,11 @@ function publish(found) {
     }
     jarOwner.set(entry.jar.file, entry.family)
   }
+}
+
+/** Copies the jars to agents/dist/ and writes agents.json; throws DescriptorError on a conflict. */
+function publish(found) {
+  checkClaims(found.map(({ entry }) => entry))
   const dist = join(root, 'agents', 'dist')
   mkdirSync(dist, { recursive: true })
   const agents = found
@@ -205,47 +244,111 @@ function orExit(fn) {
   }
 }
 
-const found = []
-for (const dir of builds()) {
-  const name = relative(root, dir).replaceAll('\\', '/')
-  if (!existsSync(join(dir, 'gradlew'))) {
-    console.error(`${name}: no Gradle wrapper (gradlew); every agent build has its own`)
-    process.exit(1)
+/** --try: one compile of an adapter against `version`, with each of its source variants. */
+function tryVersion(version, adapter) {
+  if (!GAME_VERSION.test(version)) {
+    console.error(`"${version}" is not a version id`)
+    process.exit(2)
   }
-  const adapter = dirname(dir) === join(root, 'agents', 'adapters')
-  const versions = adapter ? orExit(() => gameVersionsOf(dir, name)) : null
-  for (const version of versions ?? [null]) {
-    const extra = version === null ? [] : [`-Pminecraft_version=${version}`]
-    console.log(`\n== ${name}: gradlew ${[...TASKS[mode], ...extra].join(' ')}`)
-    const result = gradle(dir, TASKS[mode], extra)
+  const dir = join(root, 'agents', 'adapters', adapter)
+  if (!existsSync(join(dir, 'gradlew'))) {
+    console.error(`agents/adapters/${adapter}: no such adapter`)
+    process.exit(2)
+  }
+  const sources = join(dir, 'src')
+  const variants = variantsOf(existsSync(sources) ? readdirSync(sources) : [])
+  let refused = null
+  for (const variant of variants.length === 0 ? [null] : variants) {
+    const extra = [`-Pminecraft_version=${version}`, '--dependency-verification=lenient']
+    if (variant !== null) extra.push(`-Pmas_variant=${variant}`)
+    console.log(`\n== ${adapter}, Minecraft ${version}${variant === null ? '' : `, sources ${variant}`}`)
+    const result = gradle(dir, ['compileJava'], extra, true)
     if (result.error) {
-      console.error(`${name}: cannot start Gradle (${result.error.message})`)
+      console.error(`could not try: cannot start Gradle (${result.error.message})`)
+      process.exit(2)
+    }
+    const read = readTry(result.status, `${result.stdout ?? ''}\n${result.stderr ?? ''}`)
+    for (const line of read.lines) console.log(`  ${line}`)
+    if (read.outcome === 'compiles') {
+      console.log(
+        `\n${version}: compiles${variant === null ? '' : ` with the ${variant} sources`}. Not declared: a real trial decides (docs/MAINTENANCE.md, section 2.5).`,
+      )
+      process.exit(0)
+    }
+    if (read.outcome === 'not-tried') {
+      console.error(`\n${version}: could not try (Gradle failed before compiling the sources).`)
+      process.exit(2)
+    }
+    refused = read
+  }
+  console.log(`\n${version}: needs adaptation (no source variant of ${adapter} compiles).`)
+  process.exit(refused === null ? 2 : 1)
+}
+
+/** Reads the command line, then builds, tests or tries the agents. */
+function main() {
+  const [mode, ...argv] = process.argv.slice(2)
+  const options = {}
+  let tried = null
+  if (mode === '--try') {
+    tried = argv.shift() ?? usage()
+  }
+  while (argv.length > 0) {
+    const name = argv.shift()
+    const value = argv.shift()
+    if (value === undefined || (name !== '--root' && !(name === '--adapter' && tried !== null))) usage()
+    options[name.slice(2)] = value
+  }
+  if (tried === null && !Object.hasOwn(TASKS, mode)) usage()
+  if (options.root !== undefined) root = resolve(options.root)
+
+  if (tried !== null) tryVersion(tried, options.adapter ?? 'fabric-26')
+
+  const found = []
+  for (const dir of builds()) {
+    const name = relative(root, dir).replaceAll('\\', '/')
+    if (!existsSync(join(dir, 'gradlew'))) {
+      console.error(`${name}: no Gradle wrapper (gradlew); every agent build has its own`)
       process.exit(1)
     }
-    if (result.status !== 0) {
-      console.error(`${name}: Gradle failed (exit code ${result.status ?? `signal ${result.signal}`})`)
-      process.exit(result.status || 1)
-    }
-    if (mode === 'build' && adapter) {
-      const built = orExit(() => readDescriptor(dir, name))
-      const claimed = built.entry.gameVersions
-      if (version !== null && (claimed.length !== 1 || claimed[0] !== version)) {
-        console.error(
-          `${name}: the build for Minecraft ${version} claims ${JSON.stringify(claimed)}, not ["${version}"]`,
-        )
+    const adapter = dirname(dir) === join(root, 'agents', 'adapters')
+    const versions = adapter ? orExit(() => gameVersionsOf(dir, name)) : null
+    for (const version of versions ?? [null]) {
+      const extra = version === null ? [] : [`-Pminecraft_version=${version}`]
+      console.log(`\n== ${name}: gradlew ${[...TASKS[mode], ...extra].join(' ')}`)
+      const result = gradle(dir, TASKS[mode], extra)
+      if (result.error) {
+        console.error(`${name}: cannot start Gradle (${result.error.message})`)
         process.exit(1)
       }
-      found.push(built)
+      if (result.status !== 0) {
+        console.error(`${name}: Gradle failed (exit code ${result.status ?? `signal ${result.signal}`})`)
+        process.exit(result.status || 1)
+      }
+      if (mode === 'build' && adapter) {
+        const built = orExit(() => readDescriptor(dir, name))
+        const claimed = built.entry.gameVersions
+        if (version !== null && (claimed.length !== 1 || claimed[0] !== version)) {
+          console.error(
+            `${name}: the build for Minecraft ${version} claims ${JSON.stringify(claimed)}, not ["${version}"]`,
+          )
+          process.exit(1)
+        }
+        found.push(built)
+      }
     }
   }
-}
-if (mode === 'build') {
-  try {
-    publish(found)
-  } catch (error) {
-    if (!(error instanceof DescriptorError)) throw error
-    console.error(`agents: ${error.message}`)
-    process.exit(1)
+  if (mode === 'build') {
+    try {
+      publish(found)
+    } catch (error) {
+      if (!(error instanceof DescriptorError)) throw error
+      console.error(`agents: ${error.message}`)
+      process.exit(1)
+    }
   }
+  console.log(`\nAgents: ${mode} succeeded.`)
 }
-console.log(`\nAgents: ${mode} succeeded.`)
+
+// Run as a script only: the tests import checkClaims and LOADERS without building anything.
+if (isScript(import.meta.url)) main()

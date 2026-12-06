@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.kyoonit.mas.adapter.fabric116.AgentHooks;
+import io.github.kyoonit.mas.adapter.fabric116.GameCalls;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import io.github.kyoonit.mas.bridge.RenderFailure;
@@ -132,7 +133,7 @@ final class GlCanvas {
             RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.enableDepthTest();
-            RenderSystem.enableCull();
+            GameCalls.defaultCull();
             scene.light();
             AgentHooks.drawing(true, scene.glintOff());
             scene.draw(new PoseStack(), buffers, canvas, placement);

@@ -2,6 +2,8 @@ package io.github.kyoonit.mas.adapter.fabric116.render;
 
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import io.github.kyoonit.mas.adapter.fabric116.EnglishNames;
+import io.github.kyoonit.mas.adapter.fabric116.GameCalls;
 import io.github.kyoonit.mas.adapter.fabric116.mixin.BakedQuadAccessor;
 import io.github.kyoonit.mas.adapter.fabric116.mixin.CreativeModeTabAccessor;
 import io.github.kyoonit.mas.bridge.RawEntry;
@@ -29,13 +31,10 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.language.ClientLanguage;
-import net.minecraft.client.resources.language.LanguageInfo;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.Registry;
-import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.world.entity.EntityType;
@@ -128,14 +127,8 @@ final class Enumerator {
         if (mc.level == null) {
             throw new RenderFailure("game_error", "the studio world is not loaded");
         }
-        LanguageInfo englishInfo = mc.getLanguageManager().getLanguage(ENGLISH);
-        if (englishInfo == null) {
-            throw new RenderFailure("game_error", "the game's resources declare no " + ENGLISH + " language");
-        }
-        Language previous = Language.getInstance();
-        Language english = ClientLanguage.loadFrom(mc.getResourceManager(), Collections.singletonList(englishInfo));
+        EnglishNames english = GameCalls.englishNames(mc, ENGLISH);
         nameWarnings = 0;
-        Language.inject(english);
         try {
             List<RawEntry> entries = new ArrayList<>();
             if (kinds.contains("item")) {
@@ -154,13 +147,13 @@ final class Enumerator {
         } catch (RuntimeException failure) {
             throw new RenderFailure("game_error", "enumeration failed: " + failure, failure);
         } finally {
-            Language.inject(previous);
+            english.close();
         }
     }
 
     // ---- entities -----------------------------------------------------------------------------
 
-    private void entities(ClientLevel level, Language english, EntityVariantOptions options, EntityCatalog catalog,
+    private void entities(ClientLevel level, EnglishNames english, EntityVariantOptions options, EntityCatalog catalog,
             List<RawEntry> entries) throws RenderFailure {
         List<EntityTypeFacts> facts = new ArrayList<>();
         for (EntityType<?> type : Registry.ENTITY_TYPE) {
@@ -188,14 +181,15 @@ final class Enumerator {
      * vehicles and projectiles all share it). The catalog's table wins over it.
      */
     private static String gameGroup(MobCategory category) {
-        switch (category) {
-            case MONSTER:
+        // By the category's own name: water_ambient exists from 1.16 only.
+        switch (category.getName()) {
+            case "monster":
                 return "monster";
-            case CREATURE:
-            case AMBIENT:
+            case "creature":
+            case "ambient":
                 return "animal";
-            case WATER_CREATURE:
-            case WATER_AMBIENT:
+            case "water_creature":
+            case "water_ambient":
                 return "aquatic";
             default:
                 return null;
@@ -210,7 +204,7 @@ final class Enumerator {
                 + (stack.getTag() == null ? "" : GameFacts.snbt(stack.getTag()));
     }
 
-    private void items(Minecraft mc, Language english, boolean includeVariants, List<RawEntry> entries) {
+    private void items(Minecraft mc, EnglishNames english, boolean includeVariants, List<RawEntry> entries) {
         // The search tab's list, as Minecraft.createSearchTrees builds it.
         NonNullList<ItemStack> searchList = NonNullList.create();
         for (Item item : Registry.ITEM) {
@@ -284,7 +278,7 @@ final class Enumerator {
         }
     }
 
-    private RawEntry itemEntry(Minecraft mc, Language english, Random random, ItemStack stack, String nbt,
+    private RawEntry itemEntry(Minecraft mc, EnglishNames english, Random random, ItemStack stack, String nbt,
             boolean creativeIn, List<String> tabs, Integer rank) {
         Item item = stack.getItem();
         String id = GameFacts.itemId(item);
@@ -366,7 +360,7 @@ final class Enumerator {
 
     // ---- blocks -------------------------------------------------------------------------------
 
-    private void blocks(Minecraft mc, Language english, boolean includeVariants, List<RawEntry> entries)
+    private void blocks(Minecraft mc, EnglishNames english, boolean includeVariants, List<RawEntry> entries)
             throws RenderFailure {
         Random random = new Random();
         for (Block block : Registry.BLOCK) {
@@ -398,7 +392,7 @@ final class Enumerator {
         }
     }
 
-    private RawEntry blockEntry(Minecraft mc, Random random, Language english, Block block, String fixedVariant,
+    private RawEntry blockEntry(Minecraft mc, Random random, EnglishNames english, Block block, String fixedVariant,
             List<BlockScene.Part> parts, JsonObject data) {
         String id = GameFacts.blockId(block);
         String special = null;
@@ -442,7 +436,7 @@ final class Enumerator {
 
     // ---- names --------------------------------------------------------------------------------
 
-    private String name(Component component, Language english, String id) {
+    private String name(Component component, EnglishNames english, String id) {
         String text = component.getString();
         if (component instanceof TranslatableComponent && !english.has(((TranslatableComponent) component).getKey())) {
             nameWarnings++;

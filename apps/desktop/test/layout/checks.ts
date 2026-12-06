@@ -46,6 +46,9 @@ export function collectLayout(): Violation[] {
   }
   for (const el of Array.from(document.querySelectorAll('*'))) {
     if (el === root || el === document.body || el.matches('.mas-frame__rail')) continue
+    // D-242: the sheet beside the content, taller than the window, scrolls inside itself (vertically
+    // only: its horizontal overflow is still checked below).
+    const sheetScroll = el.matches(".mas-frame__inspector[data-sticky='scroll'] > .mas-frame__inspector-content")
     if (el.closest('svg') !== null && el.tagName.toLowerCase() !== 'svg') continue
     if (el.getClientRects().length === 0) continue
     const style = getComputedStyle(el)
@@ -61,7 +64,7 @@ export function collectLayout(): Violation[] {
     const scrollsX = /auto|scroll/.test(style.overflowX)
     const clipsX = /hidden|clip/.test(style.overflowX)
     const where = `${specimenOf(el)}${describe(el)}`
-    if (overY && scrollsY) {
+    if (overY && scrollsY && !sheetScroll) {
       found.push({
         kind: 'scroll-y',
         selector: where,

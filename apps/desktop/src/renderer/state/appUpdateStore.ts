@@ -1,9 +1,17 @@
 // The update of the application itself (wave 10, section 6.5): the state the main process keeps
-// (`appUpdate.status`), followed through `appUpdate.state`, and the four actions the window asks
-// for (check, download, install now or when the application closes). The window never decides
-// anything: an installation refused while a long operation runs comes back as `refused`, and the
-// main process proposes it again by itself (`proposeInstall`).
-import { type IpcError, type UpdateBusy, type UpdateInstallResult, type UpdateState } from '@mas/contracts/ipc'
+// (`appUpdate.status`), followed through `appUpdate.state`, and the actions the window asks for
+// (check, download, install now or when the application closes; since wave U2, open the release
+// page, a link of the notes or the installer's log, and dismiss a failed installation). The window
+// never decides anything: an installation refused while a long operation runs comes back as
+// `refused`, and the main process proposes it again by itself (`proposeInstall`). It never holds an
+// address either: it names what to open (UpdateOpenRequest) and the main process opens it.
+import {
+  type IpcError,
+  type UpdateBusy,
+  type UpdateInstallResult,
+  type UpdateOpenRequest,
+  type UpdateState,
+} from '@mas/contracts/ipc'
 import {
   createStore,
   failed,
@@ -17,7 +25,7 @@ import {
   type StoreContext,
 } from './store.ts'
 
-export type AppUpdateAction = 'check' | 'download' | 'install-now' | 'install-on-quit'
+export type AppUpdateAction = 'check' | 'download' | 'install-now' | 'install-on-quit' | 'open' | 'dismiss-failure'
 
 export interface AppUpdateStoreState {
   readonly state: Loadable<UpdateState>
@@ -27,6 +35,8 @@ export interface AppUpdateStoreState {
   readonly actionError: IpcError | null
   /** What kept the last installation from starting; cleared once it is proposed again or done. */
   readonly refusal: UpdateBusy | null
+  /** The last thing asked to open that the main process could not open (gone, or unknown). */
+  readonly notOpened: UpdateOpenRequest['target'] | null
 }
 
 export interface AppUpdateStore extends ReadableStore<AppUpdateStoreState> {
@@ -34,6 +44,10 @@ export interface AppUpdateStore extends ReadableStore<AppUpdateStoreState> {
   check(): Promise<void>
   download(): Promise<void>
   install(when: 'now' | 'on-quit'): Promise<UpdateInstallResult | null>
+  /** Opens the release page, a link of the notes or the installer's log; true when it was opened. */
+  open(request: UpdateOpenRequest): Promise<boolean>
+  /** The user read the failed installation: it goes. */
+  dismissFailure(): Promise<void>
   dispose(): void
 }
 
@@ -43,6 +57,7 @@ export function createAppUpdateStore(context: StoreContext): AppUpdateStore {
     pending: null,
     actionError: null,
     refusal: null,
+    notOpened: null,
   })
   const begin = latestOnly()
 
@@ -54,7 +69,10 @@ export function createAppUpdateStore(context: StoreContext): AppUpdateStore {
       refusal: next.phase !== 'downloaded' || next.proposeInstall ? null : current.refusal,
     }))
 
-  async function act(action: AppUpdateAction, command: 'appUpdate.check' | 'appUpdate.download'): Promise<void> {
+  async function act(
+    action: AppUpdateAction,
+    command: 'appUpdate.check' | 'appUpdate.download' | 'appUpdate.dismissFailure',
+  ): Promise<void> {
     store.setState((current) => ({ ...current, pending: action, actionError: null }))
     const outcome = await request(context, command, {})
     if (outcome.ok) take(outcome.value)
@@ -89,6 +107,19 @@ export function createAppUpdateStore(context: StoreContext): AppUpdateStore {
       store.setState((current) => ({ ...current, pending: null, refusal: refused }))
       return outcome.value
     },
+    async open(target) {
+      store.setState((current) => ({ ...current, pending: 'open', actionError: null, notOpened: null }))
+      const outcome = await request(context, 'appUpdate.open', target)
+      const opened = outcome.ok && outcome.value.opened
+      store.setState((current) => ({
+        ...current,
+        pending: null,
+        actionError: outcome.ok ? null : outcome.error,
+        notOpened: outcome.ok && !opened ? target.target : null,
+      }))
+      return opened
+    },
+    dismissFailure: () => act('dismiss-failure', 'appUpdate.dismissFailure'),
     dispose: off,
   }
 }

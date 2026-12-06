@@ -124,7 +124,8 @@ error, and `events.onFailed(error)` signals it when it happens (state `failed`).
 2. **Settings.** If `size × supersample` exceeds the agent's `maxCanvas`, supersampling goes down (4,
    2, then 1); without `directAlpha`, alpha switches to `matte`. Each change is recorded in
    `adjustments` with its reason. A size larger than `maxCanvas`: `canvas_too_large`. A render type
-   the agent does not announce: jobs `failed`, source `session`, code `unsupported`.
+   the agent does not announce, or that the launcher's `coverage` leaves out (a version declared
+   partial, D-158): jobs `failed`, source `session`, code `unsupported`, with the reason.
 3. **Rendering.** At most 16 jobs in flight. Each image received goes through the checks
    (`checkRenderedFile`, replaceable by `deps.checkFile`); the agent's `missing_texture` warning
    counts as a failed check. A failed check gives `failed`, source `quality`, and the image is

@@ -3,9 +3,9 @@ package io.github.kyoonit.mas.adapter.fabric121.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.kyoonit.mas.adapter.fabric121.mixin.DisplayAccessor;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import io.github.kyoonit.mas.bridge.RenderFailure;
@@ -15,20 +15,16 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.GuardianRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
-import net.minecraft.client.renderer.state.CameraRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.TagParser;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -36,9 +32,9 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.HangingEntity;
-import net.minecraft.world.level.storage.TagValueInput;
-import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -48,20 +44,23 @@ import org.joml.Vector3f;
  * {@code extractEntityInInventoryFollowsMouse} then {@code GuiEntityRenderer#renderToTexture}).
  *
  * <ul>
- * <li><b>Creation</b>: {@code EntityType#create} with the {@code COMMAND} spawn reason (1.21.11 has no spawn
- * checks there), in the studio world but never added to it, never ticked; a
- * fixed negative id keeps it apart from the world's entities; a random shape seed (lightning bolt)
- * is fixed too, so that a portrait is the same on every run.</li>
+ * <li><b>Creation</b>: {@code EntityType#create} with the {@code COMMAND} spawn reason (1.21.5 to
+ * 1.21.11 have no spawn checks there), in the studio world but never added to it, never ticked (but
+ * for a display entity's one client tick that builds its render state); a fixed negative id keeps it
+ * apart from the world's entities; a random shape seed (lightning bolt) is fixed too, so that a
+ * portrait is the same on every run.</li>
  * <li><b>Variant data</b>: the {@code nbt} fragments of the entry, parsed by the game's SNBT parser,
  * deep-merged in order into what the entity saves ({@code saveWithoutId}), then loaded back
- * ({@code load}) through the game's {@code TagValueOutput}/{@code TagValueInput}, as the
- * {@code /data merge entity} command does. A problem reported by the load, a fragment the entity
- * does not save back, or a baby fragment that does not make a baby is an {@code unsupported}
- * failure: the variant is never silently dropped.</li>
+ * ({@code load}) through {@link EntityData} (the game's {@code TagValueOutput}/{@code TagValueInput}
+ * from 1.21.6, its compound tags in 1.21.5), as the {@code /data merge entity} command does. A
+ * problem reported by the load, a fragment the entity does not save back, or a baby fragment that
+ * does not make a baby is an {@code unsupported} failure: the variant is never silently dropped.</li>
  * <li><b>Pose</b>: entity yaw 180 (it faces the viewer, as the inventory screen sets the body yaw),
  * head and body aligned, no pitch; render state without shadow, outline, name tag, score, leash or
- * fire (1.21.11 has no score line in the render state), at full brightness, with the scale attribute removed as the inventory screen does; age 0
- * (partial tick 0 of a never ticked entity).</li>
+ * fire (these versions have no score line in the render state), at full brightness, with the scale
+ * attribute removed as the inventory screen does; age 0 (partial tick 0 of a never ticked entity).
+ * States the game takes from the world's clock or a new entity's timer are fixed (D-115): a primed
+ * TNT's fuse ({@link #TNT_FUSE_PLAIN}), an armor stand's hit wobble ({@link #ARMOR_STAND_AT_REST}).</li>
  * <li><b>View</b>: orthographic (the canvas projection of {@link GpuCanvas}), the inventory's
  * upside-down GUI transform, then {@link Camera#pitchDegrees} about the horizontal screen axis and
  * {@link Camera#yawDegrees} about the entity's vertical axis; the camera orientation given to
@@ -91,27 +90,37 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
      * the scene's origin use it; the framing measures the pixels.
      */
     private static final AABB LIGHTNING_DRAWN = new AABB(-8.0, 0.0, -8.0, 8.0, 128.0, 8.0);
+    /**
+     * The fuse of a primed TNT portrait. TntRenderer takes {@code fuse - partialTick + 1} (extraction),
+     * draws the block under the white flash when {@code (int) that / 5 % 2 == 0} and swells it under
+     * 10; a new entity's 80 gives 81: flashed. 75 gives 75 to 76 for every partial tick, 15 once
+     * divided by 5 (odd: plain) and over 10 (no swell): the plain block, as the legacy families draw it
+     * (79 there, D-115).
+     */
+    private static final int TNT_FUSE_PLAIN = 75;
+    /**
+     * An armor stand wobbles for 5 ticks after a hit, by the level's game time minus the time of its
+     * last hit ({@code ArmorStandRenderer.extractRenderState}, {@code wiggle < 5} in setupRotations): a
+     * stand never hit is at rest from that value on, whatever the studio world's game time.
+     */
+    private static final float ARMOR_STAND_AT_REST = 5.0F;
 
     private final Entity entity;
-    private final EntityRenderDispatcher dispatcher;
-    private final EntityRenderState state;
+    private final Draw.EntityView view;
     private final Quaternionf rotation;
-    private final CameraRenderState camera = new CameraRenderState();
     private final Vector3f center;
     private final Placement initial;
 
-    private EntityScene(Entity entity, EntityRenderDispatcher dispatcher, EntityRenderState state, Camera view) {
+    private EntityScene(Entity entity, Camera camera) {
         this.entity = entity;
-        this.dispatcher = dispatcher;
-        this.state = state;
         // Entity coordinates: x east, y up, z south. Yaw first (about the entity's own vertical axis),
         // then the view tilt about the horizontal screen axis.
-        Quaternionf yaw = new Quaternionf().rotateY((float) Math.toRadians(view.yawDegrees));
-        Quaternionf tilt = new Quaternionf().rotateX((float) Math.toRadians(-view.pitchDegrees));
+        Quaternionf yaw = new Quaternionf().rotateY((float) Math.toRadians(camera.yawDegrees));
+        Quaternionf tilt = new Quaternionf().rotateX((float) Math.toRadians(-camera.pitchDegrees));
         Quaternionf turn = new Quaternionf(tilt).mul(yaw);
         // The inventory screen's transform: the GUI y axis points down, the model is turned upside down.
         this.rotation = new Quaternionf().rotateZ((float) Math.PI).mul(turn);
-        this.camera.orientation = turn.conjugate(new Quaternionf()).rotateY((float) Math.PI);
+        this.view = new Draw.EntityView(entity, turn.conjugate(new Quaternionf()).rotateY((float) Math.PI));
         AABB box = entity instanceof LightningBolt ? LIGHTNING_DRAWN
                 : entity.getBoundingBox().move(entity.position().reverse());
         this.center = new Vector3f((float) (box.minX + box.maxX) / 2.0F, (float) (box.minY + box.maxY) / 2.0F,
@@ -140,7 +149,7 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         String typeId = target.data.has("type") ? target.data.get("type").getAsString() : target.id;
-        Identifier name = Identifier.tryParse(typeId);
+        var name = Ids.tryParse(typeId);
         EntityType<?> type = name == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(name).orElse(null);
         if (type == null) {
             throw new RenderFailure("unknown_target", "no entity type " + typeId + " in this version");
@@ -176,12 +185,13 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
             } else if (entity instanceof EndCrystal crystal) {
                 // Its spin and bob start at a random time: instant 0.
                 crystal.time = 0;
+            } else if (entity instanceof PrimedTnt tnt) {
+                // A new primed TNT's fuse (80) is drawn under the white flash: the plain block.
+                tnt.setFuse(TNT_FUSE_PLAIN);
+            } else if (entity instanceof Display display) {
+                buildDisplayState(display, typeId);
             }
-            EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
-            EntityRenderer<? super Entity, ?> renderer = dispatcher.getRenderer(entity);
-            EntityRenderState state = renderer.createRenderState(entity, 0.0F);
-            neutral(state);
-            EntityScene scene = new EntityScene(entity, dispatcher, state, target.camera);
+            EntityScene scene = new EntityScene(entity, target.camera);
             done = true;
             return scene;
         } finally {
@@ -224,21 +234,17 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
                         + fragment + ": " + failure.getMessage(), failure);
             }
         }
-        ProblemReporter.Collector reporter = new ProblemReporter.Collector(entity.problemPath());
-        TagValueOutput output = TagValueOutput.createWithContext(reporter, entity.registryAccess());
-        entity.saveWithoutId(output);
-        CompoundTag merged = output.buildResult();
+        EntityData data = new EntityData(entity);
+        CompoundTag merged = data.save();
         for (CompoundTag fragment : parsed) {
             merged.merge(fragment);
         }
-        entity.load(TagValueInput.create(reporter, entity.registryAccess(), merged));
-        if (hasProblems(reporter)) {
+        data.load(merged);
+        if (data.problems() != null) {
             throw new RenderFailure("unsupported", typeId + ": the game reported problems loading the variant "
-                    + fragments + ": " + reporter.getTreeReport());
+                    + fragments + ": " + data.problems());
         }
-        TagValueOutput check = TagValueOutput.createWithContext(reporter, entity.registryAccess());
-        entity.saveWithoutId(check);
-        CompoundTag saved = check.buildResult();
+        CompoundTag saved = data.save();
         int variantFragments = baby ? parsed.size() - 1 : parsed.size();
         for (int i = 0; i < variantFragments; i++) {
             if (!NbtUtils.compareNbt(parsed.get(i), saved, true)) {
@@ -262,28 +268,36 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         if (!(entity instanceof HangingEntity hanging) || hanging.getDirection() == Direction.NORTH) {
             return;
         }
-        ProblemReporter.Collector reporter = new ProblemReporter.Collector(entity.problemPath());
-        TagValueOutput output = TagValueOutput.createWithContext(reporter, entity.registryAccess());
-        entity.saveWithoutId(output);
-        CompoundTag saved = output.buildResult();
+        EntityData data = new EntityData(entity);
+        CompoundTag saved = data.save();
         if (saved.contains("facing")) {
             saved.putByte("facing", (byte) Direction.NORTH.get2DDataValue());
         } else if (saved.contains("Facing")) {
             saved.putByte("Facing", (byte) Direction.NORTH.get3DDataValue());
         }
-        entity.load(TagValueInput.create(reporter, entity.registryAccess(), saved));
-        if (hasProblems(reporter) || hanging.getDirection() != Direction.NORTH) {
+        data.load(saved);
+        String problems = data.problems();
+        if (problems != null || hanging.getDirection() != Direction.NORTH) {
             throw new RenderFailure("unsupported", typeId + ": the game did not turn the hanging entity to face the "
-                    + "viewer (" + hanging.getDirection() + ")" + (!hasProblems(reporter) ? "" : ": "
-                    + reporter.getTreeReport()));
+                    + "viewer (" + hanging.getDirection() + ")" + (problems == null ? "" : ": " + problems));
         }
     }
 
-    /** Whether the collector holds a problem ({@code forEach}: the same in 26.3 and 26.4). */
-    private static boolean hasProblems(ProblemReporter.Collector reporter) {
-        boolean[] found = {false};
-        reporter.forEach((path, problem) -> found[0] = true);
-        return found[0];
+    /**
+     * A display entity draws from a render state ({@code Display#renderState} and its block, item or
+     * text part) that only its client tick builds, once its data has changed: the game marks it in
+     * {@code onSyncedDataUpdated} when the server sends the entity's data. A portrait entity is never
+     * sent any, so DisplayRenderer would draw nothing. The mark is set and the game's own tick run
+     * once: it builds the state from the entity's data, nothing else (no vehicle; the interpolation
+     * handler has no step and cancels).
+     */
+    private static void buildDisplayState(Display display, String typeId) throws RenderFailure {
+        ((DisplayAccessor) display).mas$setUpdateRenderState(true);
+        display.tick();
+        if (display.renderState() == null) {
+            throw new RenderFailure("unsupported", typeId + ": the game's client tick did not build the display "
+                    + "entity's render state");
+        }
     }
 
     /** Facing the viewer as in the inventory screen (body yaw 180), head and body aligned, no pitch. */
@@ -300,19 +314,30 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         }
     }
 
-    /** The inventory screen's render state, without anything of the world around the entity. */
-    private static void neutral(EntityRenderState state) {
-        state.shadowPieces.clear();
-        state.shadowRadius = 0.0F;
-        state.outlineColor = EntityRenderState.NO_OUTLINE;
-        state.lightCoords = GameFacts.FULL_BRIGHT;
+    /**
+     * The inventory screen's render state, without anything of the world around the entity: the part
+     * every version shares (the shadow, outline, light and leash fields differ: {@link Draw.EntityView}).
+     */
+    static void neutral(EntityRenderState state) {
         state.nameTag = null;
         state.nameTagAttachment = null;
-        state.leashStates = null;
         state.displayFireAnimation = false;
         if (state instanceof GuardianRenderState guardian) {
             // A guardian's tail starts its sway at a random phase (Guardian's constructor): phase 0.
             guardian.tailAnimation = 0.0F;
+            // Its eye follows the camera entity, the studio world's player, whose place depends on
+            // the world each version generates: the eye would move from one version to the next (D-163,
+            // seen here between 1.21.10 and 1.21.11). It looks at a viewer straight ahead at its own
+            // height, as GuardianModel draws it for a player in front of the guardian: eye centred, low
+            // position (as fabric-26).
+            if (guardian.eyePosition != null && guardian.lookDirection != null) {
+                guardian.lookAtPosition = new Vec3(guardian.eyePosition.x + guardian.lookDirection.x,
+                        guardian.eyePosition.y, guardian.eyePosition.z + guardian.lookDirection.z);
+            } else {
+                guardian.lookAtPosition = null;
+            }
+        } else if (state instanceof ArmorStandRenderState stand) {
+            stand.wiggle = ARMOR_STAND_AT_REST;
         }
         if (state instanceof LivingEntityRenderState living) {
             living.bodyRot = 180.0F;
@@ -330,8 +355,8 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     @Override
-    public Lighting.Entry lighting() {
-        return Lighting.Entry.ENTITY_IN_UI;
+    public StudioLight lighting() {
+        return StudioLight.ENTITY_IN_UI;
     }
 
     /**
@@ -345,7 +370,7 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
     }
 
     @Override
-    public void submit(PoseStack pose, SubmitNodeStorage storage, int canvas, Placement placement) {
+    public void draw(PoseStack pose, int canvas, Placement placement) {
         float scale = placement.unit * canvas;
         pose.pushPose();
         pose.translate(canvas / 2.0F + placement.offsetX * canvas, canvas / 2.0F + placement.offsetY * canvas, 0.0F);
@@ -353,7 +378,7 @@ final class EntityScene implements RenderBackend.Prepared, GpuCanvas.Scene {
         pose.scale(scale, scale, -scale);
         pose.mulPose(rotation);
         pose.translate(-center.x, -center.y, -center.z);
-        dispatcher.submit(state, camera, 0.0, 0.0, 0.0, pose, storage);
+        view.draw(pose);
         pose.popPose();
     }
 

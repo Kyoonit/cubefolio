@@ -25,6 +25,7 @@ import net.minecraft.entity.decoration.DecorationEntity;
 import net.minecraft.entity.decoration.LeadKnotEntity;
 import net.minecraft.entity.global.LightningBoltEntity;
 import net.minecraft.entity.projectile.EnderPearlEntity;
+import net.minecraft.entity.living.ArmorStandEntity;
 import net.minecraft.entity.living.LivingEntity;
 import net.minecraft.entity.living.mob.monster.GuardianEntity;
 import net.minecraft.entity.living.mob.monster.boss.EnderDragonEntity;
@@ -51,15 +52,20 @@ import org.lwjgl.opengl.GL11;
  * <li>Data: {@code writeNbtWithoutId}, then each fragment of {@code data.nbt} parsed by
  * {@code SnbtParser} and deep-merged in order, then {@code readNbt}. A hanging entity (painting,
  * item frame, leash knot) has no facing before it is placed, so it starts from the compound
- * {@code /summon} gives it: {@code {Facing:0b, TileX, TileY, TileZ}} (facing south).</li>
- * <li>Standard pose: yaw = {@code -camera.yaw} (body, head, and their previous values), pitch 0, no
+ * {@code /summon} gives it: {@code {Facing:0b, TileX, TileY, TileZ}} (facing south). A falling block
+ * stands at a fixed spot, not above the player ({@link #FALLING_BLOCK_X}).</li>
+ * <li>Standard pose: yaw = {@code -camera.yaw} (body, head, and their previous values; the armor stand's
+ * own yaw is {@link #ARMOR_STAND_PLATE_YAW}), pitch 0, no
  * walk, no hurt or death animation, no fire, no name. Values the game draws at random and its
  * renderers read are fixed: the ender crystal's spin, the guardian's tail, the lightning's seed;
  * the ender dragon's body history (it turns by that, not by its body yaw) and the wither's side
  * heads follow the body, and the head of a spawner minecart's mob is along its body. Primed TNT,
  * made with a fuse of 0 (drawn swollen and all white), gets a fuse of 79: a block lit one tick ago
- * (lit = 80), drawn plain, outside its 5-tick white flashes.</li>
- * <li>Drawing: the inventory screen's state (alpha test above 0.1, no blending) and transform
+ * (lit = 80), drawn plain, outside its 5-tick white flashes. The armor stand of 1.8 has no hit wobble
+ * to fix: its renderer ({@code ArmorStandRenderer.applyRotation}) turns it by its body yaw only (the
+ * wobble came with 1.9).</li>
+ * <li>Drawing: the inventory screen's state (alpha test above 0.1, no blending, normals rescaled:
+ * D-197, kept on through the game's render call) and transform
  * ({@code scale(-s, s, s)}, 180° around z, the entity
  * lighting set at 135° around y), then {@code camera.pitch} around x (seen from above when
  * positive), the camera of the billboards set to 180° / {@code camera.pitch} so that sprites face
@@ -72,6 +78,16 @@ import org.lwjgl.opengl.GL11;
 final class EntityStudio18 {
     /** Height of the studio spot: above any flat world's ground, fully sky-lit. */
     private static final double STUDIO_Y = 200.0;
+    /**
+     * Where a falling block is drawn, the same in every world (D-115, D-167, wave U5), as the agents of
+     * 1.0 to 1.7 and 1.9 to 1.14: the centre of block (0, 200, 0). {@code FallingBlockRenderer} offsets
+     * the model's vertices by minus the entity's block position and draws them there, in floats: at the
+     * player's block (a spawn the world draws at random, some 500 blocks out) the rounding can move the
+     * cube's edges by a fraction of a pixel from one world to another. The renderer draws without
+     * lighting; an unloaded chunk answers air at that block, so the block is drawn.
+     */
+    private static final double FALLING_BLOCK_X = 0.5;
+    private static final double FALLING_BLOCK_Z = 0.5;
     /** The thrown ender pearl, made like a thrown one: with a thrower. */
     private static final String PEARL = "ThrownEnderpearl";
     /** Fraction of the trial canvas the entity's bounding sphere takes. */
@@ -128,6 +144,10 @@ final class EntityStudio18 {
             throw new RenderFailure("unsupported", "1.8 cannot create a " + key + " from its type alone (no "
                     + "world-only constructor; /summon fails the same way)");
         }
+        if (entity instanceof FallingBlockEntity) {
+            x = FALLING_BLOCK_X;
+            z = FALLING_BLOCK_Z;
+        }
         try {
             entity.setNetworkId(SCENE_ID);
             entity.setPositionAndAngles(x, STUDIO_Y, z, 0.0F, 0.0F);
@@ -183,6 +203,16 @@ final class EntityStudio18 {
         entity.readNbt(nbt);
     }
 
+    /**
+     * The armor stand's own yaw. {@code ArmorStandModel} turns the base plate by {@code -entity.yaw}, the
+     * only reader of that field in its drawing (the renderer turns the model by the body yaw, the model
+     * poses head, body, arms and legs by the stand's own rotations, and the yaw argument of the render
+     * call only feeds the shadow): with the camera's yaw there, the plate turned against the body, and
+     * the image differed from the Fabric agents', which keep the yaw at 180 and turn the view by the
+     * matrix. At 180 the plate is square to the body, as there; body and head keep the camera's yaw.
+     */
+    private static final float ARMOR_STAND_PLATE_YAW = 180.0F;
+
     /** The standard pose of a portrait, facing as {@code camera} says. */
     private static void pose(Entity entity, Camera camera) {
         float yaw = -camera.yawDegrees;
@@ -214,6 +244,10 @@ final class EntityStudio18 {
             living.lastAttackAnimationProgress = 0.0F;
             living.damagedTimer = 0;
             living.deathTicks = 0;
+        }
+        if (entity instanceof ArmorStandEntity) {
+            entity.yaw = ARMOR_STAND_PLATE_YAW;
+            entity.lastYaw = ARMOR_STAND_PLATE_YAW;
         }
         if (entity instanceof EnderCrystalEntity) {
             ((EnderCrystalEntity) entity).renderTicks = 0;
@@ -354,6 +388,13 @@ final class EntityStudio18 {
             GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE,
                     GL11.GL_ZERO);
             GlStateManager.enableColorMaterial();
+            // The canvas scale shrinks the normals: the living, arrow and item renderers turn normal
+            // rescaling on themselves, primed TNT, minecarts, boats, the ender crystal, the item frame
+            // and the experience orb do not, and were lit darker than the game lights them (D-197, as
+            // the agents of 1.0 to 1.7). On for every pass, and kept on through the game's render call
+            // (Hooks.keepRescaleNormal): the chest renderer turned it off before the chest minecart's cart,
+            // the living renderer before the spawner minecart's cart.
+            GlStateManager.enableRescaleNormal();
             GlStateManager.pushMatrix();
             try {
                 // SurvivalInventoryScreen.renderEntity, with the canvas scale and the camera's angles.
@@ -375,11 +416,13 @@ final class EntityStudio18 {
                 dispatcher.cameraPitch = camera.pitchDegrees;
                 dispatcher.setRenderShadow(false);
                 dispatcher.setRenderHitboxes(false);
+                Hooks.beginPortrait();
                 rendered = dispatcher.render(drawn, 0.0, 0.0, 0.0, drawn.yaw, 1.0F);
             } catch (RuntimeException failure) {
                 throw new RenderFailure("game_error", "the game failed while drawing " + Entities18.id(
                         String.valueOf(Entities.getKey(drawn))) + ": " + failure, failure);
             } finally {
+                Hooks.endPortrait();
                 dispatcher.cameraYaw = savedYaw;
                 dispatcher.cameraPitch = savedPitch;
                 dispatcher.setRenderShadow(savedShadow);

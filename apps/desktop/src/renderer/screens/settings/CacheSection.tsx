@@ -1,6 +1,7 @@
 // The cache of the data folder (wave 07, section 6.7): what each part holds (cache.status), the
-// versions of the store one by one, the Java runtimes and the game instances, then the cleaning of
-// a selection, confirmed and followed as an operation. The collections are never part of it.
+// versions of the store one by one, the Java runtimes and the game instances, the render cache shared
+// across collections (wave U7, D-235: its buckets, refused buckets, entries and images), then the
+// cleaning of a selection, confirmed and followed as an operation. The collections are never part of it.
 import { type CacheDetail, type IpcError } from '@mas/contracts/ipc'
 import { RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -13,14 +14,17 @@ import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { useAppState } from '../../state/appStateContext.ts'
 import { useStore } from '../../state/useStore.ts'
 import { errorMessage } from '../../shell/errors.ts'
-import { formatBytes } from '../../shell/format.ts'
+import { formatBytes, formatNumber } from '../../shell/format.ts'
 import { progressText, stageLabel } from '../../shell/operationText.ts'
 import { InlineError, SettingRow, SettingsSection } from './SettingsParts.tsx'
 import {
+  cleanConfirmDescription,
   cleaningBlocked,
   EMPTY_CHOICE,
   keepExisting,
+  rendersLocked,
   selectedBytes,
+  selectionLocked,
   selectionOf,
   togglePart,
   toggleVersion,
@@ -84,6 +88,8 @@ export function CacheSection() {
   const detail = reading.data
   const selection = selectionOf(choice)
   const blocked = detail !== null && cleaningBlocked(detail)
+  const rendersBusy = detail !== null && rendersLocked(detail)
+  const choiceLocked = detail !== null && selectionLocked(detail, choice)
   const size = (bytes: number): string => formatBytes(bytes, i18n.language)
 
   const clean = (): void => {
@@ -121,6 +127,7 @@ export function CacheSection() {
                   size: size(detail.versions.find((version) => version.id === id)?.bytes ?? 0),
                 }),
               )),
+          ...(choice.parts.includes('renders') ? [t('cache.renders.again')] : []),
         ]
 
   return (
@@ -156,9 +163,13 @@ export function CacheSection() {
                     count: part.files,
                   })}
                   checked={choice.parts.includes(part.part)}
-                  disabled={blocked || running}
+                  // A locked render cache can still be unticked, so that it never blocks the rest.
+                  disabled={
+                    blocked || running || (part.part === 'renders' && rendersBusy && !choice.parts.includes('renders'))
+                  }
                   onChange={(on) => setChoice((current) => togglePart(current, part.part, on))}
                 />
+                {part.part === 'renders' ? <RenderCacheFacts detail={detail} /> : null}
                 {part.part === 'store' && detail.versions.length > 0 ? (
                   <ul className="mas-cache__items">
                     {detail.versions.map((version) => (
@@ -203,7 +214,7 @@ export function CacheSection() {
             <Button
               variant="danger"
               icon={Trash2}
-              disabled={selection === null || blocked || running}
+              disabled={selection === null || blocked || running || choiceLocked}
               onClick={() => setConfirming(true)}
             >
               {t('cache.clean')}
@@ -250,7 +261,7 @@ export function CacheSection() {
         open={confirming}
         tone="danger"
         title={t('cache.confirm.title')}
-        description={t('cache.confirm.description', {
+        description={t(`cache.confirm.${cleanConfirmDescription(choice)}`, {
           size: size(detail === null ? 0 : selectedBytes(detail, choice)),
         })}
         affects={affects}
@@ -261,5 +272,44 @@ export function CacheSection() {
         onCancel={() => setConfirming(false)}
       />
     </SettingsSection>
+  )
+}
+
+/**
+ * The render cache shared across collections (wave U7, D-235): its buckets (one per exact rendering
+ * context), those refused after a check found other bytes, its entries and images; why it cannot be
+ * chosen while an operation renders with it.
+ */
+function RenderCacheFacts({ detail }: { readonly detail: CacheDetail }) {
+  const { t, i18n } = useTranslation('settings')
+  const renders = detail.renders
+  const number = (value: number): string => formatNumber(value, i18n.language)
+  return (
+    <>
+      <ul className="mas-cache__items mas-cache__items--plain" aria-label={t('cache.renders.facts')}>
+        <li className="mas-cache__fact">
+          <span>{t('cache.renders.buckets')}</span>
+          <span className="mas-num">{number(renders.buckets)}</span>
+        </li>
+        <li className="mas-cache__fact">
+          <span>{t('cache.renders.refused')}</span>
+          <span className="mas-num">{number(renders.refusedBuckets)}</span>
+        </li>
+        <li className="mas-cache__fact">
+          <span>{t('cache.renders.entries')}</span>
+          <span className="mas-num">{number(renders.entries)}</span>
+        </li>
+        <li className="mas-cache__fact">
+          <span>{t('cache.renders.images')}</span>
+          <span className="mas-num">{number(renders.images)}</span>
+        </li>
+      </ul>
+      {renders.refusedBuckets > 0 ? <p className="mas-panel__text">{t('cache.renders.refusedNote')}</p> : null}
+      {renders.locked ? (
+        <p className="mas-panel__text">
+          <StatusBadge status="running">{t('cache.inUse')}</StatusBadge> {t('cache.renders.locked')}
+        </p>
+      ) : null}
+    </>
   )
 }

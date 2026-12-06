@@ -1,4 +1,4 @@
-// The collections (wave 07, section 6.3): list, detail, creation, renaming and copy. Results have
+// The collections (wave 07, section 6.3): list, detail, creation, renaming, copy and deletion (D-243). Results have
 // the schemas of `mas collection … --json` (workflows/outputs.ts builds both), plus what the window
 // derives: the status of each collection and why an action is not offered.
 import { CLI_OUTPUT_SCHEMA_VERSION, type CollectionManifest } from '@mas/contracts'
@@ -9,6 +9,7 @@ import {
   collectionListOutput,
   collectionShowOutput,
   createCollection,
+  deleteCollection,
   duplicateCollection,
   openLibrary,
   profileErrors,
@@ -25,6 +26,7 @@ import { deriveCollectionId, takenIds } from './collectionIds.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
 import { warmSearchIndex } from './explorerCommands.ts'
+import { forgetCollectionKeptOutputs, libraryKeyOf } from './keptOutputs.ts'
 import {
   collectionDir,
   collectionFacts,
@@ -38,7 +40,7 @@ type Action = keyof CollectionDetail['unavailable']
 export type Unavailable = Partial<Record<Action, string>>
 
 const WRITE_ACTIONS: readonly Action[] = ['generate', 'rename', 'duplicate', 'integrate', 'discard']
-const ALL_ACTIONS: readonly Action[] = ['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard']
+const ALL_ACTIONS: readonly Action[] = ['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard', 'delete']
 
 export interface AvailabilityInput {
   readonly summary: CollectionSummary
@@ -133,8 +135,18 @@ export function unavailableActions(input: AvailabilityInput): Unavailable {
   if (input.heldBy !== undefined) {
     for (const action of ALL_ACTIONS) unavailable[action] ??= `the collection is busy (${input.heldBy})`
   }
-  if (input.exporting !== undefined) unavailable.rename ??= 'an export of this collection runs: rename it once it ends'
-  if (input.journalProblem !== undefined && input.journalProblem !== null) unavailable.rename ??= input.journalProblem
+  if (input.exporting !== undefined) {
+    unavailable.rename ??= 'an export of this collection runs: rename it once it ends'
+    unavailable.delete ??= 'an export of this collection runs: delete it once it ends'
+  }
+  if (input.journalProblem !== undefined && input.journalProblem !== null) {
+    unavailable.rename ??= input.journalProblem
+    unavailable.delete ??= input.journalProblem
+  }
+  // D-243: a frozen collection, or one that cannot be read, can be deleted; a cut transaction is settled first.
+  if (summary.transactionOpen) {
+    unavailable.delete ??= 'a transaction was cut: it is replayed or undone when the collection is next opened'
+  }
   return unavailable
 }
 
@@ -170,7 +182,7 @@ function assertIdle(ctx: EngineContext, id: string): void {
  * included (`runningOn` leaves exports out for the other actions), nor a generation, its game
  * session, an integration, or a verification of the library (D-139).
  */
-function assertNotHeld(ctx: EngineContext, id: string): void {
+function assertNotHeld(ctx: EngineContext, id: string, verb: 'rename' | 'delete' = 'rename'): void {
   const holding = ctx.operations
     .running()
     .find(
@@ -183,8 +195,8 @@ function assertNotHeld(ctx: EngineContext, id: string): void {
   throw new EngineError(
     'busy',
     holding.collectionId === null
-      ? 'the library is being verified: rename the collection once the verification ends'
-      : `an operation (${holding.kind}) holds the folder of the collection "${id}": rename it once the operation ends`,
+      ? `the library is being verified: ${verb} the collection once the verification ends`
+      : `an operation (${holding.kind}) holds the folder of the collection "${id}": ${verb} it once the operation ends`,
   )
 }
 
@@ -355,6 +367,50 @@ export const collectionCommands = {
       collection: manifest,
     }
   },
+
+  // D-243: the folder to the Recycle Bin, then out of library.json (core library/deletion.ts). Held
+  // from the check to the end, like a rename: no operation nor export starts on it meanwhile.
+  'collections.delete': async (ctx, { id }) => {
+    const { root, listing } = await openReadyLibrary(ctx)
+    summaryOf(listing, id)
+    assertNotHeld(ctx, id, 'delete')
+    const { paths } = await ctx.locations()
+    const library = await libraryKeyOf(root)
+    const release = ctx.operations.hold(id, 'being deleted')
+    let deleted
+    try {
+      deleted = await deleteCollection(root, id, {
+        confirm: true,
+        onWarning: onWarning(ctx),
+        ...(ctx.recycle === undefined ? {} : { recycle: ctx.recycle }),
+      })
+    } finally {
+      release()
+      // Also after a refusal: a delete-incomplete leaves the collection listed without its folder.
+      ctx.emit('library.changed', { collectionIds: [id] })
+    }
+    const warnings: string[] = []
+    let keptOutputsStopped = 0
+    try {
+      keptOutputsStopped = await forgetCollectionKeptOutputs(paths.settingsFile, library, id)
+    } catch (error) {
+      ctx.log(`the exports kept in step with the deleted collection "${id}" could not be forgotten`, error)
+      warnings.push(
+        `the exports kept in step with "${id}" are still listed in settings.json (${error instanceof Error ? error.message : String(error)}): ` +
+          'they are not refreshed any more, and their files were not touched',
+      )
+    }
+    const { folder, ...collection } = deleted
+    return {
+      schema: CLI_OUTPUT_SCHEMA_VERSION,
+      library: root,
+      deleted: true,
+      collection,
+      folder,
+      keptOutputsStopped,
+      warnings,
+    }
+  },
 } satisfies Pick<
   CommandHandlers,
   | 'collections.list'
@@ -363,4 +419,5 @@ export const collectionCommands = {
   | 'collections.checkName'
   | 'collections.rename'
   | 'collections.duplicate'
+  | 'collections.delete'
 >

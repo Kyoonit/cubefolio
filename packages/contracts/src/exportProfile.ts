@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { MAX_CANVAS_SIZE, RENDER_TYPES } from './agentProtocol.ts'
 import { ASSET_CATEGORIES, ASSET_STATUSES, ASSET_TYPES, AssetKeySchema } from './assetIndex.ts'
 import { LanguageCodeSchema } from './collection.ts'
+import { MAX_SIZES } from './sizes.ts'
 
 /** `category`: the folders of LIBRARY/; `flat`: one folder; `type`: blocks, items, blockstates, entities. */
 export const EXPORT_LAYOUTS = ['category', 'flat', 'type'] as const
@@ -18,7 +19,7 @@ export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 export const SPRITE_GROUPINGS = ['render', 'type', 'none'] as const
 export type SpriteGrouping = (typeof SPRITE_GROUPINGS)[number]
 
-/** Smallest exported side; the largest is the largest canvas of a collection. */
+/** Smallest exported side (SIZE_PRESETS' smallest); the largest is the largest canvas of a collection. */
 export const EXPORT_MIN_SIZE = 16
 export const EXPORT_MAX_SIZE = MAX_CANVAS_SIZE
 /** Largest side of a sprite sheet: 8192 × 8192 RGBA is 256 MiB in memory, the bound of one sheet. */
@@ -69,11 +70,23 @@ export const SpriteSheetSettingsSchema = z.object({
 })
 export type SpriteSheetSettings = z.infer<typeof SpriteSheetSettingsSchema>
 
+/**
+ * Several sizes of one export (D-154), each written to its own folder `<N>px/`: pixels, or `source`
+ * for the collection's size. Two to nine, each once.
+ */
+export const ExportSizesSchema = z.array(ExportSizeSchema).min(2).max(MAX_SIZES)
+export type ExportSizes = z.infer<typeof ExportSizesSchema>
+
 const ExportProfileObject = z.object({
   name: ExportProfileNameSchema,
   /** Name shown for a personal profile; null for the built-in ones, named by the window's translations. */
   label: z.string().min(1).max(80).nullable().default(null),
   size: ExportSizeSchema.default('source'),
+  /**
+   * Several sizes instead of one (D-154): absent for an export of one size (`size`), which stays
+   * exactly as in mas.export 1.0. When present, `size` is left at `source` and unused.
+   */
+  sizes: ExportSizesSchema.optional(),
   layout: z.enum(EXPORT_LAYOUTS).default('category'),
   include: ExportIncludeSchema.prefault({}),
   formats: z.array(z.enum(EXPORT_FORMATS)).min(1).default(['png', 'json']),
@@ -117,7 +130,34 @@ export function exportProfileProblems(profile: ExportProfileShape): string[] {
   }
   const twiceLanguages = profile.languages === null ? [] : duplicates(profile.languages)
   if (twiceLanguages.length > 0) problems.push(`a language is listed twice: ${twiceLanguages.join(', ')}`)
+  if (profile.sizes !== undefined) {
+    const twiceSizes = duplicates<ExportSize>(profile.sizes)
+    if (twiceSizes.length > 0) problems.push(`a size is listed twice: ${twiceSizes.map(String).join(', ')}`)
+    if (profile.size !== 'source') {
+      problems.push('a profile gives one size (size) or several (sizes), not both: leave size at source')
+    }
+    if (profile.sprites !== null) {
+      problems.push('sprite sheets have a tile size of their own: they are written by a profile of one size')
+    }
+  }
   return problems
+}
+
+/**
+ * The profile with its size or sizes replaced by those a request names (D-154): one size gives an
+ * export of one size, two or more an export of several sizes. Not validated: the caller parses the
+ * result with ExportProfileSchema (a profile with sprite sheets refuses several sizes).
+ */
+export function withExportSizes(profile: ExportProfile, sizes: readonly ExportSize[]): ExportProfileInput {
+  const rest: ExportProfileInput = { ...profile }
+  delete rest.sizes
+  if (sizes.length === 1) return { ...rest, size: sizes[0] ?? 'source' }
+  return { ...rest, size: 'source', sizes: [...sizes] }
+}
+
+/** The sizes of a profile as written: `sizes`, or its one `size`. */
+export function exportProfileSizes(profile: Pick<ExportProfile, 'size' | 'sizes'>): ExportSize[] {
+  return profile.sizes === undefined ? [profile.size] : [...profile.sizes]
 }
 
 export const ExportProfileSchema = ExportProfileObject.superRefine((profile, ctx) => {

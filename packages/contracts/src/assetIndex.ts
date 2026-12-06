@@ -30,6 +30,7 @@ import {
   Sha256Schema,
 } from './assetFormat.ts'
 import { targetKey } from './assetNaming.ts'
+import { AssetSourceIdSchema, AssetSourcesSchema } from './assetSources.ts'
 import { AssetPathSchema } from './collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema } from './library.ts'
 
@@ -195,6 +196,12 @@ const AssetRecordObject = z.object({
   /** Before 1.13. */
   legacy: AssetLegacySchema.nullable(),
   entity: AssetEntitySchema.nullable(),
+  /**
+   * 1.1 (D-211), with `sources` only: the id of the source whose file wins among the files the image
+   * depends on (the resource graph); null when the graph names no file for it (entity portraits,
+   * what the game draws by code alone), which may still be drawn from a pack's files.
+   */
+  source: AssetSourceIdSchema.nullable().optional(),
 })
 type AssetRecordShape = z.infer<typeof AssetRecordObject>
 
@@ -272,6 +279,34 @@ export function findIndexDuplicates(assets: readonly Pick<AssetRecord, 'key' | '
 
 // The index (B.1).
 
+/**
+ * `source` of each element against `sources` (D-211): with `sources`, every element has a `source`
+ * (an id of the list, or null); without, none has one. At most the first 20 problems are given.
+ */
+export function indexSourceProblems(index: {
+  readonly sources?: readonly { readonly id: string }[] | undefined
+  readonly assets: readonly { readonly key: string; readonly source?: string | null | undefined }[]
+}): string[] {
+  const problems: string[] = []
+  const ids = index.sources === undefined ? null : new Set(index.sources.map((source) => source.id))
+  for (const asset of index.assets) {
+    if (problems.length >= 20) break
+    if (ids === null) {
+      if (asset.source !== undefined) problems.push(`${asset.key} has a source, the index lists no sources`)
+    } else if (asset.source === undefined) {
+      problems.push(`${asset.key} has no source, the index lists sources`)
+    } else if (asset.source !== null && !ids.has(asset.source)) {
+      problems.push(`${asset.key}: source ${asset.source} is not listed in sources`)
+    }
+  }
+  return problems
+}
+
+/** The `formatVersion` an index is written with: 1.1 with `sources`, 1.0 otherwise (D-211). */
+export function assetIndexFormatVersion(index: { readonly sources?: unknown }): '1.0' | '1.1' {
+  return index.sources === undefined ? '1.0' : '1.1'
+}
+
 export const AssetIndexCollectionSchema = z.object({
   id: CollectionIdSchema,
   name: nonEmpty,
@@ -303,6 +338,11 @@ export const AssetIndexSchema = z
     generatedAt: IsoDateSchema,
     collection: AssetIndexCollectionSchema,
     render: AssetIndexRenderSchema,
+    /**
+     * 1.1 (D-211): the sources the images are drawn from, highest priority first, the game last;
+     * absent when the collection renders with the game's resources alone (then the index is 1.0).
+     */
+    sources: AssetSourcesSchema.optional(),
     counts: AssetIndexCountsSchema,
     /** Ordered by compareAssets. */
     assets: z.array(AssetRecordSchema),
@@ -314,6 +354,7 @@ export const AssetIndexSchema = z
     for (const path of duplicates.paths) {
       ctx.addIssue({ code: 'custom', message: `path shared by two elements: ${path}`, path: ['assets'] })
     }
+    for (const message of indexSourceProblems(index)) ctx.addIssue({ code: 'custom', message, path: ['assets'] })
   })
   .meta({
     title: 'MAS asset index',

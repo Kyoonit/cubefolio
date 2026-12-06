@@ -7,11 +7,17 @@
 //             long-text              names, paths and messages as long as the contract allows
 //             large-library          5,000 elements and a preview of 26.3 to review
 //             huge-library           20,000 elements
+//             rendering              a first generation of every element of 26.3 that renders for
+//                                    about four minutes: the live feed of the Rendering Studio
 //   ?step=400       duration of one step of an operation, in milliseconds
 //   ?text=150       text at 150 %
+//   ?update=available | downloaded | failed | rate-limited | stalled | mirror
+//                   the update of the application starts in this state (wave U2)
+//   ?cache=mismatch the check of the images a preview takes from the render cache finds other bytes (U7)
 import '../styles/fonts.ts'
 import '../styles/index.css'
 import { mountApp } from '../shell/mount.ts'
+import { isSimUpdatePreset } from '../testing/simulatedAppUpdate.ts'
 import { createSimulatedEngine, scenarioFromSearch } from '../testing/simulatedEngine.ts'
 
 const container = document.getElementById('root')
@@ -24,7 +30,10 @@ const step = Number(search.get('step'))
 const engine = createSimulatedEngine({
   scenario: scenarioFromSearch(window.location.search),
   ...(Number.isFinite(step) && step > 0 ? { stepMs: step } : {}),
+  ...(search.get('cache') === 'mismatch' ? { renderCache: 'mismatch' as const } : {}),
 })
+const updatePreset = search.get('update')
+if (isSimUpdatePreset(updatePreset)) engine.appUpdate.preset(updatePreset)
 
 const missing: string[] = []
 const appState = mountApp(container, engine, {

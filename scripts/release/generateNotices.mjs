@@ -1,12 +1,14 @@
 // Writes THIRD_PARTY_NOTICES.txt for the installer (wave 11, SEC-02): the name, version, licence and
 // licence text of every package whose code ends up in the bundles (the production closure of
-// @mas/desktop and of the workspace packages it embeds). Build tools and Electron itself are left out:
+// @mas/desktop and of the workspace packages it embeds), and of every library a capture agent jar carries
+// (AGENT_BUNDLED, wave U5). Build tools and Electron itself are left out:
 // electron-builder already ships Electron's LICENSE and LICENSES.chromium.html. MIT and ISC require the
 // copyright notice to travel with the code. The file is produced at build time, never committed.
 // Run: node scripts/release/generateNotices.mjs [--out <file>]
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isScript } from '../isScript.mjs'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const DEFAULT_OUT = path.join(repository, 'apps', 'desktop', 'resources', 'licenses', 'THIRD_PARTY_NOTICES.txt')
@@ -36,6 +38,25 @@ export const BUILD_ONLY = [
   'electron-vite',
   'tailwindcss',
   'vite',
+]
+
+/**
+ * Third-party libraries copied into capture agent jars (`bundled(...)` in their build scripts, other than
+ * our own agents/common), checked against the builds by scripts/test/agentNotices.test.ts. Minecraft 1.0
+ * to 1.5.2 have no Gson (it came with 1.6), so their agents carry Gson 2.2.4 (D-23, D-194, D-202). Its
+ * jar ships no licence file: the Apache-2.0 text is kept beside this script.
+ */
+export const AGENT_BUNDLED = [
+  {
+    coordinates: 'com.google.code.gson:gson:2.2.4',
+    license: 'Apache-2.0',
+    copyright: 'Copyright (C) 2008 Google Inc.',
+    licenseFile: 'Apache-2.0.txt',
+    families: ['legacy-1.0-1.2', 'legacy-1.3-1.5'],
+    /** Where its classes sit in an agent jar (checked against the built jars by the same test). */
+    packages: ['com/google/gson/'],
+    minecraft: 'Minecraft 1.0 to 1.5.2',
+  },
 ]
 
 const LICENSE_FILE = /^(licen[sc]e|licen[sc]e[-._].+|copying|notice)(\.(txt|md))?$/i
@@ -95,7 +116,10 @@ export function mitText(author) {
   ].join('\n')
 }
 
-/** The shipped packages: [{ name, version, license, texts: [{ file, text }] }], sorted by name then version. */
+/**
+ * The shipped packages and the agents' libraries: [{ name, version, license, where?, texts: [{ file, text }] }],
+ * sorted by name then version (`where` names the agents that carry a library).
+ */
 export function collectPackages(root = repository) {
   const desktopDir = path.join(root, 'apps', 'desktop')
   const desktop = readJson(path.join(desktopDir, 'package.json'))
@@ -134,6 +158,18 @@ export function collectPackages(root = repository) {
       texts.push({ file: '(standard MIT text, author from package.json)', text: mitText(author) })
     result.push({ name: pkg.name, version: pkg.version, license, texts })
   }
+  const licenses = path.join(path.dirname(fileURLToPath(import.meta.url)), 'licenses')
+  for (const library of AGENT_BUNDLED) {
+    const at = library.coordinates.lastIndexOf(':')
+    const licence = readFileSync(path.join(licenses, library.licenseFile), 'utf8').replace(/\r\n?/g, '\n').trimEnd()
+    result.push({
+      name: library.coordinates.slice(0, at),
+      version: library.coordinates.slice(at + 1),
+      license: library.license,
+      where: `the capture agents of ${library.families.join(', ')} (${library.minecraft})`,
+      texts: [{ file: library.licenseFile, text: `${library.copyright}\n\n${licence}` }],
+    })
+  }
   const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
   return result.sort((a, b) => compare(a.name, b.name) || compare(a.version, b.version))
 }
@@ -144,13 +180,16 @@ export function renderNotices(packages) {
   const lines = [
     'Cubefolio: third-party notices',
     '',
-    'This application contains the open source packages below. Fonts and icons also have their own',
-    'licence files in this folder. Electron and Chromium licences are shipped beside the executable.',
+    'This application contains the open source packages below; those marked "Bundled in" are carried by',
+    'capture agents. Fonts and icons also have their own licence files in this folder. Electron and',
+    'Chromium licences are shipped beside the executable.',
     `Packages listed: ${packages.length}`,
     '',
   ]
   for (const item of packages) {
-    lines.push(rule, `${item.name} ${item.version}`, `License: ${item.license}`, rule, '')
+    lines.push(rule, `${item.name} ${item.version}`, `License: ${item.license}`)
+    if (item.where !== undefined) lines.push(`Bundled in ${item.where}`)
+    lines.push(rule, '')
     if (item.texts.length === 0)
       lines.push('(this package ships no licence file; the licence above is the one it declares)', '')
     for (const { file, text } of item.texts) {
@@ -168,7 +207,7 @@ export function writeNotices(out = DEFAULT_OUT, root = repository) {
   return packages
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isScript(import.meta.url)) {
   const index = process.argv.indexOf('--out')
   const out = index === -1 ? DEFAULT_OUT : path.resolve(process.argv[index + 1] ?? '')
   const packages = writeNotices(out)

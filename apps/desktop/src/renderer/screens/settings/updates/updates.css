@@ -1,4 +1,4 @@
-/* Updates (Settings): the status of the check, the notes of a version, the refusal to install. */
+/* Updates (Settings): the status of the check, the notes of a version, the refusal to install, a failed installation. */
 .mas-updates__status {
   display: grid;
   gap: var(--mas-space-3);
@@ -22,17 +22,121 @@
   margin: 0;
   color: var(--mas-text-muted);
   font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-medium);
 }
 
-/* Release notes are plain text: line breaks kept, long words broken, the page grows (no inner scroll). */
-.mas-updates__notes {
-  margin: 0;
-  padding: var(--mas-space-3);
+/*
+ * Release notes (wave U2): parsed blocks in a raised box. The page grows with them (no inner
+ * scroll); words wrap between words, addresses after their separators (BreakableText), and only
+ * code may break inside a word.
+ */
+.mas-notes {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  padding: var(--mas-space-3) var(--mas-space-4);
   border: 1px solid var(--mas-line);
   border-radius: var(--mas-radius-control);
   background: var(--mas-surface-raised);
-  font: inherit;
-  white-space: pre-wrap;
+}
+
+.mas-notes__version {
+  display: grid;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-notes__version + .mas-notes__version {
+  padding-block-start: var(--mas-space-3);
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-notes__version-title {
+  margin: 0;
+  font-size: var(--mas-text-base);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-notes__heading {
+  margin: var(--mas-space-1) 0 0;
+  font-size: var(--mas-text-sm);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-notes__heading[data-level='1'] {
+  font-size: var(--mas-text-base);
+}
+
+.mas-notes__paragraph {
+  margin: 0;
+}
+
+.mas-notes__list {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding-inline-start: var(--mas-space-6);
+  list-style: disc;
+}
+
+ol.mas-notes__list {
+  list-style: decimal;
+}
+
+.mas-notes__code {
+  overflow-wrap: anywhere;
+  padding: 0 0.2em;
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-neutral-soft);
+}
+
+.mas-notes__pre {
+  margin: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-bg);
+}
+
+/* A link of the notes: a button drawn as a link (the main process opens it), its host beside it. */
+.mas-notes__link {
+  color: var(--mas-accent);
+  cursor: pointer;
+}
+
+.mas-notes__link-text {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.mas-notes__host {
+  color: var(--mas-text-muted);
+}
+
+.mas-notes__earlier {
+  display: grid;
+  gap: var(--mas-space-2);
+}
+
+/* A failed installation: above the status, with what the installer wrote (the page grows, no inner scroll). */
+.mas-updates__failure {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  padding: var(--mas-space-3) var(--mas-space-4);
+  border: 1px solid var(--mas-line);
+  border-inline-start: 3px solid var(--mas-warning);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-surface-raised);
+}
+
+.mas-updates__log {
+  margin: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-control);
+  background: var(--mas-bg);
+  font-size: var(--mas-text-xs);
 }
 
 .mas-updates__operations {

@@ -13,14 +13,15 @@ import net.minecraft.client.render.entity.EntityRenderDispatcher;
 import net.minecraft.client.render.platform.GLX;
 import net.minecraft.client.render.platform.GlStateManager;
 import net.minecraft.client.render.platform.Lighting;
-import net.minecraft.entity.Entities;
 import net.minecraft.entity.EnderCrystalEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.PrimedTntEntity;
 import net.minecraft.entity.FallingBlockEntity;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.decoration.DecorationEntity;
 import net.minecraft.entity.decoration.LeadKnotEntity;
 import net.minecraft.entity.global.LightningBoltEntity;
+import net.minecraft.entity.living.ArmorStandEntity;
 import net.minecraft.entity.living.LivingEntity;
 import net.minecraft.entity.living.mob.monster.GuardianEntity;
 import net.minecraft.entity.living.mob.monster.boss.EnderDragonEntity;
@@ -47,16 +48,20 @@ import org.lwjgl.opengl.GL11;
  * item frame, leash knot) has no facing before it is placed, so it starts from the compound
  * {@code /summon} gives it: {@code {Facing:0b, TileX, TileY, TileZ}} (facing south). A falling
  * block, which holds no block when made by its type and cannot be saved so, is first read from an
- * empty compound as {@code /summon} reads it: sand.</li>
- * <li>Standard pose: yaw = {@code -camera.yaw} (body, head, and their previous values), pitch 0, no
+ * empty compound as {@code /summon} reads it: sand. It stands at a fixed spot, not above the
+ * player ({@link #FALLING_BLOCK_X}).</li>
+ * <li>Standard pose: yaw = {@code -camera.yaw} (body, head, and their previous values; the armor stand's
+ * own yaw is {@link #ARMOR_STAND_PLATE_YAW}), pitch 0, no
  * walk, no hurt or death animation, no fire, no name. Values the game draws at random and its
  * renderers read are fixed: the ender crystal's spin, the guardian's tail, the lightning's seed;
  * the ender dragon's body history (it turns by that, not by its body yaw) and the wither's side
  * heads follow the body. Primed TNT, made with a fuse of 80 (lit this tick: drawn under its white
  * flash, fuse / 5 even), gets a fuse of 79: a block lit one tick ago, drawn plain, outside its
- * 5-tick white flashes, as the 1.8 agent draws it. The spawner minecart of 1.12.2 draws no caged mob
- * ({@code SpawnerMinecartRenderer} adds nothing to the minecart's block).</li>
- * <li>Drawing: the inventory screen's state (alpha test above 0.1, no blending) and transform
+ * 5-tick white flashes, as the 1.8 agent draws it. An armor stand is drawn at rest, outside the
+ * wobble of a recent hit ({@link #ARMOR_STAND_AT_REST}). The spawner minecart of 1.12.2 draws no caged
+ * mob ({@code SpawnerMinecartRenderer} adds nothing to the minecart's block).</li>
+ * <li>Drawing: the inventory screen's state (alpha test above 0.1, no blending, normals rescaled:
+ * D-197, kept on through the game's render call) and transform
  * ({@code scale(-s, s, s)}, 180° around z, the entity
  * lighting set at 135° around y), then {@code camera.pitch} around x (seen from above when
  * positive), the camera of the billboards set to 180° / {@code camera.pitch} so that sprites face
@@ -69,6 +74,17 @@ import org.lwjgl.opengl.GL11;
 final class EntityStudio112 {
     /** Height of the studio spot: above any flat world's ground, fully sky-lit. */
     private static final double STUDIO_Y = 200.0;
+    /**
+     * Where a falling block is drawn, the same in every world (D-115, wave U5): the centre of block
+     * (0, 200, 0). {@code FallingBlockRenderer} puts the model's vertices at the entity's block
+     * position in the world and translates them back, in floats: at the player's block (a spawn the
+     * world draws at random, some 500 blocks out) the rounding moved the cube's edges by a fraction
+     * of a pixel from one world to another (1.11.2 and 1.12.2: 549 pixels over 3/255). The block is
+     * lit as at the studio spot: an unloaded chunk answers full sky light and no block light, and air
+     * around it.
+     */
+    private static final double FALLING_BLOCK_X = 0.5;
+    private static final double FALLING_BLOCK_Z = 0.5;
     /** Fraction of the trial canvas the entity's bounding sphere takes. */
     private static final double TRIAL_FILL = 0.75;
     /** Box of the lightning bolt, which its entity does not have: 128 blocks up, about ±40 across. */
@@ -83,6 +99,13 @@ final class EntityStudio112 {
      * no portrait entity is added to the world, so nothing looks it up by id. The 26.3 adapter's value.
      */
     private static final int SCENE_ID = -64;
+    /**
+     * An armor stand wobbles while the world time minus the time of its last hit, plus the partial
+     * tick, is under 5 ({@code ArmorStandRenderer.applyRotation}, from 1.9): its last hit is set 5 ticks
+     * before the world time of each drawing, so that it is at rest whatever the studio world's age
+     * (D-115, as the Fabric agents).
+     */
+    private static final long ARMOR_STAND_AT_REST = 5L;
 
     private EntityStudio112() {
     }
@@ -96,6 +119,11 @@ final class EntityStudio112 {
         if (!Entities112.known(type)) {
             throw new RenderFailure("unknown_target", "no entity type " + type + " in this version");
         }
+        if (GameCalls.EMPTY_ITEM_ENTITY_DRAWS_STONE && Entities112.type(type) == ItemEntity.class) {
+            // No substitute image (I-1): the stone is the game's stand-in, not the entity (as 1.8).
+            throw new RenderFailure("unsupported", type + ": an item entity made by its type holds no item ("
+                    + GameCalls.VERSION + " would draw stone in its place)");
+        }
         Minecraft mc = Minecraft.getInstance();
         World world = mc.world;
         if (world == null || mc.player == null) {
@@ -107,11 +135,16 @@ final class EntityStudio112 {
         if (Entities112.LIGHTNING.equals(type)) {
             entity = new LightningBoltEntity(world, x, STUDIO_Y, z, false);
         } else {
-            entity = Entities.createSilently(Entities112.type(type), world);
+            entity = GameCalls.createEntity(type, world);
         }
         if (entity == null) {
             // Entities.createSilently needs a (World) constructor, which the registry enforces.
-            throw new RenderFailure("unsupported", "1.12.2 cannot create a " + type + " from its type alone");
+            throw new RenderFailure("unsupported", GameCalls.VERSION + " cannot create a " + type
+                    + " from its type alone");
+        }
+        if (entity instanceof FallingBlockEntity) {
+            x = FALLING_BLOCK_X;
+            z = FALLING_BLOCK_Z;
         }
         try {
             entity.setNetworkId(SCENE_ID);
@@ -176,6 +209,16 @@ final class EntityStudio112 {
         entity.readNbt(nbt);
     }
 
+    /**
+     * The armor stand's own yaw. {@code ArmorStandModel} turns the base plate by {@code -entity.yaw}, the
+     * only reader of that field in its drawing (the renderer turns the model by the body yaw, the model
+     * poses head, body, arms and legs by the stand's own rotations, and the yaw argument of the render
+     * call only feeds the shadow): with the camera's yaw there, the plate turned against the body, and
+     * the image differed from the Fabric agents', which keep the yaw at 180 and turn the view by the
+     * matrix. At 180 the plate is square to the body, as there; body and head keep the camera's yaw.
+     */
+    private static final float ARMOR_STAND_PLATE_YAW = 180.0F;
+
     /** The standard pose of a portrait, facing as {@code camera} says. */
     private static void pose(Entity entity, Camera camera) {
         float yaw = -camera.yawDegrees;
@@ -207,6 +250,10 @@ final class EntityStudio112 {
             living.lastAttackAnimationProgress = 0.0F;
             living.damagedTimer = 0;
             living.deathTicks = 0;
+        }
+        if (entity instanceof ArmorStandEntity) {
+            entity.yaw = ARMOR_STAND_PLATE_YAW;
+            entity.lastYaw = ARMOR_STAND_PLATE_YAW;
         }
         if (entity instanceof EnderCrystalEntity) {
             ((EnderCrystalEntity) entity).renderTicks = 0;
@@ -328,6 +375,12 @@ final class EntityStudio112 {
             GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE,
                     GL11.GL_ZERO);
             GlStateManager.enableColorMaterial();
+            // The canvas scale shrinks the normals: the living, arrow and item renderers turn normal
+            // rescaling on themselves, primed TNT, minecarts, boats, the end crystal, the item frame and
+            // the experience orb do not, and were lit darker than the game lights them (D-197, as the
+            // agents of 1.0 to 1.7). On for every pass, and kept on through the game's render call
+            // (Hooks.keepRescaleNormal): the chest renderer turned it off before the chest minecart's cart.
+            GlStateManager.enableRescaleNormal();
             GlStateManager.pushMatrix();
             try {
                 // SurvivalInventoryScreen.renderEntity, with the canvas scale and the camera's angles.
@@ -349,12 +402,19 @@ final class EntityStudio112 {
                 dispatcher.cameraPitch = camera.pitchDegrees;
                 dispatcher.setRenderShadow(false);
                 dispatcher.setRenderHitboxes(false);
+                if (drawn instanceof ArmorStandEntity) {
+                    // At rest (ARMOR_STAND_AT_REST), against the world time the renderer reads in
+                    // this drawing.
+                    ((ArmorStandEntity) drawn).lastDamageTime = drawn.world.getTime() - ARMOR_STAND_AT_REST;
+                }
                 // The boss bar of 1.9+ is fed by the server's packets, not by the renderer.
+                Hooks.beginPortrait();
                 dispatcher.render(drawn, 0.0, 0.0, 0.0, drawn.yaw, 1.0F, false);
             } catch (RuntimeException failure) {
-                throw new RenderFailure("game_error", "the game failed while drawing " + Entities.getKey(drawn)
-                        + ": " + failure, failure);
+                throw new RenderFailure("game_error", "the game failed while drawing "
+                        + GameCalls.entityId(drawn) + ": " + failure, failure);
             } finally {
+                Hooks.endPortrait();
                 dispatcher.cameraYaw = savedYaw;
                 dispatcher.cameraPitch = savedPitch;
                 dispatcher.setRenderShadow(savedShadow);

@@ -35,7 +35,7 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isScript } from '../isScript.mjs'
 
 /** Identifiers written into a bundle only by the test build (src/engine/testing, session/testing). */
 export const TEST_MARKERS = [
@@ -509,7 +509,7 @@ function parseArguments(argv) {
 
 const mebibytes = (bytes) => `${(bytes / 1048576).toFixed(1)} MiB`
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isScript(import.meta.url)) {
   try {
     const options = parseArguments(process.argv.slice(2))
     const { inventory, problems, notes } = inspectPackage(options)

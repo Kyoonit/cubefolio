@@ -354,6 +354,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 }
 
+/* A grid cell: the query container of a long id in its label (BreakableText `fit`), less the mark. */
+.mas-choices--list .mas-choice {
+  --mas-fit-room: calc(1rem + var(--mas-space-2));
+  container-type: inline-size;
+}
+
 .mas-choices__hint {
   margin: 0;
   color: var(--mas-text-muted);
@@ -607,6 +613,15 @@
   gap: 0.15rem;
   min-inline-size: 0;
   justify-items: start;
+}
+
+/* Wave U7 (D-239): the environment lines under a rendering line of the history. */
+.mas-history-changes {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding-inline-start: var(--mas-space-4);
+  min-inline-size: 0;
 }
 
 /* The folder a name gives (D-139): a path breaks only after a backslash, never inside a word. */

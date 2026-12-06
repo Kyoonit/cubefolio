@@ -1,5 +1,6 @@
 // The collections of the library: the list (`collections.list`), the detail of each one opened
-// (`collections.get`), and the changes that do not start an operation (create, rename, duplicate).
+// (`collections.get`), and the changes that do not start an operation (create, rename, duplicate,
+// delete).
 // Both are read again when the engine says the library changed (`library.changed`).
 import { type CollectionListOutput } from '@mas/contracts'
 import {
@@ -35,7 +36,7 @@ export interface CollectionRow {
   readonly facts: CollectionFacts | null
 }
 
-export type CollectionChange = 'create' | 'rename' | 'duplicate'
+export type CollectionChange = 'create' | 'rename' | 'duplicate' | 'delete'
 
 export interface CollectionsStoreState {
   readonly list: Loadable<CollectionListView>
@@ -56,6 +57,11 @@ export interface CollectionsStore extends ReadableStore<CollectionsStoreState> {
   create(input: IpcPayload<'collections.create'>): Promise<IpcOutcome<IpcResult<'collections.create'>>>
   rename(id: string, name: string): Promise<IpcOutcome<IpcResult<'collections.rename'>>>
   duplicate(id: string, name: string, newId?: string): Promise<IpcOutcome<IpcResult<'collections.duplicate'>>>
+  /**
+   * D-243: sends confirm: true, so only from the confirmation dialog. Once deleted, its detail is
+   * forgotten (a read of it would only find it gone) and the list is read again.
+   */
+  delete(id: string): Promise<IpcOutcome<IpcResult<'collections.delete'>>>
   dispose(): void
 }
 
@@ -129,6 +135,16 @@ export function createCollectionsStore(context: StoreContext): CollectionsStore 
     for (const id of ids.length === 0 ? opened : opened.filter((item) => ids.includes(item))) void loadDetail(id)
   }
 
+  function forget(id: string): void {
+    beginDetail.delete(id)
+    store.setState((state) => {
+      if (!Object.hasOwn(state.details, id)) return state
+      const details = { ...state.details }
+      delete details[id]
+      return { ...state, details }
+    })
+  }
+
   const offChanged = context.client.on('library.changed', ({ collectionIds }) => refresh(collectionIds))
   const offRecovered = context.client.on('library.recovered', ({ collectionId }) => refresh([collectionId]))
 
@@ -137,15 +153,7 @@ export function createCollectionsStore(context: StoreContext): CollectionsStore 
     subscribe: store.subscribe,
     loadList,
     loadDetail,
-    forgetDetail(id) {
-      beginDetail.delete(id)
-      store.setState((state) => {
-        if (!Object.hasOwn(state.details, id)) return state
-        const details = { ...state.details }
-        delete details[id]
-        return { ...state, details }
-      })
-    },
+    forgetDetail: forget,
     create: (input) => change('create', () => request(context, 'collections.create', input), []),
     rename: (id, name) => change('rename', () => request(context, 'collections.rename', { id, name }), [id]),
     duplicate: (id, name, newId) =>
@@ -154,6 +162,11 @@ export function createCollectionsStore(context: StoreContext): CollectionsStore 
         () => request(context, 'collections.duplicate', newId === undefined ? { id, name } : { id, name, newId }),
         [id],
       ),
+    async delete(id) {
+      const outcome = await change('delete', () => request(context, 'collections.delete', { id, confirm: true }), [])
+      if (outcome.ok) forget(id)
+      return outcome
+    },
     dispose() {
       offChanged()
       offRecovered()

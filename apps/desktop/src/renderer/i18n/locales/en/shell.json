@@ -2,6 +2,12 @@
   "titleBar": {
     "withSection": "{{product}} · {{section}}"
   },
+  "updateIndicator": {
+    "available": "Update available",
+    "ready": "Update ready to install",
+    "failed": "Update did not finish",
+    "short": "Update"
+  },
   "context": {
     "library": "Library",
     "unknownPath": "Not known yet",
@@ -41,7 +47,9 @@
     },
     "update": {
       "title": "Update of the application · {{version}}",
-      "stage": "Downloading"
+      "stage": "Downloading",
+      "stageResumed_one": "Downloading · started again after a stall",
+      "stageResumed_other": "Downloading · started again after {{count, number}} stalls"
     }
   },
   "operation": {
@@ -55,11 +63,18 @@
       "preview": "Update preview",
       "regenerate": "Regeneration",
       "install": "Version installation",
-      "export": "Export"
+      "export": "Export",
+      "scan": "Asset change check",
+      "pack-import": "Resource pack import",
+      "mod-import": "Mod import",
+      "compare": "Version comparison"
     },
     "subject": {
       "library": "Library",
-      "dataFolder": "Data folder"
+      "dataFolder": "Data folder",
+      "versions": "Minecraft versions",
+      "packs": "Resource packs",
+      "mods": "Mods"
     },
     "stage": {
       "queued": "Waiting to start",
@@ -76,7 +91,16 @@
       "verifying": "Verifying",
       "cleaning": "Cleaning",
       "stopping": "Stopping",
-      "exporting": "Exporting"
+      "exporting": "Exporting",
+      "importing": "Importing the pack"
+    },
+    "scanStage": {
+      "preparing": "Getting the game files",
+      "comparing": "Comparing each version with the one before it"
+    },
+    "compareStage": {
+      "preparing": "Getting the game files of the two versions",
+      "comparing": "Comparing the two versions file by file"
     }
   },
   "progress": {
@@ -87,7 +111,9 @@
       "files_one": "{{count, number}} file",
       "files_other": "{{count, number}} files",
       "collections_one": "{{count, number}} collection",
-      "collections_other": "{{count, number}} collections"
+      "collections_other": "{{count, number}} collections",
+      "versions_one": "{{count, number}} version",
+      "versions_other": "{{count, number}} versions"
     }
   },
   "recovery": {
@@ -131,19 +157,34 @@
       "preview": "The update is ready to be reviewed.",
       "regenerate": "The new renders are ready to be reviewed.",
       "install": "The version is installed and checked.",
+      "scan_one": "{{count, number}} version compared.",
+      "scan_other": "{{count, number}} versions compared.",
+      "scanFailed_one": "{{count, number}} version could not be compared ({{compared}} compared). Open Versions to see why.",
+      "scanFailed_other": "{{count, number}} versions could not be compared ({{compared}} compared). Open Versions to see why.",
       "export_one": "{{count, number}} element exported to {{destination}}.",
-      "export_other": "{{count, number}} elements exported to {{destination}}."
+      "export_other": "{{count, number}} elements exported to {{destination}}.",
+      "pack-import": "{{name}} is kept and can be added to a collection.",
+      "pack-importPresent": "{{name}} was kept already: nothing was written.",
+      "mod-import": "The jars are checked: the Environment screen of the collection lists the mods kept and those refused.",
+      "compare": "The two versions are compared: open the comparator to see each file."
     },
     "engineCrashed": "Running operations were interrupted. The engine is restarted automatically; your collections are unchanged.",
     "engineRestarted": "Everything has been read again.",
     "errorTitle": "Request failed: {{source}}",
+    "deleted": {
+      "title": "{{name}} deleted",
+      "recycled": "Its folder is in the Windows Recycle Bin, where it can be restored. Exports written elsewhere were not touched.",
+      "missing": "Its folder was already missing: the library no longer lists it."
+    },
     "update": {
       "availableTitle": "Version {{version}} is available",
       "availableMessage": "Open Settings to read the notes and download it. Nothing is installed without your say.",
       "availableBeta": "This is a pre-release. Open Settings to read the notes and download it.",
       "proposedTitle": "Version {{version}} is ready to install",
       "proposedMessage": "Nothing runs any more. Install it now? The application restarts.",
-      "install": "Install and restart"
+      "install": "Install and restart",
+      "failedTitle": "The update to {{version}} did not finish",
+      "failedMessage": "Version {{version}} is still installed and your library was not touched. Open Settings to see what the installer wrote."
     }
   },
   "close": {

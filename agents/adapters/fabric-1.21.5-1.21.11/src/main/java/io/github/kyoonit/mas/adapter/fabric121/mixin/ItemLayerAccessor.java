@@ -11,7 +11,7 @@ public interface ItemLayerAccessor {
     @Accessor("specialRenderer")
     SpecialModelRenderer<Object> mas$specialRenderer();
 
-    /** An array in 1.21.11 (an {@code IntList} in 26.x). */
+    /** An array in 1.21.5 to 1.21.11 (an {@code IntList} in 26.x). */
     @Accessor("tintLayers")
     int[] mas$tintLayers();
 

@@ -6,6 +6,7 @@ import { GAME_MEMORY_MB, type Settings } from '@mas/contracts'
 import type { SettingsView } from '@mas/contracts/ipc'
 import { PATH_ENV, resolvePaths, updateSettings } from '@mas/core'
 import { logsFolder, type CommandHandlers, type EngineContext } from './context.ts'
+import { environmentLogFolder } from './environmentCommands.ts'
 import { EngineError } from './errors.ts'
 import { collectionDir, libraryStatusOf, openReadyLibrary, summaryOf } from './libraryAccess.ts'
 
@@ -90,6 +91,10 @@ export const settingsCommands = {
         await mkdir(folder, { recursive: true })
         return { path: folder }
       }
+      case 'environment-logs':
+        // Wave U6B (D-227): the game's logs/ of the collection's instance, never created here (the
+        // first launch makes it): refused `environment-not-launched` before.
+        return { path: await environmentLogFolder(ctx, payload.collectionId ?? '') }
     }
   },
 } satisfies Pick<CommandHandlers, 'settings.get' | 'settings.update' | 'license.attest' | 'paths.folder'>

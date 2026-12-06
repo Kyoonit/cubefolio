@@ -1,11 +1,12 @@
 // THE list of the files of a release (docs/RELEASE_GUIDE.md, section 3). Signing, verification and
 // publication all read it from here, so none of them can drift: publication uploads these names
 // and nothing else, never the whole build folder (which also holds the unpacked application).
-import { copyFileSync, existsSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CHANNEL_FILES, channelOfVersion, SIGNATURE_SUFFIX } from '../../../packages/contracts/src/release.ts'
 import { PRODUCT } from '../../../apps/desktop/src/shared/product.ts'
-import { readUpdateYml, ReleaseError } from './common.mjs'
+import { parseUpdateYml, ReleaseError } from './common.mjs'
+import { feedNotes, feedNotesLine, withFeedNotes } from './feedNotes.mjs'
 
 export const SUMS_FILE = 'SHA256SUMS.txt'
 export const BUILD_INFO_FILE = 'build-info.json'
@@ -54,18 +55,23 @@ export function releaseFiles(version) {
 
 /**
  * Writes the channel files of the release of `version` in `dir` from the update file electron-builder
- * wrote (BUILDER_UPDATE_FILE): each one is a byte copy of it (same version, installer, SHA-512, date),
- * which is what electron-updater reads on that channel. It checks first that the file is for this
- * version and names this installer. For a beta, the latest.yml left in the folder is not a file of
- * the release: nothing signs, sums or publishes it. Returns the names written.
+ * wrote (BUILDER_UPDATE_FILE). It checks first that the file is for this version and names this
+ * installer, then adds to it the release notes of the versions (lib/feedNotes.mjs: one top-level
+ * `releaseNotes` line made from `changelog`, the text of CHANGELOG.md, replaced when the step runs
+ * again), and writes each other channel file as a byte copy of the result (same version, installer,
+ * SHA-512, date and notes), which is what electron-updater reads on that channel. Nothing is written
+ * when the notes cannot be made. `test` (a TEST build, D-103) lets a version without a section take
+ * the [Unreleased] one. For a beta, the latest.yml left in the folder is not a file of the release:
+ * nothing signs, sums or publishes it. Returns the names copied and the versions the notes hold.
  */
-export function writeChannelFiles(dir, version) {
+export function writeChannelFiles(dir, version, { changelog, test = false }) {
   const files = releaseFiles(version)
   const source = join(dir, BUILDER_UPDATE_FILE)
   if (!existsSync(source)) {
     throw new ReleaseError(`${BUILDER_UPDATE_FILE} is missing in ${dir}: build the installer first (npm run dist)`)
   }
-  const yml = readUpdateYml(source)
+  const text = readFileSync(source, 'utf8')
+  const yml = parseUpdateYml(text, source)
   if (yml.version !== version) {
     throw new ReleaseError(
       `${BUILDER_UPDATE_FILE} is for version ${yml.version}, not ${version}: build the installer again`,
@@ -74,11 +80,13 @@ export function writeChannelFiles(dir, version) {
   if (yml.path !== files.installer) {
     throw new ReleaseError(`${BUILDER_UPDATE_FILE} names ${yml.path}, expected ${files.installer}`)
   }
+  const notes = feedNotes(changelog, version, { test })
+  writeFileSync(source, withFeedNotes(text, feedNotesLine(notes.entries)))
   const written = []
   for (const name of files.updateFiles) {
     if (name === BUILDER_UPDATE_FILE) continue
     copyFileSync(source, join(dir, name))
     written.push(name)
   }
-  return written
+  return { written, notes: notes.entries.map((entry) => entry.version), dropped: notes.dropped }
 }

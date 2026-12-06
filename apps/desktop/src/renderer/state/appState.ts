@@ -164,9 +164,11 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
   )
 
   // A newer version is published: one discreet notice per version. The operations that delayed an
-  // installation are over: one proposal, until the user installs or a new check runs.
+  // installation are over: one proposal, until the user installs or a new check runs. The last
+  // installation did not finish (wave U2): one notice per failure.
   let announcedVersion: string | null = null
   let proposed = false
+  let announcedFailure: string | null = null
   cleanups.push(
     appUpdate.subscribe(() => {
       const update = appUpdate.getState().state.data
@@ -184,6 +186,16 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
         notifications.notify('info', { type: 'update-install-proposed', version })
       }
       proposed = update.proposeInstall
+      const failure = update.installFailure
+      const failureKey = failure === null ? null : `${failure.version}@${failure.startedAt}`
+      if (failure !== null && failureKey !== announcedFailure) {
+        announcedFailure = failureKey
+        notifications.notify('warning', {
+          type: 'update-install-failed',
+          version: failure.version,
+          installedVersion: failure.installedVersion,
+        })
+      }
     }),
   )
 

@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.math.Quaternion;
 import com.mojang.math.Vector3f;
+import io.github.kyoonit.mas.adapter.fabric116.GameCalls;
 import io.github.kyoonit.mas.adapter.fabric116.mixin.GuardianAccessor;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
@@ -21,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.ByteTag;
@@ -31,12 +33,13 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.decoration.Painting;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.world.phys.AABB;
 
@@ -49,7 +52,8 @@ import net.minecraft.world.phys.AABB;
  * <li><b>Creation</b>: {@code EntityType#create(Level)} in the studio world, never added to it,
  * never ticked; a fixed negative id keeps it apart from the world's entities; random starting
  * states (lightning bolt shape, end crystal spin, guardian tail sway) are fixed too, so that a
- * portrait is the same on every run.</li>
+ * portrait is the same on every run, and so are states that follow the clock (primed TNT's fuse,
+ * an armor stand's wobble after a hit: D-115).</li>
  * <li><b>Variant data</b>: the {@code nbt} fragments of the entry, parsed by the game's SNBT parser,
  * deep-merged in order into what the entity saves ({@code saveWithoutId}), then loaded back
  * ({@code load}), as the {@code /data merge entity} command does. A load that fails, a fragment the
@@ -97,6 +101,19 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
     private static final AABB LIGHTNING_DRAWN = new AABB(-8.0, 0.0, -8.0, 8.0, 128.0, 8.0);
     /** The entity's yaw: facing the viewer (north, towards the camera of the inventory screen). */
     private static final float FACING_VIEWER = 180.0F;
+    /**
+     * Primed TNT's fuse. Made by its type, it has 80, lit this tick: TntRenderer draws it under its
+     * white flash while {@code fuse / 5} is even, and swells it while {@code fuse - partialTick + 1} is
+     * under 10. 75 is drawn plain and unswollen at any partial tick (75 / 5 = 15, odd), the value of
+     * every Fabric family.
+     */
+    private static final int PRIMED_TNT_FUSE = 75;
+    /**
+     * An armor stand wobbles while the game time of its level minus the time of its last hit, plus the
+     * partial tick, is under 5 ({@code ArmorStandRenderer.setupRotations}): its last hit is set 5 ticks
+     * before the game time of each drawing, so that it is at rest whatever the studio world's age.
+     */
+    private static final long ARMOR_STAND_AT_REST = 5L;
 
     private final Entity entity;
     private final EntityRenderDispatcher dispatcher;
@@ -120,7 +137,7 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
         this.rotation.mul(turn);
         this.cameraOrientation = turn.copy();
         this.cameraOrientation.conj();
-        AABB box = entity instanceof LightningBolt ? LIGHTNING_DRAWN
+        AABB box = GameCalls.isLightningBolt(entity) ? LIGHTNING_DRAWN
                 : entity.getBoundingBox().move(entity.position().reverse());
         this.centerX = (float) (box.minX + box.maxX) / 2.0F;
         this.centerY = (float) (box.minY + box.maxY) / 2.0F;
@@ -159,7 +176,7 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
         }
         Entity entity;
         try {
-            entity = type.create(level);
+            entity = GameCalls.createEntity(type, level);
         } catch (RuntimeException failure) {
             throw new RenderFailure("unsupported", "the game cannot create " + typeId + " on the client: " + failure,
                     failure);
@@ -173,18 +190,30 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
             faceViewer(entity, typeId);
             apply(entity, typeId, fragments(target.data), target.data.has("baby")
                     && target.data.get("baby").getAsBoolean());
+            if (entity instanceof Painting) {
+                // From 1.16.2 a painting's load sets its direction through setDirection, which sizes
+                // its box to the motive; before (1.15 to 1.16.1) the load sets the field alone and
+                // the box stays the half-block of a new entity, which frames the portrait
+                // differently. Placing it again at its own block makes the game recompute the box
+                // from its motive and facing in every version (identical where the load did it).
+                BlockPos at = ((Painting) entity).getPos();
+                entity.setPos(at.getX(), at.getY(), at.getZ());
+            }
             pose(entity);
-            if (entity instanceof LightningBolt) {
+            if (GameCalls.isLightningBolt(entity)) {
                 // The bolt's shape comes from a seed drawn at random when it is created: fixed, so
                 // that the same game draws the same portrait on every run.
-                ((LightningBolt) entity).seed = LIGHTNING_SEED;
+                GameCalls.setLightningSeed(entity, LIGHTNING_SEED);
             } else if (entity instanceof EndCrystal) {
                 // Its spin and bob start at a random time: instant 0.
                 ((EndCrystal) entity).time = 0;
             } else if (entity instanceof Guardian) {
-                // A guardian's tail starts its sway at a random phase (its constructor): phase 0.
+                // A guardian's tail starts its sway at a random phase (its constructor): phase 0. Its
+                // eye, which follows the camera entity, is fixed by GuardianEyeMixin (D-163).
                 ((GuardianAccessor) entity).mas$setTailAnimation(0.0F);
                 ((GuardianAccessor) entity).mas$setTailAnimationO(0.0F);
+            } else if (entity instanceof PrimedTnt) {
+                ((PrimedTnt) entity).setFuse(PRIMED_TNT_FUSE);
             }
             EntityScene scene = new EntityScene(entity, mc.getEntityRenderDispatcher(), target.camera);
             done = true;
@@ -351,9 +380,13 @@ final class EntityScene implements RenderBackend.Prepared, GlCanvas.Scene {
         dispatcher.overrideCameraOrientation(cameraOrientation.copy());
         dispatcher.setRenderShadow(false);
         dispatcher.setRenderHitBoxes(false);
+        if (entity instanceof ArmorStand) {
+            // At rest (ARMOR_STAND_AT_REST), against the game time the renderer reads in this drawing.
+            ((ArmorStand) entity).lastHit = entity.level.getGameTime() - ARMOR_STAND_AT_REST;
+        }
         try {
             // As the level renderer: a non-living entity is turned by the yaw given here.
-            RenderSystem.runAsFancy(() -> dispatcher.render(entity, 0.0, 0.0, 0.0, FACING_VIEWER, 0.0F, pose, buffers,
+            GameCalls.runAsFancy(() -> dispatcher.render(entity, 0.0, 0.0, 0.0, FACING_VIEWER, 0.0F, pose, buffers,
                     GameFacts.FULL_BRIGHT));
         } finally {
             dispatcher.setRenderShadow(true);

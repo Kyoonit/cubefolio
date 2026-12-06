@@ -9,14 +9,13 @@ import {
   type Settings,
 } from '@mas/contracts'
 import { type CacheDetail, type CacheSelection } from '@mas/contracts/ipc'
+import { sizeOptions } from '../exports/sizeLogic.ts'
 
 export type ProfileRender = CollectionProfile['render']
 export type CachePart = (typeof CACHE_PARTS)[number]
 
 // ---- default rendering
 
-/** The sizes offered (the contract allows 16 to 2048 px; the command line may set another). */
-export const RENDER_SIZES = [128, 256, 512, 1024, 2048] as const
 export const SUPERSAMPLES = [1, 2, 4] as const
 
 /** The render settings a new collection starts with: settings.json's, the profile of A.5 otherwise. */
@@ -29,11 +28,19 @@ export function hasOwnRenderDefaults(settings: Settings): boolean {
   return settings.renderDefaults !== undefined
 }
 
-/** The sizes to offer: the standard ones, plus the current one if the command line set another. */
+/**
+ * The sizes to offer: SIZE_PRESETS, the one list of the window (wave U3), plus the current one if
+ * the command line set another (the contract allows 16 to 2048 px).
+ */
 export function sizeChoices(current: number): number[] {
-  const sizes: number[] = [...RENDER_SIZES]
-  if (!sizes.includes(current)) sizes.push(current)
-  return sizes.sort((a, b) => a - b)
+  return sizeOptions([current])
+}
+
+// ---- appearance
+
+/** Whether the window reduces its animations by the user's choice (the system's setting is honoured besides). */
+export function reduceMotionOf(settings: Settings): boolean {
+  return settings.desktop?.reduceMotion === true
 }
 
 /** The render settings with one field changed (cameras and padding kept as they are). */
@@ -93,13 +100,16 @@ export function versionsCovered(choice: CacheChoice): boolean {
   return choice.parts.includes('store')
 }
 
-/** Drops what the cache no longer holds (after a cleaning or a new reading). */
+/**
+ * Drops what the cache no longer holds (after a cleaning or a new reading), and the render cache once
+ * it is read locked: it cannot be cleaned meanwhile, and it must not block the cleaning of the rest.
+ */
 export function keepExisting(choice: CacheChoice, detail: CacheDetail): CacheChoice {
   const ids = new Set(detail.versions.map((version) => version.id))
   const parts = new Set(detail.status.parts.map((part) => part.part))
   return {
     versions: choice.versions.filter((id) => ids.has(id)),
-    parts: choice.parts.filter((part) => parts.has(part)),
+    parts: choice.parts.filter((part) => parts.has(part) && !(part === 'renders' && rendersLocked(detail))),
   }
 }
 
@@ -126,7 +136,32 @@ export function selectedBytes(detail: CacheDetail, choice: CacheChoice): number 
   return parts + versions
 }
 
+/**
+ * The words of the cleaning confirmation (finding R-4 of wave U7): what is downloaded comes back by a
+ * download, the shared render cache by the game rendering again; a choice of both says both.
+ */
+export function cleanConfirmDescription(
+  choice: CacheChoice,
+): 'description' | 'descriptionRendered' | 'descriptionBoth' {
+  const rendered = choice.parts.includes('renders')
+  const downloaded = choice.versions.length > 0 || choice.parts.some((part) => part !== 'renders')
+  return rendered ? (downloaded ? 'descriptionBoth' : 'descriptionRendered') : 'description'
+}
+
 /** A game session holds an instance: the engine refuses any cleaning until it ends. */
 export function cleaningBlocked(detail: CacheDetail): boolean {
   return detail.instances.some((instance) => instance.locked)
+}
+
+/**
+ * Wave U7 (D-235): an operation renders with the shared render cache (it reads or fills it); its part
+ * cannot be chosen meanwhile, and the engine refuses a cleaning that includes it.
+ */
+export function rendersLocked(detail: CacheDetail): boolean {
+  return detail.renders.locked
+}
+
+/** The selection includes the render cache while it is locked: the cleaning is not offered. */
+export function selectionLocked(detail: CacheDetail, choice: CacheChoice): boolean {
+  return choice.parts.includes('renders') && rendersLocked(detail)
 }

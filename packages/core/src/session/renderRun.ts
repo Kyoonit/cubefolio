@@ -19,13 +19,21 @@ import {
   type QualityCheck,
   type RenderRequest,
   type RenderSettings,
+  type RenderType,
   type SessionManifest,
 } from '@mas/contracts'
 import { SESSION_LOCK } from '../minecraft/cache.ts'
+import type { CrashEvidence } from '../minecraft/types.ts'
 import { acquireLock } from '../platform/lock.ts'
 import type { Logger } from '../platform/logger.ts'
 import { safeJoin } from '../platform/safePath.ts'
-import { checkRenderedFile, qualityInputFor, type QualityInput, type QualityResult } from './qualityChecks.ts'
+import {
+  checkRenderedFile,
+  qualityInputFor,
+  qualityInputForJob,
+  type QualityInput,
+  type QualityResult,
+} from './qualityChecks.ts'
 import {
   CanvasTooLargeError,
   enumerationFor,
@@ -62,6 +70,22 @@ const VERIFY_CONCURRENCY = 8
 const RATE_WINDOW_MS = 10_000
 
 export type RenderFileChecker = (path: string, input: QualityInput) => Promise<QualityResult>
+
+/**
+ * Why a job of this render type cannot be asked for, or null: the agent does not announce it, or the
+ * version's coverage (D-158) leaves it out.
+ */
+export function renderRefusal(
+  render: RenderType,
+  capabilities: SessionReady['hello']['capabilities'],
+  coverage: readonly RenderType[] | undefined,
+): string | null {
+  if (!capabilities[render]) return `the capture agent does not announce the ${render} capability`
+  if (coverage !== undefined && !coverage.includes(render)) {
+    return `the ${render} render is not proven for this version yet: its capture agent covers ${coverage.join(', ')} (D-158)`
+  }
+  return null
+}
 
 export interface RenderRunDeps {
   /** A new game session writing into the session folder, not started; called again after a crash. */
@@ -113,6 +137,11 @@ export interface RenderRunFailure {
   readonly message: string
   /** `target_not_found`: every target of the request that is no job of the plan (the message names a few). */
   readonly keys?: readonly string[]
+  /**
+   * `game_crashed` before the game was ready: the kind of the crash evidence (wave U6B, D-227; a
+   * `fabric-loader` refusal is not cured by a new run). Not written to session.json.
+   */
+  readonly crash?: CrashEvidence['kind']
 }
 
 export interface RenderRunResult {
@@ -474,11 +503,12 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
     try {
       quality = await checkFile(
         safeJoin(sessionDir, record.file),
-        qualityInputFor(record.render, settings, {
-          width: body.width,
-          height: body.height,
-          pixelHash: body.pixelHash,
-        }),
+        qualityInputFor(
+          record.render,
+          settings,
+          { width: body.width, height: body.height, pixelHash: body.pixelHash },
+          { entry: job.entry, version: request.version },
+        ),
       )
     } catch (error) {
       record.status = 'failed'
@@ -627,16 +657,14 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
     measureJobs = plan.measureJobs.map(
       (job) => sessionJobs.get(job.key) ?? { record: newRecord(job), key: job.key, entry: job.entry },
     )
-    // A render the agent does not announce cannot be asked for.
-    for (const job of jobs) {
-      if (job.record.status !== 'pending' || hello.capabilities[job.record.render]) continue
+    // A render the agent does not announce cannot be asked for, nor one its version's trial did not
+    // prove (a coverage declared in agents.json, D-158): the measures of the shared scale included.
+    for (const job of new Set([...jobs, ...measureJobs])) {
+      if (job.record.status !== 'pending') continue
+      const refusal = renderRefusal(job.record.render, hello.capabilities, ready.coverage)
+      if (refusal === null) continue
       job.record.status = 'failed'
-      job.record.failure = {
-        source: 'session',
-        code: 'unsupported',
-        message: `the capture agent does not announce the ${job.record.render} capability`,
-        detail: null,
-      }
+      job.record.failure = { source: 'session', code: 'unsupported', message: refusal, detail: null }
       job.record.finishedAt = iso()
     }
     writer.touch()
@@ -897,7 +925,7 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
         // A game that never got ready in this run will not get ready by trying again.
         if (!everReady) {
           endAttempt(attempt, 'failed', failure)
-          return { next: 'fail', failure }
+          return { next: 'fail', failure: error.crash === null ? failure : { ...failure, crash: error.crash.kind } }
         }
         endAttempt(attempt, 'crashed', failure)
         return { next: 'retry' }
@@ -965,13 +993,10 @@ export async function runRender(deps: RenderRunDeps, options: RenderRunOptions):
         const result =
           announced === null
             ? null
-            : await checkFile(
+            : // The entry of the job (its hints) is the one of the recorded enumeration.
+              await checkFile(
                 safeJoin(sessionDir, record.file),
-                qualityInputFor(record.render, settings, {
-                  width: announced.width,
-                  height: announced.height,
-                  pixelHash: announced.pixelHash,
-                }),
+                qualityInputForJob(record, { settings, enumeration, request }),
               ).catch((error: unknown) => {
                 // Not a wrong image: the check itself failed. Said, then rendered again like one (TEC-09 c).
                 log?.warn(`the recorded image of ${job.key} could not be checked; it is rendered again`, {

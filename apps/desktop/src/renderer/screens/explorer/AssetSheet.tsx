@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { breakable } from '../../components/BreakableText.tsx'
+import { BreakableProse, breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
@@ -37,10 +37,18 @@ import { useStore } from '../../state/useStore.ts'
 import { errorProps } from '../collections/errorProps.ts'
 import { formatDate, formatList, formatNumber } from '../collections/format.ts'
 import { Banner } from '../collections/PageParts.tsx'
-import { archivedImage, regenerateBlock, selectedItemOf, variantText } from './explorerLogic.ts'
+import { archivedImage, provenanceRows, regenerateBlock, selectedItemOf, variantText } from './explorerLogic.ts'
 import { ItemThumbnail } from './ItemThumbnail.tsx'
 import { OtherVersions } from './OtherVersions.tsx'
 import { useThumbnails, useWantThumbnails } from './useThumbnails.ts'
+
+/**
+ * A hash (64 hexadecimal digits, one token with no place to break), shown as code, which may wrap
+ * anywhere: a word never does, but a fingerprint is not a word (docs/UI_DESIGN.md, rule 3).
+ */
+function Hash({ value }: { readonly value: string }) {
+  return <code className="mas-explorer-hash">{value}</code>
+}
 
 /** Variants shown per page of the sheet. */
 const VARIANTS_PER_PAGE = 24
@@ -237,6 +245,14 @@ function AssetSheet({
       ? []
       : [{ id: 'removed', label: t('sheet.fields.removedIn'), value: record.removedIn, mono: true }]),
   ]
+  // Wave U7 (D-237): where the image comes from. A reason from the resource graph names paths without
+  // spaces: they break at their separators only.
+  const provenance: Property[] = provenanceRows(t, language, asset.provenance).map((row) => ({
+    id: row.id,
+    label: row.label,
+    value: row.id === 'reason' ? <BreakableProse text={row.value} /> : row.value,
+    ...(row.mono === true ? { mono: true } : {}),
+  }))
   const legacy: Property[] =
     record.legacy === null
       ? []
@@ -246,13 +262,12 @@ function AssetSheet({
           { id: 'unlocalized', label: t('sheet.fields.unlocalized'), value: record.legacy.unlocalizedName, mono: true },
         ]
   const fingerprints: Property[] = [
-    { id: 'sha', label: t('sheet.fields.sha256'), value: record.sha256, mono: true },
-    { id: 'pixels', label: t('sheet.fields.pixelHash'), value: record.pixelHash, mono: true },
+    { id: 'sha', label: t('sheet.fields.sha256'), value: <Hash value={record.sha256} /> },
+    { id: 'pixels', label: t('sheet.fields.pixelHash'), value: <Hash value={record.pixelHash} /> },
     {
       id: 'source',
       label: t('sheet.fields.fingerprint'),
-      value: asset.fingerprint ?? t('sheet.noFingerprint'),
-      mono: asset.fingerprint !== null,
+      value: asset.fingerprint === null ? t('sheet.noFingerprint') : <Hash value={asset.fingerprint} />,
     },
   ]
   const group = asset.variants.find((variant) => variant.key === record.key)?.group ?? null
@@ -347,6 +362,9 @@ function AssetSheet({
         </InspectorSection>
         <InspectorSection title={t('sheet.sections.versions')}>
           <PropertyList items={versions} />
+        </InspectorSection>
+        <InspectorSection title={t('sheet.sections.provenance')}>
+          <PropertyList items={provenance} />
         </InspectorSection>
         {legacy.length === 0 ? null : (
           <InspectorSection title={t('sheet.sections.legacy')}>

@@ -4,6 +4,7 @@
   "groups": {
     "minecraft:item": "other",
     "minecraft:xporb": "other",
+    "minecraft:thrownegg": "projectile",
     "minecraft:leashknot": "decoration",
     "minecraft:painting": "decoration",
     "minecraft:arrow": "projectile",

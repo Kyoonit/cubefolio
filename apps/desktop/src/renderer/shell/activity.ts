@@ -91,7 +91,8 @@ function operationView(i18n: I18n, id: string, operation: OperationSnapshot, nam
 
 /**
  * The download of an update of the application (wave 10): a row of the band while it runs, nothing
- * otherwise. It opens the Updates section of Settings.
+ * otherwise. It opens the Updates section of Settings. Wave U2: once the watchdog started a stalled
+ * download again, its stage says so.
  */
 export function describeUpdateDownload(i18n: I18n, update: UpdateState | null): ActivityView | null {
   if (update === null || update.phase !== 'downloading') return null
@@ -99,12 +100,16 @@ export function describeUpdateDownload(i18n: I18n, update: UpdateState | null): 
   const progress = update.progress
   const done = progress?.transferred ?? 0
   const total = progress !== null && progress.total > 0 ? progress.total : null
+  const resumes = progress?.resumes ?? 0
   return {
     id: 'app-update',
     title: i18n.t('shell:activity.update.title', { version: update.available?.version ?? '' }),
     state: 'running',
     stateLabel: i18n.t('common:status.running'),
-    stage: i18n.t('shell:activity.update.stage'),
+    stage:
+      resumes > 0
+        ? i18n.t('shell:activity.update.stageResumed', { count: resumes })
+        : i18n.t('shell:activity.update.stage'),
     progress: {
       done,
       total,
@@ -118,7 +123,7 @@ export function describeUpdateDownload(i18n: I18n, update: UpdateState | null): 
             }),
     },
     error: null,
-    target: { screen: 'settings' },
+    target: { screen: 'settings', section: 'updates' },
   }
 }
 

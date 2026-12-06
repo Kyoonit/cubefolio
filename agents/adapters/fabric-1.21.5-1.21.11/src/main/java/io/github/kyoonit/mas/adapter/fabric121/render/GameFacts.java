@@ -21,13 +21,11 @@ import net.minecraft.client.renderer.blockentity.BrushableBlockRenderer;
 import net.minecraft.client.renderer.blockentity.CampfireRenderer;
 import net.minecraft.client.renderer.blockentity.ChestRenderer;
 import net.minecraft.client.renderer.blockentity.ConduitRenderer;
-import net.minecraft.client.renderer.blockentity.CopperGolemStatueBlockRenderer;
 import net.minecraft.client.renderer.blockentity.DecoratedPotRenderer;
 import net.minecraft.client.renderer.blockentity.EnchantTableRenderer;
 import net.minecraft.client.renderer.blockentity.HangingSignRenderer;
 import net.minecraft.client.renderer.blockentity.LecternRenderer;
 import net.minecraft.client.renderer.blockentity.PistonHeadRenderer;
-import net.minecraft.client.renderer.blockentity.ShelfRenderer;
 import net.minecraft.client.renderer.blockentity.ShulkerBoxRenderer;
 import net.minecraft.client.renderer.blockentity.SignRenderer;
 import net.minecraft.client.renderer.blockentity.SkullBlockRenderer;
@@ -51,10 +49,8 @@ import net.minecraft.client.renderer.special.BannerSpecialRenderer;
 import net.minecraft.client.renderer.special.BedSpecialRenderer;
 import net.minecraft.client.renderer.special.ChestSpecialRenderer;
 import net.minecraft.client.renderer.special.ConduitSpecialRenderer;
-import net.minecraft.client.renderer.special.CopperGolemStatueSpecialRenderer;
 import net.minecraft.client.renderer.special.DecoratedPotSpecialRenderer;
 import net.minecraft.client.renderer.special.HangingSignSpecialRenderer;
-import net.minecraft.client.renderer.special.PlayerHeadSpecialRenderer;
 import net.minecraft.client.renderer.special.ShieldSpecialRenderer;
 import net.minecraft.client.renderer.special.ShulkerBoxSpecialRenderer;
 import net.minecraft.client.renderer.special.SkullSpecialRenderer;
@@ -63,9 +59,9 @@ import net.minecraft.client.renderer.special.StandingSignSpecialRenderer;
 import net.minecraft.client.renderer.special.TridentSpecialRenderer;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -110,8 +106,7 @@ final class GameFacts {
     }
 
     static Holder<Item> item(String id) throws RenderFailure {
-        Identifier key = identifier(id);
-        Optional<Holder.Reference<Item>> holder = BuiltInRegistries.ITEM.get(key);
+        Optional<Holder.Reference<Item>> holder = entry(BuiltInRegistries.ITEM, id);
         if (holder.isEmpty()) {
             throw new RenderFailure("unknown_target", "no item " + id + " in this version");
         }
@@ -119,20 +114,19 @@ final class GameFacts {
     }
 
     static Block block(String id) throws RenderFailure {
-        Identifier key = identifier(id);
-        Optional<Holder.Reference<Block>> holder = BuiltInRegistries.BLOCK.get(key);
+        Optional<Holder.Reference<Block>> holder = entry(BuiltInRegistries.BLOCK, id);
         if (holder.isEmpty()) {
             throw new RenderFailure("unknown_target", "no block " + id + " in this version");
         }
         return holder.get().value();
     }
 
-    private static Identifier identifier(String id) throws RenderFailure {
-        try {
-            return Identifier.parse(id);
-        } catch (RuntimeException failure) {
+    private static <T> Optional<Holder.Reference<T>> entry(Registry<T> registry, String id) throws RenderFailure {
+        var key = Ids.tryParse(id);
+        if (key == null) {
             throw new RenderFailure("unknown_target", "\"" + id + "\" is not a game identifier");
         }
+        return registry.get(key);
     }
 
     /** Registry-aware JSON operations of the studio world (enchantments, potions, instruments…). */
@@ -234,16 +228,17 @@ final class GameFacts {
     // ---- resolved models ---------------------------------------------------------------------
 
     /**
-     * The Mojang names of the game classes that the render hints name. 1.21.11 runs with intermediary
-     * names ({@code class_10498}), so {@link Class#getSimpleName()} gives nothing readable: the class
-     * literals below are remapped with the jar, the strings are not (fabric-26, which is not
-     * obfuscated, reads the names directly and gets the same strings).
+     * The Mojang names of the game classes that the render hints name. 1.21.5 to 1.21.11 run with
+     * intermediary names ({@code class_10498}), so {@link Class#getSimpleName()} gives nothing readable:
+     * the class literals below are remapped with the jar, the strings are not (fabric-26, which is not
+     * obfuscated, reads the names directly and gets the same strings). The renderers only some of these
+     * versions have are added by {@link GameCalls#addRendererNames}.
      */
     private static final Map<Class<?>, String> MOJANG_NAMES = mojangNames();
 
     private static Map<Class<?>, String> mojangNames() {
         Map<Class<?>, String> names = new HashMap<>();
-        // Item models (net.minecraft.client.renderer.item, every ItemModel of 1.21.11).
+        // Item models (net.minecraft.client.renderer.item, every ItemModel of 1.21.5 to 1.21.11).
         names.put(BlockModelWrapper.class, "BlockModelWrapper");
         names.put(BundleSelectedItemSpecialRenderer.class, "BundleSelectedItemSpecialRenderer");
         names.put(CompositeModel.class, "CompositeModel");
@@ -253,22 +248,21 @@ final class GameFacts {
         names.put(RangeSelectItemModel.class, "RangeSelectItemModel");
         names.put(SelectItemModel.class, "SelectItemModel");
         names.put(SpecialModelWrapper.class, "SpecialModelWrapper");
-        // Special renderers (net.minecraft.client.renderer.special, every one of 1.21.11).
+        // Special renderers (net.minecraft.client.renderer.special: every one of 1.21.11, the newer ones
+        // added by GameCalls).
         names.put(BannerSpecialRenderer.class, "BannerSpecialRenderer");
         names.put(BedSpecialRenderer.class, "BedSpecialRenderer");
         names.put(ChestSpecialRenderer.class, "ChestSpecialRenderer");
         names.put(ConduitSpecialRenderer.class, "ConduitSpecialRenderer");
-        names.put(CopperGolemStatueSpecialRenderer.class, "CopperGolemStatueSpecialRenderer");
         names.put(DecoratedPotSpecialRenderer.class, "DecoratedPotSpecialRenderer");
         names.put(HangingSignSpecialRenderer.class, "HangingSignSpecialRenderer");
-        names.put(PlayerHeadSpecialRenderer.class, "PlayerHeadSpecialRenderer");
         names.put(ShieldSpecialRenderer.class, "ShieldSpecialRenderer");
         names.put(ShulkerBoxSpecialRenderer.class, "ShulkerBoxSpecialRenderer");
         names.put(SkullSpecialRenderer.class, "SkullSpecialRenderer");
         names.put(StandingSignSpecialRenderer.class, "StandingSignSpecialRenderer");
         names.put(TridentSpecialRenderer.class, "TridentSpecialRenderer");
-        // Block entity renderers (net.minecraft.client.renderer.blockentity, every concrete one of 1.21.11),
-        // which draw the block views of beds, chests, end portals, campfires and the like.
+        // Block entity renderers (net.minecraft.client.renderer.blockentity: every concrete one of 1.21.11,
+        // the newer ones added by GameCalls), which draw the block views of beds, chests, end portals, campfires and the like.
         names.put(BannerRenderer.class, "BannerRenderer");
         names.put(BeaconRenderer.class, "BeaconRenderer");
         names.put(BedRenderer.class, "BedRenderer");
@@ -278,13 +272,11 @@ final class GameFacts {
         names.put(CampfireRenderer.class, "CampfireRenderer");
         names.put(ChestRenderer.class, "ChestRenderer");
         names.put(ConduitRenderer.class, "ConduitRenderer");
-        names.put(CopperGolemStatueBlockRenderer.class, "CopperGolemStatueBlockRenderer");
         names.put(DecoratedPotRenderer.class, "DecoratedPotRenderer");
         names.put(EnchantTableRenderer.class, "EnchantTableRenderer");
         names.put(HangingSignRenderer.class, "HangingSignRenderer");
         names.put(LecternRenderer.class, "LecternRenderer");
         names.put(PistonHeadRenderer.class, "PistonHeadRenderer");
-        names.put(ShelfRenderer.class, "ShelfRenderer");
         names.put(ShulkerBoxRenderer.class, "ShulkerBoxRenderer");
         names.put(SignRenderer.class, "SignRenderer");
         names.put(SkullBlockRenderer.class, "SkullBlockRenderer");
@@ -294,6 +286,7 @@ final class GameFacts {
         names.put(TheEndPortalRenderer.class, "TheEndPortalRenderer");
         names.put(TrialSpawnerRenderer.class, "TrialSpawnerRenderer");
         names.put(VaultRenderer.class, "VaultRenderer");
+        GameCalls.addRendererNames(names);
         return names;
     }
 

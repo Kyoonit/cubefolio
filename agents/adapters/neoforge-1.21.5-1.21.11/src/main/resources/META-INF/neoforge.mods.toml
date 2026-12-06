@@ -1,0 +1,31 @@
+# The capture agent as a NeoForge mod (D-228), filled in by Gradle (processResources). The jar is built
+# for one Minecraft version and one NeoForge release: NeoForge refuses it with another game version,
+# and with a NeoForge older than the release it was built against.
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "mas_agent"
+version = "${version}"
+displayName = "Cubefolio capture agent"
+description = '''
+Capture agent of Cubefolio for Minecraft ${minecraft} on NeoForge. Inert unless the engine gives it the mas.port and mas.token system properties.
+'''
+
+[[mixins]]
+config = "mas_agent.mixins.json"
+
+[[dependencies.mas_agent]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft}]"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.mas_agent]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${neoforge},)"
+ordering = "NONE"
+side = "CLIENT"

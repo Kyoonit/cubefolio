@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isScript } from '../isScript.mjs'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const DEFAULT_FROM = path.join(repository, 'agents', 'dist')
@@ -52,7 +53,7 @@ export function stageAgents(from = DEFAULT_FROM, to = DEFAULT_TO) {
   return { to, jars }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isScript(import.meta.url)) {
   const arg = (name, fallback) => {
     const at = process.argv.indexOf(name)
     return at === -1 ? fallback : path.resolve(process.argv[at + 1] ?? '')

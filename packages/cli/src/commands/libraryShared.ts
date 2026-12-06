@@ -13,6 +13,7 @@ import {
   recoverLibrary,
   safeJoin,
   type CollectionListing,
+  type ListCollectionsOptions,
   type RecoveryResult,
 } from '@mas/core'
 import { describeError, UsageError, type CommandContext } from './shared.ts'
@@ -53,10 +54,13 @@ function withHint(error: unknown): unknown {
   return error
 }
 
-/** listCollections, with the hint when the folder holds no library. */
-export async function readListing(root: string): Promise<CollectionListing> {
+/**
+ * listCollections, with the hint when the folder holds no library. `stagingArea: false` only checks
+ * that the library can be listed (wave U7, D-241): the staging areas are not read.
+ */
+export async function readListing(root: string, options: ListCollectionsOptions = {}): Promise<CollectionListing> {
   try {
-    return await listCollections(root)
+    return await listCollections(root, options)
   } catch (error) {
     throw withHint(error)
   }
@@ -104,7 +108,9 @@ function folderRecoveryLine(result: LibraryRecoveryResult): string | null {
  * and the engine refuses any change of that collection. Throws when the folder holds no library.
  */
 export async function openLibraryFolder(ctx: CommandContext, root: string): Promise<CollectionListing> {
-  await readListing(root)
+  // Refuses a folder without a readable library before any recovery writes; the staging areas,
+  // read by the listing below, are not needed for that (wave U7, D-241).
+  await readListing(root, { stagingArea: false })
   const folder = folderRecoveryLine(await recoverLibrary(root, { now: clock(ctx) }))
   if (folder !== null) ctx.io.stderr(folder)
   const listing = await readListing(root)

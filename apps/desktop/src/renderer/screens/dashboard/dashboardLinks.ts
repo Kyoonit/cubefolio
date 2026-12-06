@@ -61,15 +61,20 @@ const GAME_KINDS: ReadonlySet<OperationSnapshot['kind']> = new Set(['generate', 
 
 /**
  * A line of the last operations: while the game renders, the studio; once done, its reports; a
- * version installed or the cache cleaned, Versions; otherwise (failed, cancelled, interrupted, or
+ * version installed or checked, or the cache cleaned, Versions; two versions compared, the comparator; otherwise (failed, cancelled, interrupted, or
  * running without the game) the collection's page, which says why and what to do.
  */
 export function operationRoute(operation: OperationSnapshot): Route | null {
   const { kind, state, collectionId } = operation
   if (state === 'running' && GAME_KINDS.has(kind)) return { screen: 'studio' }
-  if (kind === 'install' || kind === 'cache-clean') return { screen: 'versions' }
+  if (kind === 'install' || kind === 'cache-clean' || kind === 'scan') return { screen: 'versions' }
+  // Wave U7 (D-236): a comparison of two versions keeps nothing but its operation: the comparator shows it.
+  if (kind === 'compare') return { screen: 'versions-compare' }
   // An export writes no report: its collection's page.
   if (kind === 'export') return collectionId === null ? null : { screen: 'collection', id: collectionId }
+  // A pack or mod import writes no report and belongs to no collection: packs and mods are added from a
+  // collection's Environment screen, reached from Collections (waves U6A, U6B).
+  if (kind === 'pack-import' || kind === 'mod-import') return { screen: 'collections' }
   if (state === 'succeeded') {
     const report = REPORT_KIND[kind]
     return { screen: 'reports', preset: { ...(collectionId === null ? {} : { collectionId }), kinds: [report] } }

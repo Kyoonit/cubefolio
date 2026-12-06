@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "mas_agent_legacy_1_13_1_14",
+  "version": "${version}",
+  "name": "Cubefolio capture agent (legacy-1.13-1.14)",
+  "description": "Capture agent of Cubefolio for Minecraft 1.13 to 1.14.4. Inert unless the engine passes the mas.port and mas.token system properties.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.github.kyoonit.mas.adapter.legacy114.LegacyClient"]
+  },
+  "mixins": ["mas_agent_legacy_1_13_1_14.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.3",
+    "minecraft": "${minecraft}"
+  }
+}

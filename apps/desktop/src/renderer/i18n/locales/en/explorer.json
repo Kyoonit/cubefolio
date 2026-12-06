@@ -22,6 +22,7 @@
     "none": "No other value",
     "any": "Either",
     "choice": "{{value}} ({{number}})",
+    "unknownMod": "Mod {{sha}}…",
     "names": {
       "types": "Type",
       "renders": "Render",
@@ -33,7 +34,12 @@
       "lastUpdate": "At the latest update",
       "statuses": "Status",
       "variants": "Variants",
-      "entityGroups": "Entity group"
+      "entityGroups": "Entity group",
+      "namespaces": "Namespace",
+      "sourceKinds": "Source",
+      "sources": "Pack",
+      "mods": "Mod",
+      "renderedWith": "Rendered with"
     }
   },
   "values": {
@@ -64,6 +70,34 @@
       "decoration": "Decorations",
       "boss": "Bosses",
       "other": "Other"
+    },
+    "sourceKinds": {
+      "game": "The game",
+      "resource-pack": "Resource pack",
+      "mod": "Mod",
+      "code": "Drawn by code"
+    }
+  },
+  "origins": {
+    "in-files": {
+      "label": "In the files",
+      "description": "its models and textures are in the files of its own mod or of the game."
+    },
+    "registered": {
+      "label": "Registered at load",
+      "description": "the game lists it, but no file of the environment describes it: the game draws its fallback."
+    },
+    "generated": {
+      "label": "Generated at run time",
+      "description": "the game draws it by code: entity portraits, tints, special renderers."
+    },
+    "environment": {
+      "label": "Depends on the environment",
+      "description": "its image uses a file that a pack or another mod provides."
+    },
+    "not-renderable": {
+      "label": "Not renderable",
+      "description": "its render failed: the failure code says why."
     }
   },
   "view": {
@@ -190,9 +224,27 @@
     "fileFailed": "The file could not be opened",
     "notOpened": "The system did not open it.",
     "showGroup": "Show these variants in the grid",
+    "provenance": {
+      "namespace": "Namespace",
+      "source": "Source",
+      "sourceLine": "{{name}} ({{kind}})",
+      "unknownKind": "a kind this version of Cubefolio does not know: {{kind}}",
+      "drawnByCode": "Drawn by code: the resource graph names no file for this image",
+      "mod": "Mod",
+      "modLine": "{{name}} ({{id}})",
+      "gameNamespace": "None: the game's own namespace",
+      "noMod": "No mod of the collection owns this namespace",
+      "pack": "Overriding pack",
+      "origin": "Class",
+      "originLine": "{{label}}: {{description}}",
+      "noOrigin": "Not known: the last generation left no report to read",
+      "reason": "Why",
+      "imageDate": "Date of the image"
+    },
     "sections": {
       "element": "Element",
       "versions": "Versions",
+      "provenance": "Provenance",
       "legacy": "Historical data",
       "fingerprints": "Fingerprints",
       "archived": "Earlier images",

@@ -32,6 +32,23 @@ public final class AgentHooks {
         return active;
     }
 
+    /** The thread making a studio image right now, null otherwise. */
+    private static volatile Thread studioThread;
+
+    /**
+     * True on the thread that extracts or draws a studio scene, while it does (the render thread): what
+     * the mixins pin for the studio's images only, never for the game's own frames nor for its section
+     * compilers, which run on other threads.
+     */
+    public static boolean studioDrawing() {
+        return studioThread == Thread.currentThread();
+    }
+
+    /** Set by the render code around the studio's own extraction and drawing. */
+    public static void studioDrawing(boolean drawing) {
+        studioThread = drawing ? Thread.currentThread() : null;
+    }
+
     /** Head of every client loop iteration, on the game thread. */
     public static void onLoop(Minecraft mc) {
         if (!active) {

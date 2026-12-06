@@ -1,14 +1,16 @@
 // The summary of an export before it runs (exports.plan, wave 09): how many elements and files, the
 // estimated size, the size of the images, where it goes and what is there now, and each problem that
-// keeps it from running, in words, with the elements concerned. Nothing is written by a plan.
+// keeps it from running, in words, with the elements concerned. Nothing is written by a plan. An
+// export of several sizes (wave U3) shows its sizes and its `<N>px/` folders.
 import { type ExportPlan } from '@mas/contracts'
 import { useTranslation } from 'react-i18next'
 import { breakable } from '../../components/BreakableText.tsx'
 import { StatusBadge, type StatusKind } from '../../components/StatusBadge.tsx'
 import { formatBytes } from '../../shell/format.ts'
 import { formatNumber } from '../collections/format.ts'
-import { planReadiness, problemText, type TextOf } from './exportLogic.ts'
+import { planReadiness, problemText, sizesFact, type TextOf } from './exportLogic.ts'
 import './exports.css'
+import { sizeFolders } from './sizeLogic.ts'
 
 const STATE_BADGE: Readonly<Record<ExportPlan['destination']['state'], StatusKind>> = {
   missing: 'new',
@@ -16,6 +18,23 @@ const STATE_BADGE: Readonly<Record<ExportPlan['destination']['state'], StatusKin
   'previous-export': 'warning',
   'not-empty': 'error',
   unwritable: 'error',
+}
+
+/** The folders of an export of several sizes, one per size (`64px/`), as export.json lists them. */
+export function SizeFolders({ sizes }: { readonly sizes: readonly number[] }) {
+  const { t } = useTranslation('exports')
+  return (
+    <div className="mas-export-summary__destination">
+      <p className="mas-export-summary__label">{t('summary.folders')}</p>
+      <ul className="mas-export-folders" aria-label={t('summary.folders')}>
+        {sizeFolders(sizes).map((folder) => (
+          <li key={folder} className="mas-page__mono">
+            {folder}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 export function ExportSummary({ plan }: { readonly plan: ExportPlan }) {
@@ -40,13 +59,21 @@ export function ExportSummary({ plan }: { readonly plan: ExportPlan }) {
           <dt className="mas-facts__label">{t('summary.size')}</dt>
           <dd className="mas-facts__value mas-num">{formatBytes(plan.estimatedBytes, language)}</dd>
         </div>
-        <div className="mas-facts__pair">
-          <dt className="mas-facts__label">{t('summary.imageSize')}</dt>
-          <dd className="mas-facts__value mas-num">
-            {plan.size === null ? t('summary.imageSizeUnknown') : t('summary.imageSizeValue', { size: plan.size })}
-          </dd>
-        </div>
+        {plan.sizes === null ? (
+          <div className="mas-facts__pair">
+            <dt className="mas-facts__label">{t('summary.imageSize')}</dt>
+            <dd className="mas-facts__value mas-num">
+              {plan.size === null ? t('summary.imageSizeUnknown') : t('summary.imageSizeValue', { size: plan.size })}
+            </dd>
+          </div>
+        ) : (
+          <div className="mas-facts__pair">
+            <dt className="mas-facts__label">{t('summary.imageSizes')}</dt>
+            <dd className="mas-facts__value mas-num">{say(sizesFact(plan.sizes))}</dd>
+          </div>
+        )}
       </dl>
+      {plan.sizes === null ? null : <SizeFolders sizes={plan.sizes} />}
       <div className="mas-export-summary__destination">
         <p className="mas-export-summary__label">{t('summary.destination')}</p>
         <p className="mas-page__mono mas-export-summary__path">{breakable(plan.destination.path)}</p>

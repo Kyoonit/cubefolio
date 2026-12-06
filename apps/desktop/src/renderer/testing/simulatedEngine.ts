@@ -34,12 +34,22 @@ import { PRODUCT } from '../../shared/product.ts'
 import { type ImageUrls } from '../ipc/imageUrls.ts'
 import { createSimAppUpdate, type SimAppUpdateControl } from './simulatedAppUpdate.ts'
 import { SimError } from './simulatedErrors.ts'
+import { addNeoForgeDemo, createSimulatedEnvironments } from './simulatedEnvironments.ts'
+import { DROPPED_FOLDER } from './simulatedMods.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
+import {
+  cleanRenderCache,
+  setRenderCacheCheck,
+  withRenderCache,
+  type SimRenderCacheCheck,
+} from './simulatedRenderCache.ts'
 import { buildScenario, DEFAULT_SCENARIO, type SimulatedScenario } from './simulatedScenarios.ts'
 import { SimStudio } from './simulatedStudio.ts'
 import { createWorkflows, type GameRun, type OperationSpec, type Step } from './simulatedWorkflows.ts'
 import {
+  addEnvironmentChangesDemo,
+  addSizesDemo,
   CATALOG,
   CHOSEN_FOLDER,
   CONFIG_DIR,
@@ -48,6 +58,7 @@ import {
   collectionDir,
   detailOf,
   folderOf,
+  force,
   idFromName,
   isoSecond,
   join,
@@ -69,6 +80,8 @@ export interface SimulatedEngineOptions {
   /** Duration of one step of an operation, in milliseconds. */
   readonly stepMs?: number
   readonly now?: () => Date
+  /** Wave U7 (D-235): `mismatch`, the check of the images served from the render cache finds other bytes. */
+  readonly renderCache?: SimRenderCacheCheck
 }
 
 export interface SimulatedEngine extends MasBridge {
@@ -101,6 +114,9 @@ const CONFIRMED_COMMANDS: ReadonlySet<string> = new Set([
   'collections.discard',
   'cache.clean',
   'exports.deleteProfile',
+  'exports.forget',
+  // Wave U6A (I-6, D-216): sent only after the confirmation that says what changes.
+  'environment.set',
 ])
 
 function isConfirmed(payload: unknown): boolean {
@@ -117,6 +133,10 @@ interface RunningOperation {
   readonly changes: readonly string[]
   /** The Minecraft version it prepares, plays or installs. */
   readonly version: string | null
+  /** Other versions it claims (a check of asset changes). */
+  readonly versions: readonly string[]
+  /** Called as each step starts. */
+  readonly onStep: ((index: number) => void) | null
   /** The game session it drives; null for an operation that plays no game. */
   readonly game: GameRun | null
   /** A game operation waiting for the single game slot (stage `queued`). */
@@ -135,6 +155,13 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
   const script = buildScenario(scenario)
   const world = script.world
   world.engine = { ...world.engine, since: iso() }
+  // Wave U3: a collection of several sizes and its kept outputs, in the default scenario.
+  if (scenario === 'populated') addSizesDemo(world)
+  // Wave U6C: a NeoForge collection of 1.21.11 (simulatedEnvironments.ts, D-231).
+  if (scenario === 'populated') addNeoForgeDemo(world)
+  // Wave U7 (D-239): environment changes before the first generation of Crisp 26.2.
+  if (scenario === 'populated') addEnvironmentChangesDemo(world)
+  if (options.renderCache !== undefined) setRenderCacheCheck(world, options.renderCache)
 
   const listeners = new Map<string, Set<(payload: unknown) => void>>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -320,6 +347,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         version: game.version,
         family: game.family,
         jobs: game.jobs,
+        keptOutputs: exports.hasKept(collectionId),
       },
       iso(),
     )
@@ -368,6 +396,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       finish: spec.finish,
       changes: spec.changes,
       version: spec.version,
+      versions: spec.versions ?? [],
+      onStep: spec.onStep ?? null,
       game: spec.game,
       waiting: spec.game !== null,
       stopping: false,
@@ -375,6 +405,9 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     running.set(id, operation)
     world.operations.set(id, snapshot)
     later(0, () => emit('operation.updated', snapshot))
+    // Wave U3 (D-157): an integration of the studio's shown run moves its `integrate` stage.
+    if (spec.kind === 'integrate' && spec.collectionId !== null)
+      studio.followUp(spec.collectionId, 'integrate', 'running', at)
     if (spec.game === null) later(stepMs, () => advance(id))
     else if (gameHolder === null) beginGame(id, operation)
     else gameQueue.push(id)
@@ -392,6 +425,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     operation.index += 1
     const step = operation.steps[operation.index]
     if (step !== undefined) {
+      operation.onStep?.(operation.index)
       operation.snapshot = { ...operation.snapshot, stage: step.stage, progress: step.progress, updatedAt: iso() }
       store(operation.snapshot)
       if (operation.game !== null) studio.step(step.stage, step.progress, iso())
@@ -405,6 +439,16 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       store({ ...operation.snapshot, state: 'succeeded', updatedAt: at, finishedAt: at, result } as OperationSnapshot)
       if (operation.game !== null) studio.end({ state: 'succeeded' }, at)
       if (operation.changes.length > 0) changed([...operation.changes])
+      // Wave U3 (D-155, D-157): an integration that succeeded exports its collection again to each kept
+      // output; the studio's shown run follows both (`integrate`, then `export`).
+      const { kind, collectionId } = operation.snapshot
+      if (kind === 'integrate' && collectionId !== null) {
+        environments.integrated(collectionId)
+        studio.followUp(collectionId, 'integrate', 'done', at)
+        later(0, () =>
+          exports.refreshKept(collectionId, (state) => studio.followUp(collectionId, 'export', state, iso())),
+        )
+      }
     } catch (error) {
       const failure = error instanceof SimError ? error.toIpcError() : toIpcError(error)
       store({
@@ -415,6 +459,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         error: failure,
       })
       if (operation.game !== null) studio.end({ state: 'failed', error: failure }, at)
+      const { kind, collectionId } = operation.snapshot
+      if (kind === 'integrate' && collectionId !== null) studio.followUp(collectionId, 'integrate', 'failed', at)
     }
     releaseGame(id)
   }
@@ -430,6 +476,10 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     // The next game operation on the collection resumes from the session's renders.
     if (state === 'interrupted' && played && collectionId !== null) world.interrupted.add(collectionId)
     store({ ...operation.snapshot, state, updatedAt: at, finishedAt: at, error, result: null })
+    // A stopped integration may run again (`pending`); an interrupted one failed.
+    if (kind === 'integrate' && collectionId !== null) {
+      studio.followUp(collectionId, 'integrate', state === 'cancelled' ? 'pending' : 'failed', at)
+    }
     if (played) {
       studio.end(
         state === 'cancelled'
@@ -449,10 +499,12 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       kind: operation.snapshot.kind,
       collectionId: operation.snapshot.collectionId,
       version: operation.version,
+      versions: operation.versions,
     }))
   const workflows = createWorkflows({
     world,
     studio,
+    ...(script.renderMs === undefined ? {} : { renderSteps: Math.max(8, Math.round(script.renderMs / stepMs)) }),
     now,
     libraryDir,
     library,
@@ -465,15 +517,51 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     history,
   })
   const exports = createSimulatedExports({ world, now, libraryDir, open, running: runningInfo, start: startOperation })
+  const environments = createSimulatedEnvironments({
+    world,
+    now,
+    library,
+    find,
+    open,
+    busyOn,
+    history,
+    changed,
+    start: startOperation,
+  })
   const imageUrls = createSimulatedImages(workflows.images)
 
+  /** The logs folder of a collection's instance (wave U6B); not-found before its first launch. */
+  function environmentLogs(collectionId: string | null | undefined): string {
+    const collection = find(collectionId ?? '')
+    const folder = environments.logFolder(collection.id)
+    if (folder === null) {
+      throw new SimError('not-found', `"${collection.name}" was never launched: its environment has no logs yet.`)
+    }
+    return folder
+  }
+
+  /** Wave U7 (D-235): a game operation renders, so it may read and fill the shared render cache. */
+  function renderCacheLocked(): boolean {
+    return runningInfo().some(
+      (operation) => operation.kind === 'generate' || operation.kind === 'preview' || operation.kind === 'regenerate',
+    )
+  }
+
   function startCacheClean(selection: IpcPayload<'cache.clean'>['selection']): { operationId: string } {
+    // A check of asset changes or a comparison writes into the store of versions: never both at once (D-87).
+    if (runningInfo().some((operation) => operation.kind === 'scan' || operation.kind === 'compare')) {
+      throw new SimError('busy', 'versions are being compared: clean the cache once the comparison ends')
+    }
     const detail = cacheDetailOf(world, workflows.lockedVersions())
     const locked = detail.instances.filter((instance) => instance.locked)
     const versions = selection.versions ?? []
     const parts = selection.parts ?? []
     if (locked.length > 0 && (parts.includes('instances') || locked.some((item) => versions.includes(item.id)))) {
       throw new SimError('locked', `A game session uses the instance ${locked[0]?.id ?? ''}: cleaning it is refused.`)
+    }
+    // Wave U7 (D-235): the shared render cache is never cleaned while an operation renders.
+    if (parts.includes('renders') && renderCacheLocked()) {
+      throw new SimError('busy', 'an operation renders with the shared render cache: clean it once the operation ends')
     }
     return startOperation({
       kind: 'cache-clean',
@@ -515,6 +603,10 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
           if (!parts.includes(part) || cache[part].bytes === 0) continue
           removed.push({ path: join(DATA_DIR, part), bytes: cache[part].bytes })
           cache[part] = { bytes: 0, files: 0 }
+        }
+        if (parts.includes('renders')) {
+          const renders = cleanRenderCache(world)
+          if (renders !== null) removed.push(renders)
         }
         return {
           schema: CLI_OUTPUT_SCHEMA_VERSION,
@@ -571,6 +663,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
 
   const handlers: Handlers = {
     ...appUpdate.handlers,
+    ...environments.handlers,
     'app.info': () => ({
       productName: PRODUCT.name,
       version: '0.9.0',
@@ -587,6 +680,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     'shell.openFolder': ({ target, collectionId }) => {
       if (target === 'collection') find(collectionId ?? '')
       if (target === 'library' || target === 'collection') return { opened: world.folders.has(libraryDir()) }
+      // Wave U6B (D-227): the main process refuses a folder that does not exist (`not-found`).
+      if (target === 'environment-logs') environmentLogs(collectionId)
       return { opened: true }
     },
     'shell.openExternal': () => ({ opened: true }),
@@ -629,6 +724,8 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
           return { path: DATA_DIR }
         case 'config':
           return { path: CONFIG_DIR }
+        case 'environment-logs':
+          return { path: environmentLogs(collectionId) }
       }
     },
 
@@ -693,10 +790,18 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       history(collection, 'create', `Created the ${kind} collection "${collection.id}".`, null)
       lib.collections.push(collection)
       changed([collection.id])
-      const warnings =
-        profile.render.size > 1024
+      const warnings = [
+        ...(profile.render.size > 1024
           ? [{ field: 'render.size', message: 'Images larger than 1024 pixels take much more space and time.' }]
-          : []
+          : []),
+        // Wave U3 (core library/profiles.ts): a derived size whose ratio to the master is not whole.
+        ...(profile.sizes ?? [])
+          .filter((size) => size < profile.render.size && profile.render.size % size !== 0)
+          .map((size) => ({
+            field: 'sizes',
+            message: `${String(size)} px is derived from ${String(profile.render.size)} px by a ratio that is not a whole number: its images may look slightly blurred.`,
+          })),
+      ]
       return {
         schema: CLI_OUTPUT_SCHEMA_VERSION,
         library: libraryDir(),
@@ -757,6 +862,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
         history: [],
       }
       delete copy.renameRefusal
+      delete copy.deleteRefusal
       history(copy, 'duplicate', `Copied from "${id}".`, null)
       lib.collections.push(copy)
       changed([copyId])
@@ -769,9 +875,44 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       }
     },
 
+    // D-243: the folder "to the Recycle Bin", then out of the library; a frozen collection too.
+    'collections.delete': ({ id }) => {
+      const collection = open(id)
+      refuseBusy(id)
+      const path = `collections/${folderOf(collection)}`
+      const dir = collectionDir(libraryDir(), folderOf(collection))
+      if (collection.deleteRefusal !== undefined) {
+        throw new SimError(
+          collection.deleteRefusal,
+          `the folder ${path} of the collection "${id}" was not sent to the Recycle Bin (not-local-drive: it is on a removable drive): nothing was changed, the collection stays in the library`,
+        )
+      }
+      const lib = library()
+      lib.collections = lib.collections.filter((item) => item.id !== id)
+      changed([id])
+      return {
+        schema: CLI_OUTPUT_SCHEMA_VERSION,
+        library: libraryDir(),
+        deleted: true,
+        collection: {
+          id,
+          name: collection.problem === null ? collection.name : null,
+          kind: collection.kind,
+          frozen: collection.problem === null ? collection.frozen : null,
+          minecraftVersion: collection.problem === null ? collection.minecraftVersion : null,
+          revision: collection.problem === null ? collection.revision : null,
+          path,
+          dir,
+          elements: collection.index === null ? null : force(collection.index).active,
+        },
+        folder: 'recycle-bin' as const,
+        keptOutputsStopped: 0,
+        warnings: [],
+      }
+    },
     'versions.list': () => versionsListOf(world, iso()),
     'watch.check': () => watchCheckOf(libraryDir(), library(), iso()),
-    'cache.status': () => cacheDetailOf(world, workflows.lockedVersions()),
+    'cache.status': () => withRenderCache(cacheDetailOf(world, workflows.lockedVersions()), world, renderCacheLocked()),
     'cache.clean': ({ selection }) => startCacheClean(selection),
 
     'operations.list': () => ({ operations: [...world.operations.values()] }),
@@ -858,6 +999,11 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       return () => {
         set.delete(listener)
       }
+    },
+    // A dropped file's path (wave U6B): Electron gives the real one; here a demonstration folder.
+    pathForFile(file: unknown) {
+      if (typeof file !== 'object' || file === null || !('name' in file) || typeof file.name !== 'string') return ''
+      return file.name === '' ? '' : `${DROPPED_FOLDER}\\${file.name}`
     },
     crash,
     appUpdate: appUpdate.control,

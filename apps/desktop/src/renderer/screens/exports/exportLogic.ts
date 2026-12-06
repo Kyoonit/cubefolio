@@ -12,7 +12,9 @@ import {
   EXPORT_MIN_SIZE,
   ExportProfileNameSchema,
   ExportProfileSchema,
+  exportProfileSizes,
   isBuiltInExportProfileName,
+  MAX_SIZES,
   isWindowsDeviceName,
   LanguageCodeSchema,
   MAX_SPRITE_SHEET_SIZE,
@@ -26,14 +28,15 @@ import {
   type ExportProblem,
   type ExportProfile,
   type ExportProfilesListOutput,
+  type ExportSize,
   type RenderType,
   type SpriteGrouping,
 } from '@mas/contracts'
+import { APP_LANGUAGE } from '../../i18n/resources.ts'
+import { formatList } from '../collections/format.ts'
+import { orderedExportSizes } from './sizeLogic.ts'
 
 export type ListedProfile = ExportProfilesListOutput['profiles'][number]
-
-/** The sizes the form offers; a profile written by hand may hold another one, offered too. */
-export const EXPORT_SIZES = [16, 32, 48, 64, 128, 256, 512, 1024, 2048] as const
 
 /** A key of the exports namespace and its values. */
 export interface TextOf {
@@ -101,10 +104,28 @@ export function profileTitle(listed: ListedProfile): TextOf {
     : text('profiles.personalLabelled', { label: profile.label, name: profile.name })
 }
 
-/** One line that says what a profile writes: size, formats, folder or ZIP. */
+/**
+ * The words of the sizes of a profile or of an export: "Source size", "256 px", or for several
+ * sizes "16, 64, and 256 px", or "Source size and 16, 64 px" when the source size is one of them
+ * (the lists are the locale's, never a separator written here).
+ */
+export function sizesFact(sizes: readonly ExportSize[]): TextOf {
+  const ordered = orderedExportSizes(sizes)
+  const pixels = ordered.filter((size): size is number => size !== 'source').map((size) => String(size))
+  if (ordered.length === 1) {
+    return ordered[0] === 'source' ? text('describe.sizeSource') : text('describe.size', { size: Number(pixels[0]) })
+  }
+  return ordered.includes('source')
+    ? text('describe.sizesWithSource', {
+        sizes: new Intl.ListFormat(APP_LANGUAGE, { style: 'short', type: 'unit' }).format(pixels),
+      })
+    : text('describe.sizes', { sizes: formatList(APP_LANGUAGE, pixels) })
+}
+
+/** One line that says what a profile writes: size or sizes, formats, folder or ZIP. */
 export function profileFacts(profile: ExportProfile): TextOf[] {
   return [
-    profile.size === 'source' ? text('describe.sizeSource') : text('describe.size', { size: profile.size }),
+    sizesFact(exportProfileSizes(profile)),
     ...profile.formats.map((format) => text(`describe.formats.${format}`)),
     text(profile.zip ? 'describe.zip' : 'describe.folder'),
   ]
@@ -120,9 +141,18 @@ export function preferredProfile(
 ): ListedProfile | undefined {
   if (sourceSize === null) return profiles[0]
   const fits = ({ profile }: ListedProfile) =>
-    (profile.size === 'source' || profile.size <= sourceSize) &&
+    exportProfileSizes(profile).every((size) => size === 'source' || size <= sourceSize) &&
     (profile.sprites === null || profile.sprites.tile <= sourceSize)
   return profiles.find(fits) ?? profiles[0]
+}
+
+/**
+ * Why the sizes chosen at export cannot go with this profile; null when they can. A profile with
+ * sprite sheets keeps one size (its tiles have a size of their own): the contract refuses several.
+ */
+export function sizesConflict(profile: ExportProfile, sizes: readonly ExportSize[] | undefined): TextOf | null {
+  if (sizes === undefined || sizes.length < 2 || profile.sprites === null) return null
+  return text('panel.sizes.spritesOne')
 }
 
 /** The built-in description of a profile; null for a personal one. */
@@ -178,8 +208,11 @@ export function problemText(
 export interface ProfileDraft {
   readonly name: string
   readonly label: string
-  /** `source` or a number of pixels. */
-  readonly size: string
+  /**
+   * The sizes ticked, each `source` or a number of pixels (wave U3): one gives a profile of one size,
+   * several a profile that writes one folder `<N>px/` per size.
+   */
+  readonly sizes: readonly string[]
   readonly layout: ExportLayout
   readonly formats: readonly ExportFormat[]
   readonly zip: boolean
@@ -199,6 +232,7 @@ export interface ProfileDraft {
 export type DraftField =
   | 'name'
   | 'label'
+  | 'sizes'
   | 'formats'
   | 'tile'
   | 'columns'
@@ -220,7 +254,7 @@ export function draftOf(profile: ExportProfile, name = profile.name, label = pro
   return {
     name,
     label: label ?? '',
-    size: String(profile.size),
+    sizes: orderedExportSizes(exportProfileSizes(profile)).map(String),
     layout: profile.layout,
     formats: [...profile.formats],
     zip: profile.zip,
@@ -262,6 +296,20 @@ export function languagesOf(value: string): string[] {
     .filter((code) => code !== '')
 }
 
+/** The sizes of a draft as the profile holds them (`source` first, pixels ascending); null when one is not a size. */
+export function draftSizes(values: readonly string[]): ExportSize[] | null {
+  const sizes: ExportSize[] = []
+  for (const value of values) {
+    if (value === 'source') sizes.push('source')
+    else {
+      const size = whole(value, EXPORT_MIN_SIZE, EXPORT_MAX_SIZE)
+      if (size === null) return null
+      sizes.push(size)
+    }
+  }
+  return orderedExportSizes(sizes)
+}
+
 export type DraftOutcome =
   { readonly ok: true; readonly profile: ExportProfile } | { readonly ok: false; readonly problems: DraftProblems }
 
@@ -280,6 +328,11 @@ export function profileOfDraft(draft: ProfileDraft, taken: ReadonlySet<string>, 
   const label = draft.label.trim()
   if (label.length > 80) problems.label = text('form.errors.labelLength')
 
+  const sizes = draftSizes(draft.sizes)
+  if (sizes === null) problems.sizes = text('form.errors.sizeInvalid', { min: EXPORT_MIN_SIZE, max: EXPORT_MAX_SIZE })
+  else if (sizes.length === 0) problems.sizes = text('form.errors.sizesMissing')
+  else if (sizes.length > MAX_SIZES) problems.sizes = text('form.errors.sizesTooMany', { max: MAX_SIZES })
+
   const formats = EXPORT_FORMATS.filter((format) => draft.formats.includes(format))
   if (formats.length === 0) problems.formats = text('form.errors.formatsMissing')
   else {
@@ -294,6 +347,7 @@ export function profileOfDraft(draft: ProfileDraft, taken: ReadonlySet<string>, 
   const columns = whole(draft.columns, 1, 1024)
   const maxSheetSize = whole(draft.maxSheetSize, 64, MAX_SPRITE_SHEET_SIZE)
   if (wantsSprites) {
+    if (sizes !== null && sizes.length > 1) problems.sizes = text('form.errors.spritesOneSize')
     if (tile === null) problems.tile = text('form.errors.wholeNumber', { min: 8, max: 512 })
     if (columns === null) problems.columns = text('form.errors.wholeNumber', { min: 1, max: 1024 })
     if (maxSheetSize === null) {
@@ -319,14 +373,12 @@ export function profileOfDraft(draft: ProfileDraft, taken: ReadonlySet<string>, 
   if (wrong !== undefined) problems.languages = text('form.errors.languageFormat', { code: wrong })
   else if (twice !== undefined) problems.languages = text('form.errors.languageTwice', { code: twice })
 
-  if (Object.keys(problems).length > 0) return { ok: false, problems }
+  if (Object.keys(problems).length > 0 || sizes === null) return { ok: false, problems }
 
-  const size = draft.size === 'source' ? 'source' : Number(draft.size)
   const parsed = ExportProfileSchema.safeParse({
     name,
     label: label === '' ? null : label,
-    size:
-      size === 'source' || (Number.isInteger(size) && size >= EXPORT_MIN_SIZE && size <= EXPORT_MAX_SIZE) ? size : NaN,
+    ...(sizes.length === 1 ? { size: sizes[0] } : { size: 'source', sizes }),
     layout: draft.layout,
     include: {
       types: allOrList(draft.types, ASSET_TYPES),

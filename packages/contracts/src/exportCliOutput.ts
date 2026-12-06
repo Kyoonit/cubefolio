@@ -50,6 +50,12 @@ export const EXPORT_PROBLEM_CODES = [
   'write-failed',
   /** The export was cancelled: nothing that looks valid is left. */
   'cancelled',
+  /**
+   * Wave U7 (D-238): the resource packs or mods changed after the last integration (a history
+   * `environment` line follows it): export.json would name an environment no image was rendered with.
+   * Render the collection again (update or regeneration) before exporting.
+   */
+  'environment-changed',
 ] as const
 export type ExportProblemCode = (typeof EXPORT_PROBLEM_CODES)[number]
 
@@ -94,8 +100,13 @@ export const ExportPlanSchema = z
     /** Revision of the index read. */
     revision: count,
     profile: ExportProfileSchema,
-    /** Side of the exported images; null when the plan cannot tell (no index). */
+    /** Side of the exported images (the largest for several sizes); null when the plan cannot tell (no index). */
     size: z.int().min(1).nullable(),
+    /**
+     * Wave U3 (D-154): the sides of an export of several sizes, ascending, as they will be written
+     * (`source` resolved); null for an export of one size, or when the plan cannot tell.
+     */
+    sizes: z.array(z.int().min(1)).min(2).nullable(),
     assets: count,
     /** Files the export would write, export.json included. */
     files: count,

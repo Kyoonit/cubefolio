@@ -1,0 +1,727 @@
+{
+  "versions": [
+    "1",
+    "1.0",
+    "1.0.0",
+    "1.0.0.0",
+    "1.21",
+    "1.21.0",
+    "1.21.1",
+    "1.21.2",
+    "1.21.10",
+    "1.20.6",
+    "21.0.166",
+    "21.1.268",
+    "21.1.27",
+    "21.10.64",
+    "26.3",
+    "26.3.0",
+    "26.3.0.119",
+    "4.0",
+    "4.0.45",
+    "12.0",
+    "12.0.17",
+    "0.5.5",
+    "0.4.1",
+    "0.0NONE",
+    "",
+    "0",
+    "00",
+    "1.00",
+    "1.01",
+    "1.1",
+    "1-1",
+    "1.0-1",
+    "1.0.0-0",
+    "1.0-alpha",
+    "1.0-a1",
+    "1.0a1",
+    "1.0-beta",
+    "1.0-b2",
+    "1.0-m1",
+    "1.0-rc1",
+    "1.0-cr1",
+    "1.0-SNAPSHOT",
+    "1.0-ga",
+    "1.0-final",
+    "1.0-release",
+    "1.0-sp",
+    "1.0-sp1",
+    "1.0.RC1",
+    "1.0-RC1",
+    "1.0.0.RC1",
+    "1.0.0-RC1",
+    "1.0.X2",
+    "1.0-X3",
+    "1.0.1",
+    "1.0.0+build",
+    "1.0+mc1.21",
+    "1.0-pre1",
+    "1.0-pre.1",
+    "1.0.foo",
+    "1.0-foo",
+    "1.0.0.foo",
+    "1.21.1-rc1",
+    "1.21.1-pre1",
+    "21.0.167-beta",
+    "21.7.26-beta",
+    "1.0.0-alpha.1",
+    "1.0.0-alpha.beta",
+    "1.0.0-x.7.z.92",
+    "1..2",
+    ".1",
+    "1.",
+    "1-",
+    "-1",
+    "a",
+    "A",
+    "v1.0",
+    "1.0abc2def",
+    "1.0_2",
+    "2147483647",
+    "2147483648",
+    "999999999",
+    "1000000000",
+    "123456789012345678",
+    "1234567890123456789",
+    "0001",
+    "1.0.0001",
+    "\u0661.\u0662",
+    "1.\u0660",
+    "1.0-\u0130",
+    "1.0-\u00df",
+    "1.21.1-SNAPSHOT",
+    "1.0.0.0.0.1",
+    "1-0.1",
+    "1.0-0.1"
+  ],
+  "compare": [
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    ">>>>==<<<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>>>>>>>>>>><<<<<<>>>>>><>>>",
+    ">>>>==<<<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>>>>>>>>>>><<<<<<>>>>>><>>>",
+    ">>>>>>=<<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>=<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>=><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>><<<<<=<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>>>>>>>>>>><<<<<<>>>>>><>>>",
+    ">>>>>>>>>>=<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>>=><<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>><=<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>>>>=<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>==<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>==<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>>>=>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>><<<<<<<=<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>><<<<<<<>=<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>><<<<<<<>>=<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>><<<<<<<>>>=>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    "<<<<<<<<<<<<<<<<<<<<<=>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<=>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<=>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<<===<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<<===<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<<===<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>>==>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>>>>>>>>>>><<<<<<>><>>><>>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>>==>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>>>>>>>>>>><<<<<<>><>>><>>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<==>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>><>>>>>>>>><<<<<<><<>>><<>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<==>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>><>>>>>>>>><<<<<<><<>>><<>>",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<=<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>==<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>==<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>=<<<<<<<<<<<<<<<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>=<<<<<<<<<<<<<<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>=<<<<<<<<<<<<<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>==<<<<<<====<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>==<<<<<<====<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>>>=<<<<<>>>><<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>=<>>>><<<<<<<<<<<<<<>><<>>>>>>><<<<<<<<><<><<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>=>>>><<<<<<<<<<<<<<>><<>>>>>>><<<<<<<<><<><<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>==<<<<<<====<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>==<<<<<<====<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>==<<<<<<====<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>>>>>==<<<<<<====<<<<<<<<<<<<<<>><<><<>>>><<<<<<<<<<<<<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>>=<<>>>>>>><<<<>><<>>>>>>>>><<<<<<><<>><<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>>>=<>>>>>>><<<<>><<>>>>>>>>><<<<<<><<>><<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<>>>>>>>>>>>>>>>>>>>>>>>=>>>>>>><<<<>>><>>>>>>>>><<<<<<>=<>>><>>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<=<<<<<<<<<<>><<>>>>>>><<<<<<<<><<><<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>=<<<<<<<<<>><<>>>>>>><<<<<<<<><<><<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>>=<>>><<<<>><<>>>>>>>>><<<<<<><<>><<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>>>=>>><<<<>><<>>>>>>>>><<<<<<><<>><<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>><<===<<<<>><<>>>>>>>>><<<<<<><<><<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>><<===<<<<>><<>>>>>>>>><<<<<<><<><<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>><<===<<<<>><<>>>>>>>>><<<<<<><<><<<<<<",
+    ">>>>>><<<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=<<<>>>>>>>>>>>>><<<<<<>>>>>><>>>",
+    ">>>>>>><<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=<<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>><<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=<>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    ">>>>>>>>>>>>><<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=>>>>>>>>>>>>><<<<<<>>>>>>>>>>",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<=><<><<>>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<=<<><<>>>><<<<<<<<<<<<<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>=<>>>>>>>>><<<<<<><<>><<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>=>>>>>>>>><<<<<<>><>>><>>>",
+    "<<<<<<<<<<<<<<<<<<<<<<<>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<=<<>>>><<<<<<<<<<<<<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<=>>><<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<<>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<==<<<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<<>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<==<<<<<<<<<<<<<<<<<<<",
+    "<<<<<<<<<<<<<<<<<<<<<<<<>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>=<<<<<<<<<<<<<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>><<<<<<<<<>><<>>>>>>>=><<<<<<><<><<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>><<<<<<<<<>><<>>>>>>><=<<<<<<><<><<<<<<",
+    ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=<>><<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<=<<<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<>=<<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=<>>>>>>>>>>",
+    ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>=>>>>>>>>>>",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<>>>>>>>>>>>>>>>>>>>>>>>=>>>>>>><<<<>>><>>>>>>>>><<<<<<>=<>>><>>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<>>>>>>>>>>>>><<<<<<>>=>>><>>>",
+    "====<<<<<<<<<<<<<<<<<>>>>>>=<<<<=>>>>>>>>>===<<>>>><<<<<<<<<<<<<<>><<>==>>>><<<<<<<<=<<=<<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>><<<>><<>>><<<<>><<>>>>>>>>><<<<<<><<>=<<<<<",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>><>>>>>>>>><<<<<<><<>>=<<<<",
+    ">>>>>><<<><<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<>>>>>>>>>>>>><<<<<<>>>>>>=>>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<>>>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>><>>>>>>>>><<<<<<><<>>><=>>",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>><>>>>>>>>><<<<<<><<>>><<==",
+    ">>>><<<<<<<<<<<<<<<<<>>>>>>><<<<>>>>>>>>>>>>>>>>>>>>><>>>>>>><<<<>>><>>>>>>>>><<<<<<><<>>><<=="
+  ],
+  "ranges": [
+    {
+      "spec": "[1.21.1,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnYYYnYYYYYYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21,1.21.2)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnn"
+    },
+    {
+      "spec": "[21.1,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[21.1.0,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21.1]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "1.21.1",
+      "ok": true,
+      "recommended": "1.21.1",
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "1.0",
+      "ok": true,
+      "recommended": "1.0",
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "*",
+      "ok": true,
+      "recommended": "*",
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 0,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 0,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[3,]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnYYYYYYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[4,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnYYYYYYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[1,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYYYnnYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "(,1.21.1]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYnnYnnnnnnnnnnnYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYnnnYYYYYYYYYYYYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "spec": "[26.3,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[26.3.0,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[26.3,26.4)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21.10,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnYnYYYYYYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[21.10,21.11)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnnnYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21,1.22)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnn"
+    },
+    {
+      "spec": "[1.20.6,1.21)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[21.0.0-beta,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnYYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21.1-pre1,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnYYnYYYYYYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.0,2.0)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "spec": "(1.0,2.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnYYYYYYnnnnnnnnnnnnnnnnnnYYYYnnnnnnnnnnnnnYYnnnnYYYYYYYYYYYYnnnnYYnnnnnnnYYnnnnnnnYYnYYYYYY"
+    },
+    {
+      "spec": "[1.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnnnnnnnYnnnnYnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnYnnYnnnnnn"
+    },
+    { "spec": "(1.0]", "ok": false, "error": "Single version must be surrounded by []: (1.0]" },
+    { "spec": "[1.0)", "ok": false, "error": "Single version must be surrounded by []: [1.0)" },
+    {
+      "spec": "(,1.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnYYYYYYYnnnnYYYYYYYYYYYYYnnYYYYnnnnnnnnnnnnnnYYnnYYYYYYYnnnnnnnnYnnYnnnnnn"
+    },
+    {
+      "spec": "[1.0,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYYYnnYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "(,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[,]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[1.0,1.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnnnnnnnYnnnnYnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnYnnYnnnnnn"
+    },
+    {
+      "spec": "[1.0,1]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnnnnnnnYnnnnYnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnYnnYnnnnnn"
+    },
+    { "spec": "(1.0,1)", "ok": false, "error": "Range defies version ordering: (1.0,1)" },
+    {
+      "spec": "[1.0,1.0.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnnnnnnnYnnnnYnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnYnnYnnnnnn"
+    },
+    { "spec": "(1.0,1.0)", "ok": false, "error": "Range defies version ordering: (1.0,1.0)" },
+    { "spec": "[1.0.0,1.0)", "ok": false, "error": "Range defies version ordering: [1.0.0,1.0)" },
+    { "spec": "[2.0,1.0]", "ok": false, "error": "Range defies version ordering: [2.0,1.0]" },
+    {
+      "spec": "[1.0,2.0),[3.0,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 2,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYYYnnYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    { "spec": "[1.0,2.0),[1.5,)", "ok": false, "error": "Ranges overlap: [1.0,2.0),[1.5,)" },
+    {
+      "spec": "(,1.0],[1.2,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 2,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYnnnnYYYYYYYYYYYYYnnYYYYnnnnnnnnnnYYYYYYnnYYYYYYYnnYYYYYYYnYYnnYnnn"
+    },
+    {
+      "spec": "(,1.0),(1.0,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 2,
+      "contains": "nnnnYYYYYYYYYYYYYYYYYYYYYYYnYYYYnYYYYYYYYYnnnYYYYYYYYYYYYYYYYYYYYYYYYYnnYYYYYYYYYYYYnYYnYYYYYY"
+    },
+    {
+      "spec": "[1.0,2.0)x",
+      "ok": false,
+      "error": "Only fully-qualified sets allowed in multiple set scenario: [1.0,2.0)x"
+    },
+    {
+      "spec": "x[1.0,2.0)",
+      "ok": true,
+      "recommended": "x[1.0,2.0)",
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    { "spec": "[1.0", "ok": false, "error": "Unbounded range: [1.0" },
+    {
+      "spec": "1.0]",
+      "ok": true,
+      "recommended": "1.0]",
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    { "spec": "[1.0,2.0", "ok": false, "error": "Unbounded range: [1.0,2.0" },
+    {
+      "spec": "  [1.0,)",
+      "ok": true,
+      "recommended": "  [1.0,)",
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[ 1.0 , 2.0 )",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "spec": "[1.0,2.0) , [3.0,4.0)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 2,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "spec": "[1.0,2.0),,[3.0,4.0)",
+      "ok": false,
+      "error": "Only fully-qualified sets allowed in multiple set scenario: [1.0,2.0),,[3.0,4.0)"
+    },
+    {
+      "spec": "[1,2,3]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "spec": "[1.0-SNAPSHOT,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYnnnnnnYYYYYYnnnnnnnnYYYYYYnnnnYYYYYYYYYYYYYYnnYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[21.1,21.2)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[,1.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnYYYYYYYnnnnYYYYYYYYYYYYYnnYYYYnnnnnnnnnnnnnnYYnnYYYYYYYnnnnnnnnYnnYnnnnnn"
+    },
+    {
+      "spec": "[1.0,2.0)]",
+      "ok": false,
+      "error": "Only fully-qualified sets allowed in multiple set scenario: [1.0,2.0)]"
+    },
+    {
+      "spec": "[1.0.RC1,1.0-RC1]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[0.5.5,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYnnnnnYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[0.4.1,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYnnnnYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "spec": "[21.1.268,)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnYnYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21.1,1.21.1]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[1.21.1,1.21.1.0]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "(,1.21.1)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYYYnnnYnnnnnnnnnnnYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYnnnYYYYYYYYYYYYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "spec": "[1.21.8]",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "spec": "[,1.21)",
+      "ok": true,
+      "recommended": null,
+      "restrictions": 1,
+      "contains": "YYYYnnnnnYnnnnnnnnnnnYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYnnnnYYYYYYYYYYYYYnnnnnnYYYYYYnYYY"
+    }
+  ],
+  "restrict": [
+    {
+      "a": "[1.0,2.0)",
+      "b": "[1.5,3.0)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "nnnnYYYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnn"
+    },
+    {
+      "a": "[1.0,2.0)",
+      "b": "[2.0,3.0)",
+      "recommended": null,
+      "restrictions": 0,
+      "hasRestrictions": false,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "a": "[1.0,2.0]",
+      "b": "[2.0,3.0)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "a": "[0.5.5,)",
+      "b": "[0.4.1,)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYnnnnnYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "a": "[0.5.5,)",
+      "b": "[0.3.5,0.5)",
+      "recommended": null,
+      "restrictions": 0,
+      "hasRestrictions": false,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "a": "1.0",
+      "b": "[1.0,2.0)",
+      "recommended": "1.0",
+      "restrictions": 1,
+      "hasRestrictions": false,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "a": "1.0",
+      "b": "2.0",
+      "recommended": "1.0",
+      "restrictions": 1,
+      "hasRestrictions": false,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "a": "[1.0,2.0)",
+      "b": "1.5",
+      "recommended": "1.5",
+      "restrictions": 1,
+      "hasRestrictions": false,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "a": "[1.0,2.0)",
+      "b": "3.0",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "YYYYYYYYYYnnnnnnnnnnnnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYnnnnYYnYYnnnnYYnnnnnnYYYYYYYYYY"
+    },
+    {
+      "a": "(,1.0],[1.2,)",
+      "b": "[0.5,1.5)",
+      "recommended": null,
+      "restrictions": 2,
+      "hasRestrictions": true,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnYnnnnnYnnnnYYYYYYYYYYYYYnnYYYYnnnnnnnnnnnnnnYYnnnYYnnnnnnnnnnnnYnYYnnnnnn"
+    },
+    {
+      "a": "[1.0,)",
+      "b": "[1.0,)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYYYnnYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    },
+    {
+      "a": "[1.0]",
+      "b": "[1.0,2.0)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "YYYYnnnnnnnnnnnnnnnnnnnnnnnYnnnnYnnnnnnnnnYYYnnnnnnnnnnnnnnnnnnnnnnnnnYYnnnnnnnnnnnnYnnYnnnnnn"
+    },
+    {
+      "a": "(,1.0)",
+      "b": "(1.0,)",
+      "recommended": null,
+      "restrictions": 0,
+      "hasRestrictions": false,
+      "contains": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "a": "[21.1.268,)",
+      "b": "[21.1.268,)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "nnnnnnnnnnnYnYYYYnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnYnnnnnnnnnnnnnYYYYYYnnnnnnnnnn"
+    },
+    {
+      "a": "*",
+      "b": "[1.0,)",
+      "recommended": null,
+      "restrictions": 1,
+      "hasRestrictions": true,
+      "contains": "YYYYYYYYYYYYYYYYYYYYYnnnnnnYYYYYYnnnnnnnnnYYYYYnnnnYYYYYYYYYYYYYYnnYYnYYnnnnYYYYYYYYYYYYYYYYYY"
+    }
+  ]
+}

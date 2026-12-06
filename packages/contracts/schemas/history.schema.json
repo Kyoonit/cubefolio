@@ -33,7 +33,8 @@
               "create",
               "rename",
               "duplicate",
-              "mappings"
+              "mappings",
+              "environment"
             ]
           },
           "revision": {

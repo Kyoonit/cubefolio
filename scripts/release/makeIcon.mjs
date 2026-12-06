@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
+import { isScript } from '../isScript.mjs'
 
 export const ICON_SIZES = [16, 24, 32, 48, 64, 128, 256]
 
@@ -149,7 +150,7 @@ export function buildIco(sizes = ICON_SIZES) {
   return Buffer.concat([directory, ...images.map((image) => image.png)])
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isScript(import.meta.url)) {
   const flag = process.argv.indexOf('--out')
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
   const out =

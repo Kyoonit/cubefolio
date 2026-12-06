@@ -221,13 +221,61 @@ export interface MinecraftRuntime {
 export interface InstanceSpec {
   readonly gameVersion: string
   readonly family: string
-  /** The verified agent jar copied alone into mods/. */
+  /**
+   * Wave U6C (D-233): the loader of the agent, which says what mods/ must hold (Fabric Loader and
+   * NeoForge do not read the same files). Absent: the family's loader as before (Fabric or Ornithe).
+   */
+  readonly loader?: AgentLoader | undefined
+  /**
+   * The verified agent jar copied into mods/: alone for the game alone or packs only, beside the
+   * environment's mods otherwise (wave U6B, D-223).
+   */
   readonly agentJar: string
+  /**
+   * Wave U6A (D-215): the environment of the collection; absent for the game alone, which keeps the
+   * shared instance <version>__<family>.
+   */
+  readonly environment?: InstanceEnvironment | undefined
+}
+
+/** A resource pack the instance loads, kept by Cubefolio (<data>/environments/packs/<sha256>.zip). */
+export interface InstanceResourcePack {
+  readonly path: string
+  /** SHA-256 of the file: the copy in the instance is checked against it. */
+  readonly sha256: string
+  /**
+   * Loaded although the version's game says it was made for another version (a `partial` pack the
+   * user accepted): listed in `incompatibleResourcePacks` where the version reads that option.
+   */
+  readonly acceptIncompatible: boolean
+}
+
+/** A mod the instance loads (Fabric, or NeoForge since wave U6C), kept by Cubefolio (<data>/environments/mods/<sha256>.jar). */
+export interface InstanceMod {
+  readonly path: string
+  /** SHA-256 of the jar: the copy in mods/ is checked against it. */
+  readonly sha256: string
+}
+
+/**
+ * What a collection's environment asks of its instance (D-215). The instance folder is
+ * <version>__<family>__<id>; the packs are copied into game/resourcepacks/ and written in
+ * options.txt in the version's own option names, lowest priority first as the game stores them.
+ * Wave U6B (D-223): the mods are copied into mods/ next to the agent, which is synchronised to that
+ * set (a copy that matches its SHA-256 is kept, anything else in mods/ goes).
+ */
+export interface InstanceEnvironment {
+  /** environmentId (environments/environment.ts): `env-<12 hex>`. */
+  readonly id: string
+  /** Top first: the first wins. Empty only when there are mods. */
+  readonly resourcePacks: readonly InstanceResourcePack[]
+  /** Wave U6B: the mods, a set. Absent or empty: the agent alone in mods/, as before. */
+  readonly mods?: readonly InstanceMod[] | undefined
 }
 
 /** An instance prepared and locked for one launch. Release the lock with release(). */
 export interface PreparedInstance {
-  /** <data>/instances/<version>__<family>/ */
+  /** <data>/instances/<version>__<family>/, or <version>__<family>__<env-id>/ for an environment (D-215). */
   readonly dir: string
   /** Game folder handed to Minecraft (options.txt, mods/, saves/, logs/, crash-reports/). */
   readonly gameDir: string
@@ -240,6 +288,17 @@ export interface PreparedInstance {
    */
   readonly graphicsBackend?: GraphicsBackend
   release(): Promise<void>
+}
+
+/** options.txt values forced at a launch, key → value as written (instanceManager.ts, resourcePackOptions.ts). */
+export type OptionsPreset = Readonly<Record<string, string>>
+
+/** An instance that cannot be prepared as asked (an unknown version, a pack the era cannot take). */
+export class InstanceError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'InstanceError'
+  }
 }
 
 /** Another command is using this instance. */
@@ -257,7 +316,9 @@ export class InstanceLockedError extends Error {
 
 export interface InstanceManager {
   /**
-   * Locks the instance, then rewrites mods/ (the agent only) and options.txt for the family, with
+   * Locks the instance, then lays out mods/ (the agent, and an environment's mods, wave U6B: each copy
+   * checked by SHA-256, anything else removed), resourcepacks/ (an environment's packs,
+   * checked by SHA-256; untouched without an environment) and options.txt for the family and the packs, with
    * the data version of the game when the file has none (COMP-04).
    */
   prepare(spec: InstanceSpec): Promise<PreparedInstance>
@@ -275,10 +336,16 @@ export interface GameStart {
 }
 
 export interface CrashEvidence {
-  readonly kind: 'crash-report' | 'jvm-crash' | 'exit-code'
-  /** The crash report or hs_err file, when there is one. */
+  /**
+   * `fabric-loader` (wave U6B, D-227): no crash report, but the game's log (logs/latest.log) shows
+   * Fabric Loader refusing the launch (minecraft/fabricLog.ts). `neoforge-loader` (wave U6C, D-233): the
+   * same for NeoForge's FancyModLoader (minecraft/neoforgeLog.ts), including a launch the engine stopped
+   * because the loader showed its error screen instead of starting the game.
+   */
+  readonly kind: 'crash-report' | 'jvm-crash' | 'fabric-loader' | 'neoforge-loader' | 'exit-code'
+  /** The crash report, hs_err file or game log, when there is one. */
   readonly file: string | null
-  /** First meaningful line (crash description, JVM error), for the user. */
+  /** First meaningful line (crash description, JVM error, the loader's own sentence), for the user. */
   readonly summary: string
 }
 

@@ -4,6 +4,9 @@
 // written into the library. The export is written under a temporary name next to the destination,
 // export.json last, then renamed: an export cut short leaves nothing that looks valid. Images are
 // processed one at a time, so the memory used does not grow with the collection.
+// An export of several sizes (wave U3, D-154) writes one folder `<N>px/` per size, ascending, each
+// laid out like an export of one size without its own export.json; export.json 1.1 at the root
+// lists them. An export of one size is written exactly as before (export.json 1.0, no `sizes`).
 import { mkdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -11,8 +14,12 @@ import {
   type AssetIndex,
   type AssetRecord,
   CLI_OUTPUT_SCHEMA_VERSION,
+  type CollectionProfile,
+  collectionModLoader,
   EXPORT_FILES,
   EXPORT_SCHEMA_DIR,
+  type ExportEnvironment,
+  type ExportFormat,
   type ExportManifest,
   type ExportPlan,
   type ExportProblem,
@@ -21,25 +28,36 @@ import {
   type ExportRunOutput,
   type ExportScope,
   type ExportWarning,
+  exportManifestFormatVersion,
+  exportManifestSchemaText,
+  exportProfileSizes,
   FILE_FORMATS,
   type Generator,
+  hasEnvironment,
   LIBRARY_DIR,
   manifestScope,
   parseAssetIndexJson,
   type PreviousExport,
   PUBLIC_SCHEMA_NAMES,
   publicSchemaText,
+  sizeFolder,
+  sortedSizes,
+  sortModRefs,
   stringifyAssetIndex,
   stringifyExportManifest,
   stringifySpriteSheets,
+  withExportSizes,
 } from '@mas/contracts'
 import { decodePng } from '../imaging/png.ts'
+import { readCollectionManifest, readHistory } from '../library/collection.ts'
+import { environmentChangedSinceIntegration } from '../library/history.ts'
 import { isoSecond, sha256Hex } from '../library/indexBuilder.ts'
 import { collectionFolder, openLibrary } from '../library/library.ts'
 import { errorCode } from '../platform/atomicWrite.ts'
 import type { MinecraftFolderContext } from '../platform/minecraftFolder.ts'
 import { type Recycler, sendToRecycleBin } from '../platform/recycleBin.ts'
 import { safeJoin } from '../platform/safePath.ts'
+import { createZipWriter, ZIP_LIMITS, ZipLimitError, type ZipWriter } from '../platform/zipWriter.ts'
 import { type CatalogueItem, catalogueHtml } from './catalogue.ts'
 import { csvText } from './csvWriter.ts'
 import {
@@ -54,9 +72,16 @@ import {
 import { ExportError, exportProblem } from './exportError.ts'
 import { buildExportIndex, exportedRecord, selectAssets, spriteSheetCount } from './exportIndex.ts'
 import { exportPath, pathCollisions } from './layout.ts'
-import { EmptyReductionError, exportImage, exportSide, imageSide, spriteTile, wouldUpscale } from './resize.ts'
+import {
+  EmptyReductionError,
+  exportImages,
+  exportSide,
+  imageSide,
+  SizeMismatchError,
+  spriteTile,
+  wouldUpscale,
+} from './resize.ts'
 import { buildSpriteSheets, type SpriteItem } from './spriteSheetBuilder.ts'
-import { createZipWriter, ZIP_LIMITS, ZipLimitError, type ZipWriter } from './zipWriter.ts'
 
 export interface ExportOptions {
   /** Root of the library (the folder of library.json). */
@@ -111,8 +136,13 @@ interface Prepared {
   readonly indexFile: string
   readonly indexSha256: string | null
   readonly indexBytes: number
-  /** Side of the exported images; null without an index. */
+  /** Side of the exported images (the largest for several sizes); null without an index. */
   readonly side: number | null
+  /**
+   * Every side exported, ascending, `source` resolved and duplicates removed: one for an export of
+   * one size, two or more for an export of several sizes (D-154); empty without an index.
+   */
+  readonly sides: readonly number[]
   readonly items: readonly PlannedItem[]
   /** Size in bytes of each source file, by key (absent: missing). */
   readonly sourceBytes: ReadonlyMap<string, number>
@@ -121,6 +151,11 @@ interface Prepared {
   readonly warnings: string[]
   /** The same warnings as codes and values, in the same order (EXPORT_WARNING_CODES). */
   readonly warningDetails: ExportWarning[]
+  /**
+   * The packs and mods the collection renders with (wave U7, D-238), from collection.json; undefined for
+   * the game alone, so that its export.json and schema copy keep the bytes of before the wave.
+   */
+  readonly environment: ExportEnvironment | undefined
 }
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -133,6 +168,39 @@ function schemaNames(profile: ExportProfile): SchemaName[] {
 }
 
 const schemaFile = (name: SchemaName) => `${EXPORT_SCHEMA_DIR}/${name}.schema.json`
+
+/**
+ * The text of a schema copied into the export (D-238): export-manifest-v1 is the schema of mas.export 1.1
+ * exactly for an export without environment, the published one (with `environment`) otherwise.
+ */
+function schemaText(name: SchemaName, environment: ExportEnvironment | undefined): string {
+  return name === PUBLIC_SCHEMA_NAMES.exportManifest
+    ? exportManifestSchemaText(environment !== undefined)
+    : publicSchemaText(name)
+}
+
+/**
+ * `environment` of export.json (D-238) from the collection's profile: the packs top first, the mods by
+ * SHA-256 and their loader (null without mods), names as collection.json keeps them; undefined for a
+ * collection of the game alone.
+ */
+export function exportEnvironmentOf(profile: CollectionProfile): ExportEnvironment | undefined {
+  if (!hasEnvironment(profile)) return undefined
+  const mods = sortModRefs(profile.mods ?? [])
+  return {
+    modLoader: mods.length === 0 ? null : collectionModLoader(profile),
+    resourcePacks: profile.resourcePacks.map((pack) => ({ sha256: pack.sha256, name: pack.name })),
+    mods: mods.map((mod) => ({ sha256: mod.sha256, name: mod.name })),
+  }
+}
+
+/** True for an export of several sizes, written in one folder per size. */
+const severalSizes = (sides: readonly number[]) => sides.length > 1
+
+/** What goes before the path of a file of one size: `<N>px/` for several sizes, nothing for one. */
+function sizePrefix(sides: readonly number[], side: number): string {
+  return severalSizes(sides) ? `${sizeFolder(side)}/` : ''
+}
 
 function plural(count: number, one: string, many = `${one}s`): string {
   return `${String(count)} ${count === 1 ? one : many}`
@@ -179,11 +247,13 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     indexSha256: null,
     indexBytes: 0,
     side: null,
+    sides: [],
     items: [],
     sourceBytes: new Map(),
     problems,
     warnings,
     warningDetails,
+    environment: undefined,
   })
 
   const parsedProfile = ExportProfileSchema.safeParse(options.profile)
@@ -192,7 +262,7 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     problems.push(exportProblem('invalid-profile', `the profile "${options.profile.name}" is not valid: ${rules}`))
     return empty(options.profile)
   }
-  const profile = parsedProfile.data
+  let profile = parsedProfile.data
 
   let bytes: Buffer
   try {
@@ -208,6 +278,13 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     return empty(profile)
   }
   const index = parseAssetIndexJson(bytes.toString('utf8'))
+  // `source` is the collection's size; sizes ascending, each once, once resolved (D-154).
+  const sides = sortedSizes(exportProfileSizes(profile).map((size) => exportSide(size, index.render.size)))
+  const side = sides.at(-1) ?? index.render.size
+  if (profile.sizes !== undefined && !severalSizes(sides)) {
+    // `source` and the collection's own size named together: one size, written as such.
+    profile = ExportProfileSchema.parse(withExportSizes(profile, [side]))
+  }
   const selection = selectAssets(index.assets, profile.include, options.scope)
   if (selection.unknownKeys.length > 0) {
     problems.push(
@@ -233,7 +310,6 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     warningDetails.push({ code: 'left-out', params: { count: selection.leftOut, profile: profile.name } })
   }
 
-  const side = exportSide(profile.size, index.render.size)
   const wantsPng = profile.formats.includes('png')
   const tooSmall = (wanted: number) => selection.assets.filter((record) => wouldUpscale(record, wanted))
   const upscaleProblem = (records: readonly AssetRecord[], wanted: number, what: string) => {
@@ -244,9 +320,24 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
       records.map((record) => record.key),
     )
   }
-  if (wantsPng) {
+  if (wantsPng && !severalSizes(sides)) {
     const small = tooSmall(side)
     if (small.length > 0) problems.push(upscaleProblem(small, side, 'size asked'))
+  }
+  if (wantsPng && severalSizes(sides)) {
+    // One problem per size too large, each naming the size and the render size it needs.
+    for (const wanted of sides) {
+      const small = tooSmall(wanted)
+      if (small.length === 0) continue
+      const smallest = Math.min(...small.map(imageSide))
+      problems.push(
+        exportProblem(
+          'upscale',
+          `${plural(small.length, 'image')} of the collection ${small.length === 1 ? 'is' : 'are'} ${String(smallest)} px, smaller than ${String(wanted)} px, one of the sizes asked: images are never enlarged; regenerate the collection at a render size of at least ${String(wanted)} px, or leave ${String(wanted)} px out of the sizes`,
+          small.map((record) => record.key),
+        ),
+      )
+    }
   }
   if (profile.sprites !== null) {
     const small = tooSmall(profile.sprites.tile)
@@ -273,6 +364,18 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
   const sourceBytes = await statSources(items)
   const missing = items.filter((item) => !sourceBytes.has(item.record.key)).map((item) => item.record.key)
   if (missing.length > 0) problems.push(missingImagesProblem(missing))
+  // export.json says what the images were rendered with (D-238): the profile's packs and mods, true only
+  // when no change of them followed the last integration.
+  const history = await readHistory(collectionDir)
+  if (environmentChangedSinceIntegration(history?.operations ?? [])) {
+    problems.push(
+      exportProblem(
+        'environment-changed',
+        `the resource packs or mods of the collection "${options.collectionId}" changed after its last generation: render the collection again (update or regeneration) before exporting`,
+      ),
+    )
+  }
+  const environment = exportEnvironmentOf((await readCollectionManifest(collectionDir)).profile)
 
   return {
     libraryRoot: library.root,
@@ -282,23 +385,26 @@ async function prepare(options: ExportOptions): Promise<Prepared> {
     indexSha256: sha256Hex(bytes),
     indexBytes: bytes.length,
     side,
+    sides,
     items,
     sourceBytes,
     problems,
     warnings,
     warningDetails,
+    environment,
   }
 }
 
-/** Files of the export, export.json included. */
+/** Files of the export, export.json included; those of one size are written once per size. */
 function countFiles(prepared: Prepared): number {
-  const { profile, items } = prepared
+  const { profile, items, sides } = prepared
   const formats = profile.formats
-  let files = 1 + schemaNames(profile).length
-  if (formats.includes('png')) files += items.length
-  if (formats.includes('json')) files += 1
-  if (formats.includes('csv')) files += 1
-  if (formats.includes('catalogue')) files += 1
+  let perSize = 0
+  if (formats.includes('png')) perSize += items.length
+  if (formats.includes('json')) perSize += 1
+  if (formats.includes('csv')) perSize += 1
+  if (formats.includes('catalogue')) perSize += 1
+  let files = 1 + schemaNames(profile).length + perSize * Math.max(1, sides.length)
   if (profile.sprites !== null && items.length > 0) {
     files +=
       1 +
@@ -315,23 +421,30 @@ function countFiles(prepared: Prepared): number {
  * by the area for reduced images and tiles, measured sizes for the schemas, rough ones for the rest.
  */
 function estimateBytes(prepared: Prepared): number {
-  const { profile, items, side, index } = prepared
-  if (index === null || side === null) return 0
+  const { profile, items, sides, index } = prepared
+  if (index === null || sides.length === 0) return 0
   const formats = profile.formats
   const n = items.length
   let bytes = MANIFEST_ESTIMATE
-  for (const name of schemaNames(profile)) bytes += Buffer.byteLength(publicSchemaText(name))
+  for (const name of schemaNames(profile)) bytes += Buffer.byteLength(schemaText(name, prepared.environment))
   for (const item of items) {
     const source = prepared.sourceBytes.get(item.record.key) ?? 0
     const sourceSide = imageSide(item.record)
     if (formats.includes('png')) {
-      bytes += sourceSide === side ? source : Math.ceil(source * (side / sourceSide) ** 2) + 256
+      for (const side of sides) {
+        bytes += sourceSide === side ? source : Math.ceil(source * (side / sourceSide) ** 2) + 256
+      }
     }
     if (profile.sprites !== null) bytes += Math.ceil(source * (profile.sprites.tile / sourceSide) ** 2) + 64
   }
-  if (formats.includes('json')) bytes += Math.ceil((prepared.indexBytes * n) / Math.max(1, index.assets.length)) + 1024
-  if (formats.includes('csv')) bytes += 320 * n + 512
-  if (formats.includes('catalogue')) bytes += 400 * n + 64 * 1024
+  // index.json, index.csv and catalogue.html are written once per size.
+  for (let i = 0; i < sides.length; i++) {
+    if (formats.includes('json')) {
+      bytes += Math.ceil((prepared.indexBytes * n) / Math.max(1, index.assets.length)) + 1024
+    }
+    if (formats.includes('csv')) bytes += 320 * n + 512
+    if (formats.includes('catalogue')) bytes += 400 * n + 64 * 1024
+  }
   if (profile.sprites !== null) bytes += 110 * n + 512
   return bytes
 }
@@ -408,6 +521,7 @@ async function computePlan(options: ExportOptions): Promise<PlanResult> {
     revision: prepared.index?.collection.revision ?? 0,
     profile: prepared.profile,
     size: prepared.side,
+    sizes: severalSizes(prepared.sides) ? [...prepared.sides] : null,
     assets: prepared.items.length,
     files,
     estimatedBytes: estimate,
@@ -565,13 +679,15 @@ interface WriteContext {
  * caller writes last, after the last check of the source and of the destination.
  */
 async function writeExport({ prepared, options, sink, at }: WriteContext): Promise<ExportManifest> {
-  const { profile, items, side, index } = prepared
+  const { profile, items, side, sides, index } = prepared
   const { signal } = options
   const wantsPng = profile.formats.includes('png')
-  const total = items.length * (profile.sprites === null ? 1 : 2)
+  const several = severalSizes(sides)
+  // One step per image written (each size of each element), and per sprite tile.
+  const total = items.length * (several ? sides.length : profile.sprites === null ? 1 : 2)
   let done = 0
-  const progress = () => {
-    done += 1
+  const progress = (steps = 1) => {
+    done += steps
     options.onProgress?.({ done, total })
   }
   let files = 0
@@ -583,21 +699,29 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
     bytes += content.length
   }
 
-  // The images, one at a time; each source is checked against its SHA-256 first.
-  const exported: AssetRecord[] = []
+  // The images, one element at a time; each source is checked against its SHA-256 first, decoded
+  // once, and every size is derived from it, written, then dropped (D-154).
+  const exportedBySide = new Map<number, AssetRecord[]>(sides.map((each) => [each, []]))
+  const recordsOf = (each: number): AssetRecord[] => exportedBySide.get(each) ?? []
   const bad: string[] = []
   for (const item of items) {
     throwIfCancelled(signal)
     const source = await readSource(item.source)
     if (source === null || sha256Hex(source) !== item.record.sha256) bad.push(item.record.key)
     if (source === null || bad.length > 0 || !wantsPng) {
-      progress()
+      progress(several ? sides.length : 1)
       continue
     }
-    let image
+    let images
     try {
-      image = exportImage(source, item.record, side)
+      images = exportImages(source, item.record, sides)
     } catch (error) {
+      if (error instanceof SizeMismatchError) {
+        throw new ExportError(
+          exportProblem('write-failed', `the image of ${item.record.key}: ${error.message}`, [item.record.key]),
+          { cause: error },
+        )
+      }
       if (!(error instanceof EmptyReductionError)) throw error
       throw new ExportError(
         exportProblem(
@@ -608,10 +732,15 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
         { cause: error },
       )
     }
-    await write(item.path, image.png, false)
-    exported.push(exportedRecord(item.record, item.path, image.facts, profile.languages))
-    progress()
+    for (const [position, each] of sides.entries()) {
+      const image = images[position]
+      if (image === undefined) throw new RangeError('one image per side')
+      await write(`${sizePrefix(sides, each)}${item.path}`, image.png, false)
+      recordsOf(each).push(exportedRecord(item.record, item.path, image.facts, profile.languages))
+      progress()
+    }
   }
+  const exported = recordsOf(side)
   if (bad.length > 0) {
     // An integration replaces images, then the index that names them: a changed index means the
     // library is moving on, not damaged.
@@ -654,28 +783,37 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
   }
   throwIfCancelled(signal)
 
+  // index.json, index.csv and catalogue.html of each size, in its folder for several sizes: each
+  // folder then opens like an export of one size (paths relative to it).
   const formats = profile.formats
-  if (formats.includes('json')) {
-    await write(EXPORT_FILES.index, stringifyAssetIndex(buildExportIndex(index, exported, options.generator, at)), true)
-  }
-  if (formats.includes('csv')) {
-    await write(EXPORT_FILES.csv, csvText(exported, index.collection.minecraftVersion), true)
-  }
-  if (formats.includes('catalogue')) {
-    const html = catalogueHtml({
-      title: index.collection.name,
-      minecraftVersion: index.collection.minecraftVersion,
-      generatedAt: isoSecond(at),
-      items: exported.map(catalogueItem),
-    })
-    await write(EXPORT_FILES.catalogue, html, true)
+  const fileOf = (each: number, format: ExportFormat, name: string): string | null =>
+    formats.includes(format) ? `${sizePrefix(sides, each)}${name}` : null
+  for (const each of sides) {
+    const records = recordsOf(each)
+    const indexFile = fileOf(each, 'json', EXPORT_FILES.index)
+    if (indexFile !== null) {
+      await write(indexFile, stringifyAssetIndex(buildExportIndex(index, records, options.generator, at)), true)
+    }
+    const csvFile = fileOf(each, 'csv', EXPORT_FILES.csv)
+    if (csvFile !== null) await write(csvFile, csvText(records, index.collection.minecraftVersion), true)
+    const catalogueFile = fileOf(each, 'catalogue', EXPORT_FILES.catalogue)
+    if (catalogueFile !== null) {
+      const html = catalogueHtml({
+        title: index.collection.name,
+        minecraftVersion: index.collection.minecraftVersion,
+        generatedAt: isoSecond(at),
+        items: records.map(catalogueItem),
+      })
+      await write(catalogueFile, html, true)
+    }
   }
   const schemas = schemaNames(profile)
-  for (const name of schemas) await write(schemaFile(name), publicSchemaText(name), true)
+  const { environment } = prepared
+  for (const name of schemas) await write(schemaFile(name), schemaText(name, environment), true)
 
-  const manifest: ExportManifest = {
+  const common = {
     format: FILE_FORMATS.exportManifest.format,
-    formatVersion: FILE_FORMATS.exportManifest.version,
+    formatVersion: exportManifestFormatVersion(several ? sides : undefined, environment),
     generator: { name: options.generator.name, version: options.generator.version },
     exportedAt: isoSecond(at),
     collection: index.collection,
@@ -683,16 +821,45 @@ async function writeExport({ prepared, options, sink, at }: WriteContext): Promi
     profile: { ...profile, zip: options.zip },
     scope: manifestScope(options.scope),
     size: side,
-    counts: { assets: items.length, files, bytes },
-    contents: {
-      index: formats.includes('json') ? EXPORT_FILES.index : null,
-      csv: formats.includes('csv') ? EXPORT_FILES.csv : null,
-      sprites: profile.sprites === null ? null : EXPORT_FILES.sprites,
-      catalogue: formats.includes('catalogue') ? EXPORT_FILES.catalogue : null,
-      schemas: schemas.map(schemaFile),
-    },
   }
-  return manifest
+  const counts = { assets: items.length, files, bytes }
+  // mas.export 1.2 (D-238): only for a collection with packs or mods, so the game alone keeps its bytes.
+  const withEnvironment = environment === undefined ? {} : { environment }
+  if (!several) {
+    // Exactly what mas.export 1.0 writes: no `sizes` anywhere.
+    return {
+      ...common,
+      counts,
+      contents: {
+        index: formats.includes('json') ? EXPORT_FILES.index : null,
+        csv: formats.includes('csv') ? EXPORT_FILES.csv : null,
+        sprites: profile.sprites === null ? null : EXPORT_FILES.sprites,
+        catalogue: formats.includes('catalogue') ? EXPORT_FILES.catalogue : null,
+        schemas: schemas.map(schemaFile),
+      },
+      ...withEnvironment,
+    }
+  }
+  return {
+    ...common,
+    sizes: [...sides],
+    counts,
+    contents: {
+      index: null,
+      csv: null,
+      sprites: null,
+      catalogue: null,
+      schemas: schemas.map(schemaFile),
+      sizes: sides.map((each) => ({
+        size: each,
+        folder: sizeFolder(each),
+        index: fileOf(each, 'json', EXPORT_FILES.index),
+        csv: fileOf(each, 'csv', EXPORT_FILES.csv),
+        catalogue: fileOf(each, 'catalogue', EXPORT_FILES.catalogue),
+      })),
+    },
+    ...withEnvironment,
+  }
 }
 
 /** Puts the finished export at its destination; returns where a replaced export was moved. */

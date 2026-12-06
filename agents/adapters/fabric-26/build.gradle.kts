@@ -1,7 +1,7 @@
 import java.util.zip.ZipFile
 
 plugins {
-    id("net.fabricmc.fabric-loom") version "1.19.6"
+    id("net.fabricmc.fabric-loom") version "1.19.7"
 }
 
 group = "io.github.kyoonit.mas"
@@ -37,13 +37,18 @@ dependencies {
 // What differs inside the 26.x family (decision D-16, wave 01; 26.2 added in wave 05): GpuCalls (the
 // GPU abstraction's types and calls) and GameCalls (other renamed calls), one pair per source variant;
 // the rest of the adapter is shared and compiled against each version, one jar per version
-// (minecraft_versions in gradle.properties, built in turn by scripts/build-agents.mjs).
-val sourceVariant = when {
+// (minecraft_versions in gradle.properties, built in turn by scripts/build-agents.mjs). The 26.4
+// series changed the GPU abstraction twice: 26.4-snapshot-1 still has 26.3's, snapshots 2 to 5 copy
+// textures with a fenced task, and from snapshot 6 render passes declare a layout (wave U4, found by
+// compiling). -Pmas_variant forces a variant (scripts/build-agents.mjs --try).
+val sourceVariant = providers.gradleProperty("mas_variant").orNull ?: when {
     minecraftVersion == "26.2" -> "mc262"
-    minecraftVersion == "26.3" -> "mc263"
+    minecraftVersion == "26.3" || minecraftVersion == "26.4-snapshot-1" -> "mc263"
+    Regex("26\\.4-snapshot-[2-5]").matches(minecraftVersion) -> "mc264s2"
     minecraftVersion.startsWith("26.4") -> "mc264"
     else -> throw GradleException("fabric-26 has no source variant for Minecraft $minecraftVersion (src/mc*/)")
 }
+check(file("src/$sourceVariant/java").isDirectory) { "no source variant src/$sourceVariant" }
 sourceSets.main {
     java.srcDir("src/$sourceVariant/java")
 }
@@ -56,9 +61,12 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-processing", "-Xlint:-classfile", "-Werror"))
 }
 
-// Fabric Loader normalises pre-release ids to semver ("26.4-pre-2" is seen as "26.4-pre.2"), so the
-// exact dependency must be written in that form or the loader refuses the mod (D-02).
-val fabricMinecraftVersion = minecraftVersion.replace(Regex("-(pre|rc)-([0-9]+)$"), "-$1.$2")
+// Fabric Loader normalises ids to semver ("26.4-pre-2" is seen as "26.4-pre.2" and a weekly snapshot
+// "26.4-snapshot-6" as "26.4-alpha.6"), so the exact dependency must be written in that form or the
+// loader refuses the mod and shows its own error window (D-02, D-161).
+val fabricMinecraftVersion = minecraftVersion
+    .replace(Regex("-snapshot-([0-9]+)$"), "-alpha.$1")
+    .replace(Regex("-(pre|rc)-([0-9]+)$"), "-$1.$2")
 
 tasks.processResources {
     val v = project.version.toString()
@@ -84,6 +92,17 @@ tasks.jar {
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }
 
+// The render types a real trial proved for this version, when it proved only some (wave U4, D-158):
+// "coverage_<version>=inventory,blockstate" in gradle.properties. Without that line, the three.
+val renderTypes = listOf("inventory", "blockstate", "entity")
+val coverage = providers.gradleProperty("coverage_$minecraftVersion").orNull?.let { line ->
+    val types = line.split(',').map { it.trim() }
+    check(types.isNotEmpty() && types.all { it in renderTypes } && types.toSet().size == types.size) {
+        "coverage_$minecraftVersion must list some of ${renderTypes.joinToString(", ")}, each once"
+    }
+    types
+}
+
 /** The descriptor the engine's agent manifest is built from (contract with the manifest tooling). */
 val masDescriptor = tasks.register("masDescriptor") {
     description = "Writes build/mas/agent.json, the description of this agent jar."
@@ -96,10 +115,12 @@ val masDescriptor = tasks.register("masDescriptor") {
     inputs.property("renderRevision", renderRevision)
     inputs.property("minecraft", minecraftVersion)
     inputs.property("loader", loaderVersion)
+    inputs.property("coverage", coverage?.joinToString(",") ?: "")
     outputs.file(out)
     doLast {
+        val covered = coverage?.joinToString(",", prefix = """"coverage":[""", postfix = "],") { "\"$it\"" } ?: ""
         val json = """{"family":"$family","agentVersion":"$agentVersion","renderRevision":$renderRevision,""" +
-            """"protocol":[1],"gameVersions":["$minecraftVersion"],""" +
+            """"protocol":[1],"gameVersions":["$minecraftVersion"],$covered""" +
             """"loader":{"kind":"fabric","version":"$loaderVersion"},"jar":"libs/${jarName.get()}"}"""
         out.get().asFile.apply { parentFile.mkdirs() }.writeText(json + "\n")
     }

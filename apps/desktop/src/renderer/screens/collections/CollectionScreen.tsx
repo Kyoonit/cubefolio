@@ -1,20 +1,22 @@
 // The detail of a collection (F-501): its facts, counts and profile, its actions (each disabled
 // with its reason), the operation running on it followed live, the staged images to integrate or
 // discard, and its history. A frozen collection says so; a collection already filled says, honestly,
-// that its update goes through the command line in this wave.
+// that its update goes through the command line in this wave. Wave U3: its sizes (in the profile)
+// and the exports kept in step with it. Wave U6A: its resource packs, and the way to its Environment.
 import { type CollectionDetail, type FolderTarget, type IpcError } from '@mas/contracts/ipc'
 import {
   ArrowLeft,
   Copy as Duplicate,
   Download,
   FolderOpen,
+  Layers,
   Pencil,
   Play,
   RefreshCw,
   Search,
   ShieldCheck,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
@@ -42,13 +44,15 @@ import {
 } from './availability.ts'
 import { statusView } from './collectionStatus.ts'
 import { DuplicateForm, RenameForm } from './CollectionForms.tsx'
+import { DeleteCollectionButton, DeleteRefusal } from './DeleteCollection.tsx'
 import { detailProps, errorProps } from './errorProps.ts'
 import { formatDate, formatNumber } from './format.ts'
 import { latestGeneration, stagedSummary } from './generationLogic.ts'
-import { historySentence, historyText } from './historyText.ts'
+import { environmentChangesFor, historySentence, historyText } from './historyText.ts'
+import { KeptOutputsSection } from './KeptOutputsSection.tsx'
 import { OperationPanel } from './OperationPanel.tsx'
 import { Banner, ReasonList, Section, StatTile, Tiles } from './PageParts.tsx'
-import { profileProperties } from './profileText.ts'
+import { launchEnvironmentLines, modsText, packsText, profileProperties } from './profileText.ts'
 import { reasonText } from './reasonText.ts'
 import { StagedPanel } from './StagedPanel.tsx'
 import './screens.css'
@@ -86,6 +90,8 @@ export function CollectionScreen({ id }: { readonly id: string }) {
   const [refusedAction, setRefusedAction] = useState<CollectionAction | null>(null)
   // A generation runs the game and renders every element: it is confirmed first (UI_DESIGN, 5.5).
   const [confirmingGenerate, setConfirmingGenerate] = useState(false)
+  // D-243: the refusal of the last deletion asked, shown under the header.
+  const [deleteError, setDeleteError] = useState<IpcError | null>(null)
 
   useEffect(() => {
     void app.collections.loadDetail(id)
@@ -147,6 +153,7 @@ export function CollectionScreen({ id }: { readonly id: string }) {
       <div className="mas-page">
         <div>{back}</div>
         <ScreenHeader title={title} description={<span className="mas-page__mono">{breakable(id)}</span>} />
+        {deleteError === null ? null : <DeleteRefusal error={deleteError} />}
         {detail.status === 'error' && detail.error !== null ? (
           <ErrorState
             title={problem === null ? t('detail.error.title') : t('detail.error.unreadable')}
@@ -160,6 +167,21 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                 <Button variant="quiet" icon={FolderOpen} onClick={() => void openFolder('collection')}>
                   {t('detail.actions.folder')}
                 </Button>
+                {row === null ? null : (
+                  <DeleteCollectionButton
+                    id={id}
+                    subject={{
+                      name: title,
+                      kind: row.collection.kind,
+                      frozen: row.collection.frozen,
+                      version: row.collection.minecraftVersion,
+                      folder: row.collection.path,
+                      elements: null,
+                    }}
+                    disabled={runningFor(active, id) !== null}
+                    onRefused={setDeleteError}
+                  />
+                )}
               </>
             }
           />
@@ -181,9 +203,9 @@ export function CollectionScreen({ id }: { readonly id: string }) {
   const shown = visibleActions(data)
   const headerActions = shown.filter(
     (action): action is 'generate' | 'verify' | 'rename' | 'duplicate' =>
-      action !== 'integrate' && action !== 'discard',
+      action !== 'integrate' && action !== 'discard' && action !== 'delete',
   )
-  const reasons = headerActions.flatMap((action) => {
+  const reasons = [...headerActions, ...shown.filter((action) => action === 'delete')].flatMap((action) => {
     const reason = reasonOf(action)
     return reason === null ? [] : [{ id: action, action: t(`detail.actions.${action}`), reason: reasonText(t, reason) }]
   })
@@ -201,6 +223,11 @@ export function CollectionScreen({ id }: { readonly id: string }) {
     (data.show.staged.length === 0 || data.staged?.plan?.status === 'integrated')
   const elements = data.counts?.total ?? data.facts.elements
   const history: HistoryEntry[] = [...data.show.history.recent].reverse()
+  // The kept outputs are read again when an operation of the collection ends (an export, an integration).
+  const endedOperations = operations
+    .filter((operation) => operation.state !== 'running')
+    .map((operation) => operation.id)
+    .join(' ')
   const refused =
     refusedAction !== null && startError !== null && startError.command === `collections.${refusedAction}`
       ? startError.error
@@ -210,6 +237,18 @@ export function CollectionScreen({ id }: { readonly id: string }) {
     if (action === 'rename' || action === 'duplicate') setForm(form === action ? null : action)
     else if (action === 'generate') setConfirmingGenerate(true)
     else void startAction(action)
+  }
+
+  const summaryOf = (entry: HistoryEntry): ReactNode => {
+    const text = historyText(entry)
+    if (text.kind === 'lines') return historySentence(t, language, text)
+    // A line this window cannot say in words: the engine's sentence, in English, named as such.
+    return (
+      <span className="mas-cell-stack">
+        <span className="mas-page__muted">{t('detail.history.engineDetail')}</span>
+        <span className="mas-page__mono">{breakable(text.message)}</span>
+      </span>
+    )
   }
 
   const historyColumns: DataColumn<HistoryEntry>[] = [
@@ -230,13 +269,23 @@ export function CollectionScreen({ id }: { readonly id: string }) {
       id: 'summary',
       header: t('detail.history.summary'),
       cell: (entry) => {
-        const text = historyText(entry)
-        if (text.kind === 'lines') return historySentence(t, language, text)
-        // A line this window cannot say in words: the engine's sentence, in English, named as such.
+        const summary = summaryOf(entry)
+        // Wave U7 (D-239): under a rendering line, what changed in the packs and mods since the previous one.
+        const changes = environmentChangesFor(data.show.history.environmentChanges, entry)
+        if (changes.length === 0) return summary
         return (
           <span className="mas-cell-stack">
-            <span className="mas-page__muted">{t('detail.history.engineDetail')}</span>
-            <span className="mas-page__mono">{breakable(text.message)}</span>
+            <span>{summary}</span>
+            <span className="mas-page__muted">{t('detail.history.environmentChanges')}</span>
+            <ul className="mas-history-changes">
+              {changes.map((change, index) => (
+                // Two changes can share their second and revision (a script): the place is the key.
+                <li key={index}>
+                  {t('detail.history.environmentDate', { date: formatDate(language, change.at, true) })}{' '}
+                  {summaryOf(change)}
+                </li>
+              ))}
+            </ul>
           </span>
         )
       },
@@ -274,13 +323,30 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                 {t('exports:action')}
               </Button>
             )}
+            <Button icon={Layers} onClick={() => navigation.navigate({ screen: 'environment', collectionId: id })}>
+              {t('detail.actions.environment')}
+            </Button>
             <Button icon={FolderOpen} onClick={() => void openFolder('collection')}>
               {t('detail.actions.folder')}
             </Button>
+            <DeleteCollectionButton
+              id={id}
+              subject={{
+                name: manifest.name,
+                kind: manifest.kind,
+                frozen: manifest.frozen,
+                version: manifest.minecraftVersion,
+                folder: data.show.dir,
+                elements: data.counts?.total ?? null,
+              }}
+              disabled={reasonOf('delete') !== null || starting !== null}
+              onRefused={setDeleteError}
+            />
           </>
         }
       />
       <ReasonList items={reasons} />
+      {deleteError === null ? null : <DeleteRefusal error={deleteError} />}
       {folderError === null ? null : (
         <ErrorState size="inline" title={t('detail.folderFailed')} {...errorProps(i18n, folderError)} />
       )}
@@ -419,11 +485,16 @@ export function CollectionScreen({ id }: { readonly id: string }) {
                     },
                   ]),
               ...profileProperties(t, language, manifest.profile),
+              { id: 'packs', label: t('detail.profile.packs'), value: packsText(t, language, manifest.profile) },
+              // Wave U6B (review R): the mods, named as the packs are.
+              { id: 'mods', label: t('detail.profile.mods'), value: modsText(t, language, manifest.profile) },
               { id: 'folder', label: t('detail.profile.folder'), value: data.show.dir, mono: true },
             ]}
           />
         </Section>
       </div>
+
+      {manifest.revision === 0 ? null : <KeptOutputsSection collectionId={id} refreshKey={endedOperations} />}
 
       <Section heading={t('detail.history.title')} sub={t('detail.history.count', { count: data.show.history.total })}>
         {history.length === 0 ? (
@@ -445,6 +516,7 @@ export function CollectionScreen({ id }: { readonly id: string }) {
         description={t('studio:launch.confirm.description', { version: manifest.minecraftVersion })}
         affects={[
           t('studio:launch.confirm.prepare', { version: manifest.minecraftVersion }),
+          ...launchEnvironmentLines(t, language, manifest.profile),
           t('studio:launch.confirm.renderAll'),
           t('studio:launch.confirm.staged'),
         ]}

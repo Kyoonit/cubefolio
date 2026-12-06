@@ -11,6 +11,7 @@
     "ItemModelShaperAccessor",
     "ItemRendererMixin",
     "MinecraftMixin",
+    "RescaleNormalMixin",
     "TextureAtlasMixin",
     "WitherEntityAccessor"
   ],

@@ -15,20 +15,19 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resource.language.Language;
-import net.minecraft.entity.Entities;
 import net.minecraft.entity.living.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
-import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.opengl.GL11;
 
 /**
- * {@link GameBridge} of Minecraft 1.12.2 (family legacy-1.9-1.12): describe the game, enter the studio world
- * on its own, stop on request (wave 02), enumerate and render items and block views through
+ * {@link GameBridge} of the family legacy-1.9-1.12 (Minecraft 1.12.2 in wave 05; the calls that
+ * differ between versions are in {@code GameCalls}, one per source variant, wave U5): describe the
+ * game, enter the studio world on its own, stop on request (wave 02), enumerate and render items
+ * and block views through
  * {@link LegacyRenderBackend} and entity portraits (waves 03 and 04, ported in wave 05).
  *
  * <p>The studio is a small state machine driven by {@link #tick}, which runs on the game thread once
@@ -38,7 +37,7 @@ final class LegacyBridge implements GameBridge {
     static final String FAMILY = "legacy-1.9-1.12";
     static final String AGENT_VERSION = "0.5.0";
     /** Must equal render_revision of gradle.properties. */
-    static final long RENDER_REVISION = 1;
+    static final long RENDER_REVISION = 2;
     static final String WORLD = "mas-studio-1.12.2";
     /** Superflat preset of 1.12.2: version 3, one bedrock layer, biome 1 (plains), no structures. */
     private static final String FLAT_PRESET = "3;minecraft:bedrock;1;";
@@ -252,9 +251,11 @@ final class LegacyBridge implements GameBridge {
                 if (++settleFrames < SETTLE_FRAMES) {
                     return;
                 }
+                // The report first: a failure while it is made is still reported (fail() ignores DONE).
+                StudioReport report = report(mc);
                 next(Phase.DONE);
                 log("info", "studio world " + WORLD + (created ? " created" : " opened"));
-                listener.ready(report(mc));
+                listener.ready(report);
                 return;
             }
             default:
@@ -305,8 +306,7 @@ final class LegacyBridge implements GameBridge {
             return;
         }
         created = true;
-        WorldSettings worldSettings = new WorldSettings(0L, GameMode.CREATIVE, false, false,
-                WorldGeneratorType.FLAT);
+        WorldSettings worldSettings = GameCalls.creativeFlatWorld();
         worldSettings.setGeneratorOptions(FLAT_PRESET);
         worldSettings.enableCommands();
         mc.startGame(WORLD, "MAS studio", worldSettings);
@@ -323,10 +323,17 @@ final class LegacyBridge implements GameBridge {
                 String problem = "";
                 try {
                     server.setDifficulty(Difficulty.PEACEFUL);
-                    // doWeatherCycle exists since 1.11; the clear weather is also given a long duration.
-                    String[] commands = {"gamerule doDaylightCycle false", "gamerule doMobSpawning false",
-                            "gamerule doWeatherCycle false", "gamerule randomTickSpeed 0", "time set " + time,
-                            "weather clear 1000000"};
+                    // doWeatherCycle exists since 1.11; the clear weather is also given a long duration
+                    // (before 1.11, the only way, as in the 1.8 agent).
+                    List<String> commands = new ArrayList<String>();
+                    commands.add("gamerule doDaylightCycle false");
+                    commands.add("gamerule doMobSpawning false");
+                    if (GameCalls.WEATHER_CYCLE_RULE) {
+                        commands.add("gamerule doWeatherCycle false");
+                    }
+                    commands.add("gamerule randomTickSpeed 0");
+                    commands.add("time set " + time);
+                    commands.add("weather clear 1000000");
                     for (String command : commands) {
                         int result = server.getCommandHandler().run(server, command);
                         if (result < 1) {
@@ -345,7 +352,7 @@ final class LegacyBridge implements GameBridge {
     private StudioReport report(Minecraft mc) {
         long items = Item.REGISTRY.keySet().size();
         long blocks = Block.REGISTRY.keySet().size();
-        long entities = Entities.getKeys().size();
+        long entities = GameCalls.entityCount();
         List<String> languages = new ArrayList<String>();
         for (Object language : mc.getLanguageManager().getLanguages()) {
             languages.add(((Language) language).getCode());

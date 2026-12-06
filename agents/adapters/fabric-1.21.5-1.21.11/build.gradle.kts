@@ -37,8 +37,49 @@ dependencies {
     implementation("io.github.kyoonit.mas:mas-agent-common")
 }
 
+// What differs inside the 1.21.5 – 1.21.11 family (wave U5, found by compiling against each version
+// and reading its classes, D-57): the rest of the adapter (src/main) is shared and compiled against
+// each version, one jar per version (minecraft_versions in gradle.properties).
+//  - src/mc<version>: one folder per source variant, the first version it serves (StudioCalls,
+//    GameCalls, and what only that variant has); a variant also takes some of the layers below.
+//  - src/layer-*: code shared by several variants, never a variant itself (--try only tries mc*):
+//    layer-to12110 (ResourceLocation, entity packages and sprite ticker before 1.21.11),
+//    layer-gpu12106 (the GPU abstraction of 1.21.6 to 1.21.10), layer-submit (1.21.9 and later: render
+//    states submitted to the feature dispatcher), layer-immediate (1.21.8 and earlier: drawing into the
+//    game's buffer source), layer-tagvalue (1.21.6 and later: entity data through TagValueOutput).
+// -Pmas_variant forces a variant (scripts/build-agents.mjs --try).
+class SourceVariant(val folders: List<String>, val mixins: List<String>)
+val sourceVariants = mapOf(
+    "mc12111" to SourceVariant(listOf("mc12111", "layer-submit", "layer-tagvalue"), listOf()),
+    "mc12109" to SourceVariant(
+        listOf("mc12109", "layer-to12110", "layer-gpu12106", "layer-submit", "layer-tagvalue"), listOf()),
+    "mc12106" to SourceVariant(
+        listOf("mc12106", "layer-to12110", "layer-gpu12106", "layer-immediate", "layer-tagvalue"),
+        listOf("BannerTimeMixin")),
+    "mc12105" to SourceVariant(
+        listOf("mc12105", "layer-to12110", "layer-immediate"), listOf("BannerTimeMixin", "MainTargetMixin")),
+)
+val sourceVariantName = providers.gradleProperty("mas_variant").orNull ?: when (minecraftVersion) {
+    "1.21.11" -> "mc12111"
+    "1.21.9", "1.21.10" -> "mc12109"
+    "1.21.6", "1.21.7", "1.21.8" -> "mc12106"
+    "1.21.5" -> "mc12105"
+    else -> throw GradleException(
+        "fabric-1.21.5-1.21.11 has no source variant for Minecraft $minecraftVersion (src/mc*/)")
+}
+val sourceVariant = sourceVariants[sourceVariantName]
+    ?: throw GradleException("no source variant $sourceVariantName (one of ${sourceVariants.keys})")
+sourceSets.main {
+    for (folder in sourceVariant.folders) {
+        check(file("src/$folder/java").isDirectory) { "no source folder src/$folder/java" }
+        java.srcDir("src/$folder/java")
+    }
+}
+// The mixins only some variants have, added to mas_agent.mixins.json.
+val variantMixins = sourceVariant.mixins.joinToString("") { ",\n    \"$it\"" }
+
 tasks.withType<JavaCompile>().configureEach {
-    // Minecraft 1.21.11 runs on Java 21 (its version file asks for java-runtime-delta, 21).
+    // Minecraft 1.21.5 to 1.21.11 run on Java 21 (their version files ask for java-runtime-delta, 21).
     options.release = 21
     options.encoding = "UTF-8"
     // -classfile: the warnings on the class files of the game's libraries (JOML is built for Java 1.2,
@@ -53,8 +94,12 @@ tasks.processResources {
     inputs.property("agentVersion", agentVersion)
     inputs.property("renderRevision", renderRevision)
     inputs.property("loaderVersion", loaderVersion)
+    inputs.property("variantMixins", variantMixins)
     filesMatching("fabric.mod.json") {
         expand("version" to v, "minecraft" to minecraftVersion)
+    }
+    filesMatching("mas_agent.mixins.json") {
+        expand("variantMixins" to variantMixins)
     }
     filesMatching("mas_agent.properties") {
         expand("agentVersion" to agentVersion, "renderRevision" to renderRevision, "loaderVersion" to loaderVersion)
@@ -71,6 +116,17 @@ tasks.remapJar {
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }
 
+// The render types a real trial proved for this version, when it proved only some (D-158, as in
+// fabric-26): "coverage_<version>=inventory,blockstate" in gradle.properties. Without that line, the three.
+val renderTypes = listOf("inventory", "blockstate", "entity")
+val coverage = providers.gradleProperty("coverage_$minecraftVersion").orNull?.let { line ->
+    val types = line.split(',').map { it.trim() }
+    check(types.isNotEmpty() && types.all { it in renderTypes } && types.toSet().size == types.size) {
+        "coverage_$minecraftVersion must list some of ${renderTypes.joinToString(", ")}, each once"
+    }
+    types
+}
+
 /** The descriptor the engine's agent manifest is built from (contract with the manifest tooling). */
 val masDescriptor = tasks.register("masDescriptor") {
     description = "Writes build/mas/agent.json, the description of this agent jar."
@@ -83,10 +139,12 @@ val masDescriptor = tasks.register("masDescriptor") {
     inputs.property("renderRevision", renderRevision)
     inputs.property("minecraft", minecraftVersion)
     inputs.property("loader", loaderVersion)
+    inputs.property("coverage", coverage?.joinToString(",") ?: "")
     outputs.file(out)
     doLast {
+        val covered = coverage?.joinToString(",", prefix = """"coverage":[""", postfix = "],") { "\"$it\"" } ?: ""
         val json = """{"family":"$family","agentVersion":"$agentVersion","renderRevision":$renderRevision,""" +
-            """"protocol":[1],"gameVersions":["$minecraftVersion"],""" +
+            """"protocol":[1],"gameVersions":["$minecraftVersion"],$covered""" +
             """"loader":{"kind":"fabric","version":"$loaderVersion"},"jar":"libs/${jarName.get()}"}"""
         out.get().asFile.apply { parentFile.mkdirs() }.writeText(json + "\n")
     }

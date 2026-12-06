@@ -22,7 +22,8 @@
               "runtimes",
               "instances",
               "sessions",
-              "catalog"
+              "catalog",
+              "renders"
             ]
           },
           "path": {
@@ -52,13 +53,55 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
+    },
+    "renders": {
+      "type": "object",
+      "properties": {
+        "buckets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "refusedBuckets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "images": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "buckets",
+        "refusedBuckets",
+        "entries",
+        "images",
+        "bytes",
+        "locked"
+      ]
     }
   },
   "required": [
     "schema",
     "dataDir",
     "parts",
-    "totalBytes"
+    "totalBytes",
+    "renders"
   ],
   "title": "mas cache status",
   "description": "Output of `mas cache status --json`."

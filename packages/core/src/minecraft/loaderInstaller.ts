@@ -52,19 +52,43 @@ export class LoaderProfileError extends Error {
   }
 }
 
+/**
+ * The Mojang versions Ornithe knows by another id (wave U5B). Ornithe calls Mojang's "1.0" "1.0.0":
+ * its meta server also answers for "1.0", but with a profile that lists no calamus-intermediary-gen2
+ * (the game could not load an agent), while the "1.0.0" profile lists calamus-intermediary-gen2:1.0.0.
+ * Same game: Mojang's 1.0.json and Ornithe's 1.0.0.json name the same client jar (sha1
+ * b679fea27f2284836202e9365e13a82552092e5d, 2362837 bytes, checked on 2026-12-05). From 1.1 on, the ids
+ * are the same.
+ */
+const ORNITHE_IDS: ReadonlyMap<string, string> = new Map([['1.0', '1.0.0']])
+
+/** The id a loader's meta server knows a Mojang game version by. */
+function loaderGameId(kind: AgentLoader, gameVersion: string): string {
+  return kind === 'ornithe' ? (ORNITHE_IDS.get(gameVersion) ?? gameVersion) : gameVersion
+}
+
 /** The profile URL of each loader, on its official meta server. */
 export function loaderProfileUrl(kind: AgentLoader, gameVersion: string, loaderVersion: string): string {
-  const mc = encodeURIComponent(gameVersion)
+  const mc = encodeURIComponent(loaderGameId(kind, gameVersion))
   const lv = encodeURIComponent(loaderVersion)
   switch (kind) {
     case 'fabric':
       return `https://meta.fabricmc.net/v2/versions/loader/${mc}/${lv}/profile/json`
     case 'ornithe':
       return `https://meta.ornithemc.net/v3/versions/fabric-loader/${mc}/${lv}/profile/json`
+    case 'neoforge':
+      // Wave U6C (D-233): NeoForge publishes no profile server; its profile comes out of its installer
+      // jar (neoforgeInstaller.ts).
+      throw new LoaderProfileError(
+        kind,
+        gameVersion,
+        'the NeoForge profile comes from its installer, not a meta server',
+      )
   }
 }
 
-function checkSpec(gameVersion: string, loader: LoaderSpec): void {
+/** Refuses an unknown loader and a version string that could not be a path segment. */
+export function checkLoaderSpec(gameVersion: string, loader: LoaderSpec): void {
   if (!AGENT_LOADERS.includes(loader.kind)) {
     throw new LoaderProfileError(
       loader.kind,
@@ -80,9 +104,10 @@ function checkSpec(gameVersion: string, loader: LoaderSpec): void {
 }
 
 /**
- * Validates a profile and fixes its inheritance. Ornithe inherits from "<mc>-vanilla", a version
- * only its own installer creates; the plain Mojang version is the same game, so the profile is
- * pointed at it. Any other parent is refused: the store holds Mojang versions only.
+ * Validates a profile and fixes its inheritance. Ornithe inherits from "<id>-vanilla", a version
+ * only its own installer creates, <id> being Ornithe's id of the game (ORNITHE_IDS); the plain Mojang
+ * version is the same game, so the profile is pointed at it. Any other parent is refused: the store
+ * holds Mojang versions only.
  */
 export function parseLoaderProfile(text: string, loader: LoaderSpec, gameVersion: string): LoaderProfile {
   let profile: LoaderProfile
@@ -96,7 +121,9 @@ export function parseLoaderProfile(text: string, loader: LoaderSpec, gameVersion
       { cause: error },
     )
   }
-  if (profile.inheritsFrom === `${gameVersion}-vanilla`) profile = { ...profile, inheritsFrom: gameVersion }
+  if (profile.inheritsFrom === `${loaderGameId(loader.kind, gameVersion)}-vanilla`) {
+    profile = { ...profile, inheritsFrom: gameVersion }
+  }
   if (profile.inheritsFrom !== gameVersion) {
     throw new LoaderProfileError(
       loader.kind,
@@ -223,7 +250,7 @@ export async function installLoaderProfile(options: {
   readonly logger?: Logger
 }): Promise<InstalledLoaderProfile> {
   const { storeDir, downloader, gameVersion, loader, logger } = options
-  checkSpec(gameVersion, loader)
+  checkLoaderSpec(gameVersion, loader)
   const existing = await findLoaderProfile(storeDir, gameVersion, loader, logger)
   if (existing !== null) return { ...existing, reused: true }
 
@@ -233,6 +260,22 @@ export async function installLoaderProfile(options: {
   const file = profilePathOf(storeDir, profile.id)
   await mkdir(path.dirname(file), { recursive: true })
   await atomicWriteFile(file, `${JSON.stringify(profile, null, 2)}\n`)
+  await recordLoaderProfile(storeDir, gameVersion, loader, profile.id, logger)
+  return { profileId: profile.id, profile, reused: false }
+}
+
+/**
+ * Writes `profileId` in the store's loader profile index for this loader, once the profile is written:
+ * the entry is what makes an installed profile found again (findLoaderProfile). An unreadable index is
+ * copied aside (and said on `logger`) before it is rewritten.
+ */
+export async function recordLoaderProfile(
+  storeDir: string,
+  gameVersion: string,
+  loader: LoaderSpec,
+  profileId: string,
+  logger?: Logger,
+): Promise<void> {
   const index = await readIndex(storeDir)
   if (index.unreadable !== null) {
     const keptAs = await keepAside(index.file, index.unreadable)
@@ -242,7 +285,6 @@ export async function installLoaderProfile(options: {
       keptAs,
     })
   }
-  const entries: LoaderProfileIndex = { ...index.entries, [loaderIndexKey(loader, gameVersion)]: profile.id }
+  const entries: LoaderProfileIndex = { ...index.entries, [loaderIndexKey(loader, gameVersion)]: profileId }
   await atomicWriteFile(index.file, `${JSON.stringify(entries, null, 2)}\n`)
-  return { profileId: profile.id, profile, reused: false }
 }

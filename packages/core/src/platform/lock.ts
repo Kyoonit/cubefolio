@@ -194,6 +194,25 @@ export async function acquireLock(path: string, options: AcquireLockOptions = {}
 }
 
 /**
+ * Removes the lock at `path` when it was left by a dead process of this machine (taken over with the
+ * warning of acquireLock, then released). Returns true when it is gone (or was not there), false when
+ * a live process, another machine or an unreadable file holds it. Meant for locks with unique names
+ * (one per holder), which nobody else would ever take over.
+ */
+export async function evictStaleLock(path: string, options: AcquireLockOptions = {}): Promise<boolean> {
+  if (await isLockHeld(path)) return false
+  let lock: FileLock
+  try {
+    lock = await acquireLock(path, options)
+  } catch (error) {
+    if (error instanceof LockHeldError) return false
+    throw error
+  }
+  await lock.release()
+  return true
+}
+
+/**
  * Whether a live process holds the lock at `path`, read without taking it: nothing is created,
  * moved nor removed. A lock of another machine, or an unreadable one, counts as held (the careful
  * answer); a lock left by a dead process of this machine does not.

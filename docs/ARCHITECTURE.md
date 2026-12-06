@@ -21,6 +21,7 @@ references).
 │  packages/cli (mas)   same engine,        │ library/    collections, transactions│      │
 │                       without Electron    │ diff/       comparison, update plan  │      │
 │                                           │ workflows/  complete sequences       │      │
+│                                           │ environments/ packs, mods, layers    │      │
 │                                           │ export/     PNG, JSON, CSV, ZIP, sprites
 │                                           └──────────────┬────────────────────┘      │
 └──────────────────────────────────────────────────────────┼───────────────────────────┘
@@ -86,11 +87,11 @@ The tree above is the target. What really exists (state of wave 05 for the rende
 | Folder | Actual content |
 |---|---|
 | `packages/contracts` | `agentProtocol` (envelope and fourteen messages: `hello`, `welcome`, `ready`, `heartbeat`, `log`, `error`, `shutdown`, `bye`, then `enumerate`, `inventory`, `render`, `rendered`, `failed`, `cancel`), `agentsManifest` (manifest of the built agents), `cliOutput` (`--json` outputs of the command line), `renderSettings`, `sessionManifest`, `visualExpectations`, `assetNaming`, `assetFormat` (format version number; contract 1.0 frozen in wave 09, D-97), `exportProfile`, `spriteSheets`, `exportManifest` and `exportCliOutput` (wave 09: export profiles, `sprites.json`, `export.json`, outputs of `mas export`), `doctor`, `settings` (including the licence attestation), `jsonSchemas`; JSON schemas generated in `schemas/` |
-| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP); `minecraft` and `session` each have their own `README.md` |
-| `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status`, `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
-| `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0, read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
+| `packages/core` | `src/platform/` (paths, atomic write, safe join, settings, logging, archives, locks, process tree), `src/minecraft/` (versions, instances, agent choice by family), `src/session/` (render sessions, checks, expectations), `src/imaging/` (PNG, image statistics, comparison), `src/resources/` (jar reading, graph, fingerprints), `src/library/` (library, collections, transactions), `src/diff/` (update plan, integration, reports) and `src/watch/` (latest version) and, since wave 09, `src/export/` (exports to a folder or a ZIP), since wave U6A `src/environments/` (resource packs of collection environments, since wave U6B their Fabric mods, since wave U6C their NeoForge mods); `minecraft`, `session` and `environments` each have their own `README.md` |
+| `packages/cli` | `mas --version`, `mas doctor`; in `src/commands/`: `versions list\|install\|status` (and `diff\|scan`, wave U4), `java list`, `cache status\|clean`, `session smoke` (wave 02); `render run\|check`, `contact-sheet`, `reference bless\|compare`, `bench render` (waves 03 and 04); `export run\|profiles list\|profiles show` (wave 09) |
+| `packages/sdk` | Wave 09: `@mas/sdk` 1.0.0 (1.2.0 since wave U6A, 1.3.0 since wave U6B), read-only reading of a library or an export, no runtime dependency (D-95), example `examples/hemisphere-sd.ts`, public schemas copied; described in 3.4 |
 | `agents/common` | Java 8 without any Minecraft class, packages of `io.github.kyoonit.mas`: `protocol`, `session` (`MasAgent`, `AgentConfig`, `LineReader`, `AgentInfo`), `bridge` (interface `GameBridge`), `imaging`, `framing`, `studio`, `catalog` (including `ComponentVariantProps`) |
-| `agents/adapters` | Six families (wave 05), each proved only on the versions of `agents/dist/agents.json`: `fabric-26` (26.2 and 26.3, one jar per version), `fabric-1.21.5-1.21.11` (1.21.11), `fabric-1.19.3-1.20.4` (1.20.1) and `fabric-1.15-1.16` (1.16.5) on Fabric; `legacy-1.9-1.12` (1.12.2) and `legacy-1.8` (1.8) on Ornithe. Icons, block views and entity portraits (`docs/VERSION_COMPATIBILITY.md`) |
+| `agents/adapters` | One standalone Gradle build per family, one jar per declared version (93 versions after waves U5A and U5B). On Fabric: `fabric-26` (26.2, 26.3, eleven 26.4 snapshots), `fabric-1.21.5-1.21.11`, `fabric-1.21.2-1.21.4`, `fabric-1.20.5-1.21.1`, `fabric-1.19.3-1.20.4`, `fabric-1.17-1.19.2`, `fabric-1.15-1.16`; on Ornithe: `legacy-1.13-1.14`, `legacy-1.9-1.12` (1.9.4, 1.10.2, 1.11.2, 1.12.2), `legacy-1.8` (1.8, 1.8.9), `legacy-1.7` (1.7.2 to 1.7.10), `legacy-1.6` (1.6.1, 1.6.2, 1.6.4), `legacy-1.3-1.5` (1.3.1 to 1.5.2), `legacy-1.0-1.2` (1.0, 1.1, 1.2.1 to 1.2.5). Icons, block views and entity portraits (`docs/VERSION_COMPATIBILITY.md`, `agents/README.md`) |
 | `scripts/eslint/` | Local ESLint extension: rules `mas/boundaries` and `mas/filename-case` |
 | `apps/desktop` | Waves 07 to 10 (wave 09 adds export, wave 10 the application updates, the installer and the fuses, described in 3.6 and in section 7); wave 07: main process, bridge, engine and window (components, layout, texts, states, First run, Dashboard, Collections and Settings screens, simulated engine), described in 3.6 and in `apps/desktop/README.md` |
 
@@ -137,8 +138,31 @@ export).
   no published JSON schema (TEC-02, D-119). The formats of Mojang and of the loaders stay in
   `core/minecraft`.
 - `profile`, `collection`, `libraryManifest`.
+- `environment` (pack formats, `pack.mcmeta` as read, compatibility verdicts, the pack record
+  `mas.resource-pack`, the packs of a profile), `environmentViews` (what the window and `mas packs`,
+  `mas environment` show) and `assetSources` (the sources of an image, index and graph 1.1): wave
+  U6A, D-210 to D-218.
+- `mods` (wave U6B, D-219 to D-227): fabric.mod.json as read, the mod record `mas.mod`, the mods of
+  a profile (`collection.json` 1.2), the import and its refusals, the checks before a launch with
+  their levels and effects (`MOD_CHECK_RULES`), the ids Cubefolio treats specially (renderers it
+  refuses, resource loaders, Fabric Loader's own mods) and the classes of elements; the views of
+  mods, elements and diagnostics are in `environmentViews`, the source kind `mod` in `assetSources`.
+  Wave U6C (D-228 to D-234): `neoforge.mods.toml` as read (`NeoForgeModMetadataSchema`, Jar-in-Jar
+  entries), the record a union on `loader` (`FabricModRecordSchema` 1.0, `NeoForgeModRecordSchema`
+  1.1, `modIdOf`, `modVersionOf`), `KEPT_MOD_LOADERS`, `NEOFORGE_BUILTIN_MOD_IDS`, the refusal
+  `several-loaders`, the checks `wrong-loader`, `incompatible`, `discouraged` and `dependency-cycle`;
+  `collection` gains `profile.modLoader` (`collection.json` 1.3, `collectionModLoader`),
+  `agentsManifest` the loader `neoforge`, `environmentViews` `ModSupport.modLoader` and `.loaders`.
 - `updatePlan`, `report`, `journal`.
 - `ipc`: commands and events between window and engine.
+- Wave U7 (D-235 to D-240): `renderCache` (the bucket `mas.render-cache-bucket` 1.0, its key, the use
+  of a preview, the summary of Settings › Cache); `updatePlan` 1.1 (`cache`, `cached`,
+  `updatePlanFormatVersion`); `cliOutput` the cache part `renders`; `assetChanges` the image facts of
+  a comparison (`IMAGE_ALPHA_KINDS`, `FileImageChangeSchema`); `exportManifest` 1.2 (`environment`,
+  `ExportManifestWithoutEnvironmentSchema`) and `exportManifestSchemaText`; `libraryCliOutput`
+  `history.environmentChanges`; `ipc` the command `versions.compare`, the operation kind `compare`,
+  `CacheDetail.renders`, the explorer's new filters and facets (`EXPLORER_SOURCE_KINDS`) and
+  `ExplorerProvenanceSchema`.
 
 Rule: no module redefines a format locally.
 
@@ -149,27 +173,39 @@ engine process of the application.
 
 | Folder | Role | Main interfaces |
 |---|---|---|
-| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices` |
+| `minecraft/` | Version manifest, agent choice, verified downloads, installation of the game and loaders, Java runtimes, isolated instances, launch and monitoring of the process; version series, support status of a version and the files a comparison of assets needs (wave U4); families from 1.0, language code per version, the legacy asset indexes laid out by name before a launch (`legacyAssets.ts`) and the ASM 4.1 of old versions left off the classpath (`legacyClasspath.ts`), Ornithe's id of Mojang 1.0 (`loaderInstaller.ts`) (wave U5); an environment's mods in the instance's `mods/` and Fabric Loader's lines and launch errors read from the game's log (`fabricLog.ts`) (wave U6B); NeoForge's installer, its processors run in the store (`neoforgeInstaller.ts`), NeoForge instances and FancyModLoader's refusals read while the game starts (`neoforgeLog.ts`) (wave U6C) | `Downloader`, `VersionCatalog`, `AgentCatalog`, `MinecraftRuntime`, `JavaRuntimes`, `InstanceManager`, `GameProcess`, `prepareVersion`, `createMinecraftServices`; `versionSeries`, `supportOf`, `canRender`, `fetchVersionAssets` (wave U4); `readFabricLog`, `fabricLogTail` (wave U6B); `installNeoForgeProfile`, `readNeoForgeLog`, `neoforgeLogTail`, `AgentCatalog.choose(v, 'neoforge')`, `agentsOf` (wave U6C) |
 | `session/` | Protocol server, handshake, session life cycle, launching the game with the agent, session logs (wave 02); render plan, job queue with back-pressure, quality checks, session manifest, resume and quarantine, visual expectations (wave 03) | `RenderSession`, `SessionLauncher`, `AgentLink`, `startAgentServer`, `createGameLauncher`; `planRender`, `runRender`, `checkRenderedFile`, `createManifestWriter`, `readSessionManifest`, `evaluateExpectations` (wave 03) |
-| `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06) | `openResourceReader`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint` |
-| `imaging/` | PNG reading and writing, pixel hash, image measurements, comparison of two images (pure functions); comparison of two PNG files and difference image (wave 06); reduction of an image to a maximum size, by area average in premultiplied alpha, without native dependency (`resize.ts`, wave 08, D-82); writing of a PNG in bands of rows for large sprite sheets (`pngStream.ts`, wave 09, D-91, Node only) | `decodePng`, `encodePng`, `pixelHash`, `imageStats`, `compareImages`, `silhouetteIoU`; `compareImageBuffers`, `differenceImage`; `resizeToFit`, `fittedSize`; `createPngStreamEncoder` |
-| `library/` | Library, collections, profiles, index, staging area, journal, verification (wave 06); search index of the explorer, in memory, one simple typo tolerated (`search.ts`, wave 08, D-83) | `initLibrary`, `openLibrary`, `createCollection`, `openCollection`, `runTransaction`, `recoverCollection`, `buildAssetIndex`, `verifyCollection`; `buildSearchIndex` |
+| `resources/` | Safe reading of a version's jar, resource dependency graph, source fingerprints (wave 06); comparison of the assets of two versions (`assetDiff.ts`, wave U4); layered resource sources, the jar at the bottom and the packs above it, read like a jar by the graph and the fingerprints (`layeredSource.ts`, wave U6A, D-217) | `openResourceReader`, `openVersionResources`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint`; `visualPlaceOf`, `readAssetInventory`, `compareAssetInventories` (wave U4); `layerResources` (wave U6A) |
+| `environments/` | The resource packs of collection environments (wave U6A, D-210 to D-217): the pack store under `<data>/environments/packs/` (import of a ZIP or a folder as untrusted input, by SHA-256, never deleted), `pack.mcmeta`, the pack format of a version and the compatibility of a pack with it by that version's own rule, the environment of a collection, its packs opened as layers (overlays, filter). Their Fabric mods (wave U6B, D-219 to D-224): the mod store under `<data>/environments/mods/` (a jar imported as untrusted input, its nested jars extracted, never deleted), `fabric.mod.json`, Fabric Loader's versions and predicates, the Java of a jar's classes, the checks before a launch, the mods opened as layers when a resource loader is there. Their NeoForge mods (wave U6C, D-230, D-231, D-234): the same store, `neoforge.mods.toml` and Jar-in-Jar read by FancyModLoader's rules, Maven versions and ranges, the checks of FancyModLoader, every NeoForge mod a layer in FancyModLoader's load order; detail in its `README.md` | `createPackStore`, `PackImportError`, `parsePackMetadata`, `versionPackFormat`, `packLimitFor`, `packCompatibility`, `environmentId`, `resolveEnvironment`, `environmentSources`, `EnvironmentError`, `openEnvironmentLayers`; `createModStore`, `ModImportError`, `parseFabricModJson`, `matchesPredicate`, `fabricMinecraftVersion`, `classFileMajor`, `checkMods`, `describeModCheck`, `agentModIdOf`, `openModLayers`, `stripInvisible`, `showInvisible` (`displayText.ts`: the invisible and bidirectional characters of a jar's text) (wave U6B); `parseNeoForgeModsToml`, `parseVersionRange`, `checkNeoForgeMods`, `describeNeoForgeModCheck`, `javaFmlVersionOf`, `neoforgeLoadOrder`, `modLayerOrder` (wave U6C) |
+| `imaging/` | PNG reading and writing, pixel hash, image measurements, comparison of two images (pure functions); comparison of two PNG files and difference image (wave 06); reduction of an image to a maximum size, by area average in premultiplied alpha, without native dependency (`resize.ts`, wave 08, D-82); writing of a PNG in bands of rows for large sprite sheets (`pngStream.ts`, wave 09, D-91, Node only); the dimensions and alpha kind (opaque, cutout, translucent) of a PNG, refused from its header above 16 MiB or 2^24 pixels, decoded at any bit depth and with interlacing for the comparator only (`alphaKind.ts`, `decodePngAnyDepth` in `png.ts`, wave U7, D-236) | `decodePng`, `encodePng`, `pixelHash`, `imageStats`, `compareImages`, `silhouetteIoU`; `compareImageBuffers`, `differenceImage`; `resizeToFit`, `fittedSize`; `createPngStreamEncoder`; `imageFactsOf`, `alphaKindOf`, `pngHeaderSize` (wave U7) |
+| `library/` | Library, collections, profiles, index, staging area, journal, verification (wave 06); search index of the explorer, in memory, one simple typo tolerated (`search.ts`, wave 08, D-83), with filters and facets by namespace, source kind, source, mod and rendering version since wave U7 (D-240); the environment changes since the previous rendering line of the history (`history.ts`, wave U7, D-239); the staging areas listed without one `lstat` per file, eight collections at a time (`staging.ts`, `library.ts`, wave U7, D-241) | `initLibrary`, `openLibrary`, `createCollection`, `openCollection`, `runTransaction`, `recoverCollection`, `buildAssetIndex`, `verifyCollection`; `buildSearchIndex`; `isRenderingLine`, `historyEnvironmentChanges`, `listWaitingVersions`, `hasPendingStaging` (wave U7) |
 | `diff/` | Comparison of an enumeration with a collection, update plan, integration plan, reports (wave 06) | `planUpdate`, `applyRenderResults`, `applyDecisions`, `planIntegration`, `buildReport`, `renderReportHtml` |
-| `export/` | Exports of a collection to a self-contained folder or a ZIP file (wave 09, ASSET_FORMAT part C): provided and personal profiles, plan and writing, sizes without enlargement, the export's `index.json`, CSV, sprite sheets, HTML catalogue, streamed ZIP; described after the table | `listExportProfiles`, `findExportProfile`, `saveExportProfile`, `deleteExportProfile`, `planExport`, `runExport`, `exportDestination`, `ExportError`, `createZipWriter`, `buildSpriteSheets`, `csvText`, `catalogueHtml` |
+| `export/` | Exports of a collection to a self-contained folder or a ZIP file (wave 09, ASSET_FORMAT part C): provided and personal profiles, plan and writing, sizes without enlargement, the export's `index.json`, CSV, sprite sheets, HTML catalogue, streamed ZIP (through `platform/zipWriter.ts` since wave U6A); described after the table | `listExportProfiles`, `findExportProfile`, `saveExportProfile`, `deleteExportProfile`, `planExport`, `runExport`, `exportDestination`, `ExportError`, `buildSpriteSheets`, `csvText`, `catalogueHtml` |
 | `watch/` | Detection of a new Minecraft version (wave 06) | `checkLatestRelease` |
-| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath` |
-| `platform/` | Paths, settings, atomic writes, safe join of paths coming from outside, logging (wave 00); safe reading of archives, file locks, process tree (wave 02) | `resolvePaths`, `loadPaths`, `readSettings`, `atomicWriteFile`, `safeJoin`, `safeJoinReal`, `createLogger`, `extractArchive`, `readArchiveEntry`, `acquireLock`, `killProcessTree` |
+| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82); asset comparisons over files the caller fetches, and the file that keeps their results (`versionScan.ts`, wave U4); a collection's environment: its view, its change after approval, the elements a pack overrides and the conflict view of one element (`environment.ts`, wave U6A, D-216, D-218); the checks of a draft list of mods, the class of each element of the last generation (`modElements.ts`) and the diagnostics text (`environmentDiagnostics.ts`) (wave U6B, D-222, D-226, D-227); the render cache shared across collections, its keys, its eligibility rule, its check sample (`cacheCheckSample(servedByBucket, percent, seed)`, at least one per serving bucket) and its locked reads and writes (`renderCache.ts`, used by `preview.ts`), the dimensions and transparency of each PNG of a version comparison (`versionScan.ts`), the class of one element (`modElements.ts`, `elementClassifier`) (wave U7, D-235 to D-237) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath`; `diffVersions`, `scanVersions`, `readAssetChanges`, `saveAssetChange`, `currentAssetChange` (wave U4); `environmentView`, `setEnvironment`, `environmentOverrides`, `environmentAsset` (wave U6A); `environmentModChecks`, `environmentElements`, `environmentDiagnostics` (wave U6B); `renderCacheAccessOf`, `renderCacheKey`, `renderCacheBucketId`, `cacheableEntry`, `cacheCheckSample`, `openRenderCache`, `elementClassifier`, `readLastResourceGraph` (wave U7) |
+| `platform/` | Paths, settings, atomic writes, safe join of paths coming from outside, logging (wave 00); safe reading of archives, file locks, process tree (wave 02); the streamed ZIP writer, moved from `export/` in wave U6A because the pack store zips folders with it too (`zipWriter.ts`, D-94, D-210) | `resolvePaths`, `loadPaths`, `readSettings`, `atomicWriteFile`, `safeJoin`, `safeJoinReal`, `createLogger`, `extractArchive`, `readArchiveEntry`, `acquireLock`, `killProcessTree`; `createZipWriter`, `ZipLimitError` |
 
 Allowed dependencies between folders (an arrow = "may import"):
 
 ```text
-workflows ─▶ session, diff, library, resources, export, imaging, watch
-diff      ─▶ library, resources, imaging
-export    ─▶ library, imaging, platform
-session   ─▶ minecraft, imaging
-watch     ─▶ minecraft
+workflows    ─▶ session, diff, library, resources, export, imaging, watch, environments
+diff         ─▶ library, resources, imaging
+export       ─▶ library, imaging, platform
+session      ─▶ minecraft, imaging
+watch        ─▶ minecraft
+environments ─▶ resources, platform
 library, resources, imaging, minecraft ─▶ platform
 ```
+
+`environments` (wave U6A) imports `resources` only, for the layer types of `layeredSource.ts`;
+`workflows` imports it (preview, integration and the environment views), and `minecraft` does not:
+the instance manager receives the packs of an instance as plain data (`InstanceEnvironment`,
+`minecraft/types.ts`), built by the caller. Wave U6B keeps these arrows: the mods reach the instance
+the same way (`InstanceEnvironment.mods`, each jar's path and SHA-256), and what the checks need of
+the game (the version, its agent family and Fabric Loader, the major of its Java, the agent's mod id)
+is a plain `ModGame` the caller builds from `minecraft/`, never read by `environments` or `workflows`
+themselves.
+
 
 `library`, `resources` and `imaging` import no other folder of `core` (the table in
 `scripts/eslint/mas-plugin.mjs` gives them an empty list; `platform` and `contracts` are free):
@@ -209,7 +245,7 @@ library. Images go through one by one: memory does not grow with the collection.
 | `exportIndex.ts`, `csvWriter.ts` | The export's `index.json` (format of part B restricted to the exported elements) and `index.csv` (C.3) |
 | `spriteSheetBuilder.ts` | Sheets `sheets/<group>-<n>.png` and `sprites.json` (C.4): one row of tiles at a time, streamed by `imaging/pngStream.ts` |
 | `catalogue.ts` | `catalogue.html`: a self-contained page, inline style and script allowed by their fingerprints, nothing loaded from elsewhere |
-| `zipWriter.ts` | ZIP written on the fly, UTF-8 names, PNG stored, without ZIP64: beyond 65,534 entries or 4 GiB, `ZipLimitError` (D-94) |
+| `platform/zipWriter.ts` | ZIP written on the fly, UTF-8 names, PNG stored, without ZIP64: beyond 65,534 entries or 4 GiB, `ZipLimitError` (D-94); in `export/` until wave U6A, now in `platform/` (D-210) |
 | `exportError.ts` | `ExportError`: a code from `EXPORT_PROBLEM_CODES` and the problems found, each with at most 50 element keys and their count |
 
 `imaging/pngStream.ts` writes a PNG in bands of rows, with the same filter choice as `encodePng`:
@@ -224,18 +260,24 @@ without `sharp` (D-91). The export writes into no library and therefore does not
 Only `library/transaction.ts` and `library/staging.ts` write into a library
 (a test used to check it, retired with D-137); everything else goes through them. `export/`
 never writes into a library: it writes its destination, kept outside the library, and
-`settings.json`, only from `exporter.ts`, `destination.ts`, `zipWriter.ts` and `profiles.ts`
-(same rule).
+`settings.json`, only from `exporter.ts`, `destination.ts`, `zipWriter.ts` (in `platform/` since
+wave U6A) and `profiles.ts` (same rule). The pack store (`environments/packStore.ts`) writes only
+under `<data>/environments/packs/`, never into a library. Deleting a collection (D-243,
+`library/deletion.ts`) removes nothing itself: the collection's folder is sent to the Windows Recycle Bin
+by `platform/recycleBin.ts` (the helper of D-93, never a permanent deletion), then `library.json` is
+replaced through `transaction.ts`.
 
 | File | Role | Main functions |
 |---|---|---|
 | `library/transaction.ts` | Journaled transaction, recovery after a cut, collection and library locks, refusal of frozen collections, links and full disk | `runTransaction`, `recoverCollection`, `acquireCollectionLock`, `acquireLibraryLock`, `requireWriteLock`, `assertNotFrozen`, `assertDiskReady`, `LibraryError` |
 | `library/staging.ts` | Staging area: pending images, difference images, update plan, discard | `stageImage`, `stageDiffImage`, `writeUpdatePlan`, `readUpdatePlan`, `listStagedVersions`, `discardStaging` |
 | `library/library.ts`, `collection.ts` | Library folder; creation, opening, renaming, freezing and duplication of collections | `initLibrary`, `openLibrary`, `withLibraryLock`, `listCollections`; `createCollection`, `openCollection`, `renameCollection`, `freezeCollection`, `duplicateCollection` |
-| `library/indexBuilder.ts` | Public index of a collection; the PNG decoder is a parameter (`PngDecoder`) | `buildAssetIndex`, `buildAssetRecord`, `imageFacts`, `readCollectionIndex` |
+| `library/deletion.ts` | Deletion of a collection (D-243), confirmed: checks (library lock, safe and real path inside the library, no link, collection lock, no open journal), the folder to the Recycle Bin, then its line out of `library.json`; `not-recycled` and `delete-incomplete` said plainly | `deleteCollection`, `describeCollectionDeletion` |
+| `library/indexBuilder.ts` | Public index of a collection; the PNG decoder is a parameter (`PngDecoder`); since wave U6A, the `sources` of an index 1.1 and the `source` of each element (D-211) | `buildAssetIndex`, `buildAssetRecord`, `imageFacts`, `readCollectionIndex`; `recordSource`, `indexSources` |
 | `library/naming.ts`, `categories.ts`, `profiles.ts`, `history.ts`, `archive.ts` | Collision-free asset paths, categories (rules, carry-overs, corrections), profiles, history, archive copies of replaced images | `assignPaths`, `decideCategory`, `validateProfile`, `appendHistory`, `integrationImageSteps` |
 | `library/verifier.ts` | Verification of a collection | `verifyCollection` |
-| `resources/resourceReader.ts`, `resourceGraph.ts`, `fingerprinter.ts` | Jar reading (size limits), resource graph by era (`legacy`, `flattened`, `item-definitions`), fingerprint of each render target | `openResourceReader`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint` |
+| `resources/resourceReader.ts`, `resourceGraph.ts`, `fingerprinter.ts` | Jar reading (size limits), resource graph by era (`textures` before 1.8, `legacy`, `flattened`, `item-definitions`; D-182), fingerprint of each render target | `openResourceReader`, `openVersionResources`, `buildResourceGraph`, `fingerprintTargets`, `computeFingerprint` |
+| `resources/layeredSource.ts` (wave U6A) | Several sources read as one, top first, the jar last: the highest layer holding a path wins; `providers` and `winner` of a path; a layer may hide the files below it (`filter`); a resource's `.mcmeta` never from a layer below its winner (D-217) | `layerResources` |
 | `diff/updatePlanner.ts` | Compares an enumeration with the index, produces the plan, takes renders into account, applies decisions | `planUpdate`, `applyRenderResults`, `applyDecisions`, `isPlanStale`, `planAlerts` |
 | `diff/controlSample.ts` | Deterministic control sample | `selectControlSample` |
 | `diff/integrationPlan.ts` | Integration plan of a validated plan (files to copy, next index) | `planIntegration` |
@@ -248,6 +290,45 @@ these folders. It does not prepare the game: the caller (CLI, window) passes it 
 (`workflows/types.ts`: version, client jar, agent, sessions folder, opening of a session),
 because `workflows` does not import `minecraft`. Render sessions live outside the library
 (D-73).
+
+Wave U6A: `GameAccess.environment` is the environment the caller resolved from the collection's
+`profile.resourcePacks` (`resolveEnvironment`) and launched the game with; absent or null for the
+game alone. A preview refuses a game prepared with other packs than the profile's
+(`assertEnvironment`, `invalid-input`), then reads the graph and the fingerprints through the packs
+above the jar (D-217), and writes the resource graph 1.1; the integration writes the index 1.1
+(D-211). Without packs the workflows read the jar alone and write the files of before the wave.
+`workflows/environment.ts` gives the views and the change of an environment (D-216, D-218) through
+an `EnvironmentAccess` the caller fills: the pack store, the client jar of the version or null when
+it is not installed, whether an operation holds the collection (`busy`), and the instance folder and
+its size (the caller names it, `workflows` not importing `minecraft`).
+
+Wave U6B: the environment the caller resolves holds the profile's mods too (`profile.mods`,
+`ResolvedEnvironment.mods`, with their checks and `modResourcesLoaded`). A preview refuses a game
+prepared with other mods than the profile's, as a set (`assertEnvironment`), opens the mods' layers
+between the packs and the jar only when a mod loads mod resources (D-224), and folds the mods into
+the settings fingerprint; without mods every file is written as in U6A. `EnvironmentAccess` gains the
+mod store (`modStore`), what the version gives mods (`modGame`, null when the version has no agent),
+the instance of a list of packs and mods (`instance(resourcePacks, mods)`), and for the diagnostics
+the instance's logs folder and the tail of its game log (`logFolder`, `logTail`) and the data and
+home folders the text replaces by `<data>` and `~` (`dataDir`, `homeDir`): all filled by the engine
+or the command line from `minecraft/`, which `workflows` does not import (D-227). The command line
+and the engine build the same `GameAccess` and launch the instance named by the environment id.
+`setEnvironment` takes optional `mods` (absent: the collection's mods untouched),
+`environmentModChecks` gives the checks of a draft list, and `environmentElements` takes an optional
+`{ modStore, logger }`, without which no namespace has a mod owner.
+
+Wave U6C (D-228 to D-234): the loader of a collection's mods is `collectionModLoader(profile)`, and
+every workflow passes it on (`resolveEnvironment`, `checkMods`, `openModLayers`). `ModGame` is built
+by one function shared by the engine and the command line (`modGameOf`, `noModGame`,
+`workflows/environment.ts`). A collection with NeoForge mods is prepared with the version's NeoForge
+agent (`collectionAgentLoader`, then `prepareVersion(services, v, { loader: 'neoforge' })`), and a
+preview refuses a game whose agent family is not `neoforge-*` for it (`assertLoader`); every other
+collection keeps its agent. `EnvironmentAccess` gains `neoforgeModGame` (what the version's NeoForge
+agent gives mods), `instance(resourcePacks, mods, loader)` and `logTail(loader)`; `GameAccess` gains
+`modOrder` (the agent's mod id and file name in `mods/`, which take part in FancyModLoader's order,
+D-234). `setEnvironment` takes the loader from the records of the new list and refuses a list of two
+loaders (D-231); the view's `modSupport` describes the collection's loader and lists every loader the
+version takes (`environmentModSupport`).
 
 #### `minecraft/` and `session/` as wave 02 built them
 
@@ -265,6 +346,32 @@ File-by-file detail: `packages/core/src/minecraft/README.md` and
   `SessionLauncher`: tests give it a fake game (`session/testing/`).
 - The engine's only network access is the `Downloader` (`download.ts`), controlled by the allow-list
   of `officialHosts.ts`.
+- Wave U6A (D-214, D-215): `InstanceManager.prepare` takes an optional `environment` (its id and
+  its packs, top first, each with its kept ZIP and SHA-256, and whether it is an accepted `partial`
+  pack). The game alone keeps the instance `<version>__<family>`; an environment gets
+  `<version>__<family>__<env-id>`, its packs copied into `game/resourcepacks/` and checked by SHA-256
+  at every launch, and the lines of `options.txt` that select them in the version's own option names
+  (`resourcePackOptions.ts`: `skin` in 1.6.x, `resourcePacks` and `incompatibleResourcePacks` from
+  1.7.2, with `file/<name>` ids from 1.13). `createGameLauncher` passes the environment through.
+- Wave U6B (D-223, D-227): the `environment` also carries its mods (`InstanceEnvironment.mods`, each
+  kept jar and its SHA-256; absent or empty for packs alone). `mods/` is then synchronised rather than
+  emptied (`layOutMods`): the agent and one copy of each mod, `cubefolio-mod-<16 hex>.jar`, a copy
+  that matches its SHA-256 kept, a missing or changed one copied again; of the other entries only what
+  Fabric Loader would load (`DirectoryModCandidateFinder`: regular, non-hidden `*.jar` files not
+  starting with `.`) is removed, the rest is left and logged. Without mods it holds the agent alone,
+  as before. Every Fabric launch carries `-Dfabric.noGui=true` (`session/gameLauncher.ts`,
+  `loaderJvmArgs`), read by Fabric Loader only to skip its error window on a refused launch (D-227).
+  `fabricLog.ts` reads what Fabric Loader writes into the game's `logs/latest.log`: its launch errors
+  (`readFabricLog`, the kinds of `FABRIC_LOG_ERROR_KINDS`, `mixin-config` included) and a tail of its
+  lines and the errors for the diagnostics (`fabricLogTail`). Wave U6C (D-233): an instance asked
+  with `loader: 'neoforge'` (a `neoforge-*` family) follows FancyModLoader's rule for `mods/` (any
+  name ending `.jar` without regard to case, hidden files included), and gets `config/fml.toml` and
+  `config/neoforge-client.toml` as NeoForge saves them for the version (`neoforgeConfigFiles`),
+  rewritten before a launch only when they differ, and `mod_resources` in `options.txt` below the
+  packs; `gameProcess.ts` reads the logs of a NeoForge launch as they grow and stops the game once
+  FancyModLoader has refused (`neoforgeLog.ts`), evidence `neoforge-loader`. `gameProcess.ts` turns such an error
+  into the crash evidence `fabric-loader`, only when the game ended on its own.
+
 
 Differences from the original plan, written down so they are not lost:
 
@@ -277,6 +384,12 @@ Differences from the original plan, written down so they are not lost:
   (`session/renderRun.ts`) sends at most 16 jobs at a time, writes the session manifest
   (`sessionStore.ts`), checks each image (`qualityChecks.ts`), restarts the game after a crash
   and quarantines an element that makes it crash three times (D-42).
+- Wave U5B: the checks of an image also read its entry's hints and the session's version
+  (`opaqueSprite`, the paper missing texture before 1.6: D-189, D-190). A recorded job is checked
+  through `qualityInputForJob` (entry from the manifest's enumeration, version from its request),
+  by the render run, `mas render check` and `mas reference bless` alike (D-188). The safe archive
+  reader of `platform/` accepts a Windows device name (`aux.class` of the 1.5 and 1.6 jars) in
+  memory, never in a name written to disk (D-185).
 
 ### 3.3 `packages/cli` — `mas`
 
@@ -306,6 +419,9 @@ another repository. It never writes and never reads outside the folder it is giv
 - Its major version follows that of the formats it reads (D-98): SDK 1.x reads `mas.asset-index`,
   `mas.sprite-sheets` and `mas.export` 1.x. `examples/hemisphere-sd.ts` shows the launcher's icon
   chain (ASSET_FORMAT D.5). Installation and detail: `packages/sdk/README.md`.
+- Versions: 1.1.0 (wave U3) reads exports of several sizes (D-154); 1.2.0 (wave U6A) reads the
+  `sources` and `source` of an index 1.1 (D-211); 1.3.0 (wave U6B) knows the source kind `mod`
+  (D-224); 1.4.0 (wave U7) reads the `environment` of `export.json` 1.2 (D-238).
 
 ### 3.5 `agents/` — the capture agents
 
@@ -378,6 +494,16 @@ channels: `stable` (never a pre-release) and `beta` (which also receives the nex
 the request is kept and offered again. Detail: `updateManager.ts`,
 `updateSignature.ts`, `channels.ts`.
 
+Wave U2 (D-143 to D-152) adds: one source for the repository (`src/shared/product.ts`, held to
+`electron-builder.yml` by `npm run check`); a download watchdog (60 s without data: cancel and
+start again, three times) and the server's wait honoured on 429 and 403 (`updateErrors.ts`); the
+SHA-512 checked again before installing at exit, the installer started by our own `quit` listener;
+an installation marker and the installer's log, read at the next start to report an update that did
+not finish (`installRecord.ts`); release notes for every version, read from the channel file and
+parsed into a small tree (`releaseNotes.ts`) that the window draws with React elements, links opened
+by number (`appUpdate.open`); an optional mirror of the feed, empty; and an indicator at the end of
+the title bar (`renderer/shell/UpdateIndicator.tsx`).
+
 **Main process.**
 
 - *Single instance* (`requestSingleInstanceLock`): a second launch brings the window back.
@@ -430,20 +556,22 @@ wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `expor
 `testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
-**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 60 commands, each with a
-request schema, a result schema and an owner (`main` for 15, including the four
-`appUpdate.*` of wave 10, `engine` for the other 45); 7 events (`engine.status`,
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 81 commands, each with a
+request schema, a result schema and an owner (`main` for 19, including the six
+`appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2, `dialog.choosePack` of
+wave U6A and `dialog.chooseMods` of wave U6B; `engine` for the other 62, `collections.delete` of D-243 included); 7 events (`engine.status`,
 `operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
-`appUpdate.state`); 10 long operations
+`appUpdate.state`); 14 long operations
 (`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,
 `collections.verify`, `collections.regenerate`, `updates.preview`, `versions.install`,
-`cache.clean`, and `exports.run` since wave 09), which answer with an `op-…` identifier then each time send a complete
+`cache.clean`, `exports.run` since wave 09, `versions.scan` since wave U4, `packs.import` since
+wave U6A, `mods.import` since wave U6B and `versions.compare` since wave U7), which answer with an `op-…` identifier then each time send a complete
 snapshot; error codes (`{ code, message, detail? }`, those of core pass through unchanged). A
 new command is added to the contract first. Wave 08 added the commands of the explorer
 (`explorer.search`, `explorer.asset`, `explorer.across`, `thumbnails.ensure`), of updates
 (`updates.preview`, `updates.decide`, `updates.integrationSummary`, `collections.regenerate`), of the
 studio (`studio.status`, `studio.log`), of reports (`reports.list`, `reports.get`), of versions
-(`versions.install`, `versions.verify`), the paths (`paths.image`, `paths.report`,
+(`versions.install`, `versions.verify`; wave U4: `versions.scan`), the paths (`paths.image`, `paths.report`,
 `paths.session`) and, on the `main` side, `shell.openImage` and `shell.openReport` (schemas in
 `ipc/workflows.ts`).
 
@@ -460,8 +588,98 @@ categories, element keys or the explorer's current search, which the engine conv
 (panel, summary, result) opened from a collection's page and the explorer, and the "Export
 profiles" section of Settings. Detail: `apps/desktop/README.md`.
 
-**Window routes** (`src/renderer/navigation/navigation.ts`, D-86): a union of fifteen
-screens; a route may carry what the screen opens (explorer filter, collection of the updates,
+**Sizes and kept outputs (wave U3).** A request may carry `sizes` (D-154), applied to the profile by
+`withExportSizes` before planning. `exports.run` with `keepInStep` records a kept output in
+`settings.json` once the export succeeded; `exports.kept` lists them and `exports.forget` removes
+one (with confirmation). After each successful `collections.integrate`, the engine
+(`src/engine/keptOutputs.ts`) exports that collection's kept outputs again, one export operation
+after the other, and records each run (D-155). The studio's observer (`studioObserver.ts`) derives
+the four stages of a run and the feed's tiles from the engine's reports only, and follows the
+integration and that refresh for the collection of the run shown (D-157).
+
+**Environments (wave U6A, D-210 to D-218).** Seven commands: on the `main` side
+`dialog.choosePack` (a `.zip` file or a folder); on the engine side `packs.list`, `packs.import`
+(an operation of kind `pack-import`, stage `importing`, cancellable, result `PackImport`),
+`environment.get`, `environment.set` (with `confirm: true`, sent only from the window's confirmation,
+I-6), `environment.overrides` (one page of the elements a pack overrides) and `environment.asset`
+(the conflict view of one element). The engine answers them in `src/engine/environmentCommands.ts`
+through `workflows/environment.ts` and the pack store: `busy` is an operation running on the
+collection (an export apart) or a command holding it, and a change then is refused `locked` by core;
+`environment.set` holds the collection while it writes and always sends `library.changed`. Before a
+generation, an update or a regeneration of a collection that has packs, the engine checks its
+environment at once when the version is installed (`assertEnvironmentReady`), else once the version
+is prepared, before any launch (`backend.ts`, `gameEnvironment`), launches the environment's
+instance and passes the environment in the `GameAccess`. The window (`errors.ts`, the details naming
+the pack) and `mas` show one set of codes for packs: an `EnvironmentError` by its problem
+(`pack-missing`, `pack-incompatible`, `pack-not-accepted`, `texture-packs`, `too-many-packs`,
+`version-format-unknown`); a refused import by its `PackImportError` code (`not-found`,
+`not-a-zip`, `not-a-folder`, `unreadable`, `unsafe-entry`, `encrypted`, `link`, `device-name`,
+`too-many-entries`, `too-large`, `corrupt`, `nested-folder`, `no-pack-mcmeta`,
+`invalid-pack-mcmeta`, `cancelled`); and `pack-unreadable` (`PackLayerError`: a filter pattern, an
+overlay or a damaged kept ZIP), `pack-pattern` (`PackPatternError` alone),
+`version-format-unreadable` (`VersionPackFormatError`) and `pack-record-unreadable`
+(`PackRecordError`: a record that cannot be read, or a kept ZIP of another size). A studio tile of
+a run with packs has the source `resource-packs` (`IMAGE_SOURCES`, D-157). Screens: `screens/environment/` (routes `environment` and `environment-asset`), opened
+from a collection's page.
+
+**Mods (wave U6B, D-219 to D-227).** Six more commands: on the `main` side `dialog.chooseMods`
+(one or several `.jar` files, at most 64); on the engine side `mods.list`, `mods.import` (an
+operation of kind `mod-import`, stage `importing`, cancellable, result `ModImport`: each jar kept or
+refused with its code, a refused jar not stopping the others), `environment.modChecks` (the checks
+of a list of mods for the collection's version, what the confirmation shows; nothing is changed),
+`environment.elements` (one page of the elements of the last generation with their class, D-226)
+and `environment.diagnostics` (the text of "Copy diagnostics" and the instance's logs folder,
+D-227). `environment.set` carries the mods and the approval with the packs. The bridge gains
+`pathForFile`, the path of a file dropped on the window (the jars dragged onto the Mods part), and
+`shell.openFolder` and `paths.folder` the target `environment-logs` (the game's `logs/` of the
+instance of a collection's environment). Before a generation, an update or a regeneration, the environment is
+checked with its mods as with its packs, and a launch refused by the checks or failed in Fabric
+Loader names the mod and the rule. The error codes add, for mods, the `EnvironmentError` problems
+`mods-not-supported`, `mod-missing`, `mod-not-approved` and `mod-checks` (with the failing checks)
+and the `ModImportError` codes of D-220 (`loader-not-supported` for a Forge jar among them since
+wave U6C, D-229, and `several-loaders`, D-230), with `mod-unreadable` (`ModLayerError`), `mod-record-unreadable` (`ModRecordError`),
+`fabric-launch-refused` (a launch Fabric Loader refused: its sentence, the log in the detail),
+`environment-not-launched` and `too-many-files`. The engine answers in
+`src/engine/environmentCommands.ts` (`mods.import` refuses a relative path, `invalid-path`) and
+`settingsCommands.ts` (`paths.folder`); `backend.ts` builds the `ModGame` (`modGameOf`) and the
+instance's mods, and `errors.ts` explains each code. The window takes a dropped file's path through
+`IpcClient.pathForFile` (empty when the file is not on disk). A studio tile of a run with mods keeps
+the sources of `IMAGE_SOURCES` (`vanilla`, `resource-packs`): there is no value of its own for mods.
+
+**NeoForge mods (wave U6C, D-228 to D-234).** No new command: `mods.import` keeps NeoForge jars,
+`environment.set` writes `profile.modLoader` with NeoForge mods and refuses a list of two loaders
+(`wrong-loader`), and the views carry `ModSupport.modLoader`, `ModSupport.loaders` and
+`profile.modLoader`. The error codes add `wrong-loader`, `several-loaders`, `neoforge-launch-refused`
+(FML's sentence), `neoforge-install-failed` and `neoforge-download-failed` (`errors.ts`).
+`backend.ts` uses core's `modGameOf` and `noModGame`; `prepareGame` takes the collection's
+`modLoader` and prepares a NeoForge collection with its NeoForge agent (`agentLoaderOf`, the version's
+own agent otherwise), with `GameAccess.modOrder` naming the agent's mod id and file. The picker of
+`dialog.chooseMods` names its filter "Mods". `versions.install` still installs the version's own
+agent only: NeoForge is installed at the first generation of a NeoForge collection.
+
+**Render cache, comparator, provenance (wave U7, D-235 to D-240).** One new command,
+`versions.compare` (an operation of kind `compare`, stages `preparing` then `comparing`, cancellable,
+result `VersionsDiff`): `versionCommands.ts` refuses a version compared with itself, then checks the
+attestation and the versions, and holds both versions so that no game starts on them (`gameVersions.ts`);
+`operations.ts` counts `compare` among the operations that use the store (a cache cleaning waits) and
+keeps a scan and a comparison from running together; `backend.ts` calls core's `diffVersions` with the
+store's asset objects (`testBackend.ts` over the synthetic jars). `backend.ts` also passes the render
+cache to every preview (`GameAccess.renderCache`, `renderCacheAccessOf`), as `mas` does
+(`gameAccess.ts`). `cache.status` gains `renders` (buckets, refused buckets, entries, images, bytes,
+`locked`) and `cache.clean` the part `renders`, refused while a preview holds the cache
+(`minecraft/cache.ts`). `explorer.search` answers `sources` and `mods` and takes the five new filters;
+`explorer.asset` answers `provenance`; `explorerCommands.ts` keeps per collection the index, the
+manifest, the mods and their records and the classes of the last generation, stamped by
+`index.json`, `history.json`, `resource-graph.json` and `collection.json`. `collections.get` carries
+`history.environmentChanges` (core's `collectionShowOutput`). The simulated engine follows
+(`testing/simulatedRenderCache.ts`, `testing/simulatedProvenance.ts`, `simulatedAssetChanges.ts`,
+`simulatedSearch.ts`, `simulatedWorkflows.ts`). Screens: `screens/versions/CompareVersionsScreen.tsx`
+and `compareLogic.ts` (route `versions-compare`), the cache part in `screens/settings/CacheSection.tsx`,
+the cache line of `screens/updates/PlanSection.tsx`, the filters and the Provenance section in
+`screens/explorer/`, the changes in the history of `screens/collections/CollectionScreen.tsx`.
+
+**Window routes** (`src/renderer/navigation/navigation.ts`, D-86): a union of eighteen
+screens (`environment` and `environment-asset` since wave U6A, `versions-compare` since wave U7); a route may carry what the screen opens (explorer filter, collection of the updates,
 reports filter), and the screen is remounted from scratch when these fields change
 (`routeKey`). Comparison, an element's history, the review of an update, a session's log
 and a report are full pages, not overlaid windows.
@@ -504,7 +722,7 @@ Three distinct locations, never mixed.
 %APPDATA%\Cubefolio\            Light settings (Electron's userData folder)
   settings.json, window state
 
-%LOCALAPPDATA%\Cubefolio\         Heavy data, rebuildable
+%LOCALAPPDATA%\Cubefolio\         Heavy data, rebuildable (except environments\)
   minecraft\   versions\ libraries\ assets\  Shared store, official layout;
                mas-loader-profiles.json      which loader profile belongs to which version
   runtimes\    <Java component>\             Mojang Java runtimes (.mas-runtime.json written last)
@@ -513,6 +731,20 @@ Three distinct locations, never mixed.
                                              saves\ (studio world), logs\, crash-reports\
                  natives\                    natives extracted at launch
                  instance.lock               lock: one session at a time per instance
+               <version>__<family>__env-<12 hex>\  Instance of an environment (wave U6A, D-215): the
+                                             same, plus game\resourcepacks\ (copies of its packs,
+                                             cubefolio-<16 hex>.zip, checked at every launch)
+                                             and, with mods (wave U6B, D-223), game\mods\ holding
+                                             the agent and copies of its mods,
+                                             cubefolio-mod-<16 hex>.jar; with NeoForge mods
+                                             (wave U6C) the family is a neoforge-* one and
+                                             game\config\ holds fml.toml and
+                                             neoforge-client.toml (D-233)
+  environments\ packs\<sha256>.zip, .json    Resource packs imported (wave U6A, D-210): kept by
+                                             SHA-256, never deleted, not downloadable again
+               mods\<sha256>.jar, .json      Fabric and NeoForge mods imported (waves U6B and
+                                             U6C, D-220, D-230): kept the same
+               mods\nested\<sha256>.jar      way; the jars nested in them, by their own SHA-256
   sessions\    <id>\                         session.log, game.log; session.json (manifest
                                              mas-session/1), images\, rejected\,
                                              contact-sheet.html (wave 03);
@@ -521,7 +753,12 @@ Three distinct locations, never mixed.
   thumbnails\  <collection>\<sha[0..2]>\     128 px thumbnails, one per image, named by the fingerprint
                <sha256>.png                  of their source (wave 08, D-82); never in the library,
                                              never deleted automatically
+  render-cache\ buckets\<bucketId>.json      Render cache shared across collections (wave U7,
+               images\<sha[0..2]>\<sha256>.png  D-235): one bucket per exact rendering context,
+               locks\                        images by SHA-256; never in a library
   catalog\     version_manifest_v2.json      Copy of Mojang's version manifest (wave 02)
+               asset-changes.json            Results of the asset comparisons (wave U4)
+               asset-indexes\<sha1>.json     Asset indexes of the compared versions, by fingerprint
   logs\        main.log, main.1.log          Log of the main process and of the engine (D-109): 1 MiB, one previous file kept
 
 <Chosen library folder>\                     Default: Documents\Cubefolio Library
@@ -538,6 +775,16 @@ Three distinct locations, never mixed.
 - `sessions\` grows without limit: nothing in it is deleted automatically. Its size is given by
   `mas cache status` and Settings › Cache. It is emptied with `mas cache clean --sessions --yes`, refused
   while a render holds a session (D-120).
+- `environments\` is not a cache part: `mas cache clean` and Settings › Cache never touch it. A pack
+  removed from there by hand makes the collections that use it refuse to render (`pack-missing`)
+  until the same pack is imported again; a mod or one of its nested jars likewise (`mod-missing`).
+  Each environment instance takes the room of an instance plus its packs and mods, and is listed
+  and cleaned with the other instances.
+- `render-cache\` is the cache part `renders`: Settings › Cache and `mas cache clean --renders` empty
+  it (except `locks\`), refused while a preview uses it; nothing in it is deleted automatically. A
+  preview reads it only for a bucket whose key matches exactly, checks a sample of what it serves by
+  rendering it again, and copies what it serves into the collection's staging area (D-235;
+  [ASSET_FORMAT.md](ASSET_FORMAT.md), A.9).
 - Uninstalling removes the application, not the data or the library.
 - The library detail is in [ASSET_FORMAT.md](ASSET_FORMAT.md).
 
@@ -549,13 +796,27 @@ Three distinct locations, never mixed.
                     refusal before any download; then the version, its loader, its
                     libraries, its resources and its Java are present and verified;
                     the isolated instance is locked and receives the agent's jar alone.
+                    With resource packs (wave U6A): the environment is resolved first
+                    (every pack kept, compatible or accepted, within the version's limit),
+                    and the environment's own instance receives its packs and their
+                    options.txt lines.
+                    With Fabric mods (wave U6B): the mods are checked against the
+                    version, its Fabric Loader and its Java (D-222) and must be approved
+                    (D-225); the instance's mods\ receives the agent and the mods.
+                    With NeoForge mods (wave U6C): the version's NeoForge agent is chosen,
+                    NeoForge installed in the store (its installer's processors run with
+                    the version's Java, D-233), and the mods checked by FancyModLoader's
+                    rules (D-231).
 3. Launch           session/ opens the local server (127.0.0.1, single-use token), launches the
                     client with the -Dmas.* properties, waits for hello and answers welcome.
 4. Studio           The agent enters the studio world and sends ready; its capabilities are
                     in the hello.
 5. Enumeration      The agent sends the list of elements. The engine crosses it with the profile.
 6. Planning         diff/ decides what to render: everything (first generation) or only what is
-                    needed (update, D-11).
+                    needed (update, D-11). Since wave U7, when a bucket of the shared
+                    render cache matches the exact context, the eligible elements are
+                    served from it and a sample of them is rendered again to check
+                    them byte for byte (D-235).
 7. Render           The engine sends jobs in batches; the agent renders, computes the
                     transparency, writes the PNG into the session folder, answers.
 8. Check            The engine checks each image (dimensions, not empty, content not cut off,
@@ -571,7 +832,8 @@ Wave 02 implemented steps 2, 3, 4 and 11 (`mas session smoke`); the others arriv
 03 to 06.
 
 A first generation follows the same path: everything is `new`, and integration remains an
-explicit step (I-6).
+explicit step (I-6). With a matching bucket of the render cache, a first generation enumerates first
+and then renders only what the cache does not serve, plus the check sample.
 
 ## 6. Failures and recovery
 
@@ -586,6 +848,7 @@ explicit step (I-6).
 | Download cut or file damaged | The partial `.part` file is kept and resumed (`Range`); a wrong fingerprint deletes it; three attempts per URL, then the next URL; in the end, `DownloadError` with the list of attempts. Nothing is installed without a verified fingerprint. |
 | Offline | The version catalogue falls back to its dated copy, with a warning; loader profiles and Java runtimes already installed are read back from disk. Open point: a loader library without SHA-1 in its profile makes the `.sha1` file be requested at each installation, even if already present; an offline restart is therefore not guaranteed. |
 | Instance already in use | `InstanceLockedError`; a lock left by a dead process on the same machine is taken over, with a warning. |
+| Mods refused or failed (wave U6B) | Before any launch, a mod no longer kept, not approved or failing a check of level error refuses the render with the mod and the rule (`EnvironmentError`, D-222, D-225). A launch Fabric Loader stops is read from the game's log (`readFabricLog`) and named; nothing is rendered and the collection is unchanged. "Copy diagnostics" gives the whole state (D-227). A launch FancyModLoader refuses (wave U6C) is seen in the log while the game starts, the game stopped and FML's sentence named (D-233). |
 | The engine dies during a session | On the engine side, the exit hooks kill the game's tree; if the engine is killed without being able to react, the agent's watchdog closes the game, then `Runtime.halt(70)` after 15 s. No orphan Java. |
 | Disk full | Space checked per volume before any download (`InsufficientSpaceError`, margin of 256 MiB); check before generation (later); clear error during, without corruption (atomic writes). |
 
@@ -620,7 +883,14 @@ Summary; the detail is in [SECURITY.md](../SECURITY.md).
     turned off; `enableCookieEncryption`, `enableEmbeddedAsarIntegrityValidation` and
     `onlyLoadAppFromAsar` turned on.
 - Downloads only from official hosts (allow-list), fingerprints verified.
-- Archive reading protected against outgoing paths and abusive sizes.
+- Archive reading protected against outgoing paths and abusive sizes. An imported resource pack is
+  untrusted input: a ZIP is checked as a whole (names, links, encryption, entry count, real sizes)
+  on the copy that is kept, a folder is walked without following any link or junction (D-210).
+  An imported mod is untrusted input in the same way (its jar and the jars nested in it, D-220),
+  and more: once launched, a mod is code that runs with the user's rights. Cubefolio checks what a
+  mod declares, not what it does; the environment instance isolates the user's own Minecraft
+  (I-3), it is not a sandbox. The first launch of a set of mods therefore needs the owner's
+  approval after a warning that says so (D-225), and no mod is ever downloaded.
 - Protocol server bound to `127.0.0.1`, single-use token per session.
 - No account sign-in (D-06). No embedded secret.
 
@@ -628,7 +898,10 @@ Summary; the detail is in [SECURITY.md](../SECURITY.md).
 
 | Evolution | Extension point already planned |
 |---|---|
-| Resource packs | The profile carries a list of packs; the isolated instance loads them; the source fingerprint includes their files. |
+| Resource packs | Done in wave U6A (D-210 to D-218): the profile lists the packs, the environment's own instance loads them, the fingerprints read the winning file of each dependency. |
+| Fabric mods | Done in wave U6B (D-219 to D-227): the profile lists the mods beside the packs, the mods' layers sit between the packs and the jar when a mod loads mod resources (`layerResources`), `mods/` of the environment instance is synchronised instead of emptied, the index has a source kind `mod`. |
+| NeoForge mods | Done in wave U6C (D-228 to D-234): one loader per collection (`profile.modLoader`), NeoForge agents sharing the Fabric families' code, NeoForge installed by Cubefolio from its installer, FancyModLoader's rules for the checks and the layers. |
+| Forge mods | Not supported (D-229): a Forge jar is recognised and refused at import. Adding Forge would take its own installer, hosts, agents and checks, as NeoForge did. |
 | Equipment, saddles, held items, poses | The entity render job carries a `staging` field (equipment, pose) ignored in version 1. |
 | Several viewing angles | The camera is a named preset of the job; adding one does not change the protocol. |
 | Animations | The job carries a frozen `tick`; a sequence is a list of jobs. |

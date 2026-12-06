@@ -24,11 +24,13 @@ export const FORBIDDEN_MODULES = /^(electron|react|react-dom|electron-[\w-]+|@el
  * 3.2. Every folder may also import itself, platform/ and @mas/contracts.
  */
 export const CORE_FOLDERS = {
-  workflows: ['session', 'diff', 'library', 'resources', 'export', 'imaging', 'watch'],
+  workflows: ['session', 'diff', 'library', 'resources', 'export', 'imaging', 'watch', 'environments'],
   diff: ['library', 'resources', 'imaging'],
   export: ['library', 'imaging'],
   session: ['minecraft', 'imaging'],
   watch: ['minecraft'],
+  // Wave U6A (D-210): the resource packs of collection environments, read as resource layers.
+  environments: ['resources'],
   library: [],
   resources: [],
   imaging: [],

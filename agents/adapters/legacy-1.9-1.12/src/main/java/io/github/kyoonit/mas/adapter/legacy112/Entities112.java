@@ -6,41 +6,37 @@ import io.github.kyoonit.mas.catalog.VariantValueSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.entity.Entities;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.decoration.PaintingEntity;
 import net.minecraft.entity.living.mob.MobCategory;
 import net.minecraft.item.DyeColor;
-import net.minecraft.resource.Identifier;
 
 /**
- * The entity types of Minecraft 1.12.2 as its entity registry ({@code Entities.REGISTRY}, keyed by
- * {@code Identifier} since 1.11) holds them (wave 04, section 6.1; wave 05).
+ * The entity types of the game as its entity list holds them (wave 04, section 6.1; wave 05; the
+ * calls that differ between versions are in {@code GameCalls}, one per source variant, wave U5).
  *
  * <ul>
  * <li>Types: {@code Entities.getKeys()}, the set the game's {@code /summon} completes from: every
  * registered type (the registry refuses abstract classes and classes without a {@code (World)}
- * constructor), plus {@code minecraft:lightning_bolt}, which the game creates only by its
- * constructor (weather, {@code /summon}). The player is not in it. Order: the numeric id of the
- * registration, then the lightning bolt.</li>
- * <li>Identifier: the registry's own identifier ({@code minecraft:zombie_pigman},
- * {@code minecraft:villager_golem}), not the lower-cased registered name of 1.8 (D-48).</li>
- * <li>Name: the game's {@code entity.<name>.name} text, {@code <name>} being the type's old
- * registered name ({@code Entities.getName}: {@code PigZombie}, {@code VillagerGolem}).</li>
+ * constructor), plus the lightning bolt, which the game creates only by its constructor (weather,
+ * {@code /summon}). The player is not in it. Order: the numeric id of the registration, then the
+ * lightning bolt.</li>
+ * <li>Identifier: since 1.11, the registry's own identifier ({@code minecraft:zombie_pigman},
+ * {@code minecraft:villager_golem}), not the lower-cased registered name of 1.8 (D-48); before 1.11,
+ * which has no namespaced identifiers, {@code minecraft:} and the registered name in lower case, as
+ * in 1.8 ({@code PigZombie} → {@code minecraft:pigzombie}).</li>
+ * <li>Name: the game's {@code entity.<name>.name} text, {@code <name>} being the type's registered
+ * name ({@code PigZombie}, {@code VillagerGolem}).</li>
  * <li>{@code spawnable}: the game's spawn egg table ({@code Entities.SPAWN_EGG_DATA}) holds the
- * identifier.</li>
+ * type.</li>
  * <li>Game group: the creature type of the spawn lists ({@code MobCategory}) the class belongs to;
  * the catalog's explicit table always wins.</li>
  * </ul>
  */
 final class Entities112 {
-    static final String LIGHTNING = "minecraft:lightning_bolt";
-    /** Name of the lightning bolt's translation key, which the registry does not hold. */
-    private static final String LIGHTNING_NAME = "LightningBolt";
+    static final String LIGHTNING = GameCalls.LIGHTNING;
     private static final String CATALOG = "/catalog/entities.json";
 
     private static volatile EntityCatalog catalog;
@@ -50,46 +46,27 @@ final class Entities112 {
 
     /** The creatable types, as identifiers, in the game's registration order. */
     static List<String> keys() {
-        List<Identifier> keys = new ArrayList<Identifier>(Entities.getKeys());
-        Collections.sort(keys, new Comparator<Identifier>() {
-            @Override
-            public int compare(Identifier a, Identifier b) {
-                int ia = numericId(a);
-                int ib = numericId(b);
-                return ia != ib ? (ia < ib ? -1 : 1) : a.toString().compareTo(b.toString());
-            }
-        });
-        List<String> ids = new ArrayList<String>();
-        for (Identifier key : keys) {
-            ids.add(key.toString());
-        }
-        return ids;
-    }
-
-    private static int numericId(Identifier key) {
-        Class<? extends Entity> type = Entities.REGISTRY.get(key);
-        int id = type == null ? -1 : Entities.REGISTRY.getId(type);
-        return id < 0 ? Integer.MAX_VALUE : id;
+        return GameCalls.entityIds();
     }
 
     /** Whether the game can create the identifier ({@link #keys}). */
     static boolean known(String id) {
-        return Entities.getKeys().contains(new Identifier(id));
+        return GameCalls.entityKnown(id);
     }
 
-    /** The class the registry holds for the identifier, or null (the lightning bolt). */
+    /** The class the game holds for the identifier, or null (the lightning bolt). */
     static Class<? extends Entity> type(String id) {
-        return Entities.REGISTRY.get(new Identifier(id));
+        return GameCalls.entityType(id);
     }
 
     /** The translation key of the type's name. */
     static String translationKey(String id) {
-        String name = LIGHTNING.equals(id) ? LIGHTNING_NAME : Entities.getName(new Identifier(id));
+        String name = GameCalls.entityName(id);
         return "entity." + (name == null ? id : name) + ".name";
     }
 
     static boolean spawnable(String id) {
-        return Entities.SPAWN_EGG_DATA.containsKey(new Identifier(id));
+        return GameCalls.entitySpawnable(id);
     }
 
     /** The group the game's creature type gives, or null for a type outside the spawn lists. */
@@ -141,7 +118,7 @@ final class Entities112 {
     }
 
     /**
-     * The variant values 1.12.2 exposes in its own enumerations: {@code dye_color} (the 16 colours of
+     * The variant values the game exposes in its own enumerations: {@code dye_color} (the 16 colours of
      * {@code DyeColor}, value = the id a sheep stores in {@code Color}, key = the game's serialized
      * name) and {@code painting_motive} (the motives of {@code PaintingEntity.Motive}, value = the
      * name a painting stores in {@code Motive}, key = that name in lower case).
@@ -159,7 +136,8 @@ final class Entities112 {
                     values.add(new DiscoveredValue(motive.name, motive.name.toLowerCase(Locale.ROOT)));
                 }
             } else {
-                throw new IllegalArgumentException("the 1.12.2 agent knows no variant source " + source);
+                throw new IllegalArgumentException("the " + GameCalls.VERSION + " agent knows no variant source "
+                        + source);
             }
             return values;
         }

@@ -1,7 +1,7 @@
 // A collection of a library (docs/ASSET_FORMAT.md, A.5): open (for reading or writing), create,
-// rename, duplicate, freeze. Every write is a transaction (transaction.ts); a frozen collection
+// rename, duplicate, freeze, set its resource packs. Every write is a transaction (transaction.ts); a frozen collection
 // refuses them all, except the verification report (README.md).
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   ARCHIVE_DIR,
@@ -11,15 +11,24 @@ import {
   type CollectionKind,
   type CollectionManifest,
   CollectionManifestSchema,
+  collectionFormatVersion,
   type CollectionProfile,
   FILE_FORMATS,
+  type History,
+  HistorySchema,
   isNewerMinor,
   JOURNALS_DIR,
+  type KeptModLoader,
   LIBRARY_DIR,
   type LibraryManifest,
   METADATA_DIR,
   METADATA_FILES,
+  metadataFilePath,
+  parseLibraryFile,
+  type ModRef,
   REPORTS_DIR,
+  type ResourcePackRef,
+  sortModRefs,
   TRACKS_LATEST_RELEASE,
 } from '@mas/contracts'
 import { errorCode } from '../platform/atomicWrite.ts'
@@ -37,6 +46,7 @@ import {
   renameCollectionFolder,
   settleLibraryJournal,
 } from './folderRename.ts'
+import { appendHistory, environmentHistoryEntry } from './history.ts'
 import { collectionFolder, type LibraryHandle, openLibrary, readLibraryManifest, withLibraryLock } from './library.ts'
 import {
   acquireCollectionLock,
@@ -211,6 +221,14 @@ function validManifest(value: unknown): CollectionManifest {
   return parsed.data
 }
 
+/**
+ * The formatVersion of a collection.json rewritten from another (D-153): its own, raised to 1.1 when
+ * its profile has `sizes`, a field of 1.1, so that a manifest with sizes is never written as 1.0.
+ */
+function keptFormatVersion(manifest: CollectionManifest): string {
+  return manifest.formatVersion === '1.0' ? collectionFormatVersion(manifest.profile) : manifest.formatVersion
+}
+
 /** Refuses an id that library.json lists, regardless of case (A.4): the id never changes. */
 function assertIdFree(library: LibraryManifest, collectionId: string, root: string): void {
   const taken = library.collections.find((entry) => entry.id.toLowerCase() === collectionId.toLowerCase())
@@ -274,7 +292,8 @@ export async function createCollection(
   const now = options.now ?? (() => new Date())
   const manifest = validManifest({
     format: FILE_FORMATS.collection.format,
-    formatVersion: FILE_FORMATS.collection.version,
+    // 1.0 for a collection of one size, 1.1 with `sizes` (D-153): never FILE_FORMATS directly.
+    formatVersion: collectionFormatVersion(input.profile),
     id: input.id,
     name: input.name.trim(),
     kind: input.kind,
@@ -407,13 +426,167 @@ export async function freezeCollection(
         `"${collectionId}" has nothing integrated yet: a collection is frozen after its first integration`,
       )
     }
-    const next = validManifest({ ...current, frozen: true })
+    const next = validManifest({ ...current, formatVersion: keptFormatVersion(current), frozen: true })
     await runTransaction(
       collection,
       { operation: 'metadata', steps: [{ op: 'write', to: COLLECTION_MANIFEST_FILE, data: json(next) }] },
       transactionOptions(options),
     )
     return next
+  })
+}
+
+export interface SetResourcePacksOptions extends CollectionOptions {
+  /**
+   * Runs once the collection is recovered, held by this process and found not frozen, and the new
+   * list valid, before anything is written: throws to refuse (the locks and pack checks of
+   * workflows/environment.ts, D-216).
+   */
+  readonly check?: ((collection: CollectionHandle) => Promise<void>) | undefined
+}
+
+export interface ResourcePacksSet {
+  /** collection.json after the change, or as it was when nothing changed. */
+  readonly manifest: CollectionManifest
+  /** False when the collection already had exactly these packs: nothing was written. */
+  readonly changed: boolean
+  /** Id of the transaction (METADATA/journals/<id>.json); null when nothing was written. */
+  readonly journal: string | null
+}
+
+/** METADATA/history.json of a collection folder, validated; null when it has none yet. */
+export async function readHistory(dir: string): Promise<History | null> {
+  let text: string
+  try {
+    text = await readFile(safeJoin(dir, ...metadataFilePath('history').split('/')), 'utf8')
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return null
+    throw error
+  }
+  return parseLibraryFile(HistorySchema, JSON.parse(text), 'history')
+}
+
+/**
+ * Writes the resource packs of a collection's profile, top first (wave U6A, D-210, D-216): one
+ * `metadata` transaction writes collection.json (formatVersion by collectionFormatVersion: 1.1 with
+ * packs, 1.0 again without packs nor sizes, byte for byte as before) and one `environment` line of
+ * METADATA/history.json. No image, index or metadata file changes: the next generation or update
+ * renders every element again (the settings fingerprint covers the packs). The same packs, names and
+ * acceptances write nothing. Errors: FrozenCollectionError, LibraryError `locked`, `invalid-manifest`
+ * (a list the contract refuses), `newer-format`, and whatever `check` throws.
+ */
+export async function setCollectionResourcePacks(
+  library: LibraryHandle | string,
+  collectionId: string,
+  resourcePacks: readonly ResourcePackRef[],
+  options: SetResourcePacksOptions = {},
+): Promise<ResourcePacksSet> {
+  return setCollectionEnvironment(library, collectionId, { resourcePacks }, options)
+}
+
+/** The environment written by setCollectionEnvironment (wave U6B). */
+export interface CollectionEnvironmentInput {
+  /** The packs, top first. */
+  readonly resourcePacks: readonly ResourcePackRef[]
+  /** The mods, a set (written in SHA-256 order); absent: the collection's mods are kept as they are. */
+  readonly mods?: readonly ModRef[] | undefined
+  /**
+   * Wave U6C (D-231): the loader of `mods`, read only with `mods`. `neoforge` writes `profile.modLoader`
+   * (collection.json 1.3); absent or `fabric`, no key (Fabric mods, 1.2, as in U6B). Without `mods` the
+   * collection's loader is kept with its mods; without any mod the key is never written.
+   */
+  readonly modLoader?: KeptModLoader | undefined
+}
+
+/** The mods of a profile in the order collection.json writes them, `{sha256, name}` only. */
+const writtenMods = (mods: readonly ModRef[]): ModRef[] =>
+  sortModRefs(mods).map((mod) => ({ sha256: mod.sha256, name: mod.name }))
+
+/**
+ * Writes the resource packs and, when given, the mods of a collection's profile (waves U6A and U6B,
+ * D-210, D-216, D-219): as setCollectionResourcePacks, with `profile.mods` written in SHA-256 order
+ * (sortModRefs) and collection.json 1.2 while there are mods; an empty list removes the key (1.1 or
+ * 1.0 again, by collectionFormatVersion). `mods` absent keeps the profile's mods, key and bytes. The
+ * history line counts the mods (`mods`, `modsAdded`, `modsRemoved`) only when the collection has or
+ * had mods: a change of the packs alone of a collection without mods writes exactly what U6A wrote.
+ * The same packs, mods and names write nothing.
+ *
+ * Wave U6C (D-231): `modLoader` `neoforge` with mods writes `profile.modLoader` and collection.json 1.3;
+ * the same mods with the same loader write nothing; a 1.3 collection is refused `newer-format` by a
+ * version that writes 1.2 (openCollection), so it never runs NeoForge mods with Fabric.
+ */
+export async function setCollectionEnvironment(
+  library: LibraryHandle | string,
+  collectionId: string,
+  input: CollectionEnvironmentInput,
+  options: SetResourcePacksOptions = {},
+): Promise<ResourcePacksSet> {
+  const now = options.now ?? (() => new Date())
+  return withCollection(library, collectionId, options, async (collection) => {
+    const current = collection.manifest
+    const subject = input.mods === undefined && current.profile.mods === undefined ? 'resource packs' : 'environment'
+    assertNotFrozen(current, `change the ${subject} of the collection "${collectionId}"`)
+    const before = current.profile.resourcePacks
+    const after = input.resourcePacks.map((pack) => ({
+      sha256: pack.sha256,
+      name: pack.name,
+      allowIncompatible: pack.allowIncompatible,
+    }))
+    const modsBefore = current.profile.mods ?? []
+    const modsAfter = input.mods === undefined ? modsBefore : writtenMods(input.mods)
+    // The key keeps its place in the profile (a new one comes last), absent rather than empty (D-219).
+    const profile: CollectionProfile = { ...current.profile, resourcePacks: after }
+    if (modsAfter.length === 0) delete profile.mods
+    else profile.mods = modsAfter
+    // D-231: the loader goes with the mods; a new key comes after them, an empty list takes it away.
+    const loaderBefore = current.profile.modLoader
+    const loaderAfter =
+      modsAfter.length === 0
+        ? undefined
+        : input.mods === undefined
+          ? loaderBefore
+          : input.modLoader === 'neoforge'
+            ? 'neoforge'
+            : undefined
+    if (loaderAfter === undefined) delete profile.modLoader
+    else profile.modLoader = loaderAfter
+    const next = validManifest({ ...current, formatVersion: collectionFormatVersion(profile), profile })
+    await options.check?.(collection)
+    const samePacks =
+      before.length === after.length &&
+      before.every(
+        (pack, index) =>
+          pack.sha256 === after[index]?.sha256 &&
+          pack.name === after[index]?.name &&
+          pack.allowIncompatible === after[index]?.allowIncompatible,
+      )
+    const sameMods =
+      modsBefore.length === modsAfter.length &&
+      modsBefore.every((mod, index) => mod.sha256 === modsAfter[index]?.sha256 && mod.name === modsAfter[index]?.name)
+    if (samePacks && sameMods && loaderBefore === loaderAfter)
+      return { manifest: current, changed: false, journal: null }
+    const line = environmentHistoryEntry({
+      at: now(),
+      revision: current.revision,
+      minecraftVersion: current.minecraftVersion,
+      before,
+      after,
+      ...(modsBefore.length === 0 && modsAfter.length === 0 ? {} : { modsBefore, modsAfter }),
+    })
+    const history = appendHistory(await readHistory(collection.dir), line)
+    const result = await runTransaction(
+      collection,
+      {
+        operation: 'metadata',
+        minecraftVersion: current.minecraftVersion,
+        steps: [
+          { op: 'write', to: COLLECTION_MANIFEST_FILE, data: json(next) },
+          { op: 'write', to: metadataFilePath('history'), data: json(history) },
+        ],
+      },
+      transactionOptions({ ...options, now }),
+    )
+    return { manifest: next, changed: true, journal: result.journalId }
   })
 }
 
@@ -486,6 +659,8 @@ export async function duplicateCollection(
       const kind = target.kind ?? source.manifest.kind
       const manifest = validManifest({
         ...source.manifest,
+        // The source's format (D-153), 1.1 at least when its profile has sizes.
+        formatVersion: keptFormatVersion(source.manifest),
         id: target.id,
         name: target.name.trim(),
         kind,

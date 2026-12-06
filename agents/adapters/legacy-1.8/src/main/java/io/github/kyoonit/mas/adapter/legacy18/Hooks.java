@@ -18,6 +18,8 @@ public final class Hooks {
     private static boolean renderFrameFailed;
     /** Glint mode of the studio render being drawn ({@code off} or {@code frozen}), null otherwise. */
     private static String drawGlint;
+    /** Whether the studio is drawing an entity portrait: the game's entity render call (render thread). */
+    private static boolean portrait;
 
     private Hooks() {
     }
@@ -87,6 +89,26 @@ public final class Hooks {
 
     static void endDraw() {
         drawGlint = null;
+    }
+
+    /** Around the game's entity render call of a portrait only; ended in a {@code finally}. */
+    static void beginPortrait() {
+        portrait = true;
+    }
+
+    static void endPortrait() {
+        portrait = false;
+    }
+
+    /**
+     * Whether {@code GlStateManager.disableRescaleNormal} is refused: while a portrait is drawn, a
+     * renderer that turns normal rescaling off inside the pass (the chest drawn in a minecart, a mob
+     * drawn in a spawner minecart) would leave what the pass draws after it with the normals the
+     * canvas's scale shrinks, lit darker than in the world (D-197). The studio turns it off itself
+     * once the portrait is drawn.
+     */
+    public static boolean keepRescaleNormal() {
+        return portrait;
     }
 
     /** Whether the item renderer draws the glint: never in a render with {@code glint: off}. */

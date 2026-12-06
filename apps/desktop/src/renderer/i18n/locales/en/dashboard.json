@@ -145,6 +145,7 @@
     "title": "Last operations",
     "empty": "No operation yet.",
     "library": "Library",
+    "versions": "Minecraft versions",
     "columns": {
       "operation": "Operation",
       "state": "State",

@@ -152,6 +152,15 @@ export const ENTITY_GROUPS = [
 
 const primitive = z.union([z.string(), z.number(), z.boolean()])
 
+/**
+ * The render hint `"opaqueSprite": true` of an inventory entry: the icon the game draws is fully
+ * opaque given its flat sprite and the game's own slot state (D-189; in 1.3 to 1.5, blending off and an
+ * alpha test that every texel of the sprite passes: lava, water, signs), so an icon without any
+ * transparent pixel is right and the engine's `no_transparency` check does not apply to it (wave
+ * U5B). Only `true` counts; block views and portraits are checked as always.
+ */
+export const OPAQUE_SPRITE_HINT = 'opaqueSprite'
+
 export const InventoryEntrySchema = z.object({
   kind: z.enum(ENTRY_KINDS),
   id: GameIdSchema,

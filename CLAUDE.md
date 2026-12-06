@@ -86,8 +86,8 @@ data) for the layout rules. The old suites remain only in the archived private r
 
 | Command | Effect |
 |---|---|
-| `npm run check` | Lint, types, repository hygiene and Markdown links. **Run before every commit** (and `npm test` when logic or layout changed). |
-| `npm test` | `npm run test:unit` (Vitest: `packages/*/test`, `apps/desktop/test/unit`) then `npm run test:layout` (Playwright, Edge, `apps/desktop/test/layout`: no internal scroll, no broken word, no missing key, no focus outline). Local only; reports in `test-results/` (ignored by Git) |
+| `npm run check` | Lint, types, repository hygiene, Markdown links, and `electron-builder.yml` against `apps/desktop/src/shared/product.ts` (`product:check`, D-143). **Run before every commit** (and `npm test` when logic or layout changed). |
+| `npm test` | `npm run test:unit` (Vitest: `packages/*/test`, `apps/desktop/test/unit`, `scripts/test`) then `npm run test:layout` (Playwright, Edge, `apps/desktop/test/layout`: no internal scroll, no broken word, no missing key, no focus outline). Local only; reports in `test-results/` (ignored by Git) |
 | `npm run test:unit`, `npm run test:layout` | One half of `npm test` each |
 | `npm run typecheck` | `tsc --build` on every package |
 | `npm run lint`, `npm run format` | ESLint (no warning tolerated) then `prettier --check`; `format` rewrites with Prettier |
@@ -99,7 +99,7 @@ data) for the layout rules. The old suites remain only in the archived private r
 | `npm run dev` | The application in development (electron-vite). `MAS_DEV_PAGE=components` opens the components page, `MAS_DEV_PAGE=app` the whole window on the simulated engine |
 | `npm run build` | Builds the application (`apps/desktop/out/`) |
 | `npm run dist`, `npm run dist:dir` | Builds the NSIS installer (`apps/desktop/dist/`), or only the unpacked app |
-| `npm run release:<step>` | Release chain run from the maintainer's PC: `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes`, `publish`; see [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) |
+| `npm run release:<step>` | Release chain run from the maintainer's PC: `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes`, `publish`; `test-feed` serves a local update feed with faults for update trials (D-151); see [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) |
 
 A fresh clone has no capture agent jar: run `npm run agents:build` before `npm run dist`.
 

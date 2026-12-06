@@ -14,8 +14,11 @@ import {
   VariantKeySchema,
 } from './agentProtocol.ts'
 import { AgentFamilySchema } from './agentsManifest.ts'
+import { AssetChangeSummarySchema } from './assetChanges.ts'
+import { RenderCacheSummarySchema } from './renderCache.ts'
 import { RenderRequestSchema, RenderSettingsSchema } from './renderSettings.ts'
 import { FAILURE_SOURCES, QUALITY_CHECKS, SESSION_STATUSES, SessionManifestSchema } from './sessionManifest.ts'
+import { VersionSupportSchema } from './versionSupport.ts'
 
 export const CLI_OUTPUT_SCHEMA_VERSION = 1
 
@@ -56,8 +59,19 @@ export const VersionsListSchema = z
         releaseTime: isoDate,
         /** Family of docs/VERSION_COMPATIBILITY.md that covers it, or null (before 1.8). */
         family: AgentFamilySchema.nullable(),
-        /** True when an agent of agents/dist/agents.json is built for exactly this version. */
+        /** True when the support status is `supported` or `partial`: an agent can render this version. */
         supported: z.boolean(),
+        /** Wave U4: the series the version belongs to, "26.4" for 26.4-pre-1 and 26.4 itself. */
+        series: nonEmpty,
+        /** Wave U4 (D-158): status and reason; `supported` is true for supported and partial. */
+        support: VersionSupportSchema,
+        /**
+         * Wave U4 (D-159): the version a check of asset changes compares this one with (the engine's
+         * rule, so that the window never computes it again), or null when nothing is earlier.
+         */
+        previous: nonEmpty.nullable(),
+        /** Wave U4 (D-159): the last asset comparison of this version, or null when never made. */
+        changes: AssetChangeSummarySchema.nullable(),
         /** Mojang Java component, known once the version file is in the store. */
         javaComponent: nonEmpty.nullable(),
         install: z.enum(INSTALL_STATES),
@@ -139,8 +153,11 @@ export const SessionSmokeSchema = z
   .meta({ title: 'mas session smoke', description: 'Output of `mas session smoke --version <v> --json`.' })
 export type SessionSmoke = z.infer<typeof SessionSmokeSchema>
 
-/** Parts of the data folder that `mas cache` measures and may clean. */
-export const CACHE_PARTS = ['store', 'runtimes', 'instances', 'sessions', 'catalog'] as const
+/**
+ * Parts of the data folder that `mas cache` measures and may clean. `renders` (wave U7, D-235): the
+ * render cache shared across collections, `<data>/render-cache/`; cleaning it never touches a library.
+ */
+export const CACHE_PARTS = ['store', 'runtimes', 'instances', 'sessions', 'catalog', 'renders'] as const
 
 export const CacheStatusSchema = z
   .object({
@@ -148,6 +165,8 @@ export const CacheStatusSchema = z
     dataDir: nonEmpty,
     parts: z.array(z.object({ part: z.enum(CACHE_PARTS), path: nonEmpty, bytes: count, files: count })),
     totalBytes: count,
+    /** The shared render cache (D-235): contexts, entries and images; locked while a preview uses it. */
+    renders: RenderCacheSummarySchema.extend({ locked: z.boolean() }),
   })
   .meta({ title: 'mas cache status', description: 'Output of `mas cache status --json`.' })
 export type CacheStatus = z.infer<typeof CacheStatusSchema>

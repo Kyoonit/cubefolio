@@ -9,7 +9,7 @@ import { EXPORT_FILES, type ExportDestinationState, FILE_FORMATS, isWindowsDevic
 import { listArchiveEntries } from '../platform/archive.ts'
 import { errorCode } from '../platform/atomicWrite.ts'
 import { type MinecraftFolderContext, minecraftFolderOverlap, realPathOf } from '../platform/minecraftFolder.ts'
-import { ZIP_LIMITS } from './zipWriter.ts'
+import { ZIP_LIMITS } from '../platform/zipWriter.ts'
 
 const ZIP_EXTENSION = '.zip'
 /** export.json is a few kilobytes: a larger file at that place is not ours. */

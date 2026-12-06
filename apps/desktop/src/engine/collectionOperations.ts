@@ -2,8 +2,11 @@
 // the integration and the discarding of what waits in the staging area, the verification. Each is
 // refused at once when it cannot run (frozen, licence, busy…), then runs as an operation whose
 // result has the schema of the matching `mas … --json` output. Wave 08: the generation is shown by
-// the rendering studio (studioObserver.ts); updates and regenerations are in updateCommands.ts.
-import { CLI_OUTPUT_SCHEMA_VERSION, type CollectionManifest } from '@mas/contracts'
+// the rendering studio (studioObserver.ts); updates and regenerations are in updateCommands.ts. Wave
+// U6A: the game of a generation is prepared with the collection's resource packs (D-215, D-216); wave
+// U6B with its Fabric mods too, and a launch Fabric Loader refuses ends with the loader's sentence; wave
+// U6C with its NeoForge mods and the version's NeoForge agent (modLoader), FML's refusal told the same way.
+import { CLI_OUTPUT_SCHEMA_VERSION, collectionModLoader, type CollectionManifest } from '@mas/contracts'
 import type { OperationProgress } from '@mas/contracts/ipc'
 import {
   decideElements,
@@ -24,13 +27,16 @@ import {
   type WorkflowEnv,
 } from '@mas/core'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
-import { EngineError } from './errors.ts'
+import { EngineError, launchRefusals } from './errors.ts'
 import { isIntegrable, waitingPreview } from './collectionCommands.ts'
-import { assertVersionFree, startWithVersion } from './gameVersions.ts'
+import { assertEnvironmentReady } from './environmentCommands.ts'
+import { assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
 import { pregenerateInBackground } from './explorerCommands.ts'
 import { collectionDir, openReadyLibrary, summaryOf } from './libraryAccess.ts'
+import { refreshKeptOutputs } from './exportCommands.ts'
+import { collectionHasKeptOutputs } from './keptOutputs.ts'
 import type { OperationContext } from './operations.ts'
-import { observeGameRun } from './studioObserver.ts'
+import { hasStaged, observeGameRun, studioOf } from './studioObserver.ts'
 
 /** Bytes when every size is known, files otherwise. Each download phase starts again from zero. */
 export function downloadProgress(progress: DownloadProgress): OperationProgress {
@@ -95,7 +101,12 @@ export const collectionOperations = {
         'Minecraft: Java Edition is downloaded and launched only for people who own it: attest it first',
       )
     }
-    assertVersionFree(ctx, version, `generate "${id}"`, (kind) => kind === 'install')
+    assertVersionFree(ctx, version, `generate "${id}"`, downloadsVersion)
+    // Wave U6A: packs the version cannot take are refused now when the version is installed; U6B: mods
+    // that cannot launch, always.
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile, version)
+    const refusals = launchRefusals(version)
+    const hasKeptOutputs = await collectionHasKeptOutputs(settings, root, id)
     const started = startWithVersion(ctx, version, {
       kind: 'generate',
       collectionId: id,
@@ -113,16 +124,23 @@ export const collectionOperations = {
             version,
             collectionDir: dir,
             profile: manifest.profile,
+            hasKeptOutputs,
           },
           async (studio) => {
             const startedAt = Date.now()
+            // Read once the operation holds the collection: its packs and mods can no longer change (D-216).
+            const { profile } = await readCollectionManifest(dir)
             const game = await ctx.backend.prepareGame({
               dataDir,
               version,
+              resourcePacks: profile.resourcePacks,
+              mods: profile.mods ?? [],
+              modLoader: collectionModLoader(profile),
               memoryMb: gameMemoryMb(settings),
               signal: op.signal,
               onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),
               watcher: studio.watcher,
+              onLaunchRefused: refusals.onLaunchRefused,
             })
             op.signal.throwIfAborted()
             let latest: string | null = null
@@ -136,7 +154,12 @@ export const collectionOperations = {
               }
             }
             const env = studio.env(workflowEnv(ctx, op, true))
-            const preview = await previewCollection({ library: root, collection: id, game, latestVersion: latest }, env)
+            const preview = await previewCollection(
+              { library: root, collection: id, game, latestVersion: latest },
+              env,
+            ).catch((error: unknown) => {
+              throw refusals.explain(error)
+            })
             // Rendered and staged: what follows is short and is finished, never cut.
             op.commit()
             let status = preview.plan.status
@@ -149,6 +172,7 @@ export const collectionOperations = {
               status = decided.plan.status
               counts = decided.counts
             }
+            studio.staged(hasStaged(preview.counts))
             return {
               schema: CLI_OUTPUT_SCHEMA_VERSION,
               library: root,
@@ -194,16 +218,25 @@ export const collectionOperations = {
       cancellable: false,
       run: async (op) => {
         op.commit()
+        studioOf(ctx).followUp(id, 'integrate', 'running')
         const result = await integrateCollection(
           { library: root, collection: id, confirm: true },
           workflowEnv(ctx, op, false),
         )
         return integrateOutput(root, dir, result)
       },
-      onFinished: () => {
+      onFinished: (snapshot) => {
         ctx.emit('library.changed', { collectionIds: [id] })
+        const integrated = snapshot.state === 'succeeded'
+        studioOf(ctx).followUp(id, 'integrate', integrated ? 'done' : 'failed')
         // The explorer's thumbnails of the new images, made while the user looks elsewhere (D-82).
         void pregenerateInBackground(ctx, id)
+        // Wave U3 (D-155): the exports kept in step with the collection are made again.
+        if (integrated) {
+          refreshKeptOutputs(ctx, id).catch((error: unknown) => {
+            ctx.log(`the kept outputs of "${id}" could not be exported again`, error)
+          })
+        }
       },
     })
     return { operationId: started.id }

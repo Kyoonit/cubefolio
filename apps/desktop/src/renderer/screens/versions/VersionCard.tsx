@@ -1,11 +1,15 @@
-// One version of Minecraft in the Versions screen: its capture agent family or why it is not
-// supported, what of it is in the data folder and the space it takes, the collections that use
-// it, and its three actions: install (an operation followed here), verify (what the data folder
-// holds of it) and remove from the cache (asked first by the screen).
+// One version of Minecraft in the Versions screen: its support status and why it is not fully
+// supported (D-158), its capture agent family, what of it is in the data folder and the space it
+// takes, its asset changes or their check (D-159, asked first by the screen), the collections that
+// use it, and its actions: install a version that can be rendered (an operation followed here),
+// verify what the data folder holds of it, remove it from the cache (asked first by the screen).
+// What is not offered says why, once: the attestation is named in one line for the install and the
+// check together.
 import { type IpcError } from '@mas/contracts/ipc'
 import { Download, SearchCheck, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BreakableText } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { ProgressBar } from '../../components/ProgressBar.tsx'
@@ -21,7 +25,16 @@ import { useStore } from '../../state/useStore.ts'
 import { selectVerified, type VersionRow } from '../../state/versionsStore.ts'
 import { errorProps } from '../collections/errorProps.ts'
 import { formatDate, formatNumber } from '../collections/format.ts'
-import { installAction, installBadge, installBlock, removeBlock, type VersionsContext } from './versionsLogic.ts'
+import { SupportBadge, SupportNote } from './SupportStatus.tsx'
+import { VersionChanges } from './VersionChanges.tsx'
+import {
+  installAction,
+  installBadge,
+  installBlock,
+  removeBlock,
+  type ScanBlock,
+  type VersionsContext,
+} from './versionsLogic.ts'
 import './versions.css'
 
 export interface VersionCardProps {
@@ -33,9 +46,27 @@ export interface VersionCardProps {
   readonly removalId: string | null
   /** Why the cleaning could not start. */
   readonly removeError: IpcError | null
+  /** Why a check of this version is not offered now, or null. */
+  readonly checkBlock: ScanBlock | null
+  /** Asks the screen to confirm the check of the asset changes of this version. */
+  readonly onCheck: (row: VersionRow) => void
+  /** Why the last check could not compare this version, if it could not. */
+  readonly checkFailure: string | null
+  /** Why the engine refused the check asked for this version. */
+  readonly checkRefusal: IpcError | null
 }
 
-export function VersionCard({ row, context, onRemove, removalId, removeError }: VersionCardProps) {
+export function VersionCard({
+  row,
+  context,
+  onRemove,
+  removalId,
+  removeError,
+  checkBlock,
+  onCheck,
+  checkFailure,
+  checkRefusal,
+}: VersionCardProps) {
   const { t, i18n } = useTranslation('versions')
   const language = i18n.language
   const app = useAppState()
@@ -51,12 +82,14 @@ export function VersionCard({ row, context, onRemove, removalId, removeError }: 
   const [starting, setStarting] = useState(false)
 
   const action = installAction(row)
-  const iBlock = installBlock(row, context)
+  const iBlock = action === null ? null : installBlock(row, context)
   const rBlock = removeBlock(row, context)
   const installing = install?.state === 'running'
   const removing = removal?.state === 'running'
   const verifying = verified.status === 'loading'
   const yesNo = (value: boolean): string => (value ? t('verify.yes') : t('verify.no'))
+  // The attestation is said once, for the install and the check together.
+  const waitsForLicense = iBlock === 'license' || (row.changes === null && checkBlock === 'license')
 
   const startInstall = async () => {
     setStarting(true)
@@ -64,29 +97,24 @@ export function VersionCard({ row, context, onRemove, removalId, removeError }: 
     setStarting(false)
   }
 
-  const agentText =
-    row.family === null
-      ? t('unsupported.no-family')
-      : row.supported
-        ? t('facts.familyValue', { family: row.family })
-        : t('unsupported.no-agent', { family: row.family })
-
   return (
     <li className="mas-versions-card">
       <div className="mas-versions-card__head">
-        <h3 className="mas-versions-card__title mas-mono">{row.id}</h3>
+        <h4 className="mas-versions-card__title">
+          <BreakableText text={row.id} mono fit />
+        </h4>
         <div className="mas-versions-card__badges">
           {row.latestRelease ? <StatusBadge status="new">{t('badge.latestRelease')}</StatusBadge> : null}
           {row.latestSnapshot ? <StatusBadge status="changed">{t('badge.latestSnapshot')}</StatusBadge> : null}
           {row.type === 'release' ? null : (
             <StatusBadge status="info">{t(`collections:versionType.${row.type}`)}</StatusBadge>
           )}
-          <StatusBadge status={row.supported ? 'ok' : 'idle'}>
-            {row.supported ? t('badge.supported') : t('badge.unsupported')}
-          </StatusBadge>
+          <SupportBadge status={row.support.status} />
           <StatusBadge status={installBadge(row.install)}>{t(`install.state.${row.install}`)}</StatusBadge>
         </div>
       </div>
+
+      <SupportNote support={row.support} family={row.family} />
 
       <dl className="mas-facts">
         <div className="mas-facts__pair">
@@ -95,7 +123,9 @@ export function VersionCard({ row, context, onRemove, removalId, removeError }: 
         </div>
         <div className="mas-facts__pair">
           <dt className="mas-facts__label">{t('facts.agent')}</dt>
-          <dd className="mas-facts__value">{agentText}</dd>
+          <dd className="mas-facts__value">
+            {row.family === null ? t('facts.noFamily') : t('facts.familyValue', { family: row.family })}
+          </dd>
         </div>
         <div className="mas-facts__pair">
           <dt className="mas-facts__label">{t('facts.space')}</dt>
@@ -108,6 +138,14 @@ export function VersionCard({ row, context, onRemove, removalId, removeError }: 
           <dd className="mas-facts__value">{row.javaComponent ?? t('facts.javaUnknown')}</dd>
         </div>
       </dl>
+
+      <VersionChanges
+        changes={row.changes}
+        block={checkBlock}
+        failure={checkFailure}
+        refusal={checkRefusal}
+        onCheck={() => onCheck(row)}
+      />
 
       <div className="mas-versions-card__uses">
         <p className="mas-versions-card__label">{t('facts.collections')}</p>
@@ -225,18 +263,13 @@ export function VersionCard({ row, context, onRemove, removalId, removeError }: 
           </Button>
         )}
       </div>
-      {action !== null && iBlock !== null && !installing ? (
+      {waitsForLicense ? (
+        <p className="mas-page__muted">{t('installBlocked.license')}</p>
+      ) : iBlock !== null && !installing ? (
         <p className="mas-page__muted">{t(`installBlocked.${iBlock}`)}</p>
       ) : null}
       {rBlock !== null && rBlock !== 'notInCache' && !removing ? (
         <p className="mas-page__muted">{t(`removeBlocked.${rBlock}`)}</p>
-      ) : null}
-      {iBlock === 'license' && action !== null ? (
-        <div className="mas-page__actions">
-          <Button size="sm" variant="quiet" onClick={() => navigation.navigate({ screen: 'settings' })}>
-            {t('installBlocked.licenseAction')}
-          </Button>
-        </div>
       ) : null}
 
       {verified.status === 'idle' ? null : (

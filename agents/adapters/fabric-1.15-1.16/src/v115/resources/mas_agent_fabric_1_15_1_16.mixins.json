@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.adapter.fabric116.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "BakedQuadAccessor",
+    "BannerTimeMixin",
+    "BlockEntityAccessor",
+    "ChristmasChestMixin",
+    "CreativeModeTabAccessor",
+    "EndPortalDistanceMixin",
+    "FoxGoalsMixin",
+    "GlintTimeMixin",
+    "GuardianAccessor",
+    "GuardianEyeMixin",
+    "ItemStackFoilMixin",
+    "LanguageAccessor",
+    "LevelLightMixin",
+    "MinecraftMixin",
+    "PortalTimeMixin",
+    "SpriteAnimationMixin",
+    "VillagerBrainMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

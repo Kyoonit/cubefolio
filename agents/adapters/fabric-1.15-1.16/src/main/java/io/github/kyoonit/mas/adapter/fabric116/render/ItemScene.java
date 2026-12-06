@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.kyoonit.mas.bridge.Placement;
 import io.github.kyoonit.mas.bridge.RenderBackend;
 import net.minecraft.client.Minecraft;
+import io.github.kyoonit.mas.adapter.fabric116.ItemLight;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.block.model.ItemTransforms;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -49,7 +50,7 @@ final class ItemScene implements RenderBackend.Prepared, GlCanvas.Scene {
 
     @Override
     public void light() {
-        if (model.usesBlockLight()) {
+        if (ItemLight.usesBlockLight(model, stack)) {
             Lighting.setupFor3DItems();
         } else {
             Lighting.setupForFlatItems();

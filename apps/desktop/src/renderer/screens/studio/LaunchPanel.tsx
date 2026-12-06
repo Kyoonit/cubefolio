@@ -21,6 +21,8 @@ import { type CollectionRow } from '../../state/collectionsStore.ts'
 import { errorProps } from '../collections/errorProps.ts'
 import { formatList } from '../collections/format.ts'
 import { Section } from '../collections/PageParts.tsx'
+import { launchEnvironmentLines } from '../collections/profileText.ts'
+import { useCollectionEnvironment } from '../collections/useCollectionEnvironment.ts'
 import {
   isFirstGeneration,
   LAUNCH_MODES,
@@ -50,6 +52,8 @@ export function LaunchPanel({ rows, choice, onChange, context, loading }: Launch
   const [confirming, setConfirming] = useState<LaunchRequest | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<IpcError | null>(null)
+  // Wave U6B (review R): the packs and mods the game starts with, read while the launch is confirmed.
+  const chosenEnvironment = useCollectionEnvironment(confirming === null ? null : (choice.collectionId ?? null))
 
   if (rows.length === 0) {
     return (
@@ -80,6 +84,7 @@ export function LaunchPanel({ rows, choice, onChange, context, loading }: Launch
   const scope = launchScope(choice, row)
   const name = row?.collection.name ?? row?.id ?? ''
   const version = row?.collection.minecraftVersion ?? ''
+  const environment = chosenEnvironment === null ? [] : launchEnvironmentLines(t, i18n.language, chosenEnvironment)
   const everything = scope === null || scope.kind === 'all'
   const what = everything
     ? t('launch.what.all')
@@ -225,8 +230,14 @@ export function LaunchPanel({ rows, choice, onChange, context, loading }: Launch
         description={t('launch.confirm.description', { version })}
         affects={
           firstLaunch
-            ? [t('launch.confirm.prepare', { version }), t('launch.confirm.renderAll'), t('launch.confirm.staged')]
+            ? [
+                t('launch.confirm.prepare', { version }),
+                ...environment,
+                t('launch.confirm.renderAll'),
+                t('launch.confirm.staged'),
+              ]
             : [
+                ...environment,
                 everything ? t('launch.confirm.renderAll') : t('launch.confirm.renderChosen', { what }),
                 t('launch.confirm.staged'),
                 t('launch.confirm.review'),

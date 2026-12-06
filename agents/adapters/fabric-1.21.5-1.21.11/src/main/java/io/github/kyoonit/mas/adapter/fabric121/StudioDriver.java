@@ -6,7 +6,6 @@ import io.github.kyoonit.mas.bridge.StudioSettings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.HolderLookup;
@@ -14,10 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -54,7 +50,7 @@ final class StudioDriver {
         startedNanos = System.nanoTime();
         try {
             Minecraft mc = Minecraft.getInstance();
-            world = "mas-studio-" + SharedConstants.getCurrentVersion().name();
+            world = "mas-studio-" + StudioCalls.versionName();
             selectLanguage(mc);
             phase = Phase.OPENING;
             openWorld(mc);
@@ -107,8 +103,10 @@ final class StudioDriver {
                     if (++frames < SETTLE_FRAMES) {
                         return;
                     }
+                    // The report first: a failure while it is made is still reported (fail() ignores DONE).
+                    StudioReport report = report(mc);
                     phase = Phase.DONE;
-                    listener.ready(report(mc));
+                    listener.ready(report);
                 }
                 default -> {
                 }
@@ -142,10 +140,7 @@ final class StudioDriver {
             return;
         }
         created = true;
-        LevelSettings levelSettings = new LevelSettings("MAS studio " + SharedConstants.getCurrentVersion().name(),
-                GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
-                new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures()),
-                WorldDataConfiguration.DEFAULT);
+        LevelSettings levelSettings = StudioCalls.levelSettings("MAS studio " + StudioCalls.versionName());
         mc.createWorldOpenFlows().createFreshLevel(world, levelSettings, new WorldOptions(0L, false, false),
                 StudioDriver::voidWorld, new TitleScreen());
     }
@@ -161,12 +156,7 @@ final class StudioDriver {
     private void freezeWorld(MinecraftServer server) {
         server.setDifficulty(Difficulty.PEACEFUL, true);
         server.setDifficultyLocked(true);
-        GameRules rules = server.overworld().getGameRules();
-        rules.set(GameRules.ADVANCE_TIME, false, server);
-        rules.set(GameRules.ADVANCE_WEATHER, false, server);
-        rules.set(GameRules.SPAWN_MOBS, false, server);
-        rules.set(GameRules.SPAWN_MONSTERS, false, server);
-        rules.set(GameRules.RANDOM_TICK_SPEED, 0, server);
+        StudioCalls.freezeRules(server);
         var commands = server.getCommands();
         commands.performPrefixedCommand(server.createCommandSourceStack(), "time set " + settings.frozenTime);
         commands.performPrefixedCommand(server.createCommandSourceStack(), "weather clear");

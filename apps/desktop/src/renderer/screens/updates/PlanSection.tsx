@@ -1,6 +1,8 @@
 // The plan of a waiting preview (F-402, F-403): its counters by class, its alerts (the control
 // sample above all), and the elements of each class on pages, never in a frame that scrolls. New and
 // updated elements open the review on themselves; failures say their element and their message.
+// Wave U7 (D-235): how many images the preview took from the render cache shared across collections
+// and how many the game checked again, and a badge on each element taken from it; nothing without cache.
 import { type UpdateShowOutput } from '@mas/contracts'
 import { ListChecks } from 'lucide-react'
 import { useState } from 'react'
@@ -12,18 +14,24 @@ import { Pagination } from '../../components/Pagination.tsx'
 import { SegmentedControl } from '../../components/SegmentedControl.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { useNavigation } from '../../navigation/navigation.ts'
+import { useAppState } from '../../state/appStateContext.ts'
+import { selectOperationsOf } from '../../state/operationsStore.ts'
+import { shallowEqual, useStore } from '../../state/useStore.ts'
 import { formatDate, formatList, formatNumber } from '../collections/format.ts'
 import { Banner, Section, StatTile, Tiles } from '../collections/PageParts.tsx'
 import { FailureReason } from './FailureReason.tsx'
 import { classBadge, comparisonLine, decisionBadge, entryName } from './reviewLogic.ts'
 import {
   alertText,
+  cacheUseLine,
   controlSampleAlert,
+  isCachedEntry,
   entriesOfClass,
   listedClasses,
   pageOf,
   PLAN_PAGE_SIZE,
   planCounters,
+  planCacheUse,
   planHeading,
   type ListedClass,
   type PlanEntry,
@@ -48,6 +56,10 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
   const classes = plan === null ? [] : listedClasses(plan.entries)
   const [chosen, setChosen] = useState<ListedClass | null>(null)
   const [page, setPage] = useState(1)
+  const app = useAppState()
+  // The plan on disk says the use of the cache; this window's operation only until that plan arrives.
+  const operations = useStore(app.operations, (state) => selectOperationsOf(state, collectionId), shallowEqual)
+  const cacheUse = plan === null ? null : planCacheUse(plan, operations, collectionId)
   if (plan === null) return null
 
   const counters = planCounters(plan)
@@ -74,6 +86,11 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
         {name?.variant === null || name === null ? null : (
           <span className="mas-page__muted">{t('plan.variant', { variant: name.variant })}</span>
         )}
+        {isCachedEntry(entry) ? (
+          <span>
+            <StatusBadge status="info">{t('cache.badge')}</StatusBadge>
+          </span>
+        ) : null}
       </span>
     )
   }
@@ -176,6 +193,7 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
           })}
         </p>
       ) : null}
+      {cacheUse === null ? null : <CacheUse line={cacheUseLine(cacheUse)} />}
       {sample === null ? null : (
         <Banner tone="warning" heading={t('controlSample.title')}>
           <p className="mas-page__text">{t(sample.key, sample.values)}</p>
@@ -244,5 +262,19 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
         </div>
       )}
     </Section>
+  )
+}
+
+/** The use of the shared render cache (D-235): a line, or a warning when its check found other bytes. */
+function CacheUse({ line }: { readonly line: ReturnType<typeof cacheUseLine> }) {
+  const { t } = useTranslation('updates')
+  return line.warning ? (
+    <Banner tone="warning" heading={t('cache.mismatchTitle')}>
+      <p className="mas-page__text">{t(line.key, line.values)}</p>
+    </Banner>
+  ) : (
+    <p className="mas-page__muted" data-testid="plan-cache-use">
+      {t(line.key, line.values)}
+    </p>
   )
 }

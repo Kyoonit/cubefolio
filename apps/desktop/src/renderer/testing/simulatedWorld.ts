@@ -5,9 +5,12 @@
 // so that a library of 20,000 elements costs nothing until a screen reads it.
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
+  collectionFormatVersion,
   FILE_FORMATS,
   GAME_MEMORY_MB,
+  RENDER_TYPES,
   TRACKS_LATEST_RELEASE,
+  type AssetChangeSummary,
   type CacheStatus,
   type CollectionKind,
   type CollectionListOutput,
@@ -15,15 +18,19 @@ import {
   type CollectionProfile,
   type CollectionShowOutput,
   type HistoryEntry,
+  type KeptOutput,
   type LibraryReport,
   type LibraryVerifyOutput,
+  type ModRef,
   type ReportKind,
+  type ResourcePackRef,
   type Settings,
   type UpdateDiscardOutput,
   type UpdateIntegrateOutput,
   type UpdatePreviewOutput,
   type UpdateShowOutput,
   type VersionsList,
+  type VersionSupport,
   type WatchCheckOutput,
 } from '@mas/contracts'
 import {
@@ -37,7 +44,8 @@ import {
   type SettingsView,
 } from '@mas/contracts/ipc'
 import { PRODUCT } from '../../shared/product.ts'
-import { type SpecChoice } from './simulatedCatalog.ts'
+import { fakeSha256, type SpecChoice } from './simulatedCatalog.ts'
+import { previousVersionsOf } from './simulatedSeries.ts'
 import { countsOf, planCountsOf, type SimIndex, type SimIntegration, type SimPlan } from './simulatedIndex.ts'
 
 // ---------------------------------------------------------------------------------------------
@@ -82,6 +90,16 @@ export interface SimStaged {
   /** The report of the preview that staged it. */
   readonly reportId: string
   readonly sessions: { readonly enumeration: string | null; readonly render: string | null }
+  /**
+   * Wave U7 (D-235): the plan's use of the shared render cache (update-plan.json 1.1 `cache`) and the
+   * entries served from it (`cached`); absent when no bucket matched.
+   */
+  readonly cache?: {
+    readonly bucketIds: readonly string[]
+    readonly checkKeys: readonly string[]
+    readonly mismatches: readonly string[]
+    readonly cachedKeys: ReadonlySet<string>
+  }
 }
 
 /** A file of REPORTS/. */
@@ -128,6 +146,15 @@ export interface SimCollection {
   folder?: string
   /** A scenario where Windows keeps a file of this folder open: every rename is refused (`folder-in-use`). */
   renameRefusal?: 'folder-in-use'
+  /** D-243: a scenario where Windows does not take this folder into the Recycle Bin (`not-recycled`). */
+  deleteRefusal?: 'not-recycled'
+  /**
+   * The packs the integrated images were drawn with (wave U6A, D-216); absent: those of the profile.
+   * An integration removes it (simulatedEnvironments.ts).
+   */
+  renderedPacks?: readonly ResourcePackRef[]
+  /** Wave U6B: the mods the integrated images were drawn with; absent: those of the profile. */
+  renderedMods?: readonly ModRef[]
 }
 
 /** The folder name of a collection under collections/. */
@@ -161,6 +188,8 @@ export interface SimWorld {
   installs: Map<string, InstallState>
   /** Session folders of `<data>/sessions`. */
   sessions: Set<string>
+  /** The asset comparisons the data folder keeps, by version (wave U4). */
+  assetChanges: Map<string, AssetChangeSummary>
 }
 
 export const indexOf = (collection: SimCollection): SimIndex | null =>
@@ -183,41 +212,122 @@ export function addedDatesOf(collection: SimCollection): Map<string, string> {
 // The version catalog (synthetic: dates and families as docs/VERSION_COMPATIBILITY.md names them)
 
 export const LATEST_RELEASE = '26.3'
-export const LATEST_SNAPSHOT = '26.4-snapshot-1'
+export const LATEST_SNAPSHOT = '26.4-pre-3'
 
-export const CATALOG: VersionsList['versions'] = [
-  catalogEntry(LATEST_SNAPSHOT, 'snapshot', '2026-11-25T14:00:00Z', 'fabric-26', false, null, 'absent'),
-  catalogEntry('26.3', 'release', '2026-11-17T10:00:00Z', 'fabric-26', true, 'java-runtime-epsilon', 'complete'),
-  catalogEntry('26.2', 'release', '2026-09-30T10:00:00Z', 'fabric-26', true, 'java-runtime-epsilon', 'complete'),
+/** A catalog entry without what the data folder keeps about it (its asset comparison). */
+/** A row of the simulated catalog; `previous` and `changes` are added when the list is read. */
+type CatalogEntry = Omit<VersionsList['versions'][number], 'changes' | 'previous'>
+
+const SUPPORTED: VersionSupport = { status: 'supported', reason: null, coverage: [...RENDER_TYPES], detail: null }
+const NO_AGENT: VersionSupport = { status: 'not-yet', reason: 'no-agent', coverage: [], detail: null }
+const NO_FAMILY: VersionSupport = { status: 'not-yet', reason: 'no-family', coverage: [], detail: null }
+const partly = (...coverage: VersionSupport['coverage']): VersionSupport => ({
+  status: 'partial',
+  reason: 'partial-coverage',
+  coverage,
+  detail: null,
+})
+
+/** A very long explanation of the engine, with a path and two fingerprints (layout checks). */
+export const AGENT_ERROR_DETAIL =
+  'agent fabric-26: jar C:\\Users\\Demo\\AppData\\Local\\Programs\\Cubefolio\\resources\\agents\\' +
+  `mas-agent-fabric-26-1.0.0+26.4-snapshot-5.jar was modified (SHA-256 ${fakeSha256('found')}, manifest says ` +
+  `${fakeSha256('listed')}); the agent listed for this version cannot be used until it is built again: run "npm run ` +
+  'agents:build", or install the application again from its release page. Nothing was written to the data folder, ' +
+  'and no game file was downloaded for this version.'
+const BROKEN_AGENT: VersionSupport = {
+  status: 'error',
+  reason: 'agent-unusable',
+  coverage: [],
+  detail: AGENT_ERROR_DETAIL,
+}
+
+const FABRIC = 'fabric-26'
+const EPSILON = 'java-runtime-epsilon'
+
+export const CATALOG: CatalogEntry[] = [
+  catalogEntry(LATEST_SNAPSHOT, 'snapshot', '2026-11-28T08:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-pre-2', 'snapshot', '2026-11-27T15:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-pre-1', 'snapshot', '2026-11-27T09:00:00Z', FABRIC, SUPPORTED, EPSILON),
+  catalogEntry('26.4-snapshot-8', 'snapshot', '2026-11-26T14:00:00Z', FABRIC, partly('inventory'), EPSILON),
+  catalogEntry('26.4-snapshot-7', 'snapshot', '2026-11-25T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-6', 'snapshot', '2026-11-24T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-5', 'snapshot', '2026-11-23T14:00:00Z', FABRIC, BROKEN_AGENT),
+  catalogEntry('26.4-snapshot-4', 'snapshot', '2026-11-22T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-3', 'snapshot', '2026-11-21T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-2', 'snapshot', '2026-11-20T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.4-snapshot-1', 'snapshot', '2026-11-19T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.3', 'release', '2026-11-17T10:00:00Z', FABRIC, SUPPORTED, EPSILON, 'complete'),
+  catalogEntry('26.3-rc-1', 'snapshot', '2026-11-13T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.3-pre-1', 'snapshot', '2026-11-09T14:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.2', 'release', '2026-09-30T10:00:00Z', FABRIC, SUPPORTED, EPSILON, 'complete'),
+  catalogEntry('26.2-rc-1', 'snapshot', '2026-09-28T10:00:00Z', FABRIC, NO_AGENT),
+  catalogEntry('26.1.1', 'release', '2026-07-10T10:00:00Z', FABRIC, SUPPORTED),
+  catalogEntry('26.1', 'release', '2026-06-24T10:00:00Z', FABRIC, SUPPORTED),
+  catalogEntry('26.1-rc-1', 'snapshot', '2026-06-20T10:00:00Z', FABRIC, NO_AGENT),
   catalogEntry(
     '1.21.11',
     'release',
     '2025-12-09T10:00:00Z',
     'fabric-1.21.5-1.21.11',
-    true,
+    SUPPORTED,
     'java-runtime-delta',
     'partial',
   ),
-  catalogEntry('1.20.4', 'release', '2023-12-07T10:00:00Z', 'fabric-1.19.3-1.20.4', false, null, 'absent'),
-  catalogEntry('1.16.5', 'release', '2021-01-15T10:00:00Z', 'fabric-1.15-1.16', true, null, 'absent'),
-  catalogEntry('1.12.2', 'release', '2017-09-18T10:00:00Z', 'legacy-1.9-1.12', true, null, 'absent'),
-  catalogEntry('1.8.9', 'release', '2015-12-09T10:00:00Z', 'legacy-1.8', true, 'jre-legacy', 'complete'),
-  catalogEntry('1.7.10', 'release', '2014-06-26T10:00:00Z', null, false, null, 'absent'),
+  // The agent of the family is built for 1.21.11 only (docs/VERSION_COMPATIBILITY.md).
+  catalogEntry('1.21.10', 'release', '2025-10-07T10:00:00Z', 'fabric-1.21.5-1.21.11', NO_AGENT),
+  catalogEntry('1.21.9', 'release', '2025-09-30T10:00:00Z', 'fabric-1.21.5-1.21.11', NO_AGENT),
+  catalogEntry('1.20.4', 'release', '2023-12-07T10:00:00Z', 'fabric-1.19.3-1.20.4', NO_AGENT),
+  catalogEntry('1.19.2', 'release', '2022-08-05T10:00:00Z', 'fabric-1.17-1.19.2', NO_AGENT),
+  catalogEntry('1.19', 'release', '2022-06-07T10:00:00Z', 'fabric-1.17-1.19.2', NO_AGENT),
+  // A weekly id with no number of its own and no separator (an April Fools snapshot): the engine puts
+  // it in the series of the next release; the longest word of the list (layout checks).
+  {
+    ...catalogEntry('22w13oneblockatatime', 'snapshot', '2022-04-01T10:00:00Z', 'fabric-1.17-1.19.2', NO_AGENT),
+    series: '1.19',
+  },
+  catalogEntry('1.16.5', 'release', '2021-01-15T10:00:00Z', 'fabric-1.15-1.16', SUPPORTED),
+  catalogEntry('1.12.2', 'release', '2017-09-18T10:00:00Z', 'legacy-1.9-1.12', partly('inventory', 'blockstate')),
+  catalogEntry('1.8.9', 'release', '2015-12-09T10:00:00Z', 'legacy-1.8', SUPPORTED, 'jre-legacy', 'complete'),
+  catalogEntry('1.7.10', 'release', '2014-06-26T10:00:00Z', null, NO_FAMILY),
 ]
+
+/** The series of a version: "26.4" for 26.4-pre-1, "1.21" for 1.21.11. */
+function seriesOf(id: string): string {
+  return (id.split('-')[0] ?? id).split('.').slice(0, 2).join('.')
+}
 
 function catalogEntry(
   id: string,
   type: 'release' | 'snapshot',
   releaseTime: string,
   family: string | null,
-  supported: boolean,
-  javaComponent: string | null,
-  install: InstallState,
-): VersionsList['versions'][number] {
-  return { id, type, releaseTime, family, supported, javaComponent, install }
+  support: VersionSupport,
+  javaComponent: string | null = null,
+  install: InstallState = 'absent',
+): CatalogEntry {
+  const supported = support.status === 'supported' || support.status === 'partial'
+  return {
+    id,
+    type,
+    releaseTime,
+    series: seriesOf(id),
+    family,
+    supported,
+    support,
+    javaComponent,
+    install,
+  }
 }
 
-export const catalogEntryOf = (version: string): VersionsList['versions'][number] | undefined =>
+const PREVIOUS = previousVersionsOf(CATALOG)
+
+/** What the simulated engine compares a version with (the engine's rule, simulatedSeries.ts). */
+export function previousInCatalog(version: string): string | null {
+  return PREVIOUS.get(version) ?? null
+}
+
+export const catalogEntryOf = (version: string): CatalogEntry | undefined =>
   CATALOG.find((entry) => entry.id === version)
 
 export function isSupported(version: string): boolean {
@@ -301,7 +411,8 @@ export function statusOf(collection: SimCollection): CollectionStatus {
 export function manifestOf(collection: SimCollection): CollectionManifest {
   return {
     format: FILE_FORMATS.collection.format,
-    formatVersion: FILE_FORMATS.collection.version,
+    // 1.1 only for a collection of several sizes; one size stays exactly 1.0 (D-153).
+    formatVersion: collectionFormatVersion(collection.profile),
     id: collection.id,
     name: collection.name,
     kind: collection.kind,
@@ -367,8 +478,89 @@ function showOf(libraryDir: string, collection: SimCollection): CollectionShowOu
     transactionOpen: collection.transactionOpen,
     staged: stagedVersions(collection),
     elements: index === null ? null : { active: index.active, removed: index.records.length - index.active },
-    history: { total: collection.history.length, recent: collection.history.slice(-10) },
+    history: {
+      total: collection.history.length,
+      recent: collection.history.slice(-RECENT_HISTORY),
+      environmentChanges: environmentChangesOf(collection.history, RECENT_HISTORY),
+    },
   }
+}
+
+/** Lines of history `collections.show` gives (the last ones). */
+const RECENT_HISTORY = 10
+
+const RENDERING_CODES: ReadonlySet<string> = new Set(['generation', 'preview', 'regeneration'])
+
+/**
+ * Wave U7 (D-239): for each rendering line among the last `recent` lines of the history (summary code
+ * `generation`, `preview` or `regeneration`), the `environment` lines written since the previous
+ * rendering line of the whole history, oldest first; a rendering line with no change is left out.
+ */
+export function environmentChangesOf(
+  history: readonly HistoryEntry[],
+  recent: number,
+): CollectionShowOutput['history']['environmentChanges'] {
+  const firstRecent = Math.max(0, history.length - recent)
+  const result: CollectionShowOutput['history']['environmentChanges'] = []
+  let since: HistoryEntry[] = []
+  history.forEach((entry, position) => {
+    if (entry.operation === 'environment') {
+      since.push(entry)
+      return
+    }
+    if (!RENDERING_CODES.has(entry.summaryCode ?? entry.operation)) return
+    if (position >= firstRecent && since.length > 0) {
+      result.push({ at: entry.at, revision: entry.revision, changes: since.map((line) => ({ ...line })) })
+    }
+    since = []
+  })
+  return result
+}
+
+/**
+ * Wave U7 (D-239): the collection with packs and mods (Crisp 26.2) had its environment set between its
+ * creation and its first generation, so that its history shows the environment changes under that
+ * generation.
+ */
+export const ENVIRONMENT_CHANGES_DEMO_COLLECTION = 'crisp-26.2'
+
+export function addEnvironmentChangesDemo(world: SimWorld): void {
+  const collection = world.folders
+    .get(libraryDirOf(world))
+    ?.collections.find((item) => item.id === ENVIRONMENT_CHANGES_DEMO_COLLECTION)
+  if (
+    collection === undefined ||
+    collection.history.some((entry) => entry.operation === 'environment' && entry.revision === 0)
+  )
+    return
+  const created = collection.history.findIndex((entry) => entry.operation === 'create')
+  if (created < 0) return
+  const at = (minutes: number): string =>
+    new Date(Date.parse(collection.createdAt) + minutes * 60_000).toISOString().replace('.000Z', 'Z')
+  collection.history.splice(
+    created + 1,
+    0,
+    {
+      at: at(5),
+      operation: 'environment',
+      revision: 0,
+      minecraftVersion: collection.minecraftVersion,
+      report: null,
+      summary: 'Resource packs changed: Crisp Edges 32x, Pastel Leaves (top first).',
+      summaryCode: 'environment',
+      summaryParams: { packs: 2, added: 2, removed: 0, moved: 0 },
+    },
+    {
+      at: at(6),
+      operation: 'environment',
+      revision: 0,
+      minecraftVersion: collection.minecraftVersion,
+      report: null,
+      summary: 'Mods changed: Fabric API, Ruby Tools.',
+      summaryCode: 'environment',
+      summaryParams: { packs: 2, added: 0, removed: 0, moved: 0, mods: 2, modsAdded: 2, modsRemoved: 0 },
+    },
+  )
 }
 
 /** Images of a staging area: new and updated ones, and the difference images. */
@@ -447,7 +639,17 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
                   diffPath: entry.comparison.diffPath,
                 },
           failure: entry.failure === null ? null : { ...entry.failure },
+          ...(staged.cache?.cachedKeys.has(entry.key) === true ? { cached: true as const } : {}),
         })),
+      ...(staged.cache === undefined
+        ? {}
+        : {
+            cache: {
+              bucketIds: [...staged.cache.bucketIds],
+              checkKeys: [...staged.cache.checkKeys],
+              mismatches: [...staged.cache.mismatches],
+            },
+          }),
     },
     report: { json: report.json, html: report.html },
     alerts: plan.alerts.map((alert) => ({ ...alert })),
@@ -456,7 +658,7 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
   }
 }
 
-export type UnavailableAction = 'generate' | 'rename' | 'duplicate' | 'verify' | 'integrate' | 'discard'
+export type UnavailableAction = 'generate' | 'rename' | 'duplicate' | 'verify' | 'integrate' | 'discard' | 'delete'
 /** An action absent from the map is offered. */
 export type Unavailable = Partial<Record<UnavailableAction, string>>
 
@@ -473,6 +675,9 @@ export function unavailableOf(
       collection.problem ?? 'A transaction was cut: it is replayed or undone when the collection is next opened.'
     for (const action of ['generate', 'rename', 'duplicate', 'integrate', 'discard'] as const)
       unavailable[action] = reason
+    // D-243: a collection that cannot be read can be deleted; a cut transaction is settled first.
+    if (status === 'recovering') unavailable.delete = reason
+    if (context.busy) unavailable.delete ??= 'An operation runs on this collection.'
     return unavailable
   }
   if (collection.frozen) {
@@ -493,7 +698,7 @@ export function unavailableOf(
   }
   if (context.busy) {
     const reason = 'An operation runs on this collection.'
-    for (const action of ['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard'] as const) {
+    for (const action of ['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard', 'delete'] as const) {
       unavailable[action] ??= reason
     }
   }
@@ -531,6 +736,49 @@ export function libraryStatusOf(world: SimWorld): LibraryStatus {
   return { state: 'ready', path, problem: null, collections: folder.collections.length }
 }
 
+/** The collection of the sizes demonstration (wave U3) and its sizes: Minecraft renders 512 px. */
+export const SIZES_DEMO_COLLECTION = 'vanilla-current'
+export const SIZES_DEMO_SIZES = [64, 128, 512] as const
+
+/**
+ * Wave U3 (D-153, D-155): in a library that holds it, the current collection is wanted at several
+ * sizes (collection.json 1.1) and two exports are kept in step with it, one whose last run succeeded
+ * and one that failed, so that the development pages show every new state.
+ */
+export function addSizesDemo(world: SimWorld): void {
+  const libraryDir = libraryDirOf(world)
+  const collection = world.folders.get(libraryDir)?.collections.find((item) => item.id === SIZES_DEMO_COLLECTION)
+  if (collection === undefined || collection.profile.render.size !== 512) return
+  collection.profile = { ...collection.profile, sizes: [...SIZES_DEMO_SIZES] }
+  const keptOutputs: KeptOutput[] = [
+    {
+      library: libraryDir,
+      collectionId: collection.id,
+      profile: 'web',
+      sizes: [64, 128],
+      destination: 'D:\\Demo\\Exports\\Site of the server\\vanilla-current-web',
+      zip: false,
+      since: '2026-11-20T10:00:00Z',
+      lastRun: { at: '2026-11-28T09:40:00Z', ok: true, message: null },
+    },
+    {
+      library: libraryDir,
+      collectionId: collection.id,
+      profile: 'launcher',
+      destination: 'E:\\Launcher assets\\vanilla-current-launcher.zip',
+      zip: true,
+      since: '2026-11-21T15:30:00Z',
+      lastRun: {
+        at: '2026-11-28T09:41:00Z',
+        ok: false,
+        message:
+          'E:\\Launcher assets\\vanilla-current-launcher.zip cannot be written: the drive E: is not connected. Nothing was changed there.',
+      },
+    },
+  ]
+  world.settings = { ...world.settings, exports: { ...world.settings.exports, keptOutputs } }
+}
+
 export function libraryDirOf(world: SimWorld): string {
   return world.settings.libraryDir ?? DEFAULT_LIBRARY_DIR
 }
@@ -563,7 +811,13 @@ export function versionsListOf(world: SimWorld, fetchedAt: string): VersionsList
       const install = installOf(world, entry.id)
       const javaComponent =
         entry.javaComponent ?? (install !== 'absent' && entry.family !== null ? javaOf(entry.family).component : null)
-      return { ...entry, install, javaComponent }
+      return {
+        ...entry,
+        install,
+        javaComponent,
+        previous: previousInCatalog(entry.id),
+        changes: world.assetChanges.get(entry.id) ?? null,
+      }
     }),
   }
 }
@@ -604,7 +858,7 @@ export function watchCheckOf(libraryDir: string, library: SimLibrary, checkedAt:
 }
 
 /** The cache, with the instances a running game operation uses locked. */
-export function cacheDetailOf(world: SimWorld, lockedVersions: ReadonlySet<string>): CacheDetail {
+export function cacheDetailOf(world: SimWorld, lockedVersions: ReadonlySet<string>): Omit<CacheDetail, 'renders'> {
   const { cache } = world
   const sum = (items: readonly { bytes: number }[]): number => items.reduce((total, item) => total + item.bytes, 0)
   const parts: CacheStatus['parts'] = [

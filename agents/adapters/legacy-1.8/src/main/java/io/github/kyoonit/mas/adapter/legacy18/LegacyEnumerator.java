@@ -78,7 +78,7 @@ final class LegacyEnumerator {
     LegacyEnumerator(Assemblies18 assemblies, Log log) {
         this.assemblies = assemblies;
         this.log = log;
-        for (String key : Enchantment.getKeys()) {
+        for (String key : GameCalls.enchantmentKeys()) {
             Enchantment enchantment = Enchantment.byKey(key);
             if (enchantment != null) {
                 enchantmentKeys.put(Integer.valueOf(enchantment.id), key.indexOf(':') < 0 ? "minecraft:" + key : key);

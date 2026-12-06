@@ -647,5 +647,15 @@
     "not_enumerated": "The game no longer lists this element.",
     "no_visual": "The facts of the image could not be read."
   },
-  "failureUnknown": "Reason given by the engine"
+  "failureUnknown": "Reason given by the engine",
+  "cache": {
+    "used_one": "{{count, number}} image taken from the shared render cache, {{checked, number}} checked again by the game.",
+    "used_other": "{{count, number}} images taken from the shared render cache, {{checked, number}} checked again by the game.",
+    "usedAtLeast_one": "At least {{count, number}} image taken from the shared render cache, {{checked, number}} checked again by the game.",
+    "usedAtLeast_other": "At least {{count, number}} images taken from the shared render cache, {{checked, number}} checked again by the game.",
+    "mismatchTitle": "The shared render cache was not used",
+    "mismatch_one": "The game rendered {{count, number}} cached image again to check it and {{different, number}} came out different: nothing was taken from the cache, every image was rendered by the game, and that rendering context is never used again.",
+    "mismatch_other": "The game rendered {{count, number}} cached images again to check them and {{different, number}} came out different: nothing was taken from the cache, every image was rendered by the game, and that rendering context is never used again.",
+    "badge": "From the render cache"
+  }
 }

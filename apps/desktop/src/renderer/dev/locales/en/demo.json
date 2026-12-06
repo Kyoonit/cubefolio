@@ -37,7 +37,8 @@
     "shortcuts": "Keyboard shortcuts",
     "grid": "Virtual grid",
     "exports": "Exports",
-    "layout": "Window pieces"
+    "layout": "Window pieces",
+    "appUpdate": "Updates of the application"
   },
   "actions": {
     "generate": "Generate",

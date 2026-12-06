@@ -1,0 +1,220 @@
+{
+  "schema": "mas-entity-catalog/1",
+  "family": "legacy-1.0-1.2",
+  "groups": {
+    "minecraft:item": "other",
+    "minecraft:xporb": "other",
+    "minecraft:painting": "decoration",
+    "minecraft:arrow": "projectile",
+    "minecraft:snowball": "projectile",
+    "minecraft:fireball": "projectile",
+    "minecraft:smallfireball": "projectile",
+    "minecraft:thrownenderpearl": "projectile",
+    "minecraft:eyeofendersignal": "other",
+    "minecraft:thrownpotion": "projectile",
+    "minecraft:thrownexpbottle": "projectile",
+    "minecraft:primedtnt": "other",
+    "minecraft:fallingsand": "other",
+    "minecraft:boat": "vehicle",
+    "minecraft:minecart": "vehicle",
+    "minecraft:creeper": "monster",
+    "minecraft:skeleton": "monster",
+    "minecraft:spider": "monster",
+    "minecraft:giant": "monster",
+    "minecraft:zombie": "monster",
+    "minecraft:slime": "monster",
+    "minecraft:ghast": "monster",
+    "minecraft:pigzombie": "monster",
+    "minecraft:enderman": "monster",
+    "minecraft:cavespider": "monster",
+    "minecraft:silverfish": "monster",
+    "minecraft:blaze": "monster",
+    "minecraft:lavaslime": "monster",
+    "minecraft:enderdragon": "boss",
+    "minecraft:pig": "animal",
+    "minecraft:sheep": "animal",
+    "minecraft:cow": "animal",
+    "minecraft:chicken": "animal",
+    "minecraft:squid": "aquatic",
+    "minecraft:wolf": "animal",
+    "minecraft:mushroomcow": "animal",
+    "minecraft:snowman": "golem",
+    "minecraft:ozelot": "animal",
+    "minecraft:villagergolem": "golem",
+    "minecraft:villager": "villager",
+    "minecraft:endercrystal": "decoration",
+    "minecraft:lightningbolt": "other"
+  },
+  "entities": {
+    "minecraft:painting": {
+      "dimensions": [
+        {
+          "name": "motive",
+          "discover": "painting_motive",
+          "nbt": "{Motive:\"$value\"}"
+        }
+      ]
+    },
+    "minecraft:minecart": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "rideable",
+              "nbt": "{Type:0}"
+            },
+            {
+              "key": "chest",
+              "nbt": "{Type:1}"
+            },
+            {
+              "key": "furnace",
+              "nbt": "{Type:2}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:creeper": {
+      "dimensions": [
+        {
+          "name": "powered",
+          "values": [
+            {
+              "key": "normal",
+              "nbt": "{powered:0b}"
+            },
+            {
+              "key": "charged",
+              "nbt": "{powered:1b}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:slime": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            {
+              "key": "1",
+              "nbt": "{Size:0}"
+            },
+            {
+              "key": "2",
+              "nbt": "{Size:1}"
+            },
+            {
+              "key": "4",
+              "nbt": "{Size:3}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:lavaslime": {
+      "dimensions": [
+        {
+          "name": "size",
+          "values": [
+            {
+              "key": "1",
+              "nbt": "{Size:0}"
+            },
+            {
+              "key": "2",
+              "nbt": "{Size:1}"
+            },
+            {
+              "key": "4",
+              "nbt": "{Size:3}"
+            }
+          ]
+        }
+      ]
+    },
+    "minecraft:pig": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:sheep": {
+      "dimensions": [
+        {
+          "name": "color",
+          "discover": "dye_color",
+          "nbt": "{Color:$valueb}"
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:cow": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:chicken": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:wolf": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:mushroomcow": {
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:ozelot": {
+      "dimensions": [
+        {
+          "name": "type",
+          "values": [
+            {
+              "key": "ocelot",
+              "nbt": "{CatType:0}"
+            },
+            {
+              "key": "black",
+              "nbt": "{CatType:1}"
+            },
+            {
+              "key": "red",
+              "nbt": "{CatType:2}"
+            },
+            {
+              "key": "siamese",
+              "nbt": "{CatType:3}"
+            }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    },
+    "minecraft:villager": {
+      "dimensions": [
+        {
+          "name": "profession",
+          "values": [
+            {
+              "key": "farmer",
+              "nbt": "{Profession:0}"
+            },
+            {
+              "key": "librarian",
+              "nbt": "{Profession:1}"
+            },
+            {
+              "key": "priest",
+              "nbt": "{Profession:2}"
+            },
+            {
+              "key": "smith",
+              "nbt": "{Profession:3}"
+            },
+            {
+              "key": "butcher",
+              "nbt": "{Profession:4}"
+            }
+          ]
+        }
+      ],
+      "baby": "{Age:-24000}"
+    }
+  }
+}

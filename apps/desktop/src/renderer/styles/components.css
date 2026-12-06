@@ -2137,3 +2137,15 @@ button.mas-pages__page:hover {
     animation: none;
   }
 }
+
+/* The same under the setting "Reduce animations" (wave U3). */
+:root[data-reduce-motion='true'] .mas-progress__track[data-indeterminate] .mas-progress__fill {
+  inline-size: 100%;
+  opacity: 0.4;
+  animation: none;
+}
+
+:root[data-reduce-motion='true'] .mas-skeleton,
+:root[data-reduce-motion='true'] .mas-spin {
+  animation: none;
+}

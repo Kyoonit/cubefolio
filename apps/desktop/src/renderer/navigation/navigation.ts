@@ -31,12 +31,37 @@ export interface ReportsPreset {
   readonly results?: readonly ReportResult[]
 }
 
+/** The sections of Settings, in their order on the page (each one is `#settings-<id>`). */
+export const SETTINGS_SECTIONS = [
+  'library',
+  'rendering',
+  'game',
+  'license',
+  'cache',
+  'exports',
+  'updates',
+  'appearance',
+  'folders',
+  'about',
+] as const
+export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]
+
+/** Brings a section of Settings to the top of the page (its scroll margin keeps it under the bars). */
+export function scrollToSection(id: SettingsSectionId): void {
+  document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start' })
+}
+
 export type Route =
   | { readonly screen: 'dashboard' }
   | { readonly screen: 'collections' }
   | { readonly screen: 'collection-new' }
   | { readonly screen: 'collection'; readonly id: string }
-  | { readonly screen: 'settings' }
+  /** The resource packs of a collection, their compatibility and their conflicts (wave U6A). */
+  | { readonly screen: 'environment'; readonly collectionId: string }
+  /** The sources of one element of a collection drawn with packs, and its vanilla twin (wave U6A, D-218). */
+  | { readonly screen: 'environment-asset'; readonly collectionId: string; readonly key: string }
+  /** Settings; with a section, the page opens on it (the title bar's update indicator, wave U2). */
+  | { readonly screen: 'settings'; readonly section?: SettingsSectionId }
   /** The explorer of a collection; null opens the current collection (or the first one). */
   | { readonly screen: 'explorer'; readonly collectionId: string | null; readonly preset?: ExplorerPreset }
   /** Two images of the same element (two collections, or two variants) in the comparator. */
@@ -44,6 +69,11 @@ export type Route =
   /** The images of one element across every collection, in the order of the versions (F-514). */
   | { readonly screen: 'element-history'; readonly id: string; readonly variant: string | null }
   | { readonly screen: 'versions' }
+  /**
+   * The comparator of any two versions or snapshots (wave U7, D-236): it opens on the latest release and
+   * the release before it (nothing starts before the confirmation).
+   */
+  | { readonly screen: 'versions-compare' }
   | { readonly screen: 'studio' }
   /** The full journal of a game session, on its own page; null: the latest session. */
   | { readonly screen: 'studio-log'; readonly sessionId: string | null }
@@ -79,6 +109,8 @@ export function sectionOf(route: Route): SectionId {
     case 'collections':
     case 'collection-new':
     case 'collection':
+    case 'environment':
+    case 'environment-asset':
       return 'collections'
     case 'settings':
       return 'settings'
@@ -87,6 +119,7 @@ export function sectionOf(route: Route): SectionId {
     case 'element-history':
       return 'explorer'
     case 'versions':
+    case 'versions-compare':
       return 'versions'
     case 'studio':
     case 'studio-log':

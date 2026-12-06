@@ -11,11 +11,15 @@ import type {
   AssetEntity,
   AssetIndex,
   AssetLegacy,
+  AssetSource,
   CollectionInfo,
   ContentBox,
+  ExportEnvironment,
+  ExportEnvironmentEntry,
   ExportInclude,
   ExportManifest,
   ExportProfile,
+  ExportSizeFolder,
   Generator,
   RenderSettings,
   Sprite,
@@ -231,7 +235,47 @@ function readEntity(r: FieldReader, value: Json, where: string): AssetEntity {
   })
 }
 
-function readAsset(r: FieldReader, value: unknown, where: string): Asset {
+/**
+ * `sources` of an index 1.1 (B.1, D-211), when present: one source or more, each with an id given
+ * once; null when absent (an index 1.0, or the game alone). The kind is open: `mod` (wave U6B) is
+ * read like any kind, known or not.
+ */
+function readSources(r: FieldReader, record: Json): readonly AssetSource[] | null {
+  if (r.get(record, 'sources') === undefined) return null
+  const list = r.array(record, 'sources', '')
+  if (list.length === 0) r.fail('sources', 'a list of at least one source', list)
+  const ids = new Set<string>()
+  return Object.freeze(
+    list.map((value, i): AssetSource => {
+      const w = at('sources', i)
+      const source = r.object(value, w)
+      const id = r.string(source, 'id', w)
+      if (ids.has(id)) throw new SdkValidationError(r.file, at(w, 'id'), `lists ${id} twice`)
+      ids.add(id)
+      return Object.freeze({
+        id,
+        kind: r.string(source, 'kind', w),
+        name: r.string(source, 'name', w),
+        sha256: r.nullableString(source, 'sha256', w),
+      })
+    }),
+  )
+}
+
+/**
+ * `source` of an element of an index that lists `sources`: required, null or the id of one of them.
+ * Without `sources` the field is not read (an unknown field, B.3).
+ */
+function readAssetSource(r: FieldReader, record: Json, where: string, ids: ReadonlySet<string>): string | null {
+  const value = r.get(record, 'source')
+  if (value === null) return null
+  if (typeof value !== 'string' || !ids.has(value)) {
+    r.fail(at(where, 'source'), 'null or the id of a source listed in sources', value)
+  }
+  return value
+}
+
+function readAsset(r: FieldReader, value: unknown, where: string, sourceIds: ReadonlySet<string> | null): Asset {
   const record = r.object(value, where)
   const path = r.get(record, 'path')
   if (!isSafeRelativePath(path)) {
@@ -280,6 +324,7 @@ function readAsset(r: FieldReader, value: unknown, where: string): Asset {
     removedIn: r.nullableString(record, 'removedIn', where),
     legacy: r.nullable(record, 'legacy', where, (v, w) => readLegacy(r, v, w)),
     entity: r.nullable(record, 'entity', where, (v, w) => readEntity(r, v, w)),
+    ...(sourceIds === null ? {} : { source: readAssetSource(r, record, where, sourceIds) }),
   })
 }
 
@@ -306,7 +351,7 @@ function readRender(r: FieldReader, record: Json): RenderSettings {
   })
 }
 
-/** Reads the value of an index.json: any 1.x (B.3). */
+/** Reads the value of an index.json: any 1.x (B.3); `sources` and each element's `source` of 1.1 when present. */
 export function readAssetIndex(value: unknown, file: string): AssetIndex {
   const formatVersion = checkHeader(value, file, 'assetIndex')
   const r: FieldReader = new FieldReader(file)
@@ -315,8 +360,12 @@ export function readAssetIndex(value: unknown, file: string): AssetIndex {
   const generatedAt = r.string(record, 'generatedAt', '')
   const collection = readCollection(r, record, '')
   const render = readRender(r, record)
+  const sources = readSources(r, record)
+  const sourceIds = sources === null ? null : new Set(sources.map((source) => source.id))
   const counts = readCounts(r, record)
-  const assets = Object.freeze(r.array(record, 'assets', '').map((asset, i) => readAsset(r, asset, at('assets', i))))
+  const assets = Object.freeze(
+    r.array(record, 'assets', '').map((asset, i) => readAsset(r, asset, at('assets', i), sourceIds)),
+  )
   const keys = new Set<string>()
   assets.forEach((asset, i) => {
     if (keys.has(asset.key)) throw new SdkValidationError(file, at(at('assets', i), 'key'), `lists ${asset.key} twice`)
@@ -329,6 +378,7 @@ export function readAssetIndex(value: unknown, file: string): AssetIndex {
     generatedAt,
     collection,
     render,
+    ...(sources === null ? {} : { sources }),
     counts,
     assets,
   })
@@ -407,14 +457,31 @@ function readSpriteSettings(r: FieldReader, value: Json, where: string): SpriteS
   })
 }
 
+/** `sizes` of a profile (mas.export 1.1), when present: sides in pixels or `source`. */
+function readProfileSizes(r: FieldReader, value: Json, where: string): readonly ('source' | number)[] | undefined {
+  if (r.get(value, 'sizes') === undefined) return undefined
+  const list = r.array(value, 'sizes', where)
+  return Object.freeze(
+    list.map((size, i): 'source' | number => {
+      if (size === 'source') return size
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 1) {
+        r.fail(at(at(where, 'sizes'), i), 'an integer of at least 1 or "source"', size)
+      }
+      return size
+    }),
+  )
+}
+
 function readProfile(r: FieldReader, record: Json): ExportProfile {
   const value = r.child(record, 'profile', '')
   const w = 'profile'
   const size = r.get(value, 'size')
+  const sizes = readProfileSizes(r, value, w)
   return Object.freeze({
     name: r.string(value, 'name', w),
     label: r.nullableString(value, 'label', w),
     size: size === 'source' ? 'source' : r.integer(value, 'size', w, 1),
+    ...(sizes === undefined ? {} : { sizes }),
     layout: r.string(value, 'layout', w),
     include: readInclude(r, r.child(value, 'include', w), at(w, 'include')),
     formats: r.strings(value, 'formats', w),
@@ -434,7 +501,95 @@ function readContentPath(r: FieldReader, record: Json, key: string, where: strin
   return value
 }
 
-/** Reads the value of an export.json: any 1.x (B.3). */
+/** `sizes` of export.json (mas.export 1.1), when present: two sides or more, ascending, the last being `size`. */
+function readManifestSizes(r: FieldReader, record: Json, size: number): readonly number[] | undefined {
+  if (r.get(record, 'sizes') === undefined) return undefined
+  const list = r.array(record, 'sizes', '')
+  const sizes = list.map((side, i) => {
+    if (typeof side !== 'number' || !Number.isSafeInteger(side) || side < 1) {
+      r.fail(at('sizes', i), 'an integer of at least 1', side)
+    }
+    return side
+  })
+  if (sizes.length < 2) r.fail('sizes', 'a list of at least two sizes', list)
+  sizes.forEach((side, i) => {
+    if (i > 0 && side <= (sizes[i - 1] ?? 0)) r.fail(at('sizes', i), `larger than the size before it`, side)
+  })
+  if (sizes.at(-1) !== size) r.fail('size', `the largest of sizes (${String(sizes.at(-1))})`, size)
+  return Object.freeze(sizes)
+}
+
+/** `contents.sizes` (mas.export 1.1): one folder per size of `sizes`, in the same order, paths inside the export. */
+function readSizeFolders(
+  r: FieldReader,
+  contents: Json,
+  sizes: readonly number[] | undefined,
+): readonly ExportSizeFolder[] | undefined {
+  const given = r.get(contents, 'sizes')
+  if (given === undefined && sizes === undefined) return undefined
+  if (given === undefined || sizes === undefined) {
+    r.fail('contents.sizes', 'given exactly when sizes is', given)
+  }
+  const list = r.array(contents, 'sizes', 'contents')
+  if (list.length !== sizes.length) r.fail('contents.sizes', `one entry per size (${String(sizes.length)})`, list)
+  return Object.freeze(
+    list.map((entry, i): ExportSizeFolder => {
+      const w = at(at('contents', 'sizes'), i)
+      const item = r.object(entry, w)
+      const size = r.integer(item, 'size', w, 1)
+      if (size !== sizes[i]) r.fail(at(w, 'size'), `the size ${String(sizes[i])} of sizes`, size)
+      const folder = readContentPath(r, item, 'folder', w)
+      if (folder === null || folder.includes('/')) r.fail(at(w, 'folder'), 'a folder name', folder)
+      return Object.freeze({
+        size,
+        folder,
+        index: readContentPath(r, item, 'index', w),
+        csv: readContentPath(r, item, 'csv', w),
+        catalogue: readContentPath(r, item, 'catalogue', w),
+      })
+    }),
+  )
+}
+
+const SHA256 = /^[0-9a-f]{64}$/
+
+/** The packs or the mods of `environment`: each a SHA-256 (64 lowercase hex) and a name. */
+function readEnvironmentEntries(r: FieldReader, environment: Json, key: string): readonly ExportEnvironmentEntry[] {
+  const where = at('environment', key)
+  return Object.freeze(
+    r.array(environment, key, 'environment').map((value, i): ExportEnvironmentEntry => {
+      const w = at(where, i)
+      const entry = r.object(value, w)
+      const sha256 = r.string(entry, 'sha256', w)
+      if (!SHA256.test(sha256)) r.fail(at(w, 'sha256'), 'a SHA-256 (64 lowercase hexadecimal digits)', sha256)
+      return Object.freeze({ sha256, name: r.string(entry, 'name', w) })
+    }),
+  )
+}
+
+/**
+ * `environment` of export.json 1.2 (D-238), when present: the packs top first, the mods, and their loader
+ * (an open list), null exactly when there is no mod; never empty.
+ */
+function readEnvironment(r: FieldReader, record: Json): ExportEnvironment | undefined {
+  if (r.get(record, 'environment') === undefined) return undefined
+  const environment = r.child(record, 'environment', '')
+  const resourcePacks = readEnvironmentEntries(r, environment, 'resourcePacks')
+  const mods = readEnvironmentEntries(r, environment, 'mods')
+  const modLoader = r.nullableString(environment, 'modLoader', 'environment')
+  if (resourcePacks.length === 0 && mods.length === 0) {
+    r.fail('environment', 'an environment with resource packs or mods', environment)
+  }
+  if ((modLoader === null) !== (mods.length === 0)) {
+    r.fail('environment.modLoader', mods.length === 0 ? 'null without mods' : 'the loader of the mods', modLoader)
+  }
+  return Object.freeze({ modLoader, resourcePacks, mods })
+}
+
+/**
+ * Reads the value of an export.json: any 1.x (B.3); `sizes` and `contents.sizes` of 1.1 when present,
+ * `environment` of 1.2 when present.
+ */
 export function readExportManifest(value: unknown, file: string): ExportManifest {
   const formatVersion = checkHeader(value, file, 'exportManifest')
   const r: FieldReader = new FieldReader(file)
@@ -446,6 +601,10 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
   schemas.forEach((schema, i) => {
     if (!isSafeRelativePath(schema)) throw new SdkPathError(file, at(at('contents', 'schemas'), i), schema)
   })
+  const size = r.integer(record, 'size', '', 1)
+  const sizes = readManifestSizes(r, record, size)
+  const sizeFolders = readSizeFolders(r, contents, sizes)
+  const environment = readEnvironment(r, record)
   return Object.freeze({
     format: FORMATS.exportManifest,
     formatVersion,
@@ -459,7 +618,8 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
       categories: r.nullableStrings(scope, 'categories', 'scope'),
       keys: r.nullableInteger(scope, 'keys', 'scope', 1),
     }),
-    size: r.integer(record, 'size', '', 1),
+    size,
+    ...(sizes === undefined ? {} : { sizes }),
     counts: Object.freeze({
       assets: r.integer(counts, 'assets', 'counts', 0),
       files: r.integer(counts, 'files', 'counts', 0),
@@ -471,6 +631,8 @@ export function readExportManifest(value: unknown, file: string): ExportManifest
       sprites: readContentPath(r, contents, 'sprites', 'contents'),
       catalogue: readContentPath(r, contents, 'catalogue', 'contents'),
       schemas,
+      ...(sizeFolders === undefined ? {} : { sizes: sizeFolders }),
     }),
+    ...(environment === undefined ? {} : { environment }),
   })
 }

@@ -11,3 +11,9 @@ agents/**/build/
 # Files kept in their original layout (reviewed as is; reformatting would hide real changes).
 .github/ISSUE_TEMPLATE/
 scripts/check-repo-hygiene.mjs
+# Id tables written from the game's registries when an era before 1.7 was ported (D-184): kept as
+# written, so the shipped agent jars stay byte for byte the ones their real trials proved.
+agents/adapters/*/src/main/resources/ids/
+# A Gradle template (`expand` in build.gradle.kts adds the mixins of the source variant): not JSON
+# until it is built.
+agents/adapters/fabric-1.21.5-1.21.11/src/main/resources/mas_agent.mixins.json

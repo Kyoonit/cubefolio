@@ -114,6 +114,77 @@
   min-inline-size: 0;
 }
 
+/* ---- several sizes (wave U3): check boxes that wrap, a hint and a warning under them */
+.mas-size-checks__hint {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-size-checks__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mas-space-1);
+  margin: 0;
+  color: var(--mas-warning);
+  font-size: var(--mas-text-xs);
+}
+
+.mas-size-checks__warning .mas-icon {
+  flex: none;
+  margin-block-start: 0.0625rem;
+}
+
+.mas-export-sizes {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-export-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1) var(--mas-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mas-text-sm);
+}
+
+/* ---- kept outputs of a collection (wave U3): one block per export, its action under its text */
+.mas-kept-outputs {
+  display: grid;
+  gap: var(--mas-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-kept-output {
+  display: grid;
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+}
+
+.mas-kept-output + .mas-kept-output {
+  padding-block-start: var(--mas-space-3);
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-kept-output__path {
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
+.mas-kept-output__run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-1) var(--mas-space-2);
+  margin: 0;
+  font-size: var(--mas-text-sm);
+}
+
 /* ---- profiles of Settings */
 .mas-export-profiles {
   display: grid;

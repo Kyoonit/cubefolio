@@ -8,12 +8,25 @@ import { z } from 'zod'
 import { GameIdSchema, RENDER_TYPES, VariantKeySchema } from '../agentProtocol.ts'
 import { IsoDateSchema, MinecraftVersionSchema, Sha256Schema } from '../assetFormat.ts'
 import { ASSET_CATEGORIES, AssetKeySchema } from '../assetIndex.ts'
+import { AssetSourceIdSchema } from '../assetSources.ts'
 import { CACHE_PARTS, CacheStatusSchema, VersionStatusSchema, VersionsListSchema } from '../cliOutput.ts'
 import { CollectionProfileSchema, ProfileRenderSchema } from '../collection.ts'
+import { PACK_ORIGINS, ResourcePackListSchema } from '../environment.ts'
+import {
+  AssetSourcesViewSchema,
+  EnvironmentDiagnosticsSchema,
+  EnvironmentElementsSchema,
+  EnvironmentOverridesSchema,
+  EnvironmentViewSchema,
+  GameNamespaceSchema,
+  PacksListSchema,
+} from '../environmentViews.ts'
+import { ELEMENT_ORIGINS, MAX_MOD_IMPORT_FILES, ModChecksSchema, ModListSchema, ModsListSchema } from '../mods.ts'
 import { OperationIdSchema, RelativePathSchema } from '../collectionLayout.ts'
 import { COLLECTION_KINDS, CollectionIdSchema, CollectionPathSchema } from '../library.ts'
 import {
   CollectionCreateSchema,
+  CollectionDeleteSchema,
   CollectionDuplicateSchema,
   CollectionListSchema,
   CollectionRenameSchema,
@@ -21,18 +34,26 @@ import {
   WatchCheckSchema,
 } from '../libraryCliOutput.ts'
 import { ExportPlanSchema, ExportProfilesListSchema } from '../exportCliOutput.ts'
-import { ExportProfileNameSchema, ExportProfileSchema, ExportScopeSchema } from '../exportProfile.ts'
+import { ExportProfileNameSchema, ExportProfileSchema, ExportScopeSchema, ExportSizeSchema } from '../exportProfile.ts'
 import {
   DesktopPreferencesSchema,
   GameSettingsSchema,
+  KeptOutputSchema,
   LicenseOwnershipSchema,
   SettingsSchema,
   UpdateSettingsSchema,
 } from '../settings.ts'
+import { MAX_SIZES } from '../sizes.ts'
 import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
 import { PLAN_DECISIONS } from '../updatePlan.ts'
+import { RenderCacheSummarySchema } from '../renderCache.ts'
 import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
-import { UPDATE_INSTALL_WHEN, UpdateInstallResultSchema, UpdateStateSchema } from './updates.ts'
+import {
+  UPDATE_INSTALL_WHEN,
+  UpdateInstallResultSchema,
+  UpdateOpenRequestSchema,
+  UpdateStateSchema,
+} from './updates.ts'
 import {
   AcrossVersionsSchema,
   DecisionSelectionSchema,
@@ -173,7 +194,10 @@ export const CollectionDetailSchema = z.object({
   staged: UpdateShowSchema.nullable(),
   /** Why an action is not offered: frozen, staged, unsupported version… keyed by action; an action
    * missing from the record is offered (partial record: zod 4 records over an enum need every key). */
-  unavailable: z.partialRecord(z.enum(['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard']), nonEmpty),
+  unavailable: z.partialRecord(
+    z.enum(['generate', 'rename', 'duplicate', 'verify', 'integrate', 'discard', 'delete']),
+    nonEmpty,
+  ),
 })
 export type CollectionDetail = z.infer<typeof CollectionDetailSchema>
 
@@ -195,14 +219,31 @@ export const CollectionNameCheckSchema = z.object({
 })
 export type CollectionNameCheck = z.infer<typeof CollectionNameCheckSchema>
 
+/**
+ * D-243: what `collections.delete` did, as `mas collection delete --yes --json` says it, plus the
+ * exports that were kept in step with the collection: they are no longer refreshed (their files stay
+ * where they are), and a warning when that list could not be updated.
+ */
+export const CollectionDeletedSchema = CollectionDeleteSchema.extend({
+  keptOutputsStopped: count,
+  warnings: z.array(nonEmpty),
+})
+export type CollectionDeleted = z.infer<typeof CollectionDeletedSchema>
+
 export const CacheDetailSchema = z.object({
-  status: CacheStatusSchema,
+  /** The parts of the data folder; the render cache detail is `renders` below, not repeated here. */
+  status: CacheStatusSchema.omit({ renders: true }),
   /** Versions of the store (vanilla and loader profiles), each removable on its own. */
   versions: z.array(z.object({ id: nonEmpty, bytes: count })),
   /** Java runtimes (Mojang components). */
   runtimes: z.array(z.object({ component: nonEmpty, bytes: count })),
   /** Game instances; `locked` while a session uses one (cleaning is refused then). */
   instances: z.array(z.object({ id: nonEmpty, bytes: count, locked: z.boolean() })),
+  /**
+   * Wave U7 (D-235): the render cache shared across collections; `locked` while an operation renders
+   * or reads from it (cleaning `renders` is refused then).
+   */
+  renders: RenderCacheSummarySchema.extend({ locked: z.boolean() }),
 })
 export type CacheDetail = z.infer<typeof CacheDetailSchema>
 
@@ -217,13 +258,20 @@ export const CacheSelectionSchema = z
 export type CacheSelection = z.infer<typeof CacheSelectionSchema>
 
 /** Folders the window may ask the system to open; the engine resolves them, never the window. */
-export const FOLDER_TARGETS = ['library', 'collection', 'logs', 'data', 'config'] as const
+/**
+ * `environment-logs` (wave U6B, D-227): the game's `logs/` folder of the instance a collection's
+ * environment launches (latest.log, where Fabric Loader writes), created by its first launch.
+ */
+export const FOLDER_TARGETS = ['library', 'collection', 'logs', 'data', 'config', 'environment-logs'] as const
 export type FolderTarget = (typeof FOLDER_TARGETS)[number]
+
+/** Folder targets that name a collection. */
+const COLLECTION_FOLDER_TARGETS: ReadonlySet<FolderTarget> = new Set(['collection', 'environment-logs'])
 
 const FolderRequestSchema = z
   .object({ target: z.enum(FOLDER_TARGETS), collectionId: CollectionIdSchema.optional() })
-  .refine((request) => (request.target === 'collection') === (request.collectionId !== undefined), {
-    message: 'collectionId is given exactly for the collection target',
+  .refine((request) => COLLECTION_FOLDER_TARGETS.has(request.target) === (request.collectionId !== undefined), {
+    message: 'collectionId is given exactly for the collection and environment-logs targets',
   })
 
 /** Links the window may open in the system browser (apps/desktop/src/shared/product.ts). */
@@ -279,8 +327,17 @@ export const ExportRequestSchema = z.object({
   destination: folder,
   /** Overrides the profile's `zip` (the `--zip` option). */
   zip: z.boolean().optional(),
+  /**
+   * Wave U3 (D-154): replaces the profile's size or sizes (withExportSizes, the `--sizes` option):
+   * one size, or several, each written to its folder `<N>px/`.
+   */
+  sizes: z.array(ExportSizeSchema).min(1).max(MAX_SIZES).optional(),
 })
 export type ExportRequest = z.infer<typeof ExportRequestSchema>
+
+/** Wave U3 (D-155): the kept outputs of the open library, one collection's or all. */
+export const KeptOutputsListSchema = z.object({ outputs: z.array(KeptOutputSchema) })
+export type KeptOutputsList = z.infer<typeof KeptOutputsListSchema>
 
 export const CLOSE_ANSWERS = [
   /** Keep the window open and the operations running. */
@@ -317,6 +374,13 @@ export const IPC_COMMANDS = {
     z.object({ purpose: z.enum(['library', 'export']) }),
     z.object({ path: folder.nullable() }),
   ),
+  /**
+   * Wave U6A: chooses a resource pack to import: a .zip file (`zip`) or a folder (`folder`). Null when
+   * the dialog was cancelled.
+   */
+  'dialog.choosePack': main(z.object({ origin: z.enum(PACK_ORIGINS) }), z.object({ path: folder.nullable() })),
+  /** Wave U6B: chooses one or several mod jars to import (.jar); an empty list when cancelled. */
+  'dialog.chooseMods': main(empty, z.object({ paths: z.array(folder).max(MAX_MOD_IMPORT_FILES) })),
   'shell.openFolder': main(FolderRequestSchema, z.object({ opened: z.boolean() })),
   'shell.openExternal': main(z.object({ link: z.enum(EXTERNAL_LINKS) }), z.object({ opened: z.boolean() })),
   /** Colours of the title bar buttons follow the theme (Windows title bar overlay). */
@@ -346,6 +410,13 @@ export const IPC_COMMANDS = {
    * Refused while a long operation or a game client runs: `refused` says what keeps it.
    */
   'appUpdate.install': main(z.object({ when: z.enum(UPDATE_INSTALL_WHEN) }), UpdateInstallResultSchema),
+  /**
+   * Wave U2: opens the release page, a link of the release notes (by its number) or the installer's
+   * log. The main process holds the addresses; `opened` is false when the target is unknown or gone.
+   */
+  'appUpdate.open': main(UpdateOpenRequestSchema, z.object({ opened: z.boolean() })),
+  /** Wave U2: the user read the failed installation notice: it goes (the marker file is removed). */
+  'appUpdate.dismissFailure': main(empty, UpdateStateSchema),
 
   // ---- engine: settings, licence, folders
   'settings.get': engine(empty, SettingsViewSchema),
@@ -411,6 +482,11 @@ export const IPC_COMMANDS = {
     }),
     CollectionDuplicateSchema,
   ),
+  /**
+   * D-243: sends the folder of the collection to the Windows Recycle Bin, then removes it from
+   * library.json (a frozen collection too). Sent only from the window's confirmation dialog.
+   */
+  'collections.delete': engine(z.object({ id: CollectionIdSchema, confirm }), CollectionDeletedSchema),
   /** First generation: prepares the version, previews everything as new and accepts it all. */
   'collections.generate': operation(z.object({ id: CollectionIdSchema })),
   'collections.integrate': operation(z.object({ id: CollectionIdSchema, confirm })),
@@ -418,6 +494,75 @@ export const IPC_COMMANDS = {
   'collections.verify': operation(z.object({ id: CollectionIdSchema })),
   /** Wave 08: renders chosen elements again in the collection's version; staged, then decided and integrated like a preview. */
   'collections.regenerate': operation(RegenerateRequestSchema),
+
+  // ---- engine: environments (wave U6A)
+  /** The resource packs kept under <data>/environments/, newest import first. */
+  'packs.list': engine(empty, PacksListSchema),
+  /** Checks a pack (ZIP or folder) as untrusted input and keeps it by its SHA-256; the result is PackImport. */
+  'packs.import': operation(z.object({ path: folder, origin: z.enum(PACK_ORIGINS) })),
+  /** A collection's environment: its version, its packs and their compatibility, the packs kept, its instance. */
+  'environment.get': engine(z.object({ collectionId: CollectionIdSchema }), EnvironmentViewSchema),
+  /**
+   * Sets the packs of a collection, top first (I-6: sent only after a confirmation that says the next
+   * generation or update renders every element again). Refused when frozen, staged or busy, for a pack
+   * not kept or incompatible, for a partial pack not accepted, and beyond the version's limit.
+   */
+  'environment.set': engine(
+    z.object({
+      collectionId: CollectionIdSchema,
+      resourcePacks: ResourcePackListSchema,
+      /**
+       * Wave U6B: the mods, a set (D-219); absent: the collection's mods are kept as they are. Sent only
+       * after a confirmation that also gives the warning before the first launch of a mod (D-225): the
+       * mods never accepted before are accepted by this command.
+       */
+      mods: ModListSchema.optional(),
+      confirm,
+    }),
+    EnvironmentViewSchema,
+  ),
+  /** Elements of the last generation whose files a pack holds (`source` null: every pack), one page. */
+  'environment.overrides': engine(
+    z.object({
+      collectionId: CollectionIdSchema,
+      source: AssetSourceIdSchema.nullable(),
+      offset: count,
+      limit: z.int().min(1).max(500),
+    }),
+    EnvironmentOverridesSchema,
+  ),
+  /** The conflict view of one element: base and overriding sources, winner, final image, vanilla image. */
+  'environment.asset': engine(
+    z.object({ collectionId: CollectionIdSchema, key: AssetKeySchema }),
+    AssetSourcesViewSchema,
+  ),
+
+  // ---- engine: mods (wave U6B)
+  /** The Fabric mods kept under <data>/environments/mods/, newest import first. */
+  'mods.list': engine(empty, ModsListSchema),
+  /**
+   * Checks one or several jars as untrusted input and keeps each Fabric mod by its SHA-256; a jar
+   * refused does not stop the others. The result is ModImport (operation kind `mod-import`).
+   */
+  'mods.import': operation(z.object({ paths: z.array(folder).min(1).max(MAX_MOD_IMPORT_FILES) })),
+  /**
+   * The checks of a list of mods for a collection's version before it is saved (D-222): what the
+   * confirmation shows, with the same rules as the launch. Changes nothing.
+   */
+  'environment.modChecks': engine(z.object({ collectionId: CollectionIdSchema, mods: ModListSchema }), ModChecksSchema),
+  /** The elements of the last generation with their class (D-226), filtered by namespace and origin, one page. */
+  'environment.elements': engine(
+    z.object({
+      collectionId: CollectionIdSchema,
+      namespace: GameNamespaceSchema.nullable(),
+      origin: z.enum(ELEMENT_ORIGINS).nullable(),
+      offset: count,
+      limit: z.int().min(1).max(500),
+    }),
+    EnvironmentElementsSchema,
+  ),
+  /** The plain-text report of "Copy diagnostics" (D-227), and the instance's logs folder. */
+  'environment.diagnostics': engine(z.object({ collectionId: CollectionIdSchema }), EnvironmentDiagnosticsSchema),
 
   // ---- engine: explorer (wave 08)
   /** Search, filters and one page of the grid, over the index the engine keeps in memory. */
@@ -488,7 +633,26 @@ export const IPC_COMMANDS = {
    * Exports to a standalone folder or ZIP. `replace` is sent only after a confirmation that says the
    * previous export is moved aside, never deleted; anything that is not a previous export is refused.
    */
-  'exports.run': operation(ExportRequestSchema.extend({ replace: z.boolean() })),
+  'exports.run': operation(
+    ExportRequestSchema.extend({
+      replace: z.boolean(),
+      /**
+       * Wave U3 (D-155): keep this export in step with the collection (the scope must be the whole
+       * collection). Recorded in settings.json once the export succeeded, never before.
+       */
+      keepInStep: z.boolean().optional(),
+    }),
+  ),
+  /** Wave U3 (D-155): the kept outputs of the open library; `collectionId` null lists them all. */
+  'exports.kept': engine(z.object({ collectionId: CollectionIdSchema.nullable() }), KeptOutputsListSchema),
+  /**
+   * Wave U3 (D-155): stops keeping an export in step. The exported files are left as they are; only
+   * the line of settings.json goes. Answers the kept outputs of that collection.
+   */
+  'exports.forget': engine(
+    z.object({ collectionId: CollectionIdSchema, destination: folder, confirm }),
+    KeptOutputsListSchema,
+  ),
 
   // ---- engine: versions, watch, cache
   /** The version catalog with, for each version, its family, its agent and its install state. */
@@ -497,6 +661,20 @@ export const IPC_COMMANDS = {
   'versions.install': operation(z.object({ version: MinecraftVersionSchema })),
   /** Wave 08: what of a version is in the data folder (same as `mas versions status --json`). */
   'versions.verify': engine(z.object({ version: MinecraftVersionSchema }), VersionStatusSchema),
+  /**
+   * Wave U4 (D-159): compares the assets of each named version with the version before it (client jar
+   * and asset index, from Mojang, only what is missing; after the attestation). The result is kept
+   * and shown by `versions.list`.
+   */
+  'versions.scan': operation(
+    z.object({ versions: z.array(MinecraftVersionSchema).min(1).max(100), series: z.string().min(1).nullable() }),
+  ),
+  /**
+   * Wave U7 (D-236): compares the assets of any two versions or snapshots, file by file, with the
+   * dimensions and transparency of each PNG (same files and rules as `versions.scan`, D-159; after the
+   * attestation). Keeps nothing. `older` is the version compared against.
+   */
+  'versions.compare': operation(z.object({ older: MinecraftVersionSchema, newer: MinecraftVersionSchema })),
   'watch.check': engine(empty, WatchCheckSchema),
   'cache.status': engine(empty, CacheDetailSchema),
   'cache.clean': operation(z.object({ selection: CacheSelectionSchema, confirm })),

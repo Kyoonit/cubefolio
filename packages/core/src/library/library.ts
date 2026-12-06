@@ -22,7 +22,7 @@ import {
   type LibraryRecoveryResult,
   recoverLibrary,
 } from './folderRename.ts'
-import { listStagedVersions } from './staging.ts'
+import { listWaitingVersions } from './staging.ts'
 import {
   acquireLibraryLock,
   createLibraryFolders,
@@ -196,90 +196,71 @@ export interface CollectionListing {
   readonly journalProblem: LibraryJournalProblem | null
 }
 
-/**
- * Versions of the staging area that still wait for something: a plan that is neither integrated
- * nor discarded (or unreadable), or images left there (pending or rejected elements). The folder
- * of an integrated version keeps its plan, fingerprints and difference images as a record; it no
- * longer waits.
- */
-async function waitingVersions(collectionDir: string): Promise<string[]> {
-  const waiting: string[] = []
-  for (const staged of await listStagedVersions(collectionDir)) {
-    const closed = staged.plan !== null && (staged.plan.status === 'integrated' || staged.plan.status === 'discarded')
-    if (!closed || staged.newImages + staged.updatedImages > 0) waiting.push(staged.minecraftVersion)
-  }
-  return waiting
+export interface ListCollectionsOptions {
+  /**
+   * False: the staging areas are not read and every `staged` is empty. Only to check, before a
+   * recovery, that the library can be listed at all: the listing throws exactly when it would
+   * with the staging areas (their errors are problems of a collection, never thrown).
+   */
+  readonly stagingArea?: boolean
 }
 
-/** The collections of a library, read from library.json and from each collection.json. */
-export async function listCollections(library: LibraryHandle | string): Promise<CollectionListing> {
+/** Collections read at the same time by listCollections (wave U7, D-241); the order stays library.json's. */
+const LISTING_CONCURRENCY = 8
+
+/** `map` of `items` with at most `limit` calls running at once; results in the order of `items`. */
+async function mapLimited<T, R>(items: readonly T[], limit: number, map: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await map(items[index] as T)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
+/**
+ * The collections of a library, read from library.json and from each collection.json. `staged`
+ * gives the versions of the staging area that still wait for something: a plan that is neither
+ * integrated nor discarded (or unreadable), or images left there (pending or rejected elements).
+ * The folder of an integrated version keeps its plan, fingerprints and difference images as a
+ * record; it no longer waits (listWaitingVersions).
+ */
+export async function listCollections(
+  library: LibraryHandle | string,
+  options: ListCollectionsOptions = {},
+): Promise<CollectionListing> {
   const root = path.resolve(typeof library === 'string' ? library : library.root)
   const manifest = await readLibraryManifest(root)
   const journalProblem = await libraryJournalProblem(root)
-  const collections: CollectionSummary[] = []
-  for (const entry of manifest.collections) {
-    if (journalProblem !== null && journalProblem.collectionId === entry.id) {
-      // A folder rename was cut and not recovered, or its journal is damaged: the folder may be at
-      // either name, and a person may have to decide (the problem says how).
-      collections.push({
-        id: entry.id,
-        path: entry.path,
-        kind: entry.kind,
-        name: null,
-        frozen: null,
-        minecraftVersion: null,
-        revision: null,
-        transactionOpen: journalProblem.open,
-        staged: [],
-        problem: journalProblem.problem,
-      })
-      continue
-    }
-    const dir = safeJoin(root, ...entry.path.split('/'))
-    const base = { id: entry.id, path: entry.path, kind: entry.kind }
-    try {
-      const current = await readCollectionManifestFile(dir)
-      if (current === null) {
-        collections.push({
-          ...base,
+  // The folders first, in order: a path that leaves the library throws, as it always did.
+  const entries = manifest.collections.map((entry) =>
+    journalProblem !== null && journalProblem.collectionId === entry.id
+      ? { entry, journal: journalProblem, dir: '' }
+      : { entry, journal: null, dir: safeJoin(root, ...entry.path.split('/')) },
+  )
+  const stagingArea = options.stagingArea !== false
+  const collections = await mapLimited(entries, LISTING_CONCURRENCY, async ({ entry, journal, dir }) =>
+    journal === null
+      ? summarize(entry, dir, stagingArea)
+      : // A folder rename was cut and not recovered, or its journal is damaged: the folder may be at
+        // either name, and a person may have to decide (the problem says how).
+        {
+          id: entry.id,
+          path: entry.path,
+          kind: entry.kind,
           name: null,
           frozen: null,
           minecraftVersion: null,
           revision: null,
-          transactionOpen: false,
+          transactionOpen: journal.open,
           staged: [],
-          problem: `the folder ${entry.path} or its collection.json is missing`,
-        })
-        continue
-      }
-      const { manifest: collection } = current
-      let problem: string | null = null
-      if (collection.id !== entry.id) problem = `collection.json has the id ${collection.id}, library.json ${entry.id}`
-      else if (collection.kind !== entry.kind)
-        problem = `collection.json has the kind ${collection.kind}, library.json ${entry.kind}`
-      collections.push({
-        ...base,
-        name: collection.name,
-        frozen: collection.frozen,
-        minecraftVersion: collection.minecraftVersion,
-        revision: collection.revision,
-        transactionOpen: await hasOpenJournal(dir),
-        staged: await waitingVersions(dir),
-        problem,
-      })
-    } catch (error) {
-      collections.push({
-        ...base,
-        name: null,
-        frozen: null,
-        minecraftVersion: null,
-        revision: null,
-        transactionOpen: false,
-        staged: [],
-        problem: message(error),
-      })
-    }
-  }
+          problem: journal.problem,
+        },
+  )
   const listed = new Set(manifest.collections.map((entry) => entry.path.toLowerCase()))
   let names: string[] = []
   try {
@@ -294,4 +275,54 @@ export async function listCollections(library: LibraryHandle | string): Promise<
     if ((await stat(path.join(root, COLLECTIONS_DIR, name))).isDirectory()) orphans.push(relative)
   }
   return { collections, orphans, journalProblem }
+}
+
+/** The line of one collection of listCollections; its errors become its problem, never thrown. */
+async function summarize(
+  entry: LibraryManifest['collections'][number],
+  dir: string,
+  stagingArea: boolean,
+): Promise<CollectionSummary> {
+  const base = { id: entry.id, path: entry.path, kind: entry.kind }
+  try {
+    const current = await readCollectionManifestFile(dir)
+    if (current === null) {
+      return {
+        ...base,
+        name: null,
+        frozen: null,
+        minecraftVersion: null,
+        revision: null,
+        transactionOpen: false,
+        staged: [],
+        problem: `the folder ${entry.path} or its collection.json is missing`,
+      }
+    }
+    const { manifest: collection } = current
+    let problem: string | null = null
+    if (collection.id !== entry.id) problem = `collection.json has the id ${collection.id}, library.json ${entry.id}`
+    else if (collection.kind !== entry.kind)
+      problem = `collection.json has the kind ${collection.kind}, library.json ${entry.kind}`
+    return {
+      ...base,
+      name: collection.name,
+      frozen: collection.frozen,
+      minecraftVersion: collection.minecraftVersion,
+      revision: collection.revision,
+      transactionOpen: await hasOpenJournal(dir),
+      staged: stagingArea ? await listWaitingVersions(dir) : [],
+      problem,
+    }
+  } catch (error) {
+    return {
+      ...base,
+      name: null,
+      frozen: null,
+      minecraftVersion: null,
+      revision: null,
+      transactionOpen: false,
+      staged: [],
+      problem: message(error),
+    }
+  }
 }

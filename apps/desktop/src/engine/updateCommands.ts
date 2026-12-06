@@ -4,9 +4,12 @@
 // use, unsupported version, attestation, version in use) is given at once, before any download;
 // the workflows of @mas/core check them again. The previews have the schema of
 // `mas update preview --json` and `mas collection regenerate --json`; the summary that of
-// `mas update integrate --json` without --yes. LIBRARY/ is only changed by an integration.
+// `mas update integrate --json` without --yes. LIBRARY/ is only changed by an integration. Wave
+// U6A: the game of a preview or a regeneration is prepared with the collection's resource packs,
+// checked for the version rendered (D-215, D-216).
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
+  collectionModLoader,
   type AssetCategory,
   type CollectionManifest,
   type RenderType,
@@ -21,6 +24,7 @@ import {
   previewCollection,
   previewOutcomeOutput,
   readCollectionIndex,
+  readCollectionManifest,
   readUpdatePlan,
   regenerateCollection,
   selectStagedVersion,
@@ -30,9 +34,11 @@ import type { EngineServices } from './backend.ts'
 import { changeable, downloadProgress, workflowEnv } from './collectionOperations.ts'
 import { runningOn } from './collectionCommands.ts'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
-import { EngineError } from './errors.ts'
-import { assertNotCleaning, assertVersionFree, startWithVersion } from './gameVersions.ts'
-import { observeGameRun, type GameOperationKind } from './studioObserver.ts'
+import { assertEnvironmentReady } from './environmentCommands.ts'
+import { EngineError, launchRefusals } from './errors.ts'
+import { assertNotCleaning, assertVersionFree, downloadsVersion, startWithVersion } from './gameVersions.ts'
+import { collectionHasKeptOutputs } from './keptOutputs.ts'
+import { hasStaged, observeGameRun, type GameOperationKind } from './studioObserver.ts'
 
 type Changeable = Awaited<ReturnType<typeof changeable>>
 
@@ -134,7 +140,7 @@ function assertCanPlay(
     )
   }
   assertNotCleaning(ctx, attempted)
-  assertVersionFree(ctx, version, attempted, (kind) => kind === 'install')
+  assertVersionFree(ctx, version, attempted, downloadsVersion)
 }
 
 interface GameRunPlan {
@@ -153,9 +159,12 @@ interface GameRunPlan {
 }
 
 /** Prepares the game, runs the workflow in the studio, and answers like `mas … --json`. */
-function startGameRun(ctx: EngineContext, plan: GameRunPlan): { operationId: string } {
+async function startGameRun(ctx: EngineContext, plan: GameRunPlan): Promise<{ operationId: string }> {
   const { kind, target, version, dataDir, settings } = plan
   const id = target.summary.id
+  // Read before the operation starts: whether the export stage may follow this run's integration.
+  const hasKeptOutputs = await collectionHasKeptOutputs(settings, target.root, id)
+  const refusals = launchRefusals(version)
   const started = startWithVersion(ctx, version, {
     kind,
     collectionId: id,
@@ -173,22 +182,34 @@ function startGameRun(ctx: EngineContext, plan: GameRunPlan): { operationId: str
           version,
           collectionDir: target.dir,
           profile: target.manifest.profile,
+          hasKeptOutputs,
         },
         async (studio) => {
           const startedAt = Date.now()
+          // Read once the operation holds the collection: its packs and mods can no longer change (D-216).
+          const { profile } = await readCollectionManifest(target.dir)
           const game = await ctx.backend.prepareGame({
             dataDir,
             version,
+            resourcePacks: profile.resourcePacks,
+            mods: profile.mods ?? [],
+            modLoader: collectionModLoader(profile),
             memoryMb: gameMemoryMb(settings),
             signal: op.signal,
             onProgress: (progress) => op.stage('preparing', downloadProgress(progress)),
             watcher: studio.watcher,
+            onLaunchRefused: refusals.onLaunchRefused,
           })
           op.signal.throwIfAborted()
           const env = studio.env(workflowEnv(ctx, op, true))
-          const preview = await plan.render(game, env, op.signal)
+          // Wave U6B (D-227): a launch Fabric Loader refused ends with the loader's own sentence; wave U6C
+          // (D-233): FancyModLoader's too. The game of NeoForge mods runs the version's NeoForge agent.
+          const preview = await plan.render(game, env, op.signal).catch((error: unknown) => {
+            throw refusals.explain(error)
+          })
           // Rendered and staged: nothing is left to cut.
           op.commit()
+          studio.staged(hasStaged(preview.counts))
           return {
             schema: CLI_OUTPUT_SCHEMA_VERSION,
             library: target.root,
@@ -249,6 +270,8 @@ export const updateCommands = {
     assertKeepsVersion(manifest, wanted)
     await assertStagingFree(target.dir, id, wanted, 'preview')
     assertCanPlay(ctx, services, settings, wanted, `preview ${wanted} for "${id}"`)
+    // Wave U6A: the packs are checked for the version previewed, now when it is installed.
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile, wanted)
     return startGameRun(ctx, {
       kind: 'preview',
       target,
@@ -290,6 +313,7 @@ export const updateCommands = {
     const dataDir = paths.dataDir.path
     const services = await ctx.backend.services(dataDir)
     assertCanPlay(ctx, services, settings, version, `regenerate elements of "${id}"`)
+    await assertEnvironmentReady(ctx, dataDir, manifest.profile, version)
     return startGameRun(ctx, {
       kind: 'regenerate',
       target,

@@ -1,5 +1,5 @@
-// The form of a personal export profile (wave 09): its name and label, the size and folders of the
-// images, what the export writes, the sprite sheets, the elements it keeps and the languages of the
+// The form of a personal export profile (wave 09): its name and label, the size or sizes (wave U3: one
+// folder `<N>px/` per size) and folders of the images, what the export writes, the sprite sheets, the elements it keeps and the languages of the
 // names. Each field says what to change in the user's words (exportLogic.ts); the profile is checked
 // at last by the contract (ExportProfileSchema), then saved by the engine, which may still refuse it.
 import {
@@ -23,8 +23,9 @@ import { Icon } from '../../components/Icon.tsx'
 import { Select } from '../../components/Select.tsx'
 import { TextField } from '../../components/TextField.tsx'
 import { errorProps } from '../collections/errorProps.ts'
+import { SizeChecks } from './SizeChecks.tsx'
+import { sizeOptions } from './sizeLogic.ts'
 import {
-  EXPORT_SIZES,
   profileOfDraft,
   toggled,
   type DraftField,
@@ -76,6 +77,9 @@ export function ProfileForm({ title, initial, replaces, taken, busy, error, onSa
   const { t, i18n } = useTranslation('exports')
   const [draft, setDraft] = useState(initial)
   const [tried, setTried] = useState(false)
+  const [openedPixels] = useState(() =>
+    initial.sizes.filter((size) => size !== 'source' && /^\d+$/.test(size)).map(Number),
+  )
   const outcome = profileOfDraft(draft, taken, replaces)
   const problems: DraftProblems = outcome.ok ? {} : outcome.problems
   const shownError = (field: DraftField): { error?: string } => {
@@ -87,8 +91,10 @@ export function ProfileForm({ title, initial, replaces, taken, busy, error, onSa
   const set = <K extends keyof ProfileDraft>(field: K, value: ProfileDraft[K]) =>
     setDraft((current) => ({ ...current, [field]: value }))
 
-  const sizes: string[] = ['source', ...EXPORT_SIZES.map(String)]
-  if (!sizes.includes(draft.size)) sizes.push(draft.size)
+  // The presets, and a size written by hand outside them (offered so that it can be kept or removed;
+  // one the form opened with stays offered once unticked).
+  const pixels = draft.sizes.filter((size) => size !== 'source' && /^\d+$/.test(size)).map(Number)
+  const sizes: string[] = ['source', ...sizeOptions([...openedPixels, ...pixels]).map(String)]
   const sprites = draft.formats.includes('sprites')
 
   return (
@@ -119,22 +125,28 @@ export function ProfileForm({ title, initial, replaces, taken, busy, error, onSa
           {...shownError('label')}
         />
         <Select
-          label={t('form.size.label')}
-          value={draft.size}
-          options={sizes.map((size) => ({
-            value: size,
-            label: size === 'source' ? t('form.size.source') : t('describe.size', { size }),
-          }))}
-          onChange={(value) => set('size', value)}
-          hint={t('form.size.hint')}
-        />
-        <Select
           label={t('form.layout.label')}
           value={draft.layout}
           options={EXPORT_LAYOUTS.map((layout) => ({ value: layout, label: t(`form.layout.${layout}`) }))}
           onChange={(value) => set('layout', value)}
         />
       </div>
+      <SizeChecks<string>
+        legend={t('form.size.label')}
+        options={sizes.map((size) => ({
+          value: size,
+          label: size === 'source' ? t('form.size.source') : t('describe.size', { size }),
+        }))}
+        chosen={draft.sizes}
+        onToggle={(size, on) =>
+          set(
+            'sizes',
+            sizes.filter((item) => (item === size ? on : draft.sizes.includes(item))),
+          )
+        }
+        hint={t('form.size.hint')}
+        {...shownError('sizes')}
+      />
       <CheckGroup legend={t('form.formats.legend')} {...shownError('formats')}>
         {EXPORT_FORMATS.map((format) => (
           <Checkbox

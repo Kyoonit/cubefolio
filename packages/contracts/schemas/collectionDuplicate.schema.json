@@ -239,9 +239,66 @@
               ]
             },
             "resourcePacks": {
-              "maxItems": 0,
+              "maxItems": 32,
               "type": "array",
-              "items": {}
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "allowIncompatible": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "sha256",
+                  "name",
+                  "allowIncompatible"
+                ]
+              }
+            },
+            "sizes": {
+              "minItems": 2,
+              "maxItems": 9,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 2048
+              }
+            },
+            "mods": {
+              "maxItems": 256,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "sha256",
+                  "name"
+                ]
+              }
+            },
+            "modLoader": {
+              "type": "string",
+              "const": "neoforge"
             }
           },
           "required": [

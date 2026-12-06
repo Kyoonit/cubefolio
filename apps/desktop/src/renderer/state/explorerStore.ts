@@ -72,6 +72,9 @@ export interface ExplorerSummary {
   readonly facets: ExplorerFacets
   readonly corrected: ExplorerSearch['corrected']
   readonly tookMs: number
+  /** Wave U7 (D-240): the sources and mods the Source, Pack and Mod filters name. */
+  readonly sources: ExplorerSearch['sources']
+  readonly mods: ExplorerSearch['mods']
 }
 
 export type ExplorerPage = Loadable<readonly ExplorerItem[]>
@@ -130,6 +133,11 @@ export const LIST_FILTERS = [
   'lastUpdate',
   'statuses',
   'entityGroups',
+  'namespaces',
+  'sourceKinds',
+  'sources',
+  'mods',
+  'renderedWith',
 ] as const satisfies readonly (keyof ExplorerFilters)[]
 export type ListFilterName = (typeof LIST_FILTERS)[number]
 export type ListFilterValue<N extends ListFilterName> = NonNullable<ExplorerFilters[N]>[number]
@@ -179,6 +187,23 @@ export function normalizeFilters(filters: ExplorerFilters): ExplorerFilters {
   return next
 }
 
+/**
+ * The filters a newly opened collection can answer (finding R-3 of wave U7): the values of each list
+ * filter that its facets (counts over the whole collection) do not offer are dropped, as a Pack of
+ * another collection would otherwise stay set under its raw id and match nothing. The text, the single
+ * valued filters (dates, variants) and the element types (the entity gallery keeps its mode) stay.
+ */
+export function filtersOfferedBy(filters: ExplorerFilters, facets: ExplorerFacets): ExplorerFilters {
+  const next: Record<string, unknown> = { ...filters }
+  for (const name of LIST_FILTERS) {
+    const values = filters[name]
+    if (name === 'types' || values === undefined) continue
+    const offered = new Set(facets[name].map((facet) => facet.value))
+    next[name] = (values as readonly string[]).filter((value) => offered.has(value))
+  }
+  return normalizeFilters(next)
+}
+
 /** A key of the filters that does not depend on the order of their fields. */
 function filtersKey(filters: ExplorerFilters): string {
   const entries = Object.entries(filters) as [string, unknown][]
@@ -221,6 +246,8 @@ function summaryOf(search: ExplorerSearch): ExplorerSummary {
     facets: search.facets,
     corrected: search.corrected,
     tookMs: search.tookMs,
+    sources: search.sources,
+    mods: search.mods,
   }
 }
 
@@ -267,6 +294,8 @@ export function createExplorerStore(context: StoreContext): ExplorerStore {
   let current = beginSearch()
   /** The range the grid asked last, read again after each new first page. */
   let wanted: { readonly start: number; readonly end: number } | null = null
+  /** The collection just opened: its first answer drops the filter values it does not offer (R-3). */
+  let opened: string | null = null
 
   async function runSearch(): Promise<void> {
     const isLatest = beginSearch()
@@ -289,6 +318,15 @@ export function createExplorerStore(context: StoreContext): ExplorerStore {
       return
     }
     const search = outcome.value
+    if (opened === collectionId) {
+      opened = null
+      const offered = search.state === 'ready' ? filtersOfferedBy(query.filters, search.facets) : query.filters
+      if (filtersKey(offered) !== filtersKey(query.filters)) {
+        store.setState((state) => ({ ...state, query: { ...state.query, filters: offered } }))
+        await runSearch()
+        return
+      }
+    }
     store.setState((state) => ({ ...state, results: loaded(summaryOf(search)), pages: { 0: loaded(search.items) } }))
     if (wanted !== null) await ensureRange(wanted.start, wanted.end)
   }
@@ -395,6 +433,7 @@ export function createExplorerStore(context: StoreContext): ExplorerStore {
       beginAsset()
       beginAcross()
     }
+    opened = otherCollection ? next.collectionId : opened === next.collectionId ? opened : null
     store.setState((state) => ({
       ...state,
       query: next,

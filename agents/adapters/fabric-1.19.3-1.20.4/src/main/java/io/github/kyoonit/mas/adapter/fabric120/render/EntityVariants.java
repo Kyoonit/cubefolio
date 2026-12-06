@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Consumer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,15 +32,15 @@ import net.minecraft.world.item.DyeColor;
 
 /**
  * The values of the {@code discover} dimensions of {@code catalog/entities.json}, read from the game
- * of this session (Minecraft 1.20.1): registries of the studio world, and the game's own
- * enumerations. Each value is what the game itself writes in the entity's saved data (NBT of 1.20.1),
+ * of this session (Minecraft 1.19.3 to 1.20.4): registries of the studio world, and the game's own
+ * enumerations. Each value is what the game itself writes in the entity's saved data (NBT of the era),
  * so that the catalog's template rebuilds exactly that data; nothing is invented.
  *
  * <table>
  * <caption>Sources</caption>
  * <tr><td>{@code registry:<id>}</td><td>every entry of that registry of the studio world (the
  * built-in ones included: cat, frog, painting variants, villager types and professions are built in
- * in 1.20.1): its identifier, key derived by agents/common (path of the identifier)</td></tr>
+ * in this family): its identifier, key derived by agents/common (path of the identifier)</td></tr>
  * <tr><td>{@code dye_color}</td><td>{@code DyeColor}: the byte the game saves ({@code 14b}), key the
  * colour's name</td></tr>
  * <tr><td>{@code shulker_color}</td><td>the 16 dye colours, plus the colour a new shulker saves
@@ -57,17 +58,21 @@ import net.minecraft.world.item.DyeColor;
  * <tr><td>{@code tropical_fish_all}</td><td>every pattern × base colour × pattern colour the game can
  * spawn (12 × 16 × 16), same packing and key</td></tr>
  * <tr><td>{@code boat_type}</td><td>{@code Boat.Type}: the wood a boat or chest boat saves as its
- * {@code Type} string (1.20.1 has one boat entity per kind, the wood being data), key the same
- * name</td></tr>
+ * {@code Type} string (one boat entity per kind, the wood being data), key the same name; only the
+ * woods whose planks the studio world enables (the bamboo raft of 1.19.3 and 1.19.4, and the cherry
+ * boat of 1.19.4, need the experimental {@code update_1_20} flag, as their items do), the others
+ * named in a warning, as entity types behind a flag are</td></tr>
  * </table>
  */
 final class EntityVariants implements VariantValueSource {
     static final String REGISTRY = "registry:";
 
     private final ClientLevel level;
+    private final Consumer<String> warn;
 
-    EntityVariants(ClientLevel level) {
+    EntityVariants(ClientLevel level, Consumer<String> warn) {
         this.level = level;
+        this.warn = warn;
     }
 
     @Override
@@ -147,6 +152,11 @@ final class EntityVariants implements VariantValueSource {
                 break;
             case "boat_type":
                 for (Boat.Type v : Boat.Type.values()) {
+                    if (!v.getPlanks().isEnabled(level.enabledFeatures())) {
+                        warn.accept("boat type " + v.getSerializedName() + " needs a feature flag the studio world "
+                                + "does not enable: not listed");
+                        continue;
+                    }
                     values.add(new DiscoveredValue(v.getSerializedName(), v.getSerializedName()));
                 }
                 break;
@@ -170,7 +180,7 @@ final class EntityVariants implements VariantValueSource {
             registry = Optional.ofNullable(builtIn);
         }
         if (registry.isEmpty()) {
-            // Every registry the catalog names exists in 1.20.1: a missing one is a catalog defect.
+            // Every registry the catalog names exists from 1.19.3: a missing one is a catalog defect.
             throw new IllegalArgumentException("the studio world has no registry " + id);
         }
         List<DiscoveredValue> values = new ArrayList<>();

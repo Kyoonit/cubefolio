@@ -135,11 +135,14 @@ export function selectEffectiveTheme(state: SettingsStoreState): EffectiveTheme 
   return state.system.prefersDark ? 'dark' : 'light'
 }
 
-/** The update settings, an absent field meaning its default (wave 10). */
+/**
+ * The update settings, an absent field meaning its default (wave 10). The channel is null while the
+ * user has chosen none: the installed version's channel applies then (`defaultUpdateChannel`).
+ */
 export interface EffectiveUpdateSettings {
   readonly autoCheck: boolean
   readonly autoDownload: boolean
-  readonly channel: UpdateChannel
+  readonly channel: UpdateChannel | null
 }
 
 export function selectUpdateSettings(state: SettingsStoreState): EffectiveUpdateSettings {
@@ -147,7 +150,7 @@ export function selectUpdateSettings(state: SettingsStoreState): EffectiveUpdate
   return {
     autoCheck: own?.autoCheck ?? DEFAULT_UPDATE_SETTINGS.autoCheck,
     autoDownload: own?.autoDownload ?? DEFAULT_UPDATE_SETTINGS.autoDownload,
-    channel: own?.channel ?? DEFAULT_UPDATE_SETTINGS.channel,
+    channel: own?.channel ?? null,
   }
 }
 

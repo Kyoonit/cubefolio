@@ -1,8 +1,8 @@
 import java.util.zip.ZipFile
 
 plugins {
-    // The remapping Loom plugin: Minecraft 1.16.5 is obfuscated, read with Mojang's official mappings
-    // and shipped in Fabric's intermediary names (wave 05, lot A4).
+    // The remapping Loom plugin: Minecraft 1.15 to 1.16.5 is obfuscated, read with Mojang's official
+    // mappings and shipped in Fabric's intermediary names (wave 05, lot A4).
     id("fabric-loom") version "1.19.6"
 }
 
@@ -37,8 +37,42 @@ dependencies {
     implementation("io.github.kyoonit.mas:mas-agent-common")
 }
 
+// What differs inside the family (wave U5, D-57): the rest of the adapter (src/main) is shared and
+// compiled against each version, one jar per version (minecraft_versions in gradle.properties, built
+// in turn by scripts/build-agents.mjs). A source variant (src/mc*) adds its folder, then the folder of
+// its minor version (src/v116 or src/v115):
+// - mc1162, 1.16.2 to 1.16.5: StudioWorld with the biome, dimension and noise registries of a
+//   RegistryAccess; mc1160, 1.16 and 1.16.1: StudioWorld with plain biome objects and the default
+//   dimensions of the seed alone;
+// - mc1152, 1.15.2, and mc1150, 1.15 and 1.15.1: ItemLight, the light of an inventory icon (the
+//   model's gui_light from 1.15.2, before that its isGui3d with the shield and the trident flat);
+// - v116: GameCalls (the other calls that differ between 1.15 and 1.16), ItemLight, the Mixin
+//   configuration with the anger mixins (1.16's persistent anger); v115: GameCalls, StudioWorld (a
+//   LevelType and its JSON options) and the Mixin configuration with the language accessor and the
+//   fox and villager mixins (1.15 sets up their AI when it loads their data, even on the client).
+// -Pmas_variant forces a variant (scripts/build-agents.mjs --try tries each src/mc*).
+val sourceVariant = providers.gradleProperty("mas_variant").orNull ?: when (minecraftVersion) {
+    "1.16.2", "1.16.3", "1.16.4", "1.16.5" -> "mc1162"
+    "1.16", "1.16.1" -> "mc1160"
+    "1.15.2" -> "mc1152"
+    "1.15", "1.15.1" -> "mc1150"
+    else -> throw GradleException("fabric-1.15-1.16 has no source variant for Minecraft $minecraftVersion (src/mc*/)")
+}
+val sourceFolders = listOf(sourceVariant, if (sourceVariant.startsWith("mc115")) "v115" else "v116")
+for (folder in sourceFolders) {
+    check(file("src/$folder/java").isDirectory) { "no source folder src/$folder" }
+}
+sourceSets.main {
+    for (folder in sourceFolders) {
+        java.srcDir("src/$folder/java")
+        if (file("src/$folder/resources").isDirectory) {
+            resources.srcDir("src/$folder/resources")
+        }
+    }
+}
+
 tasks.withType<JavaCompile>().configureEach {
-    // Minecraft 1.16.5 runs on Mojang's Java 8 runtime (version file, jre-legacy).
+    // Minecraft 1.15 to 1.16.5 run on Mojang's Java 8 runtime (version file, jre-legacy).
     options.release = 8
     options.encoding = "UTF-8"
     // -classfile: the warnings on the class files of the game's libraries are not about this code.
@@ -74,6 +108,17 @@ tasks.jar {
 /** The jar the engine loads: remapped to intermediary names by Loom. */
 val agentJar = tasks.remapJar
 
+// The render types a real trial proved for this version, when it proved only some (as fabric-26,
+// D-158): "coverage_<version>=inventory,blockstate" in gradle.properties. Without that line, the three.
+val renderTypes = listOf("inventory", "blockstate", "entity")
+val coverage = providers.gradleProperty("coverage_$minecraftVersion").orNull?.let { line ->
+    val types = line.split(',').map { it.trim() }
+    check(types.isNotEmpty() && types.all { it in renderTypes } && types.toSet().size == types.size) {
+        "coverage_$minecraftVersion must list some of ${renderTypes.joinToString(", ")}, each once"
+    }
+    types
+}
+
 /** The descriptor the engine's agent manifest is built from (contract with the manifest tooling). */
 val masDescriptor = tasks.register("masDescriptor") {
     description = "Writes build/mas/agent.json, the description of this agent jar."
@@ -86,10 +131,12 @@ val masDescriptor = tasks.register("masDescriptor") {
     inputs.property("renderRevision", renderRevision)
     inputs.property("minecraft", minecraftVersion)
     inputs.property("loader", loaderVersion)
+    inputs.property("coverage", coverage?.joinToString(",") ?: "")
     outputs.file(out)
     doLast {
+        val covered = coverage?.joinToString(",", prefix = """"coverage":[""", postfix = "],") { "\"$it\"" } ?: ""
         val json = """{"family":"$family","agentVersion":"$agentVersion","renderRevision":$renderRevision,""" +
-            """"protocol":[1],"gameVersions":["$minecraftVersion"],""" +
+            """"protocol":[1],"gameVersions":["$minecraftVersion"],$covered""" +
             """"loader":{"kind":"fabric","version":"$loaderVersion"},"jar":"libs/${jarName.get()}"}"""
         out.get().asFile.apply { parentFile.mkdirs() }.writeText(json + "\n")
     }
@@ -111,6 +158,8 @@ val verifyJar = tasks.register("verifyJar") {
                 "io/github/kyoonit/mas/session/MasAgent.class",
                 "io/github/kyoonit/mas/protocol/MessageCodec.class",
                 "io/github/kyoonit/mas/adapter/fabric116/Fabric116Client.class",
+                "io/github/kyoonit/mas/adapter/fabric116/GameCalls.class",
+                "io/github/kyoonit/mas/adapter/fabric116/StudioWorld.class",
                 "io/github/kyoonit/mas/adapter/fabric116/render/Fabric116RenderBackend.class",
                 "io/github/kyoonit/mas/adapter/fabric116/render/GlCanvas.class",
                 "catalog/assemblies.json",

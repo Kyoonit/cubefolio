@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Animated textures show their first frame while the agent is active (RENDERING_GUIDE.md, section
- * 10: "image 0"), so both passes of a render and two sessions draw the same pixels. In 1.20.1 the
+ * 10: "image 0"), so both passes of a render and two sessions draw the same pixels. From 1.19.3 the
  * atlas uploads the first frame of each animated sprite when it is loaded, and on each game tick the
  * sprite's ticker moves to the next frame and uploads it: here the ticker never moves. The agent is
  * activated by the client entry point, before any atlas is loaded and any tick is run.

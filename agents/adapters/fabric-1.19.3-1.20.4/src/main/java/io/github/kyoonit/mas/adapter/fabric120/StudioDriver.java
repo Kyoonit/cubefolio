@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.resources.language.LanguageManager;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -110,8 +108,10 @@ final class StudioDriver {
                     if (++frames < SETTLE_FRAMES) {
                         return;
                     }
+                    // The report first: a failure while it is made is still reported (fail() ignores DONE).
+                    StudioReport report = report(mc);
                     phase = Phase.DONE;
-                    listener.ready(report(mc));
+                    listener.ready(report);
                 }
                 default -> {
                 }
@@ -130,10 +130,10 @@ final class StudioDriver {
     }
 
     private void selectLanguage(Minecraft mc) {
-        LanguageManager languages = mc.getLanguageManager();
         String wanted = settings.language;
-        if (wanted != null && !wanted.equals(languages.getSelected()) && languages.getLanguages().containsKey(wanted)) {
-            languages.setSelected(wanted);
+        if (wanted != null && !wanted.equals(GameCalls.selectedLanguage(mc))
+                && GameCalls.languageCodes(mc).contains(wanted)) {
+            GameCalls.selectLanguage(mc, wanted);
             mc.reloadResourcePacks();
         }
     }
@@ -142,16 +142,15 @@ final class StudioDriver {
         if (mc.getLevelSource().levelExists(world)) {
             created = false;
             // An unreadable world shows an error screen: the timeout then names that screen.
-            mc.createWorldOpenFlows().loadLevel(new TitleScreen(), world);
+            GameCalls.loadWorld(mc, world);
             return;
         }
         created = true;
         LevelSettings levelSettings = new LevelSettings("MAS studio " + SharedConstants.getCurrentVersion().getName(),
                 GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(),
                 WorldDataConfiguration.DEFAULT);
-        // Blocking in 1.20.1: the world data is built here, then the server starts.
-        mc.createWorldOpenFlows().createFreshLevel(world, levelSettings, new WorldOptions(0L, false, false),
-                StudioDriver::voidWorld);
+        // Blocking: the world data is built here, then the server starts.
+        GameCalls.createWorld(mc, world, levelSettings, new WorldOptions(0L, false, false), StudioDriver::voidWorld);
     }
 
     private static WorldDimensions voidWorld(RegistryAccess registries) {
@@ -175,7 +174,7 @@ final class StudioDriver {
     }
 
     private StudioReport report(Minecraft mc) {
-        List<String> languages = new ArrayList<>(mc.getLanguageManager().getLanguages().keySet());
+        List<String> languages = new ArrayList<>(GameCalls.languageCodes(mc));
         return new StudioReport(BuiltInRegistries.ITEM.keySet().size(), BuiltInRegistries.BLOCK.keySet().size(),
                 BuiltInRegistries.ENTITY_TYPE.keySet().size(), languages, world, created);
     }

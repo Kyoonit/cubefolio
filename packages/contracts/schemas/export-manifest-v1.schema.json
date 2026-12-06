@@ -112,6 +112,24 @@
             }
           ]
         },
+        "sizes": {
+          "minItems": 2,
+          "maxItems": 9,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "source"
+              },
+              {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 2048
+              }
+            ]
+          }
+        },
         "layout": {
           "default": "category",
           "type": "string",
@@ -357,6 +375,15 @@
       "minimum": 1,
       "maximum": 9007199254740991
     },
+    "sizes": {
+      "minItems": 2,
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      }
+    },
     "counts": {
       "type": "object",
       "properties": {
@@ -436,6 +463,49 @@
             "type": "string",
             "pattern": "^schema\\/[a-z0-9-]+\\.schema\\.json$"
           }
+        },
+        "sizes": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "size": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "folder": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}px$"
+              },
+              "index": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "csv": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "catalogue": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "size",
+              "folder",
+              "index",
+              "csv",
+              "catalogue"
+            ]
+          }
         }
       },
       "required": [
@@ -444,6 +514,70 @@
         "sprites",
         "catalogue",
         "schemas"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "modLoader": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "fabric",
+                "neoforge"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resourcePacks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "sha256",
+              "name"
+            ]
+          }
+        },
+        "mods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "sha256",
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "modLoader",
+        "resourcePacks",
+        "mods"
       ]
     }
   },

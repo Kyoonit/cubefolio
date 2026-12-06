@@ -8,6 +8,7 @@ import type { Logger } from '../platform/logger.ts'
 import { safeJoin } from '../platform/safePath.ts'
 import { javaRequirementOf } from './javaRuntimes.ts'
 import { findLoaderProfile, installLoaderProfile, type LoaderProfile } from './loaderInstaller.ts'
+import { installNeoForgeProfile, readNeoForgeInstallState, type NeoForgeProcessorRunner } from './neoforgeInstaller.ts'
 import type {
   CatalogVersion,
   DownloadItem,
@@ -17,6 +18,7 @@ import type {
   InstallReport,
   InstallStatus,
   InstalledGame,
+  JavaRuntimes,
   LoaderSpec,
 } from './types.ts'
 
@@ -60,6 +62,13 @@ export interface InstallerDeps {
   readonly resolveVersion: (gameVersion: string) => Promise<CatalogVersion>
   readonly planner: InstallPlanner
   readonly logger?: Logger
+  /**
+   * Wave U6C (D-233): the Java runtimes, for NeoForge's installer processors (the version's Mojang
+   * runtime). Not used by the other loaders; a NeoForge install without them is refused.
+   */
+  readonly javaRuntimes?: JavaRuntimes
+  /** Runs a NeoForge processor (default: spawned Java). Tests replace it. */
+  readonly runProcessor?: NeoForgeProcessorRunner
 }
 
 export class MissingChecksumError extends Error {
@@ -222,17 +231,34 @@ export async function installGame(
   )
   const javaRequirement = javaRequirementOf(JSON.parse(await readFile(versionFile, 'utf8')))
 
-  // 2. The loader profile (already there: reused without any request).
-  const installedProfile = await installLoaderProfile({
-    storeDir,
-    downloader,
-    gameVersion,
-    loader,
-    ...signal,
-    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
-  })
-  if (installedProfile.reused) report = add(report, { downloadedFiles: 0, downloadedBytes: 0, keptFiles: 1 })
-  else report = add(report, { downloadedFiles: 1, downloadedBytes: 0, keptFiles: 0 })
+  // 2. The loader profile (already there: reused without any request). NeoForge (wave U6C, D-233): its
+  // installer, libraries and processors (neoforgeInstaller.ts), every file counted in the report.
+  let installedProfile: { readonly profileId: string; readonly profile: LoaderProfile; readonly reused: boolean }
+  if (loader.kind === 'neoforge') {
+    const neoforge = await installNeoForgeProfile({
+      storeDir,
+      downloader,
+      gameVersion,
+      loader,
+      javaRuntimes: deps.javaRuntimes,
+      runProcessor: deps.runProcessor,
+      download: options,
+      logger: deps.logger,
+    })
+    installedProfile = neoforge
+    report = add(report, neoforge.report)
+  } else {
+    installedProfile = await installLoaderProfile({
+      storeDir,
+      downloader,
+      gameVersion,
+      loader,
+      ...signal,
+      ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    })
+    if (installedProfile.reused) report = add(report, { downloadedFiles: 0, downloadedBytes: 0, keptFiles: 1 })
+    else report = add(report, { downloadedFiles: 1, downloadedBytes: 0, keptFiles: 0 })
+  }
   const profileId = installedProfile.profileId
 
   // 3. What the profile (and its parent) need.
@@ -324,7 +350,15 @@ export async function readInstallStatus(
       javaComponent = null
     }
   }
-  const profile = versionFile ? await findLoaderProfile(deps.storeDir, gameVersion, loader, deps.logger) : null
+  let profile = versionFile ? await findLoaderProfile(deps.storeDir, gameVersion, loader, deps.logger) : null
+  // NeoForge (D-233): the profile counts once its record says the processors ran and every file it
+  // names (installer, libraries, mappings, outputs) is present with its size.
+  let neoforgeFiles: { present: number; total: number } | null = null
+  if (profile !== null && loader.kind === 'neoforge') {
+    const state = await readNeoForgeInstallState(deps.storeDir, gameVersion, loader)
+    if (!state.recorded) profile = null
+    else neoforgeFiles = state
+  }
 
   let clientJar = false
   let libraries: InstallStatus['libraries'] = null
@@ -338,6 +372,12 @@ export async function readInstallStatus(
         ...(library.size === undefined || library.size < 0 ? {} : { size: library.size }),
       }))
       libraries = { present: await countPresent(files), total: files.length }
+      if (neoforgeFiles !== null) {
+        libraries = {
+          present: libraries.present + neoforgeFiles.present,
+          total: libraries.total + neoforgeFiles.total,
+        }
+      }
       if (plan.assetIndex !== null && (await exists(paths.assetIndex(plan.assetIndex.id)))) {
         const objects = await readAssetObjects(paths.assetIndex(plan.assetIndex.id))
         const present = await countPresent(objects.map((o) => ({ path: paths.assetObject(o.hash), size: o.size })))
@@ -365,4 +405,16 @@ export async function readInstallStatus(
     javaComponent,
     complete,
   }
+}
+
+/**
+ * The install state of `mas versions list`, `mas versions status` and the window's list: partial
+ * once an install has begun (loader profile, libraries or asset objects). The version file and the
+ * client jar alone are what a check of asset changes fetches into the store (D-159): an install finds
+ * them again, but they do not make the version partly installed.
+ */
+export function installStateOf(status: InstallStatus): 'complete' | 'partial' | 'absent' {
+  if (status.complete) return 'complete'
+  const begun = status.loaderProfile || (status.libraries?.present ?? 0) > 0 || (status.assets?.present ?? 0) > 0
+  return begun ? 'partial' : 'absent'
 }

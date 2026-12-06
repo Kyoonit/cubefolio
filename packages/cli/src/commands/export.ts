@@ -11,6 +11,12 @@ import {
   ExportRunSchema,
   type ExportProblem,
   type ExportProfile,
+  ExportProfileSchema,
+  type ExportSize,
+  exportProfileSizes,
+  MAX_SIZES,
+  sizeFolder,
+  withExportSizes,
 } from '@mas/contracts'
 import {
   ExportError,
@@ -48,11 +54,15 @@ import {
 
 export const EXPORT_USAGE = `Usage: mas export <run|profiles> [options]
 
-  mas export run --collection <id> --profile <name> --out <folder> [--zip] [--replace] [--dry-run]
-                 [--library <folder>] [--json]
+  mas export run --collection <id> --profile <name> --out <folder> [--sizes <size,...>] [--zip]
+                 [--replace] [--dry-run] [--library <folder>] [--json]
       Export a collection to a standalone folder (images, index.json, export.json, sprite sheets,
       catalogue... as the profile says), or to one ZIP file. <folder> is relative to the working
       folder and must be missing or empty. The library is only read, never changed.
+        --sizes     the sizes to export instead of the profile's: pixels or "source" (the
+                    collection's size), separated by commas, at most ${String(MAX_SIZES)}. One size gives an
+                    export of one size; two or more give one folder per size (16px/, 32px/...),
+                    each derived from the collection's images, never enlarged
         --zip       write one <folder>.zip file whatever the profile says
         --replace   replace a previous export (a folder or ZIP file with an export.json): it is
                     renamed <name>.replaced-<date> next to the destination, then sent to the Recycle
@@ -121,8 +131,56 @@ function unknownProfile(name: string): ExportError {
   )
 }
 
+/** `source` or `16 px`. */
+function sizeText(size: ExportSize): string {
+  return size === 'source' ? 'source' : `${size} px`
+}
+
+/** Sides in pixels as a list: `16, 32 and 64 px`. */
+function sidesText(sides: readonly number[]): string {
+  const values = sides.map(String)
+  const last = values.pop() ?? ''
+  return `${values.length === 0 ? last : `${values.join(', ')} and ${last}`} px`
+}
+
+/**
+ * `--sizes`: each value a whole number of pixels or `source`, separated by commas, in the order
+ * given (the export sorts them once `source` is known).
+ */
+export function sizesOption(text: string): ExportSize[] {
+  const items = text.split(',').map((item) => item.trim())
+  if (items.some((item) => item === '')) throw new UsageError('--sizes holds an empty value', EXPORT_USAGE)
+  if (items.length > MAX_SIZES) {
+    throw new UsageError(`--sizes names ${String(items.length)} sizes, at most ${String(MAX_SIZES)}`, EXPORT_USAGE)
+  }
+  return items.map((item): ExportSize => {
+    if (item === 'source') return item
+    if (!/^\d+$/.test(item)) {
+      throw new UsageError(`--sizes: "${item}" is neither a whole number of pixels nor "source"`, EXPORT_USAGE)
+    }
+    return Number(item)
+  })
+}
+
+/** The profile with the sizes of --sizes (withExportSizes), or an invalid-profile ExportError. */
+function profileWithSizes(profile: ExportProfile, sizes: readonly ExportSize[]): ExportProfile {
+  const parsed = ExportProfileSchema.safeParse(withExportSizes(profile, sizes))
+  if (parsed.success) return parsed.data
+  const rules = parsed.error.issues.map((issue) =>
+    issue.path.length === 0 ? issue.message : `${issue.path.map(String).join('.')}: ${issue.message}`,
+  )
+  throw new ExportError(
+    exportProblem('invalid-profile', `--sizes does not fit the profile "${profile.name}": ${rules.join('; ')}`),
+  )
+}
+
 function profileSummary(profile: ExportProfile): string {
-  const size = profile.size === 'source' ? 'source size' : `${profile.size} px`
+  const size =
+    profile.sizes === undefined
+      ? profile.size === 'source'
+        ? 'source size'
+        : `${profile.size} px`
+      : `sizes ${profile.sizes.map(sizeText).join(', ')}`
   return `${size}, ${profile.layout} layout, ${profile.formats.join('+')}${profile.zip ? ', ZIP' : ''}`
 }
 
@@ -177,7 +235,9 @@ async function showProfile(ctx: CommandContext, args: readonly string[]): Promis
     ['name', profile.name],
     ['kind', builtIn ? 'built-in' : 'personal'],
     ['label', profile.label ?? '-'],
-    ['size', profile.size === 'source' ? 'source (the collection size)' : `${profile.size} px`],
+    profile.sizes === undefined
+      ? ['size', profile.size === 'source' ? 'source (the collection size)' : `${profile.size} px`]
+      : ['sizes', `${exportProfileSizes(profile).map(sizeText).join(', ')}, one folder each`],
     ['layout', profile.layout],
     ['formats', profile.formats.join(', ')],
     ['zip', profile.zip ? 'yes' : 'no'],
@@ -219,6 +279,7 @@ async function runCommand(ctx: CommandContext, args: readonly string[]): Promise
       collection: { type: 'string' },
       profile: { type: 'string' },
       out: { type: 'string' },
+      sizes: { type: 'string' },
       zip: { type: 'boolean', default: false },
       replace: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
@@ -234,6 +295,7 @@ async function runCommand(ctx: CommandContext, args: readonly string[]): Promise
   const out = requiredOption(values.out, 'out')
   const json = ctx.json || values.json
   const dryRun = values['dry-run']
+  const sizes = values.sizes === undefined ? null : sizesOption(values.sizes)
   if (dryRun && values.replace) {
     throw new UsageError('--replace has no effect with --dry-run: a plan writes and moves nothing', EXPORT_USAGE)
   }
@@ -241,7 +303,14 @@ async function runCommand(ctx: CommandContext, args: readonly string[]): Promise
   const context = ctx.deps.pathContext()
   const found = findExportProfile(await readSettings((await locations(ctx.deps)).settingsFile), profileName)
   if (found === null) return failure(ctx, unknownProfile(profileName))
-  const profile: ExportProfile = values.zip ? { ...found.profile, zip: true } : found.profile
+  let chosen: ExportProfile
+  try {
+    chosen = sizes === null ? found.profile : profileWithSizes(found.profile, sizes)
+  } catch (error) {
+    if (error instanceof ExportError) return failure(ctx, error)
+    throw error
+  }
+  const profile: ExportProfile = values.zip ? { ...chosen, zip: true } : chosen
   const root = await libraryFolder(ctx, values.library, EXPORT_USAGE)
   await openLibraryFolder(ctx, root)
   const destination = exportDestination(path.resolve(context.cwd, out), profile.zip)
@@ -269,7 +338,9 @@ async function runCommand(ctx: CommandContext, args: readonly string[]): Promise
             fields([
               ['destination', `${plan.destination.path} (${plan.destination.state})`],
               ['elements', String(plan.assets)],
-              ['image size', plan.size === null ? 'unknown' : `${plan.size} px`],
+              plan.sizes === null
+                ? ['image size', plan.size === null ? 'unknown' : `${plan.size} px`]
+                : ['image sizes', `${sidesText(plan.sizes)}, folders ${plan.sizes.map(sizeFolder).join(', ')}`],
               ['files', String(plan.files)],
               ['estimated size', formatBytes(plan.estimatedBytes)],
               ['revision', String(plan.revision)],
@@ -306,9 +377,12 @@ async function runCommand(ctx: CommandContext, args: readonly string[]): Promise
         const { counts } = result.manifest
         ctx.io.stdout(
           `Exported ${counts.assets} element${counts.assets === 1 ? '' : 's'} of ${collectionId} ` +
-            `(${result.manifest.size} px, ${counts.files} files, ${formatBytes(counts.bytes)}) ` +
+            `(${sidesText(result.manifest.sizes ?? [result.manifest.size])}, ${counts.files} files, ${formatBytes(counts.bytes)}) ` +
             `in ${formatDuration(result.durationMs)}.\n` +
             `  ${result.zip ? 'ZIP file' : 'folder'}: ${result.destination}\n` +
+            (result.manifest.sizes === undefined
+              ? ''
+              : `  one folder per size: ${result.manifest.sizes.map(sizeFolder).join(', ')}\n`) +
             previousLine(result),
         )
       }

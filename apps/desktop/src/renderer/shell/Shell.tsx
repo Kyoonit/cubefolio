@@ -1,7 +1,8 @@
 // The assembled window (wave 07): what is shown before the screens (gate.ts), then the Frame with
-// its title bar, rail, context bar, inspector slot, activity band and notices around the screen of
-// the route. The close question is always mounted. Inside the frame, the global keyboard shortcuts
-// are listened to once (useGlobalShortcuts) and their help opens from "?" or the foot of the rail.
+// its title bar (with the update indicator of wave U2), rail, context bar, inspector slot, activity
+// band and notices around the screen of the route. The close question is always mounted. Inside the
+// frame, the global keyboard shortcuts are listened to once (useGlobalShortcuts) and their help opens
+// from "?" or the foot of the rail.
 import { Keyboard, RefreshCw, RotateCcw } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,6 +30,7 @@ import { ShellActivity } from './ShellActivity.tsx'
 import { ShellContextBar } from './ShellContextBar.tsx'
 import { ShellNotifications } from './ShellNotifications.tsx'
 import { ShortcutsDialog } from './ShortcutsDialog.tsx'
+import { ShellUpdateIndicator } from './UpdateIndicator.tsx'
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts'
 import { useShellEffects, useStarted } from './useShellEffects.ts'
 import './shell.css'
@@ -144,7 +146,9 @@ function AppFrame() {
         titleBar={
           <TitleBar
             title={t('shell:titleBar.withSection', { product: PRODUCT.name, section: t(`common:sections.${section}`) })}
-          />
+          >
+            <ShellUpdateIndicator />
+          </TitleBar>
         }
         rail={
           <Rail

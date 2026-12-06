@@ -20,6 +20,7 @@ import { useStore } from '../../state/useStore.ts'
 import { errorProps } from '../collections/errorProps.ts'
 import { Banner, Card } from '../collections/PageParts.tsx'
 import { useEngineQuery, type EngineQuery } from '../collections/useEngineQuery.ts'
+import { launchEnvironmentLines } from '../collections/profileText.ts'
 import { previewBlock, previewTarget, targetSupported, type PreviewTarget } from './updatesLogic.ts'
 import { useStartOperation } from './useStartOperation.ts'
 import './updates.css'
@@ -130,6 +131,8 @@ export function PreviewPanel({ detail, name, watch, kind }: PreviewPanelProps) {
         target.version === null
           ? t('preview.confirm.rendersLatest')
           : t('preview.confirm.renders', { version: target.version }),
+        // Wave U6B (review R): the packs and mods the game starts with.
+        ...launchEnvironmentLines(t, i18n.language, manifest.profile),
         full ? t('preview.confirm.full') : t('preview.confirm.changed'),
         t('preview.confirm.staged'),
       ]}

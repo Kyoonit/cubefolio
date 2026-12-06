@@ -1,10 +1,12 @@
 // Safe reading of zip and jar archives. Every entry name goes through safeJoin, links are refused,
 // and the limits (entry count, size per entry, total size) are checked on the bytes actually
-// produced by the decompression, never only on the sizes the archive declares.
+// produced by the decompression, never only on the sizes the archive declares. A Windows device name
+// (`aux.class`) is refused only in a name written to the disk (wave U5B).
 import { mkdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
 import yauzl from 'yauzl'
+import { isWindowsDeviceName } from '@mas/contracts'
 import { AtomicWriteError, atomicWriteFile } from './atomicWrite.ts'
 import { SafePathError, safeJoin, safeJoinReal } from './safePath.ts'
 
@@ -350,6 +352,19 @@ function refuseName(archive: string, name: string, error: unknown): never {
 }
 
 /**
+ * The checks of safeJoin that do not depend on writing a file (absolute path, other drive, "..",
+ * colon, NUL), for a name that is not written to the disk. A Windows device name (`aux.class`, an
+ * obfuscated class of the jars of 1.5.1 to 1.6.4) is only unsafe as the name of a file Windows
+ * creates: the part is put aside before the check, its other characters checked all the same.
+ */
+function checkUnwrittenName(name: string): void {
+  safeJoin(
+    path.resolve('/'),
+    name.replace(/[^\\/]+/g, (part) => (isWindowsDeviceName(part) && !/[:\0]/.test(part) ? '_' : part)),
+  )
+}
+
+/**
  * Extracts an archive into `destDir` (created if needed). The whole extraction is refused at the
  * first unsafe entry; files already written stay (each one was written atomically and complete).
  * Returns the files written, in archive order.
@@ -364,14 +379,16 @@ export async function extractArchive(
   const written: ExtractedFile[] = []
   await mkdir(destDir, { recursive: true })
   await walk(archive, limits, async (zip, entry, info) => {
-    // Every name is checked, excluded or not: a hostile archive is refused as a whole.
+    // Every name is checked, excluded or not: a hostile archive is refused as a whole. A Windows
+    // device name is refused only in a name that is written (safeJoinReal below).
     let target: string
     try {
-      safeJoin(destDir, info.name)
+      checkUnwrittenName(info.name)
       const relative = options.flatten === true ? path.posix.basename(info.name.replace(/\/+$/, '')) : info.name
       if (options.exclude?.(info.name) === true || info.directory) {
         return 'continue'
       }
+      safeJoin(destDir, info.name)
       target = await safeJoinReal(destDir, relative)
     } catch (error) {
       refuseName(archive, info.name, error)
@@ -423,10 +440,13 @@ export interface OpenArchiveOptions extends ArchiveLimits {
   readonly include?: (entryName: string) => boolean
 }
 
-/** Same verdict as safeJoin, without a destination: absolute, other drive, "..", colon, NUL. */
+/**
+ * Same verdict as safeJoin, without a destination: absolute, other drive, "..", colon, NUL. Nothing
+ * of an archive opened this way is written to the disk, so a Windows device name is kept.
+ */
 function checkEntryName(archive: string, name: string): void {
   try {
-    safeJoin(path.resolve('/'), name)
+    checkUnwrittenName(name)
   } catch (error) {
     refuseName(archive, name, error)
   }

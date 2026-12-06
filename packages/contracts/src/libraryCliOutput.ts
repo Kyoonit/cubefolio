@@ -122,7 +122,19 @@ export const CollectionShowSchema = z
     /** Elements of LIBRARY/index.json; null before the first integration (no index). */
     elements: z.object({ active: count, removed: count }).nullable(),
     /** METADATA/history.json: how many operations, and the last ones (oldest first). */
-    history: z.object({ total: count, recent: z.array(HistoryEntrySchema) }),
+    history: z.object({
+      total: count,
+      recent: z.array(HistoryEntrySchema),
+      /**
+       * Wave U7 (D-239): for each line of `recent` that rendered images (summary code `generation`,
+       * `preview` or `regeneration`), the `environment` lines written since the previous such line of the
+       * whole history (oldest first): what changed in the packs and mods since the previous generation.
+       * A rendering line with no change is left out; `at` and `revision` name the rendering line.
+       */
+      environmentChanges: z.array(
+        z.object({ at: IsoDateSchema, revision: count, changes: z.array(HistoryEntrySchema).min(1) }),
+      ),
+    }),
   })
   .meta({ title: 'mas collection show', description: 'Output of `mas collection show --json`.' })
 export type CollectionShowOutput = z.infer<typeof CollectionShowSchema>
@@ -165,6 +177,38 @@ export const CollectionDuplicateSchema = z
   })
   .meta({ title: 'mas collection duplicate', description: 'Output of `mas collection duplicate --json`.' })
 export type CollectionDuplicateOutput = z.infer<typeof CollectionDuplicateSchema>
+
+/**
+ * Where the folder of a deleted collection is (D-243): `present` before the deletion (without --yes),
+ * `recycle-bin` once Windows sent it there, `missing` when it was already gone (only the line of
+ * library.json is removed then).
+ */
+export const COLLECTION_DELETE_FOLDER_STATES = ['present', 'recycle-bin', 'missing'] as const
+
+export const CollectionDeleteSchema = z
+  .object({
+    schema: schemaVersion,
+    library: libraryPath,
+    /** False: --yes was not given and nothing was changed (what would be deleted is described). */
+    deleted: z.boolean(),
+    collection: z.object({
+      id: CollectionIdSchema,
+      /** From collection.json; null when it cannot be read. */
+      name: nonEmpty.nullable(),
+      kind: z.enum(COLLECTION_KINDS),
+      frozen: z.boolean().nullable(),
+      minecraftVersion: MinecraftVersionSchema.nullable(),
+      revision: count.nullable(),
+      /** The folder, relative to the library, and its absolute path. */
+      path: CollectionPathSchema,
+      dir: nonEmpty,
+      /** Active elements of LIBRARY/index.json; null before the first integration or when unreadable. */
+      elements: count.nullable(),
+    }),
+    folder: z.enum(COLLECTION_DELETE_FOLDER_STATES),
+  })
+  .meta({ title: 'mas collection delete', description: 'Output of `mas collection delete --json`.' })
+export type CollectionDeleteOutput = z.infer<typeof CollectionDeleteSchema>
 
 // ---------------------------------------------------------------------------------------------
 // mas watch check

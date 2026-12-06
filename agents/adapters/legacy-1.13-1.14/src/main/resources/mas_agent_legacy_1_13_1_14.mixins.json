@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "package": "io.github.kyoonit.mas.adapter.legacy114.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "BannerRendererMixin",
+    "BlockEntityAccessor",
+    "BlockEntityRenderDispatcherAccessor",
+    "ChestRendererMixin",
+    "DecorationEntityAccessor",
+    "EntityLightMixin",
+    "GuardianEntityAccessor",
+    "GuardianEyeMixin",
+    "ItemRendererAccessor",
+    "ItemRendererMixin",
+    "MinecraftMixin",
+    "RescaleNormalMixin",
+    "TextureAtlasMixin",
+    "TropicalFishAccessor",
+    "WitherEntityAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

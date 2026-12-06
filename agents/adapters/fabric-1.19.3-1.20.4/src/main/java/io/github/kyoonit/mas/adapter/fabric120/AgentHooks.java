@@ -34,6 +34,7 @@ public final class AgentHooks {
 
     private static boolean studioDrawing;
     private static boolean glintSuppressed;
+    private static boolean glintClockStopped;
 
     /** True while a studio pass is being drawn (render thread only). */
     public static boolean studioDrawing() {
@@ -45,10 +46,19 @@ public final class AgentHooks {
         return glintSuppressed;
     }
 
+    /**
+     * True while a studio pass that draws the enchantment glint at instant 0 is being drawn (render
+     * thread only): the glint's clock reads 0 ({@code GlintClockMixin}).
+     */
+    public static boolean glintClockStopped() {
+        return glintClockStopped;
+    }
+
     /** Set by the canvas around each studio pass. */
-    public static void drawing(boolean drawing, boolean noGlint) {
+    public static void drawing(boolean drawing, boolean noGlint, boolean glintFrozen) {
         studioDrawing = drawing;
         glintSuppressed = drawing && noGlint;
+        glintClockStopped = drawing && glintFrozen;
     }
 
     /** Head of every client loop iteration, on the game thread. */

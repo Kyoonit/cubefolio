@@ -3,6 +3,10 @@
 // content always giving the same bytes (stringifyAssetIndex). Building is pure; the read functions
 // only read. Writing the index is the transaction's job (transaction.ts).
 //
+// Wave U6A (D-211): an index whose images were drawn with resource packs lists its `sources` and
+// names the `source` of each element (format 1.1); an index of the game alone stays 1.0, byte for
+// byte, without either field.
+//
 // library/ may not import imaging/ (docs/ARCHITECTURE.md, 3.2): the PNG decoder and the pixel hash
 // are passed in (PngDecoder), and the caller (workflows/) gives imaging's decodePng and pixelHash.
 import { createHash } from 'node:crypto'
@@ -14,7 +18,9 @@ import {
   type AssetMeta,
   type AssetRecord,
   AssetRecordSchema,
+  type AssetSource,
   type AssetVersionFields,
+  assetIndexFormatVersion,
   assetKey,
   assetTypeOf,
   type CameraPreset,
@@ -23,6 +29,7 @@ import {
   compareAssets,
   computeIndexCounts,
   FILE_FORMATS,
+  GAME_SOURCE_ID,
   type Generator,
   type InventoryEntry,
   parseAssetIndexJson,
@@ -253,6 +260,12 @@ export interface AssetIndexInput {
   readonly generatedAt: Date | string
   /** The render settings of the profile that the index records. */
   readonly render: Pick<CollectionManifest['profile']['render'], 'size' | 'supersample' | 'glint'>
+  /**
+   * 1.1 (D-211): the sources of the images, highest priority first, the game last (indexSources);
+   * every record then names its `source`. Absent for the game alone: the index is 1.0 and no record
+   * may have a `source`.
+   */
+  readonly sources?: readonly AssetSource[] | undefined
   readonly assets: readonly AssetRecord[]
 }
 
@@ -265,15 +278,19 @@ export function isoSecond(at: Date): string {
 /**
  * The index of a collection (B.1) in canonical form: assets sorted by compareAssets, counts of every
  * type and category (computeIndexCounts), names and variant dimensions sorted. The same content,
- * given in any order, gives the same bytes with stringifyAssetIndex (the date apart). Throws a
- * ZodError for an invalid index: a key listed twice, a path shared regardless of case.
+ * given in any order, gives the same bytes with stringifyAssetIndex (the date apart). `formatVersion`
+ * is 1.1 with `sources`, 1.0 without (assetIndexFormatVersion, D-211): FILE_FORMATS.assetIndex is
+ * the latest version, not the one every index is written with. Throws a ZodError for an invalid
+ * index: a key listed twice, a path shared regardless of case, a `source` without `sources` or the
+ * other way round (indexSourceProblems).
  */
 export function buildAssetIndex(input: AssetIndexInput): AssetIndex {
   const { collection, render } = input
   const assets = [...input.assets].sort(compareAssets)
+  const sources = input.sources === undefined ? undefined : input.sources.map((source) => ({ ...source }))
   return canonicalAssetIndex({
     format: FILE_FORMATS.assetIndex.format,
-    formatVersion: FILE_FORMATS.assetIndex.version,
+    formatVersion: assetIndexFormatVersion({ sources }),
     generator: { name: input.generator.name, version: input.generator.version },
     generatedAt: typeof input.generatedAt === 'string' ? input.generatedAt : isoSecond(input.generatedAt),
     collection: {
@@ -284,9 +301,71 @@ export function buildAssetIndex(input: AssetIndexInput): AssetIndex {
       revision: collection.revision,
     },
     render: { size: render.size, supersample: render.supersample, background: 'transparent', glint: render.glint },
+    ...(sources === undefined ? {} : { sources }),
     counts: computeIndexCounts(assets),
     assets,
   })
+}
+
+/**
+ * The `source` of an image (D-211): for each file it depends on, the source whose file wins (the
+ * first of the graph's `providers`, the game when no pack holds the file); of those, the one of
+ * highest priority in `sources`. Null when the graph names no file for it (entity portraits, what
+ * the game draws by code alone), even though a pack may change it.
+ */
+export function recordSource(
+  deps: readonly string[],
+  providers: Readonly<Record<string, readonly string[]>>,
+  sources: readonly Pick<AssetSource, 'id'>[],
+): string | null {
+  const rank = new Map(sources.map((source, position) => [source.id, position]))
+  let best: string | null = null
+  let bestRank = Number.POSITIVE_INFINITY
+  for (const dep of deps) {
+    const winner = (Object.hasOwn(providers, dep) ? providers[dep]?.[0] : undefined) ?? GAME_SOURCE_ID
+    const position = rank.get(winner) ?? Number.POSITIVE_INFINITY
+    if (best === null || position < bestRank) {
+      best = winner
+      bestRank = position
+    }
+  }
+  return best
+}
+
+/**
+ * The `sources` of an index (D-211): those of the environment the images were just drawn with (the
+ * resource graph's, the game last), then every other source that an element of the index still
+ * names, in the order of the previous index (a pack dropped from the collection whose image was kept,
+ * a render that failed for instance), the game last: named `Minecraft <version>` when the environment
+ * is the game alone. Undefined when no source but the game is left: the index is then 1.0, and its
+ * elements carry no `source`.
+ */
+export function indexSources(input: {
+  /** The sources of the environment (the staged resource graph's), or undefined for the game alone. */
+  readonly environment: readonly AssetSource[] | undefined
+  /** The sources of the previous index, or undefined. */
+  readonly previous: readonly AssetSource[] | undefined
+  /** The `source` of every element of the new index. */
+  readonly named: Iterable<string | null | undefined>
+  /** The collection's version once integrated. */
+  readonly version: string
+}): AssetSource[] | undefined {
+  const isGame = (source: AssetSource) => source.id === GAME_SOURCE_ID
+  const current = (input.environment ?? []).filter((source) => !isGame(source))
+  const listed = new Set(current.map((source) => source.id))
+  const named = new Set<string>()
+  for (const id of input.named) if (typeof id === 'string') named.add(id)
+  const kept = (input.previous ?? []).filter(
+    (source) => !isGame(source) && !listed.has(source.id) && named.has(source.id),
+  )
+  if (current.length + kept.length === 0) return undefined
+  const game = input.environment?.find(isGame) ?? {
+    id: GAME_SOURCE_ID,
+    kind: 'game',
+    name: `Minecraft ${input.version}`,
+    sha256: null,
+  }
+  return [...current, ...kept, game].map((source) => ({ ...source }))
 }
 
 /** The records of an index by key (an empty map for no index). */

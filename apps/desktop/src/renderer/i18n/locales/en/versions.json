@@ -8,7 +8,9 @@
     "install": "Install",
     "complete": "Finish the install",
     "verify": "Verify",
-    "remove": "Remove from the cache"
+    "remove": "Remove from the cache",
+    "check": "Check changes",
+    "compare": "Compare two versions"
   },
   "catalog": {
     "loading": "Reading the list of versions…",
@@ -24,8 +26,6 @@
     "failed": "The space used in the data folder could not be measured"
   },
   "badge": {
-    "supported": "Supported",
-    "unsupported": "Not supported",
     "latestRelease": "Latest release",
     "latestSnapshot": "Latest snapshot"
   },
@@ -40,6 +40,7 @@
       "cache": "Mojang could not be reached: copy saved on {{date}}."
     },
     "notSupported": "No capture agent is built for this release yet: current collections cannot move to it.",
+    "agentError": "Current collections cannot move to this release.",
     "snapshot": "Latest snapshot: {{version}}.",
     "current": "Current collections",
     "noCurrent": "No current collection follows the latest release.",
@@ -69,6 +70,14 @@
         "title": "No version in the list",
         "body": "The list of versions is empty. Check Mojang again."
       },
+      "stable": {
+        "title": "No stable version in the list",
+        "body": "The list holds no release of Minecraft."
+      },
+      "snapshots": {
+        "title": "No snapshot in the list",
+        "body": "The list holds no snapshot of Minecraft."
+      },
       "supported": {
         "title": "No supported version here",
         "body": "None of the versions shown has a capture agent yet."
@@ -77,27 +86,157 @@
         "title": "No version in the data folder",
         "body": "A version is downloaded when you install it, or when a render needs it."
       }
+    },
+    "licence": {
+      "title": "Nothing is downloaded before you confirm that you own Minecraft",
+      "body": "Installs and checks of asset changes wait for that confirmation, in Settings."
     }
   },
+  "kinds": {
+    "label": "Kind",
+    "all": "All",
+    "stable": "Stable",
+    "snapshots": "Snapshots"
+  },
   "filter": {
-    "label": "Show",
+    "label": "Availability",
     "all": "All",
     "supported": "Supported",
     "installed": "In the cache"
   },
   "snapshots": {
-    "label": "Show the snapshots",
-    "description": "Test versions of Minecraft, published between two releases.",
+    "label": "Show the snapshots by default",
+    "description": "Saved: the list then opens on All instead of Stable.",
     "failed": "The preference could not be saved"
   },
-  "unsupported": {
-    "no-family": "Not supported: versions before 1.8 have no capture agent family.",
-    "no-agent": "Not supported yet: family {{family}}, but no capture agent is built for this exact version."
+  "series": {
+    "title": "Series {{series}}",
+    "count_one": "{{count, number}} version listed",
+    "count_other": "{{count, number}} versions listed",
+    "newest": "newest on {{date}}",
+    "compared": "{{count, number}} of {{total, number}} compared",
+    "continued": "continued from the previous page",
+    "continues": "continues on the next page",
+    "check": "Check the series",
+    "list": "Versions of series {{series}}"
+  },
+  "support": {
+    "status": {
+      "supported": "Supported",
+      "partial": "Partly supported",
+      "not-yet": "Not supported yet",
+      "error": "Agent error"
+    },
+    "partial": "Only {{kinds}} are proven for this version by a real trial.",
+    "reason": {
+      "no-family": "No capture agent family covers it: the families start at 1.8.",
+      "no-agent": "No capture agent is built for this exact version yet (family {{family}}).",
+      "agent-unusable": "Its capture agent cannot be used. The engine says:"
+    },
+    "renders": {
+      "inventory": "inventory icons",
+      "blockstate": "block views",
+      "entity": "entity portraits"
+    }
+  },
+  "changes": {
+    "title": "Asset changes",
+    "none": "Not compared yet.",
+    "class": {
+      "unchanged": "No asset change",
+      "new": "New assets",
+      "modified": "Modified assets",
+      "adaptation": "Needs renderer adaptation"
+    },
+    "against": "compared with {{version}} on {{date}}",
+    "added": "{{count, number}} added",
+    "modified": "{{count, number}} modified",
+    "removed": "{{count, number}} removed",
+    "noCount": "none",
+    "visual": "Files that can change an image: {{counts}}",
+    "noVisual": "No file that can change an image differs.",
+    "groups": "By kind of file",
+    "other": "Other files (languages, sounds, texts, interface): {{counts}}",
+    "group": {
+      "textures": "Textures",
+      "models": "Models",
+      "blockstates": "Block states",
+      "items": "Item definitions",
+      "shaders": "Shaders",
+      "atlases": "Atlases",
+      "equipment": "Equipment",
+      "particles": "Particles",
+      "other": "Other visual files"
+    },
+    "signals": "Signals that the capture agent may need work",
+    "signal": {
+      "item-types": "Item definitions use types the older version did not have:",
+      "asset-folder": "Asset folders the older version did not have:",
+      "java": "The game asks for another Java version:"
+    },
+    "signalsOnly": "Signals only: compiling the capture agent for this version tells whether it really needs work.",
+    "failed": "The last check could not compare it:"
+  },
+  "scan": {
+    "title": "Check of asset changes",
+    "askedSeries_one": "Series {{series}}: {{count, number}} version",
+    "askedSeries_other": "Series {{series}}: {{count, number}} versions",
+    "askedVersion": "Minecraft {{version}}",
+    "askedVersions_one": "{{count, number}} version",
+    "askedVersions_other": "{{count, number}} versions",
+    "kept": "Each result is kept as soon as its version is compared: cancelling keeps them.",
+    "cancel": "Cancel the check",
+    "cancelling": "Cancelling…",
+    "compared_one": "{{count, number}} version compared.",
+    "compared_other": "{{count, number}} versions compared.",
+    "downloaded_one": "{{count, number}} file downloaded from Mojang ({{size}}).",
+    "downloaded_other": "{{count, number}} files downloaded from Mojang ({{size}}).",
+    "nothingDownloaded": "Nothing had to be downloaded.",
+    "byClass": "Results by verdict",
+    "failedCount_one": "{{count, number}} version could not be compared:",
+    "failedCount_other": "{{count, number}} versions could not be compared:",
+    "failedList": "Versions that could not be compared",
+    "cancelled": "The check was cancelled. The versions compared before stay compared.",
+    "unfinished": "The check did not finish",
+    "unfinishedKept": "The versions compared before it stopped stay compared.",
+    "refused": "The check could not start",
+    "dismiss": "Put away"
+  },
+  "scanBlocked": {
+    "license": "Waits for your confirmation in Settings that you own Minecraft.",
+    "cleaning": "Waits for the end of the cache cleaning.",
+    "scanning": "Waits for the end of the check running.",
+    "inUse": "An operation uses this version or the one it is compared with: wait for its end.",
+    "inUseSeries": "An operation uses a version of this series: wait for its end."
+  },
+  "check": {
+    "confirm": {
+      "titleVersion": "Check the asset changes of {{version}}?",
+      "titleSeries": "Check the asset changes of series {{series}}?",
+      "description": "Each version is compared with the version before it, file by file: the assets of its client jar and the entries of its asset index. Nothing is rendered: the result says what may change an image.",
+      "version": "{{version}}, compared with {{against}}",
+      "versionAlone": "{{version}}: no earlier version exists to compare it with, so it will be listed as not compared",
+      "series_one": "The {{count, number}} version of series {{series}}, compared with the version before it",
+      "series_other": "The {{count, number}} versions of series {{series}}, those the filters hide included, each compared with the version before it",
+      "oldest": "The oldest, {{version}}, compared with {{against}}",
+      "oldestAlone": "The oldest, {{version}}, has no earlier version: it will be listed as not compared",
+      "left_one": "{{count, number}} older version of the series is left out: one check compares 100 versions at most",
+      "left_other": "{{count, number}} older versions of the series are left out: one check compares 100 versions at most",
+      "download_one": "Downloaded from Mojang, only what is missing: the game files of {{count, number}} version not in the data folder yet, about {{each}} each ({{size}} in all)",
+      "download_other": "Downloaded from Mojang, only what is missing: the game files of {{count, number}} versions not in the data folder yet, about {{each}} each ({{size}} in all)",
+      "downloadNone": "The game files of these versions are in the data folder already: only a file still missing is downloaded, from Mojang",
+      "results": "The result of each comparison, kept in the data folder and shown on its version",
+      "collections": "Your collections and their images",
+      "render": "Nothing is installed, started or rendered",
+      "minecraft": "Your own Minecraft installation",
+      "start": "Start the check"
+    }
   },
   "facts": {
     "released": "Released",
     "agent": "Capture agent",
     "familyValue": "Family {{family}}",
+    "noFamily": "None",
     "space": "Space in the cache",
     "notInCache": "Not in the cache",
     "java": "Java runtime",
@@ -121,7 +260,6 @@
     "untouched": "Your own Minecraft installation is never touched."
   },
   "installBlocked": {
-    "unsupported": "No capture agent is built for this version: it cannot be installed.",
     "license": "Confirm first in Settings that you own Minecraft: nothing is downloaded before.",
     "inUse": "This version is in use by an operation. Wait for its end.",
     "cleaning": "The cache is being cleaned. Wait for its end.",
@@ -172,5 +310,105 @@
     "instance": "Game instance",
     "noInstance": "None",
     "instanceAbsent": "Not created yet"
+  },
+  "compare": {
+    "back": "Back to Versions",
+    "title": "Compare two versions",
+    "subtitle": "Any two versions or snapshots, file by file: what was added, modified or removed, and for each image its dimensions and transparency on both sides.",
+    "licence": {
+      "title": "Comparing needs the licence statement",
+      "body": "A comparison downloads the game files of the two versions from Mojang. Confirm that you own Minecraft: Java Edition in Settings first."
+    },
+    "pick": {
+      "title": "Versions to compare",
+      "sub": "The older version is the one compared against.",
+      "older": "Older version",
+      "newer": "Newer version",
+      "swap": "Swap",
+      "start": "Compare",
+      "tooFew": "The list of versions holds fewer than two versions: there is nothing to compare yet.",
+      "reversed": "{{older}} came out after {{newer}}: the comparison reads {{older}} as the older one. Swap them to read the changes the other way.",
+      "inCache": "Both versions are in the data folder: nothing is downloaded.",
+      "download_one": "Downloaded from Mojang after your confirmation, about {{each}}: {{versions}}.",
+      "download_other": "Downloaded from Mojang after your confirmation, about {{each}} each: {{versions}}."
+    },
+    "blocked": {
+      "same": "Choose two different versions.",
+      "cleaning": "Waits for the end of the cache cleaning.",
+      "comparing": "Waits for the end of the comparison or check running.",
+      "inUse": "An operation uses one of these versions: compare them once it ends."
+    },
+    "refused": "The comparison did not start",
+    "untouched": "No collection, image or setting was changed.",
+    "empty": {
+      "title": "No comparison yet",
+      "body": "Choose two versions, then Compare. The result shows here until you put it away; nothing of it is kept."
+    },
+    "operation": "Comparison of two versions",
+    "pair": "{{older}} → {{newer}}",
+    "keepsNothing": "Nothing of the comparison is kept: the game files downloaded stay in the data folder.",
+    "cancel": "Cancel the comparison",
+    "cancelling": "Cancelling…",
+    "cancelled": "The comparison was cancelled. The game files already downloaded stay in the data folder.",
+    "failed": "The comparison did not finish",
+    "dismiss": "Put away",
+    "confirm": {
+      "title": "Compare {{older}} with {{newer}}?",
+      "description": "The game files of the two versions are read and compared file by file.",
+      "what": "{{newer}} is compared with {{older}}: every visual file that differs, with the dimensions and transparency of each image.",
+      "downloadNone": "Nothing is downloaded: both versions are in the data folder.",
+      "download_one": "{{count, number}} version is downloaded from Mojang, {{size}}.",
+      "download_other": "{{count, number}} versions are downloaded from Mojang, about {{size}} in all.",
+      "kept": "Nothing of the comparison is kept: it shows here until you put it away.",
+      "start": "Compare"
+    },
+    "result": {
+      "title": "{{older}} → {{newer}}",
+      "sub": "Files from the game of each version, compared by their fingerprint; images read from their pixels.",
+      "files": "Files that differ",
+      "images": "Images among them",
+      "dimensions": "Dimensions changed",
+      "transparency": "Transparency changed",
+      "problems_one": "{{count, number}} image could not be read on one side: its row says why.",
+      "problems_other": "{{count, number}} images could not be read on one side: their rows say why."
+    },
+    "filters": {
+      "change": "Change",
+      "all": "All {{formatted}}",
+      "added": "Added {{formatted}}",
+      "modified": "Modified {{formatted}}",
+      "removed": "Removed {{formatted}}",
+      "dimensions": "Only dimension changes ({{formatted}})",
+      "transparency": "Only transparency changes ({{formatted}})",
+      "none": "No file matches these filters.",
+      "reset": "Show every file"
+    },
+    "change": {
+      "added": "Added",
+      "modified": "Modified",
+      "removed": "Removed"
+    },
+    "alpha": {
+      "opaque": "Opaque",
+      "cutout": "Cutout",
+      "translucent": "Translucent"
+    },
+    "files": {
+      "caption": "Files that differ between {{older}} and {{newer}}",
+      "count_one": "{{count, number}} file",
+      "count_other": "{{count, number}} files",
+      "pages": "Pages of files",
+      "path": "File",
+      "change": "Change",
+      "dimensions": "Dimensions",
+      "transparency": "Transparency",
+      "size": "{{width}} × {{height}}",
+      "none": "absent",
+      "unreadable": "could not be read",
+      "beforeAfter": "{{before}} → {{after}}",
+      "changed": "Changed",
+      "notImage": "Not an image",
+      "problem": "Could not be read: {{problem}}"
+    }
   }
 }

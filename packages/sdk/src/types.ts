@@ -36,6 +36,13 @@ export const ENTITY_GROUPS = [
   'other',
 ] as const
 export const CAMERA_PRESETS = ['default', 'front', 'side', 'back'] as const
+/**
+ * Known kinds of source in format 1.1 (B.1, D-211): the game, a resource pack, and since wave U6B a
+ * Fabric mod (`mod`, D-224, SDK 1.3.0). The list stays open: read an unknown kind as a source.
+ */
+export const ASSET_SOURCE_KINDS = ['game', 'resource-pack', 'mod'] as const
+/** Id of the game's own source, the client jar of the collection's version (B.1). */
+export const GAME_SOURCE_ID = 'minecraft'
 
 /** Nature of an element: an item of a block is a `block`. */
 export type AssetType = Open<(typeof ASSET_TYPES)[number]>
@@ -50,6 +57,8 @@ export type EntityGroup = Open<(typeof ENTITY_GROUPS)[number]>
 export type CameraPreset = Open<(typeof CAMERA_PRESETS)[number]>
 export type CollectionKind = Open<'current' | 'historical' | 'snapshot' | 'custom'>
 export type GlintMode = Open<'off' | 'frozen'>
+/** Kind of a source an image is drawn from (open: read an unknown kind as a source like the others). */
+export type AssetSourceKind = Open<(typeof ASSET_SOURCE_KINDS)[number]>
 
 /** Who wrote a file. */
 export interface Generator {
@@ -79,6 +88,24 @@ export interface AssetCounts {
   readonly total: number
   readonly byType: { readonly [type: string]: number | undefined }
   readonly byCategory: { readonly [category: string]: number | undefined }
+}
+
+/**
+ * A source the images of a collection are drawn from (mas.asset-index 1.1, B.1, D-211): the game's
+ * client jar (`minecraft`), a resource pack of the collection's environment (`pack-<12 hex>`), or a
+ * Fabric mod of it (`mod-<12 hex>`, wave U6B, D-224). Listed packs first, then mods, the game last.
+ */
+export interface AssetSource {
+  /**
+   * `minecraft` for the game; `pack-` or `mod-` and the first 12 hexadecimal digits of the SHA-256 of
+   * the pack file or of the mod's jar.
+   */
+  readonly id: string
+  readonly kind: AssetSourceKind
+  /** The game: `Minecraft <version>`; a pack: the name it was imported under; a mod: its name. */
+  readonly name: string
+  /** SHA-256 of the pack file or of the mod's jar as Cubefolio keeps it; null for the game. */
+  readonly sha256: string | null
 }
 
 /** Rectangle around the non-transparent pixels, inside the image. */
@@ -149,6 +176,13 @@ export interface Asset {
   readonly removedIn: string | null
   readonly legacy: AssetLegacy | null
   readonly entity: AssetEntity | null
+  /**
+   * mas.asset-index 1.1, present exactly when the index lists `sources`: the id of the source whose
+   * file wins among the files the image depends on; null when the collection knows no file for it
+   * (entity portraits, what the game draws by code alone), which a pack may still change. Absent for
+   * an index of the game alone.
+   */
+  readonly source?: string | null | undefined
 }
 
 /** index.json (part B). */
@@ -159,6 +193,11 @@ export interface AssetIndex {
   readonly generatedAt: string
   readonly collection: CollectionInfo
   readonly render: RenderSettings
+  /**
+   * mas.asset-index 1.1: the sources of the images, highest priority first, the game last; absent
+   * when the collection renders with the game's resources alone (an index 1.0).
+   */
+  readonly sources?: readonly AssetSource[] | undefined
   readonly counts: AssetCounts
   readonly assets: readonly Asset[]
 }
@@ -237,6 +276,11 @@ export interface ExportProfile {
   readonly label: string | null
   /** Side in pixels, or `source`. */
   readonly size: 'source' | number
+  /**
+   * mas.export 1.1: several sizes instead of one (sides in pixels, or `source`); absent for an
+   * export of one size.
+   */
+  readonly sizes?: readonly ('source' | number)[]
   readonly layout: ExportLayout
   readonly include: ExportInclude
   readonly formats: readonly ExportFormat[]
@@ -253,6 +297,44 @@ export interface ExportManifestScope {
   readonly keys: number | null
 }
 
+/**
+ * One size of an export of several sizes (mas.export 1.1): its folder holds the images of that size
+ * and, when the profile asked for them, its own index.json, index.csv and catalogue.html. The folder
+ * opens with openLibrary like an export of one size (it has no export.json of its own).
+ */
+export interface ExportSizeFolder {
+  /** Side in pixels. */
+  readonly size: number
+  /** `<size>px`, relative to the export's root. */
+  readonly folder: string
+  /** `<size>px/index.json`, or null when the profile did not ask for it. */
+  readonly index: string | null
+  readonly csv: string | null
+  readonly catalogue: string | null
+}
+
+/** The loader of a collection's mods (mas.export 1.2); the list stays open. */
+export type ModLoader = Open<'fabric' | 'neoforge'>
+
+/** A resource pack or a mod of an export's environment: its SHA-256 and the name shown. */
+export interface ExportEnvironmentEntry {
+  readonly sha256: string
+  readonly name: string
+}
+
+/**
+ * mas.export 1.2 (wave U7, D-238, SDK 1.4.0): what the collection was rendered with besides the game.
+ * Given only when the collection has resource packs or mods.
+ */
+export interface ExportEnvironment {
+  /** The loader of the mods; null without mods. */
+  readonly modLoader: ModLoader | null
+  /** Top first: the first wins (Minecraft's rule). */
+  readonly resourcePacks: readonly ExportEnvironmentEntry[]
+  /** A set, in SHA-256 order (the loader orders them). */
+  readonly mods: readonly ExportEnvironmentEntry[]
+}
+
 /** export.json at the root of an export (C.2). */
 export interface ExportManifest {
   readonly format: 'mas.export'
@@ -264,17 +346,26 @@ export interface ExportManifest {
   readonly sourceIndexSha256: string
   readonly profile: ExportProfile
   readonly scope: ExportManifestScope
-  /** Side of the exported images in pixels. */
+  /** Side of the exported images in pixels; for several sizes, the largest. */
   readonly size: number
+  /** mas.export 1.1: the sides of an export of several sizes, ascending; absent for one size. */
+  readonly sizes?: readonly number[]
   readonly counts: { readonly assets: number; readonly files: number; readonly bytes: number }
-  /** Relative to the export's root with `/`; null for a format not asked. */
+  /**
+   * Relative to the export's root with `/`; null for a format not asked. For several sizes,
+   * `index`, `csv`, `sprites` and `catalogue` are null and `sizes` lists the folders.
+   */
   readonly contents: {
     readonly index: string | null
     readonly csv: string | null
     readonly sprites: string | null
     readonly catalogue: string | null
     readonly schemas: readonly string[]
+    /** mas.export 1.1: one entry per size, ascending; absent for an export of one size. */
+    readonly sizes?: readonly ExportSizeFolder[]
   }
+  /** mas.export 1.2: the packs and mods rendered with; absent for the game alone. */
+  readonly environment?: ExportEnvironment
 }
 
 /** Criteria of `filter`: each one given keeps the elements that match it (one value, or any of several). */

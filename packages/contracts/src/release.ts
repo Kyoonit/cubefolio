@@ -9,6 +9,29 @@ export const RELEASE_FORMATS = {
   updateSignature: { format: 'mas.update-signature', version: '1.0' },
   /** build-info.json joined to every release. */
   buildInfo: { format: 'mas.build-info', version: '1.0' },
+  /**
+   * Wave U2: <data>\updates\install-attempt.json, written by the application just before the
+   * installer of an update runs; read at the next start to tell a finished update from a failed one.
+   */
+  installAttempt: { format: 'mas.install-attempt', version: '1.0' },
+} as const
+
+/** The Git tag of a release version (`v1.0.0-beta.2`): the one place the `v` prefix is written. */
+export function releaseTag(version: string): string {
+  return `v${version}`
+}
+
+/**
+ * Wave U2: the release notes the release chain writes into latest.yml and beta.yml
+ * (`releaseNotes: [{ version, note }]`, Markdown from CHANGELOG.md, newest first), so that the
+ * application can show every version between the installed one and the latest, even those whose
+ * GitHub release was deleted (D-136). Bounds of what is written.
+ */
+export const FEED_NOTES_LIMITS = {
+  /** Versions written, newest first. */
+  versions: 40,
+  /** UTF-8 bytes of all the notes together; older versions are left out beyond it. */
+  bytes: 96 * 1024,
 } as const
 
 /** Update channels: `stable` follows the tags vX.Y.Z, `beta` the tags vX.Y.Z-beta.N (D-13). */
@@ -196,3 +219,18 @@ export const BuildInfoSchema = z
   })
   .meta({ title: 'MAS build info', description: 'build-info.json joined to a release.' })
 export type BuildInfo = z.infer<typeof BuildInfoSchema>
+
+/** install-attempt.json: the installation that was started, to be confirmed at the next start. */
+export const InstallAttemptSchema = z
+  .strictObject({
+    format: z.literal(RELEASE_FORMATS.installAttempt.format),
+    version: z.literal(RELEASE_FORMATS.installAttempt.version),
+    /** The version that ran when the installer was started. */
+    from: z.string().min(1).max(64),
+    /** The version being installed. */
+    to: ReleaseVersionSchema,
+    startedAt: z.iso.datetime({ offset: true }),
+    via: z.enum(['now', 'on-quit']),
+  })
+  .meta({ title: 'MAS install attempt', description: 'updates/install-attempt.json in the data folder.' })
+export type InstallAttempt = z.infer<typeof InstallAttemptSchema>

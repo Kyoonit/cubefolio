@@ -4,9 +4,12 @@
 // command line read the same thing.
 import { z } from 'zod'
 import { IsoDateSchema } from '../assetFormat.ts'
+import { VersionsDiffSchema, VersionsScanSchema } from '../assetChanges.ts'
 import { CacheCleanSchema, VersionInstallSchema } from '../cliOutput.ts'
 import { ExportRunSchema } from '../exportCliOutput.ts'
+import { PackImportSchema } from '../environmentViews.ts'
 import { CollectionIdSchema } from '../library.ts'
+import { ModImportSchema } from '../mods.ts'
 import { LibraryVerifySchema } from '../libraryCliOutput.ts'
 import { UpdateDiscardSchema, UpdateIntegrateSchema, UpdatePreviewSchema } from '../updateCliOutput.ts'
 import { IpcErrorSchema } from './envelope.ts'
@@ -30,6 +33,14 @@ export const OPERATION_KINDS = [
   'install',
   /** Wave 09: exports a collection, or part of it, to a standalone folder or ZIP (C.2). */
   'export',
+  /** Wave U4: downloads the game files of versions and compares their assets (mas versions scan). */
+  'scan',
+  /** Wave U6A: checks a resource pack (ZIP or folder) and keeps it under <data>/environments/ (mas packs import). */
+  'pack-import',
+  /** Wave U6B: checks Fabric mod jars and keeps each under <data>/environments/mods/ (mas mods import). */
+  'mod-import',
+  /** Wave U7 (D-236): compares the assets of any two versions, file by file (mas versions diff). */
+  'compare',
 ] as const
 export type OperationKind = (typeof OPERATION_KINDS)[number]
 
@@ -61,11 +72,16 @@ export const OPERATION_STAGES = [
   'cleaning',
   /** Wave 09: images, index, CSV, sheets and catalogue written to the export's temporary folder. */
   'exporting',
+  /**
+   * Wave U6A: a resource pack checked and copied (or zipped) into <data>/environments/packs/; wave U6B:
+   * mod jars checked and copied into <data>/environments/mods/.
+   */
+  'importing',
   'stopping',
 ] as const
 export type OperationStage = (typeof OPERATION_STAGES)[number]
 
-export const OPERATION_PROGRESS_UNITS = ['elements', 'bytes', 'files', 'collections'] as const
+export const OPERATION_PROGRESS_UNITS = ['elements', 'bytes', 'files', 'collections', 'versions'] as const
 
 export const OperationProgressSchema = z.object({
   done: z.int().min(0),
@@ -103,6 +119,10 @@ export const OperationSnapshotSchema = z
     z.object({ kind: z.literal('regenerate'), ...common, result: UpdatePreviewSchema.nullable() }),
     z.object({ kind: z.literal('install'), ...common, result: VersionInstallSchema.nullable() }),
     z.object({ kind: z.literal('export'), ...common, result: ExportRunSchema.nullable() }),
+    z.object({ kind: z.literal('scan'), ...common, result: VersionsScanSchema.nullable() }),
+    z.object({ kind: z.literal('pack-import'), ...common, result: PackImportSchema.nullable() }),
+    z.object({ kind: z.literal('mod-import'), ...common, result: ModImportSchema.nullable() }),
+    z.object({ kind: z.literal('compare'), ...common, result: VersionsDiffSchema.nullable() }),
   ])
   .superRefine((operation, ctx) => {
     if ((operation.state === 'succeeded') !== (operation.result !== null)) {

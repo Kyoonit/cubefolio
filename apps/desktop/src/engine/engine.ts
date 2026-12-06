@@ -28,6 +28,7 @@ import {
   type EngineContext,
   type EngineEventName,
 } from './context.ts'
+import { environmentCommands } from './environmentCommands.ts'
 import { ipcErrorOf } from './errors.ts'
 import { explorerCommands } from './explorerCommands.ts'
 import { exportCommands } from './exportCommands.ts'
@@ -53,6 +54,7 @@ export const ENGINE_HANDLERS: CommandHandlers = {
   ...reportCommands,
   ...versionCommands,
   ...exportCommands,
+  ...environmentCommands,
 }
 
 export interface EngineOptions {

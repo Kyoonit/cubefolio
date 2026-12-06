@@ -1,0 +1,4284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "collectionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "current",
+        "historical",
+        "snapshot",
+        "custom"
+      ]
+    },
+    "minecraftVersion": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "versionFormat": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "major": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "minor": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "major",
+            "minor"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "packLimit": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "texture-packs",
+            "one-pack"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "allowIncompatible": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sha256",
+              "name",
+              "allowIncompatible"
+            ]
+          },
+          "record": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "type": "string",
+                    "const": "mas.resource-pack"
+                  },
+                  "formatVersion": {
+                    "type": "string",
+                    "pattern": "^1\\.(0|[1-9][0-9]*)$"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "origin": {
+                    "type": "string",
+                    "enum": [
+                      "zip",
+                      "folder"
+                    ]
+                  },
+                  "importedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "files": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "packFormat": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "supportedFormats": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "min": {
+                                "type": "object",
+                                "properties": {
+                                  "major": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  },
+                                  "minor": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  }
+                                },
+                                "required": [
+                                  "major",
+                                  "minor"
+                                ]
+                              },
+                              "max": {
+                                "type": "object",
+                                "properties": {
+                                  "major": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  },
+                                  "minor": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  }
+                                },
+                                "required": [
+                                  "major",
+                                  "minor"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "min",
+                              "max"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "formatRange": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "min": {
+                                "type": "object",
+                                "properties": {
+                                  "major": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  },
+                                  "minor": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  }
+                                },
+                                "required": [
+                                  "major",
+                                  "minor"
+                                ]
+                              },
+                              "max": {
+                                "type": "object",
+                                "properties": {
+                                  "major": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  },
+                                  "minor": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000
+                                  }
+                                },
+                                "required": [
+                                  "major",
+                                  "minor"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "min",
+                              "max"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "overlays": {
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "directory": {
+                              "type": "string",
+                              "pattern": "^[-_a-zA-Z0-9.]{1,128}$"
+                            },
+                            "formats": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "min": {
+                                      "type": "object",
+                                      "properties": {
+                                        "major": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        },
+                                        "minor": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        }
+                                      },
+                                      "required": [
+                                        "major",
+                                        "minor"
+                                      ]
+                                    },
+                                    "max": {
+                                      "type": "object",
+                                      "properties": {
+                                        "major": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        },
+                                        "minor": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        }
+                                      },
+                                      "required": [
+                                        "major",
+                                        "minor"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "min",
+                                    "max"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "formatRange": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "min": {
+                                      "type": "object",
+                                      "properties": {
+                                        "major": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        },
+                                        "minor": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        }
+                                      },
+                                      "required": [
+                                        "major",
+                                        "minor"
+                                      ]
+                                    },
+                                    "max": {
+                                      "type": "object",
+                                      "properties": {
+                                        "major": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        },
+                                        "minor": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1000000
+                                        }
+                                      },
+                                      "required": [
+                                        "major",
+                                        "minor"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "min",
+                                    "max"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "directory",
+                            "formats",
+                            "formatRange"
+                          ]
+                        }
+                      },
+                      "filter": {
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "namespace": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "path": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "namespace",
+                            "path"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "packFormat",
+                      "supportedFormats",
+                      "formatRange",
+                      "overlays",
+                      "filter"
+                    ]
+                  }
+                },
+                "required": [
+                  "format",
+                  "formatVersion",
+                  "sha256",
+                  "name",
+                  "origin",
+                  "importedAt",
+                  "bytes",
+                  "files",
+                  "metadata"
+                ],
+                "title": "Cubefolio resource pack",
+                "description": "<data>/environments/packs/<sha256>.json (mas.resource-pack 1.x)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compatibility": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "verdict": {
+                    "type": "string",
+                    "enum": [
+                      "compatible",
+                      "partial",
+                      "incompatible"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "same-format",
+                      "declared-range",
+                      "older-format",
+                      "newer-format",
+                      "unknown-format",
+                      "no-format",
+                      "texture-packs"
+                    ]
+                  },
+                  "versionFormat": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "major": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          },
+                          "minor": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          }
+                        },
+                        "required": [
+                          "major",
+                          "minor"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "packFormats": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          },
+                          "max": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "verdict",
+                  "reason",
+                  "versionFormat",
+                  "packFormats"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ref",
+          "record",
+          "compatibility"
+        ]
+      }
+    },
+    "available": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "const": "mas.resource-pack"
+              },
+              "formatVersion": {
+                "type": "string",
+                "pattern": "^1\\.(0|[1-9][0-9]*)$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "zip",
+                  "folder"
+                ]
+              },
+              "importedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "metadata": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "packFormat": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "supportedFormats": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          },
+                          "max": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "formatRange": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          },
+                          "max": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "overlays": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "directory": {
+                          "type": "string",
+                          "pattern": "^[-_a-zA-Z0-9.]{1,128}$"
+                        },
+                        "formats": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "min": {
+                                  "type": "object",
+                                  "properties": {
+                                    "major": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    },
+                                    "minor": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    }
+                                  },
+                                  "required": [
+                                    "major",
+                                    "minor"
+                                  ]
+                                },
+                                "max": {
+                                  "type": "object",
+                                  "properties": {
+                                    "major": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    },
+                                    "minor": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    }
+                                  },
+                                  "required": [
+                                    "major",
+                                    "minor"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "min",
+                                "max"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "formatRange": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "min": {
+                                  "type": "object",
+                                  "properties": {
+                                    "major": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    },
+                                    "minor": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    }
+                                  },
+                                  "required": [
+                                    "major",
+                                    "minor"
+                                  ]
+                                },
+                                "max": {
+                                  "type": "object",
+                                  "properties": {
+                                    "major": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    },
+                                    "minor": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000
+                                    }
+                                  },
+                                  "required": [
+                                    "major",
+                                    "minor"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "min",
+                                "max"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "directory",
+                        "formats",
+                        "formatRange"
+                      ]
+                    }
+                  },
+                  "filter": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "path": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "path"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "description",
+                  "packFormat",
+                  "supportedFormats",
+                  "formatRange",
+                  "overlays",
+                  "filter"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "formatVersion",
+              "sha256",
+              "name",
+              "origin",
+              "importedAt",
+              "bytes",
+              "files",
+              "metadata"
+            ],
+            "title": "Cubefolio resource pack",
+            "description": "<data>/environments/packs/<sha256>.json (mas.resource-pack 1.x)."
+          },
+          "compatibility": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "verdict": {
+                    "type": "string",
+                    "enum": [
+                      "compatible",
+                      "partial",
+                      "incompatible"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "same-format",
+                      "declared-range",
+                      "older-format",
+                      "newer-format",
+                      "unknown-format",
+                      "no-format",
+                      "texture-packs"
+                    ]
+                  },
+                  "versionFormat": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "major": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          },
+                          "minor": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          }
+                        },
+                        "required": [
+                          "major",
+                          "minor"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "packFormats": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          },
+                          "max": {
+                            "type": "object",
+                            "properties": {
+                              "major": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "minor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "major",
+                              "minor"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "verdict",
+                  "reason",
+                  "versionFormat",
+                  "packFormats"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "record",
+          "compatibility"
+        ]
+      }
+    },
+    "locked": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "frozen",
+            "staged",
+            "busy"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "renderedWith": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+              },
+              "kind": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "sha256": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "name",
+              "sha256"
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "changedSinceRender": {
+      "type": "boolean"
+    },
+    "rendering": {
+      "type": "object",
+      "properties": {
+        "render": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 2048
+            },
+            "supersample": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "const": 1
+                },
+                {
+                  "type": "number",
+                  "const": 2
+                },
+                {
+                  "type": "number",
+                  "const": 4
+                }
+              ]
+            },
+            "glint": {
+              "type": "string",
+              "enum": [
+                "off",
+                "frozen"
+              ]
+            },
+            "entityScale": {
+              "type": "string",
+              "enum": [
+                "fit",
+                "shared"
+              ]
+            },
+            "cameras": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "front",
+                  "side",
+                  "back"
+                ]
+              }
+            },
+            "paddingPercent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 25
+            }
+          },
+          "required": [
+            "size",
+            "supersample",
+            "glint",
+            "entityScale",
+            "cameras",
+            "paddingPercent"
+          ]
+        },
+        "sizes": {
+          "anyOf": [
+            {
+              "minItems": 2,
+              "maxItems": 9,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 2048
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "render",
+        "sizes"
+      ]
+    },
+    "instance": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "bytes"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "conflicts": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+              },
+              "wins": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "overrides": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "source",
+              "wins",
+              "files",
+              "overrides"
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "modSupport": {
+      "type": "object",
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "family": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "loader": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "fabric",
+                    "ornithe",
+                    "neoforge"
+                  ]
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "version"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "java": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modLoader": {
+          "type": "string",
+          "enum": [
+            "fabric",
+            "neoforge"
+          ]
+        },
+        "loaders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fabric",
+                  "neoforge"
+                ]
+              },
+              "family": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "family",
+              "version"
+            ]
+          }
+        }
+      },
+      "required": [
+        "supported",
+        "family",
+        "loader",
+        "java",
+        "modLoader",
+        "loaders"
+      ]
+    },
+    "mods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "sha256",
+              "name"
+            ]
+          },
+          "record": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "format": {
+                        "type": "string",
+                        "const": "mas.mod"
+                      },
+                      "formatVersion": {
+                        "type": "string",
+                        "pattern": "^1\\.(0|[1-9][0-9]*)$"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "fileName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "importedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "files": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "nested": {
+                        "maxItems": 512,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "minItems": 1,
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1024
+                              }
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "fabric": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+                                    },
+                                    "version": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "description": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "environment": {
+                                      "type": "string",
+                                      "enum": [
+                                        "*",
+                                        "client",
+                                        "server"
+                                      ]
+                                    },
+                                    "depends": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "recommends": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "suggests": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "breaks": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "conflicts": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "provides": {
+                                      "maxItems": 64,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      }
+                                    },
+                                    "jars": {
+                                      "maxItems": 512,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 1024
+                                      }
+                                    },
+                                    "entrypoints": {
+                                      "maxItems": 64,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_:.-]{1,64}$"
+                                      }
+                                    },
+                                    "mixins": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "version",
+                                    "name",
+                                    "description",
+                                    "environment",
+                                    "depends",
+                                    "recommends",
+                                    "suggests",
+                                    "breaks",
+                                    "conflicts",
+                                    "provides",
+                                    "jars",
+                                    "entrypoints",
+                                    "mixins"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "neoforge": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modLoader": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    "loaderVersion": {
+                                      "type": "string",
+                                      "maxLength": 256
+                                    },
+                                    "license": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 1000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "mods": {
+                                      "minItems": 1,
+                                      "maxItems": 64,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "modId": {
+                                            "type": "string",
+                                            "pattern": "^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                                          },
+                                          "version": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 256
+                                          },
+                                          "name": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "description": {
+                                            "type": "string",
+                                            "maxLength": 1000
+                                          },
+                                          "dependencies": {
+                                            "maxItems": 256,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "modId": {
+                                                  "type": "string",
+                                                  "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "required",
+                                                    "optional",
+                                                    "incompatible",
+                                                    "discouraged"
+                                                  ]
+                                                },
+                                                "versionRange": {
+                                                  "type": "string",
+                                                  "maxLength": 256
+                                                },
+                                                "ordering": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "NONE",
+                                                    "BEFORE",
+                                                    "AFTER"
+                                                  ]
+                                                },
+                                                "side": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "BOTH",
+                                                    "CLIENT",
+                                                    "SERVER"
+                                                  ]
+                                                },
+                                                "reason": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "maxLength": 1000
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "modId",
+                                                "type",
+                                                "versionRange",
+                                                "ordering",
+                                                "side",
+                                                "reason"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "modId",
+                                          "version",
+                                          "name",
+                                          "description",
+                                          "dependencies"
+                                        ]
+                                      }
+                                    },
+                                    "mixins": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "accessTransformers": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "modLoader",
+                                    "loaderVersion",
+                                    "license",
+                                    "mods",
+                                    "mixins",
+                                    "accessTransformers"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "jarJar": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "artifact": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "range": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              },
+                              "required": [
+                                "group",
+                                "artifact",
+                                "version",
+                                "range"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "sha256",
+                            "bytes",
+                            "fabric"
+                          ]
+                        }
+                      },
+                      "classVersion": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "classMajor": {
+                                "type": "integer",
+                                "minimum": 45,
+                                "maximum": 255
+                              },
+                              "java": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 211
+                              },
+                              "file": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              }
+                            },
+                            "required": [
+                              "classMajor",
+                              "java",
+                              "file"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "assetNamespaces": {
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9_.-]{1,64}$"
+                        }
+                      },
+                      "approvedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "loader": {
+                        "type": "string",
+                        "const": "fabric"
+                      },
+                      "fabric": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+                          },
+                          "version": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 1000
+                          },
+                          "environment": {
+                            "type": "string",
+                            "enum": [
+                              "*",
+                              "client",
+                              "server"
+                            ]
+                          },
+                          "depends": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            },
+                            "additionalProperties": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            }
+                          },
+                          "recommends": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            },
+                            "additionalProperties": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            }
+                          },
+                          "suggests": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            },
+                            "additionalProperties": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            }
+                          },
+                          "breaks": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            },
+                            "additionalProperties": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            }
+                          },
+                          "conflicts": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            },
+                            "additionalProperties": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            }
+                          },
+                          "provides": {
+                            "maxItems": 64,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            }
+                          },
+                          "jars": {
+                            "maxItems": 512,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 1024
+                            }
+                          },
+                          "entrypoints": {
+                            "maxItems": 64,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_:.-]{1,64}$"
+                            }
+                          },
+                          "mixins": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "name",
+                          "description",
+                          "environment",
+                          "depends",
+                          "recommends",
+                          "suggests",
+                          "breaks",
+                          "conflicts",
+                          "provides",
+                          "jars",
+                          "entrypoints",
+                          "mixins"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "format",
+                      "formatVersion",
+                      "sha256",
+                      "fileName",
+                      "name",
+                      "importedAt",
+                      "bytes",
+                      "files",
+                      "nested",
+                      "classVersion",
+                      "assetNamespaces",
+                      "approvedAt",
+                      "loader",
+                      "fabric"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "format": {
+                        "type": "string",
+                        "const": "mas.mod"
+                      },
+                      "formatVersion": {
+                        "type": "string",
+                        "pattern": "^1\\.(0|[1-9][0-9]*)$"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "fileName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "importedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "files": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "nested": {
+                        "maxItems": 512,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "minItems": 1,
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1024
+                              }
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "fabric": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+                                    },
+                                    "version": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "description": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "environment": {
+                                      "type": "string",
+                                      "enum": [
+                                        "*",
+                                        "client",
+                                        "server"
+                                      ]
+                                    },
+                                    "depends": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "recommends": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "suggests": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "breaks": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "conflicts": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "additionalProperties": {
+                                        "minItems": 1,
+                                        "maxItems": 64,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        }
+                                      }
+                                    },
+                                    "provides": {
+                                      "maxItems": 64,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      }
+                                    },
+                                    "jars": {
+                                      "maxItems": 512,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 1024
+                                      }
+                                    },
+                                    "entrypoints": {
+                                      "maxItems": 64,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_:.-]{1,64}$"
+                                      }
+                                    },
+                                    "mixins": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "version",
+                                    "name",
+                                    "description",
+                                    "environment",
+                                    "depends",
+                                    "recommends",
+                                    "suggests",
+                                    "breaks",
+                                    "conflicts",
+                                    "provides",
+                                    "jars",
+                                    "entrypoints",
+                                    "mixins"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "neoforge": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modLoader": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    "loaderVersion": {
+                                      "type": "string",
+                                      "maxLength": 256
+                                    },
+                                    "license": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 1000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "mods": {
+                                      "minItems": 1,
+                                      "maxItems": 64,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "modId": {
+                                            "type": "string",
+                                            "pattern": "^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                                          },
+                                          "version": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 256
+                                          },
+                                          "name": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "description": {
+                                            "type": "string",
+                                            "maxLength": 1000
+                                          },
+                                          "dependencies": {
+                                            "maxItems": 256,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "modId": {
+                                                  "type": "string",
+                                                  "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "required",
+                                                    "optional",
+                                                    "incompatible",
+                                                    "discouraged"
+                                                  ]
+                                                },
+                                                "versionRange": {
+                                                  "type": "string",
+                                                  "maxLength": 256
+                                                },
+                                                "ordering": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "NONE",
+                                                    "BEFORE",
+                                                    "AFTER"
+                                                  ]
+                                                },
+                                                "side": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "BOTH",
+                                                    "CLIENT",
+                                                    "SERVER"
+                                                  ]
+                                                },
+                                                "reason": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "maxLength": 1000
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "modId",
+                                                "type",
+                                                "versionRange",
+                                                "ordering",
+                                                "side",
+                                                "reason"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "modId",
+                                          "version",
+                                          "name",
+                                          "description",
+                                          "dependencies"
+                                        ]
+                                      }
+                                    },
+                                    "mixins": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "accessTransformers": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "modLoader",
+                                    "loaderVersion",
+                                    "license",
+                                    "mods",
+                                    "mixins",
+                                    "accessTransformers"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "jarJar": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "artifact": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "range": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              },
+                              "required": [
+                                "group",
+                                "artifact",
+                                "version",
+                                "range"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "sha256",
+                            "bytes",
+                            "fabric"
+                          ]
+                        }
+                      },
+                      "classVersion": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "classMajor": {
+                                "type": "integer",
+                                "minimum": 45,
+                                "maximum": 255
+                              },
+                              "java": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 211
+                              },
+                              "file": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              }
+                            },
+                            "required": [
+                              "classMajor",
+                              "java",
+                              "file"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "assetNamespaces": {
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9_.-]{1,64}$"
+                        }
+                      },
+                      "approvedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "loader": {
+                        "type": "string",
+                        "const": "neoforge"
+                      },
+                      "neoforge": {
+                        "type": "object",
+                        "properties": {
+                          "modLoader": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "loaderVersion": {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          "license": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mods": {
+                            "minItems": 1,
+                            "maxItems": 64,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "modId": {
+                                  "type": "string",
+                                  "pattern": "^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                "dependencies": {
+                                  "maxItems": 256,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "modId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "required",
+                                          "optional",
+                                          "incompatible",
+                                          "discouraged"
+                                        ]
+                                      },
+                                      "versionRange": {
+                                        "type": "string",
+                                        "maxLength": 256
+                                      },
+                                      "ordering": {
+                                        "type": "string",
+                                        "enum": [
+                                          "NONE",
+                                          "BEFORE",
+                                          "AFTER"
+                                        ]
+                                      },
+                                      "side": {
+                                        "type": "string",
+                                        "enum": [
+                                          "BOTH",
+                                          "CLIENT",
+                                          "SERVER"
+                                        ]
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 1000
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "modId",
+                                      "type",
+                                      "versionRange",
+                                      "ordering",
+                                      "side",
+                                      "reason"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "modId",
+                                "version",
+                                "name",
+                                "description",
+                                "dependencies"
+                              ]
+                            }
+                          },
+                          "mixins": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "accessTransformers": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "modLoader",
+                          "loaderVersion",
+                          "license",
+                          "mods",
+                          "mixins",
+                          "accessTransformers"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "format",
+                      "formatVersion",
+                      "sha256",
+                      "fileName",
+                      "name",
+                      "importedAt",
+                      "bytes",
+                      "files",
+                      "nested",
+                      "classVersion",
+                      "assetNamespaces",
+                      "approvedAt",
+                      "loader",
+                      "neoforge"
+                    ]
+                  }
+                ],
+                "title": "Cubefolio mod",
+                "description": "<data>/environments/mods/<sha256>.json (mas.mod 1.x)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "namespaces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "elements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "enum": [
+                    "in-files",
+                    "registered",
+                    "generated",
+                    "environment",
+                    "not-renderable"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ref",
+          "record",
+          "namespaces",
+          "elements"
+        ]
+      }
+    },
+    "availableMods": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "const": "mas.mod"
+              },
+              "formatVersion": {
+                "type": "string",
+                "pattern": "^1\\.(0|[1-9][0-9]*)$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "fileName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "importedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "nested": {
+                "maxItems": 512,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 1024
+                      }
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "fabric": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+                            },
+                            "version": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "description": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            "environment": {
+                              "type": "string",
+                              "enum": [
+                                "*",
+                                "client",
+                                "server"
+                              ]
+                            },
+                            "depends": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "recommends": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "suggests": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "breaks": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "conflicts": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "provides": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              }
+                            },
+                            "jars": {
+                              "maxItems": 512,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1024
+                              }
+                            },
+                            "entrypoints": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_:.-]{1,64}$"
+                              }
+                            },
+                            "mixins": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version",
+                            "name",
+                            "description",
+                            "environment",
+                            "depends",
+                            "recommends",
+                            "suggests",
+                            "breaks",
+                            "conflicts",
+                            "provides",
+                            "jars",
+                            "entrypoints",
+                            "mixins"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "neoforge": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "modLoader": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "loaderVersion": {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            "license": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "mods": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "modId": {
+                                    "type": "string",
+                                    "pattern": "^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                                  },
+                                  "version": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "description": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  "dependencies": {
+                                    "maxItems": 256,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "modId": {
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "required",
+                                            "optional",
+                                            "incompatible",
+                                            "discouraged"
+                                          ]
+                                        },
+                                        "versionRange": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        },
+                                        "ordering": {
+                                          "type": "string",
+                                          "enum": [
+                                            "NONE",
+                                            "BEFORE",
+                                            "AFTER"
+                                          ]
+                                        },
+                                        "side": {
+                                          "type": "string",
+                                          "enum": [
+                                            "BOTH",
+                                            "CLIENT",
+                                            "SERVER"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 1000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "modId",
+                                        "type",
+                                        "versionRange",
+                                        "ordering",
+                                        "side",
+                                        "reason"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "modId",
+                                  "version",
+                                  "name",
+                                  "description",
+                                  "dependencies"
+                                ]
+                              }
+                            },
+                            "mixins": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "accessTransformers": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "modLoader",
+                            "loaderVersion",
+                            "license",
+                            "mods",
+                            "mixins",
+                            "accessTransformers"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "jarJar": {
+                      "type": "object",
+                      "properties": {
+                        "group": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "artifact": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "version": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "range": {
+                          "type": "string",
+                          "maxLength": 256
+                        }
+                      },
+                      "required": [
+                        "group",
+                        "artifact",
+                        "version",
+                        "range"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "sha256",
+                    "bytes",
+                    "fabric"
+                  ]
+                }
+              },
+              "classVersion": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "classMajor": {
+                        "type": "integer",
+                        "minimum": 45,
+                        "maximum": 255
+                      },
+                      "java": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 211
+                      },
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    },
+                    "required": [
+                      "classMajor",
+                      "java",
+                      "file"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "assetNamespaces": {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_.-]{1,64}$"
+                }
+              },
+              "approvedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loader": {
+                "type": "string",
+                "const": "fabric"
+              },
+              "fabric": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": [
+                      "*",
+                      "client",
+                      "server"
+                    ]
+                  },
+                  "depends": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                    },
+                    "additionalProperties": {
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  "recommends": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                    },
+                    "additionalProperties": {
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  "suggests": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                    },
+                    "additionalProperties": {
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  "breaks": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                    },
+                    "additionalProperties": {
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  "conflicts": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                    },
+                    "additionalProperties": {
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  "provides": {
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                    }
+                  },
+                  "jars": {
+                    "maxItems": 512,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 1024
+                    }
+                  },
+                  "entrypoints": {
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_:.-]{1,64}$"
+                    }
+                  },
+                  "mixins": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "name",
+                  "description",
+                  "environment",
+                  "depends",
+                  "recommends",
+                  "suggests",
+                  "breaks",
+                  "conflicts",
+                  "provides",
+                  "jars",
+                  "entrypoints",
+                  "mixins"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "formatVersion",
+              "sha256",
+              "fileName",
+              "name",
+              "importedAt",
+              "bytes",
+              "files",
+              "nested",
+              "classVersion",
+              "assetNamespaces",
+              "approvedAt",
+              "loader",
+              "fabric"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "const": "mas.mod"
+              },
+              "formatVersion": {
+                "type": "string",
+                "pattern": "^1\\.(0|[1-9][0-9]*)$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "fileName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "importedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "nested": {
+                "maxItems": 512,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 1024
+                      }
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "fabric": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+                            },
+                            "version": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "description": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            "environment": {
+                              "type": "string",
+                              "enum": [
+                                "*",
+                                "client",
+                                "server"
+                              ]
+                            },
+                            "depends": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "recommends": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "suggests": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "breaks": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "conflicts": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "additionalProperties": {
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              }
+                            },
+                            "provides": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              }
+                            },
+                            "jars": {
+                              "maxItems": 512,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1024
+                              }
+                            },
+                            "entrypoints": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_:.-]{1,64}$"
+                              }
+                            },
+                            "mixins": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version",
+                            "name",
+                            "description",
+                            "environment",
+                            "depends",
+                            "recommends",
+                            "suggests",
+                            "breaks",
+                            "conflicts",
+                            "provides",
+                            "jars",
+                            "entrypoints",
+                            "mixins"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "neoforge": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "modLoader": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "loaderVersion": {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            "license": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "mods": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "modId": {
+                                    "type": "string",
+                                    "pattern": "^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                                  },
+                                  "version": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "description": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  "dependencies": {
+                                    "maxItems": 256,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "modId": {
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "required",
+                                            "optional",
+                                            "incompatible",
+                                            "discouraged"
+                                          ]
+                                        },
+                                        "versionRange": {
+                                          "type": "string",
+                                          "maxLength": 256
+                                        },
+                                        "ordering": {
+                                          "type": "string",
+                                          "enum": [
+                                            "NONE",
+                                            "BEFORE",
+                                            "AFTER"
+                                          ]
+                                        },
+                                        "side": {
+                                          "type": "string",
+                                          "enum": [
+                                            "BOTH",
+                                            "CLIENT",
+                                            "SERVER"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 1000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "modId",
+                                        "type",
+                                        "versionRange",
+                                        "ordering",
+                                        "side",
+                                        "reason"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "modId",
+                                  "version",
+                                  "name",
+                                  "description",
+                                  "dependencies"
+                                ]
+                              }
+                            },
+                            "mixins": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "accessTransformers": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "modLoader",
+                            "loaderVersion",
+                            "license",
+                            "mods",
+                            "mixins",
+                            "accessTransformers"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "jarJar": {
+                      "type": "object",
+                      "properties": {
+                        "group": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "artifact": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "version": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "range": {
+                          "type": "string",
+                          "maxLength": 256
+                        }
+                      },
+                      "required": [
+                        "group",
+                        "artifact",
+                        "version",
+                        "range"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "sha256",
+                    "bytes",
+                    "fabric"
+                  ]
+                }
+              },
+              "classVersion": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "classMajor": {
+                        "type": "integer",
+                        "minimum": 45,
+                        "maximum": 255
+                      },
+                      "java": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 211
+                      },
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    },
+                    "required": [
+                      "classMajor",
+                      "java",
+                      "file"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "assetNamespaces": {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_.-]{1,64}$"
+                }
+              },
+              "approvedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loader": {
+                "type": "string",
+                "const": "neoforge"
+              },
+              "neoforge": {
+                "type": "object",
+                "properties": {
+                  "modLoader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "loaderVersion": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "license": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mods": {
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "modId": {
+                          "type": "string",
+                          "pattern": "^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                        },
+                        "version": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 1000
+                        },
+                        "dependencies": {
+                          "maxItems": 256,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "modId": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "required",
+                                  "optional",
+                                  "incompatible",
+                                  "discouraged"
+                                ]
+                              },
+                              "versionRange": {
+                                "type": "string",
+                                "maxLength": 256
+                              },
+                              "ordering": {
+                                "type": "string",
+                                "enum": [
+                                  "NONE",
+                                  "BEFORE",
+                                  "AFTER"
+                                ]
+                              },
+                              "side": {
+                                "type": "string",
+                                "enum": [
+                                  "BOTH",
+                                  "CLIENT",
+                                  "SERVER"
+                                ]
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "modId",
+                              "type",
+                              "versionRange",
+                              "ordering",
+                              "side",
+                              "reason"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "modId",
+                        "version",
+                        "name",
+                        "description",
+                        "dependencies"
+                      ]
+                    }
+                  },
+                  "mixins": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "accessTransformers": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "modLoader",
+                  "loaderVersion",
+                  "license",
+                  "mods",
+                  "mixins",
+                  "accessTransformers"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "formatVersion",
+              "sha256",
+              "fileName",
+              "name",
+              "importedAt",
+              "bytes",
+              "files",
+              "nested",
+              "classVersion",
+              "assetNamespaces",
+              "approvedAt",
+              "loader",
+              "neoforge"
+            ]
+          }
+        ],
+        "title": "Cubefolio mod",
+        "description": "<data>/environments/mods/<sha256>.json (mas.mod 1.x)."
+      }
+    },
+    "modChecks": {
+      "type": "object",
+      "properties": {
+        "launchable": {
+          "type": "boolean"
+        },
+        "checks": {
+          "maxItems": 8192,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "mods-not-supported",
+                  "mod-missing",
+                  "not-approved",
+                  "renderer-replaced",
+                  "duplicate-mod",
+                  "missing-dependency",
+                  "dependency-version",
+                  "minecraft-version",
+                  "loader-version",
+                  "java-version",
+                  "class-version",
+                  "breaks",
+                  "server-only",
+                  "conflicts",
+                  "missing-recommended",
+                  "no-resource-loader",
+                  "version-not-checked",
+                  "missing-suggested",
+                  "wrong-loader",
+                  "incompatible",
+                  "discouraged",
+                  "dependency-cycle"
+                ]
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "info"
+                ]
+              },
+              "effect": {
+                "type": "string",
+                "enum": [
+                  "no-launch",
+                  "not-loaded",
+                  "missing-files",
+                  "may-differ",
+                  "none"
+                ]
+              },
+              "mod": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "version": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "sha256",
+                      "id",
+                      "name",
+                      "version"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "file": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "found": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "level",
+              "effect",
+              "mod",
+              "file",
+              "subject",
+              "expected",
+              "found"
+            ]
+          }
+        }
+      },
+      "required": [
+        "launchable",
+        "checks"
+      ]
+    }
+  },
+  "required": [
+    "collectionId",
+    "name",
+    "kind",
+    "minecraftVersion",
+    "revision",
+    "versionFormat",
+    "packLimit",
+    "packs",
+    "available",
+    "locked",
+    "renderedWith",
+    "changedSinceRender",
+    "rendering",
+    "instance",
+    "conflicts",
+    "modSupport",
+    "mods",
+    "availableMods",
+    "modChecks"
+  ]
+}

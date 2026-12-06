@@ -2,6 +2,7 @@ package io.github.kyoonit.mas.adapter.fabric116.render;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.kyoonit.mas.adapter.fabric116.GameCalls;
 import io.github.kyoonit.mas.bridge.RenderFailure;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +28,6 @@ import net.minecraft.world.level.block.ChorusFlowerBlock;
 import net.minecraft.world.level.block.ChorusPlantBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
-import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
@@ -200,7 +200,7 @@ final class GameFacts {
         return block instanceof BushBlock || block instanceof CactusBlock || block instanceof SugarCaneBlock
                 || block instanceof VineBlock || block instanceof BambooBlock || block instanceof BambooSaplingBlock
                 || block instanceof ChorusPlantBlock || block instanceof ChorusFlowerBlock || block instanceof CocoaBlock
-                || block instanceof GrowingPlantBlock;
+                || GameCalls.isGrowingPlant(block);
     }
 
     /** Crops with growth stages (catalog predicate {@code crop}). */

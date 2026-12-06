@@ -32,8 +32,18 @@ differences, and updates your collection once you approve them.
 - **Collections.** Historical collections are frozen on one version; the **Current** collection
   follows the latest stable release; **Snapshot** and **Custom** collections keep the version you
   pick.
+- **Resource packs.** Render a collection with your resource packs, in the order you choose (from
+  Minecraft 1.6.1), see which pack each image takes its files from, and compare an element with
+  the same version drawn without packs.
+- **Fabric mods.** Render a collection with the Fabric mods you import (from Minecraft 1.15): each jar
+  is checked before it is kept, the list is checked with Fabric Loader's own rules before any launch,
+  and a mod runs only once you accept it. Nothing is ever downloaded for you.
 - **Differential updates.** Preview what a new version changes (new, modified and removed
-  elements), compare images side by side, then accept or reject before anything is written.
+  elements), compare images side by side, then accept or reject before anything is written. An
+  image the game already rendered for another collection in exactly the same context is reused, and
+  a sample of those is rendered again to check them.
+- **Compare versions.** Compare the game files of any two versions or snapshots, with the dimensions
+  and transparency of each image, and see in an element's sheet where its image comes from.
 - **Safe library.** Every write is transactional; nothing is ever deleted automatically; an
   interrupted change is finished or rolled back on the next start.
 - **Exports.** Built-in profiles for a launcher (256 px), Herald (512 px), the web (128 px with a
@@ -49,29 +59,38 @@ differences, and updates your collection once you approve them.
 
 ## Minecraft versions
 
-The Versions screen lists every Minecraft: Java Edition version from Mojang's official manifest:
-releases and, when you tick **Show the snapshots**, snapshots, pre-releases and release candidates.
+The Versions screen lists every Minecraft: Java Edition version from Mojang's official manifest,
+grouped by series: releases, snapshots, pre-releases and release candidates, filtered by kind and
+availability.
 
 A version can be rendered only when a capture agent has been built and tested for it. Today that
-is **seven exact versions**:
+is **93 exact versions**: every release Mojang lists from 1.0 to 1.7.10 and from 1.13 to 1.21.11,
+26.2 and 26.3, 1.8 and the last patch of 1.8 to 1.12, and eleven 26.4 snapshots.
 
 | Minecraft | Capture agent family | Loader |
 |---|---|---|
-| 26.3 | `fabric-26` | Fabric |
-| 26.2 | `fabric-26` | Fabric |
-| 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
-| 1.20.1 | `fabric-1.19.3-1.20.4` | Fabric |
-| 1.16.5 | `fabric-1.15-1.16` | Fabric |
-| 1.12.2 | `legacy-1.9-1.12` | Ornithe (Fabric Loader) |
-| 1.8 | `legacy-1.8` | Ornithe (Fabric Loader) |
+| 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1, 26.3, 26.2 | `fabric-26` | Fabric |
+| 1.21.5 to 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
+| 1.21.2, 1.21.3, 1.21.4 | `fabric-1.21.2-1.21.4` | Fabric |
+| 1.20.5, 1.20.6, 1.21, 1.21.1 | `fabric-1.20.5-1.21.1` | Fabric |
+| 1.19.3 to 1.20.4 | `fabric-1.19.3-1.20.4` | Fabric |
+| 1.17 to 1.19.2 | `fabric-1.17-1.19.2` | Fabric |
+| 1.15 to 1.16.5 | `fabric-1.15-1.16` | Fabric |
+| 1.13 to 1.14.4 | `legacy-1.13-1.14` | Ornithe (Fabric Loader) |
+| 1.9.4, 1.10.2, 1.11.2, 1.12.2 | `legacy-1.9-1.12` | Ornithe (Fabric Loader) |
+| 1.8, 1.8.9 | `legacy-1.8` | Ornithe (Fabric Loader) |
+| 1.7.2 to 1.7.10 | `legacy-1.7` | Ornithe (Fabric Loader) |
+| 1.6.1, 1.6.2, 1.6.4 | `legacy-1.6` | Ornithe (Fabric Loader) |
+| 1.3.1, 1.3.2, 1.4.2, 1.4.4 to 1.4.7, 1.5.1, 1.5.2 | `legacy-1.3-1.5` | Ornithe (Fabric Loader) |
+| 1.0, 1.1, 1.2.1 to 1.2.5 | `legacy-1.0-1.2` | Ornithe (Fabric Loader) |
 
 A family is named after the range of versions its code targets; only the exact versions above are
 declared and tested.
 
-**Snapshots and pre-releases are listed but not rendered yet.** Any version without an agent,
-including every snapshot and pre-release, is marked **Not supported** and refused before anything is
-downloaded. Support for more versions, snapshots included, is planned. Details and the procedure to
-add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
+**Every other version is listed with its status and the reason.** A version without an agent is
+marked **Not supported yet** and refused before anything is downloaded. **Check changes** compares a
+version's game files with the version before it, to see whether a snapshot changes any image.
+Details and the procedure to add a version: [`docs/VERSION_COMPATIBILITY.md`](docs/VERSION_COMPATIBILITY.md) and
 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md).
 
 ## Screenshots
@@ -122,14 +141,14 @@ itself, from the official servers, the first time a version is used.
 
 Cubefolio checks for updates about 10 seconds after start and then every 6 hours (Settings →
 Updates). Downloading and installing always wait for your approval, and an update never touches
-your settings, data or library. The **Stable** channel (default) receives stable releases; choose
-**Beta** to receive pre-releases too.
+your settings, data or library. The **Stable** channel receives stable releases, **Beta** receives
+pre-releases too; until you choose, a pre-release follows Beta and a stable version follows Stable.
 
 ### Uninstall
 
 Uninstalling removes the application and its shortcuts. Your settings, downloaded data and library
 are kept; the uninstaller offers, with **No** as the default, to delete the settings and downloaded
-data. Your library is never deleted.
+data (which hold the resource packs and mods you imported). Your library is never deleted.
 
 ## Build from source
 
@@ -185,8 +204,14 @@ supported versions
 ## Limitations
 
 - Windows only, and tried on Windows 10 so far; Windows 11 is targeted but not yet tried.
-- Seven Minecraft versions render today; snapshots and pre-releases are listed but refused.
+- 93 Minecraft versions render today, from 1.0 to the 26.4 snapshots; the other versions are
+  listed but refused.
 - The installer is not code-signed, hence the SmartScreen warning.
+- Resource packs from Minecraft 1.6.1 only (the texture packs of 1.0 to 1.5.2 are not loaded), and
+  what only OptiFine draws is not drawn.
+- Mods: Fabric from Minecraft 1.15 and NeoForge on eleven versions from 1.20.6, one loader per
+  collection; mods that replace the game's renderer (Sodium, Iris…) are refused, and Forge mods are
+  not supported.
 - More known limitations are listed in the [changelog](CHANGELOG.md).
 
 ## Contributing and security

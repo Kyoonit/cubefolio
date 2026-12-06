@@ -369,13 +369,26 @@ public final class MasAgent {
                 if (!studioAnswered.compareAndSet(false, true) || closing.get()) {
                     return;
                 }
+                // A ready that cannot be built or encoded (no language, say) would never reach the
+                // engine, which would wait for it until its ready timeout: the studio failed, said at
+                // once with the reason (failed() is refused once the studio has answered).
+                ReadyBody body;
+                try {
+                    body = new ReadyBody(report.items, report.blocks, report.entities, report.languages,
+                            report.world, report.created);
+                } catch (RuntimeException e) {
+                    fatalAndAbort("studio_failed", "the ready report could not be made: " + e, "studio_failed");
+                    return;
+                }
                 state = "idle";
                 JobScheduler jobs = scheduler;
                 if (jobs != null) {
                     jobs.setReady();
                 }
-                send(new ReadyBody(report.items, report.blocks, report.entities, report.languages, report.world,
-                        report.created));
+                String unsent = sendRe(null, body);
+                if (unsent != null) {
+                    fatalAndAbort("studio_failed", "the ready message could not be sent: " + unsent, "studio_failed");
+                }
             }
 
             @Override
@@ -609,12 +622,16 @@ public final class MasAgent {
         sendRe(null, body);
     }
 
-    /** Sends one message; a failure to write means the engine is lost. Never throws. */
-    private void sendRe(String re, MessageBody body) {
+    /**
+     * Sends one message; a failure to write means the engine is lost. Never throws. Returns why the
+     * message cannot be encoded (it is then not sent, and only logged here: the caller decides whether
+     * that ends the session), or null otherwise, including when the connection is already closed.
+     */
+    private String sendRe(String re, MessageBody body) {
         try {
             synchronized (writeLock) {
                 if (!helloSent || byeSent || connectionClosed) {
-                    return;
+                    return null;
                 }
                 writeLocked(Message.of(newId(), re, body));
             }
@@ -622,7 +639,9 @@ public final class MasAgent {
             engineLost("cannot write to the engine: " + e);
         } catch (IllegalArgumentException e) {
             System.err.println("[mas] message not sent: " + e.getMessage());
+            return String.valueOf(e.getMessage());
         }
+        return null;
     }
 
     /** Must hold writeLock. */

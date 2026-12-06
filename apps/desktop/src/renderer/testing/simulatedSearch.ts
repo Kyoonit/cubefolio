@@ -12,6 +12,7 @@ import {
   type AssetRecord,
 } from '@mas/contracts'
 import {
+  EXPLORER_SOURCE_KINDS,
   LAST_UPDATE_MARKS,
   NAME_LANGUAGES,
   type AcrossVersions,
@@ -19,6 +20,7 @@ import {
   type ExplorerFacets,
   type ExplorerFilters,
   type ExplorerItem,
+  type ExplorerProvenance,
   type ExplorerSearch,
   type IpcPayload,
   type LastUpdateMark,
@@ -26,6 +28,7 @@ import {
 } from '@mas/contracts/ipc'
 import { naturalSpecs } from './simulatedCatalog.ts'
 import { fingerprintOf, type SimIndex } from './simulatedIndex.ts'
+import { explorerViewOf, type ExplorerView, type SimProvenance } from './simulatedProvenance.ts'
 import {
   addedDatesOf,
   catalogEntryOf,
@@ -109,6 +112,11 @@ export function emptyExplorerFacets(): ExplorerFacets {
     lastUpdate: [],
     variants: { with: 0, without: 0 },
     addedDates: null,
+    namespaces: [],
+    sourceKinds: [],
+    sources: [],
+    mods: [],
+    renderedWith: [],
   }
 }
 
@@ -168,6 +176,14 @@ function ranksOf(size: number, compare: (a: number, b: number) => number): Int32
   return ranks
 }
 
+/** The mods an element belongs to for the Mod filter (D-240): the owner of its namespace, the mod whose files win. */
+function modsOfProvenance(provenance: SimProvenance): string[] {
+  const mods: string[] = []
+  if (provenance.mod !== null) mods.push(provenance.mod.sha256)
+  if (provenance.winnerMod !== null && !mods.includes(provenance.winnerMod)) mods.push(provenance.winnerMod)
+  return mods
+}
+
 type Filter = (position: number) => boolean
 
 interface SearchQuery {
@@ -192,8 +208,13 @@ function buildSearchIndex(
   records: readonly AssetRecord[],
   version: string,
   dates: ReadonlyMap<string, string>,
+  view: Pick<ExplorerView, 'provenance' | 'sources'>,
 ): SearchIndex {
   const size = records.length
+  const provenanceAt = (position: number): SimProvenance | undefined => {
+    const record = records[position]
+    return record === undefined ? undefined : view.provenance.get(record.key)
+  }
   const byKey = new Map<string, number>()
   const groups: string[] = new Array<string>(size)
   const members = new Map<string, number[]>()
@@ -245,6 +266,11 @@ function buildSearchIndex(
     statuses: new Map<string, number>(),
     entityGroups: new Map<string, number>(),
     lastUpdate: new Map<string, number>(),
+    namespaces: new Map<string, number>(),
+    sourceKinds: new Map<string, number>(),
+    sources: new Map<string, number>(),
+    mods: new Map<string, number>(),
+    renderedWith: new Map<string, number>(),
   }
   const tabOrder: string[] = []
   let withVariants = 0
@@ -266,6 +292,15 @@ function buildSearchIndex(
       bump(facetCounts.tabs, tab)
     }
     if (groupSize(position) >= 2) withVariants += 1
+    bump(facetCounts.renderedWith, record.renderedWith)
+    const provenance = provenanceAt(position)
+    if (provenance !== undefined) {
+      bump(facetCounts.namespaces, provenance.namespace)
+      // A kind of a later format (null) is left out of the facet, as the core does.
+      if (provenance.sourceKind !== null) bump(facetCounts.sourceKinds, provenance.sourceKind)
+      if (provenance.sourceId !== null) bump(facetCounts.sources, provenance.sourceId)
+      for (const mod of modsOfProvenance(provenance)) bump(facetCounts.mods, mod)
+    }
     const at = addedAtMs[position] ?? Number.NaN
     const text = record.addedIn === null ? undefined : dates.get(record.addedIn)
     if (!Number.isNaN(at) && text !== undefined) {
@@ -300,6 +335,19 @@ function buildSearchIndex(
     variants: { with: withVariants, without: size - withVariants },
     addedDates:
       firstAddedText === null || lastAddedText === null ? null : { first: firstAddedText, last: lastAddedText },
+    namespaces: countFacet(
+      [...facetCounts.namespaces.keys()].sort((a, b) =>
+        a === 'minecraft' ? -1 : b === 'minecraft' ? 1 : compareText(a, b),
+      ),
+      facetCounts.namespaces,
+    ),
+    sourceKinds: countFacet(EXPLORER_SOURCE_KINDS, facetCounts.sourceKinds),
+    sources: countFacet(
+      view.sources.map((source) => source.id),
+      facetCounts.sources,
+    ),
+    mods: countFacet([...facetCounts.mods.keys()].sort(compareText), facetCounts.mods),
+    renderedWith: countFacet([...facetCounts.renderedWith.keys()].sort(compareVersionNames), facetCounts.renderedWith),
   }
 
   const itemAt = (position: number, language: NameLanguage): ExplorerItem => {
@@ -362,6 +410,21 @@ function buildSearchIndex(
         return mark !== null && mark !== undefined && allowed.has(mark)
       })
     }
+    field(filters.renderedWith, (record) => record.renderedWith)
+    const provenanceField = (values: readonly string[] | undefined, read: (provenance: SimProvenance) => string[]) => {
+      if (values === undefined) return
+      const allowed = new Set<string>(values)
+      checks.push((position) => {
+        const provenance = provenanceAt(position)
+        return provenance !== undefined && read(provenance).some((value) => allowed.has(value))
+      })
+    }
+    provenanceField(filters.namespaces, (provenance) => [provenance.namespace])
+    provenanceField(filters.sourceKinds, (provenance) =>
+      provenance.sourceKind === null ? [] : [provenance.sourceKind],
+    )
+    provenanceField(filters.sources, (provenance) => (provenance.sourceId === null ? [] : [provenance.sourceId]))
+    provenanceField(filters.mods, modsOfProvenance)
     if (filters.variants !== undefined) {
       const wantVariants = filters.variants === 'with'
       checks.push((position) => groupSize(position) >= 2 === wantVariants)
@@ -457,31 +520,50 @@ function buildSearchIndex(
   }
 }
 
-/** Search indexes, one per index, version and history of addition (an integration makes a new one). */
-const prepared = new WeakMap<SimIndex, Map<string, SearchIndex>>()
+/** Search indexes, one per explorer view, version and history of addition (an integration makes a new one). */
+const prepared = new WeakMap<ExplorerView, Map<string, SearchIndex>>()
 
-function searchIndexOf(collection: SimCollection, index: SimIndex): SearchIndex {
+function searchIndexOf(collection: SimCollection, view: ExplorerView): SearchIndex {
   const dates = addedDatesOf(collection)
   const key = `${collection.minecraftVersion}|${[...dates].map(([version, at]) => `${version}=${at}`).join(',')}`
-  let byKey = prepared.get(index)
+  let byKey = prepared.get(view)
   if (byKey === undefined) {
     byKey = new Map()
-    prepared.set(index, byKey)
+    prepared.set(view, byKey)
   }
   let built = byKey.get(key)
   if (built === undefined) {
-    built = buildSearchIndex(index.records, collection.minecraftVersion, dates)
+    built = buildSearchIndex(view.index.records, collection.minecraftVersion, dates, view)
     byKey.set(key, built)
   }
   return built
+}
+
+/**
+ * The explorer's view of a collection (wave U7): its index with the demonstration mods' elements, and
+ * the provenance of each image; null before the first integration.
+ */
+export function explorerViewOfCollection(collection: SimCollection): ExplorerView | null {
+  const index = indexOf(collection)
+  return index === null ? null : explorerViewOf(collection, index)
+}
+
+/** The record of an image the explorer shows, by its SHA-256 (the mods' elements included). */
+export function explorerRecordBySha(collection: SimCollection, sha256: string): AssetRecord | null {
+  return explorerViewOfCollection(collection)?.index.bySha.get(sha256) ?? null
+}
+
+/** The record of an image the explorer shows, by its path under LIBRARY/ (the mods' elements included). */
+export function explorerRecordByPath(collection: SimCollection, path: string): AssetRecord | null {
+  return explorerViewOfCollection(collection)?.index.byPath.get(path) ?? null
 }
 
 const now = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now())
 
 export function explorerSearchOf(collection: SimCollection, request: IpcPayload<'explorer.search'>): ExplorerSearch {
   const started = now()
-  const index = indexOf(collection)
-  if (index === null) {
+  const view = explorerViewOfCollection(collection)
+  if (view === null) {
     return {
       collectionId: collection.id,
       revision: collection.revision,
@@ -492,15 +574,19 @@ export function explorerSearchOf(collection: SimCollection, request: IpcPayload<
       facets: emptyExplorerFacets(),
       corrected: [],
       tookMs: 0,
+      sources: [],
+      mods: [],
     }
   }
-  const result = searchIndexOf(collection, index).search(request)
+  const result = searchIndexOf(collection, view).search(request)
   return {
     collectionId: collection.id,
     revision: collection.revision,
     state: 'ready',
     ...result,
     tookMs: Math.round(Math.max(0, now() - started) * 100) / 100,
+    sources: view.sources.map((source) => ({ ...source })),
+    mods: view.mods.map((mod) => ({ ...mod })),
   }
 }
 
@@ -533,12 +619,38 @@ export function explorerAssetOf(
   language: NameLanguage,
   context: { readonly supported: boolean; readonly licensed: boolean; readonly running: string | null },
 ): ExplorerAsset | null {
-  const index = indexOf(collection)
+  const view = explorerViewOfCollection(collection)
+  const index = view?.index ?? null
   const record = index?.byKey.get(key)
-  if (index === null || record === undefined) return null
-  const search = searchIndexOf(collection, index)
+  if (view === null || index === null || record === undefined) return null
+  const search = searchIndexOf(collection, view)
   const spec = index.specs.get(key)
-  const added = record.addedIn === null ? null : (addedDatesOf(collection).get(record.addedIn) ?? null)
+  const dates = addedDatesOf(collection)
+  const added = record.addedIn === null ? null : (dates.get(record.addedIn) ?? null)
+  const imageVersion = record.updatedIn ?? record.addedIn
+  const found = view.provenance.get(key)
+  const provenance: ExplorerProvenance =
+    found === undefined
+      ? {
+          namespace: record.id.includes(':') ? record.id.slice(0, record.id.indexOf(':')) : 'minecraft',
+          sourceKind: spec?.codeDriven === true || record.render === 'entity' ? 'code' : 'game',
+          source: null,
+          mod: null,
+          pack: null,
+          origin: null,
+          originReason: null,
+          imageDate: null,
+        }
+      : {
+          namespace: found.namespace,
+          sourceKind: found.sourceKind,
+          source: found.source === null ? null : { ...found.source },
+          mod: found.mod === null ? null : { ...found.mod },
+          pack: found.pack === null ? null : { ...found.pack },
+          origin: found.origin,
+          originReason: found.originReason,
+          imageDate: imageVersion === null ? null : (dates.get(imageVersion) ?? null),
+        }
   return {
     collection: {
       id: collection.id,
@@ -557,6 +669,7 @@ export function explorerAssetOf(
     archived: (index.archived.get(key) ?? []).map((item) => ({ ...item })),
     variants: search.groupItems(assetGroupOf(record), language),
     regenerateUnavailable: regenerateUnavailableOf(collection, record, context),
+    provenance,
   }
 }
 

@@ -108,31 +108,25 @@
     border-inline-start: 1px solid var(--mas-line);
   }
 
-  .mas-frame__inspector[data-sticky='true'] > .mas-frame__inspector-content {
+  .mas-frame__inspector[data-sticky='true'] > .mas-frame__inspector-content,
+  .mas-frame__inspector[data-sticky='scroll'] > .mas-frame__inspector-content {
     position: sticky;
     inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
   }
 
   /*
-   * A pinned block (D-140): it stays under the context bar for the whole height of the content, so
-   * every box between the column and the block grows to that height (a sticky box never leaves its
-   * parent); the details after it follow in the page flow and pass under it.
+   * A sheet taller than the room between the context bar and the activity band and notices stays
+   * still too, and scrolls inside itself (D-242, the owner's exception to "no internal scroll",
+   * replacing the pinned block of D-140). Vertical only; the page never scrolls it.
    */
-  .mas-frame__inspector[data-sticky='pin'],
-  .mas-frame__inspector[data-sticky='pin'] :has([data-mas-pin]) {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .mas-frame__inspector[data-sticky='pin'] :has([data-mas-pin]) {
-    flex: 1 0 auto;
-    min-inline-size: 0;
-  }
-
-  .mas-frame__inspector[data-sticky='pin'] [data-mas-pin] {
-    position: sticky;
-    z-index: 1;
-    inset-block-start: calc(var(--mas-titlebar-height) + var(--mas-contextbar-height, 0px));
+  .mas-frame__inspector[data-sticky='scroll'] > .mas-frame__inspector-content {
+    box-sizing: border-box;
+    max-block-size: calc(
+      100dvh - var(--mas-titlebar-height) - var(--mas-contextbar-height, 0px) - var(--mas-activity-height, 0px) -
+        var(--mas-notes-height, 0px)
+    );
+    overflow: hidden auto;
+    overscroll-behavior: contain;
   }
 }
 
@@ -144,6 +138,7 @@
 
 /* ---------------------------------------------------------------- title bar */
 .mas-titlebar {
+  container: mas-titlebar / inline-size;
   display: flex;
   align-items: center;
   gap: var(--mas-space-3);
@@ -167,14 +162,76 @@
 
 .mas-titlebar__content {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--mas-space-2);
+  margin-inline-start: auto;
   min-inline-size: 0;
+}
+
+.mas-titlebar__content:empty {
+  display: none;
 }
 
 .mas-titlebar :is(button, a, input, select, textarea, [role='button'], [tabindex]) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/*
+ * The update indicator (wave U2): a small pill at the end of the bar, a dot for the eye. The bar is
+ * the container: when narrow, the sentence gives way to one short word (the sentence stays the
+ * accessible name and the tooltip).
+ */
+.mas-update-indicator {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mas-space-1);
+  box-sizing: border-box;
+  min-block-size: 1.5rem;
+  padding: 0 var(--mas-space-2);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-surface);
+  color: var(--mas-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mas-update-indicator:hover {
+  background: var(--mas-hover);
+}
+
+.mas-update-indicator:active {
+  background: var(--mas-pressed);
+}
+
+.mas-update-indicator__dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--mas-accent);
+}
+
+.mas-update-indicator[data-kind='failed'] .mas-update-indicator__dot {
+  background: var(--mas-warning);
+}
+
+.mas-update-indicator__short {
+  display: none;
+}
+
+@container mas-titlebar (width < 26rem) {
+  .mas-update-indicator__label {
+    display: none;
+  }
+
+  .mas-update-indicator__short {
+    display: inline;
+  }
 }
 
 /* ---------------------------------------------------------------- rail */

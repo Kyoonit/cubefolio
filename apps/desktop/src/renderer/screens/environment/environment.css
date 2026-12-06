@@ -1,0 +1,244 @@
+/*
+ * The Environment screen and the conflict view of an element (wave U6A). Only the page scrolls:
+ * every row wraps, then stacks, from 280 px up and at 150 % text (docs/UI_DESIGN.md). No focus
+ * outline (base.css), and no state that would stand in for one. A word never splits: names wrap at
+ * their spaces, paths and keys at their separators (BreakableText); only a SHA-256, shown as code,
+ * may wrap anywhere.
+ */
+
+.mas-env-list {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mas-env-pack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-2);
+  min-inline-size: 0;
+  padding: var(--mas-space-3);
+  border: 1px solid var(--mas-line);
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-surface);
+}
+
+.mas-env-pack__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-env-pack__position {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.75em;
+  block-size: 1.75em;
+  border-radius: var(--mas-radius-pill);
+  background: var(--mas-neutral-soft);
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-env-pack__name {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  font-weight: var(--mas-weight-medium);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-pack__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-1);
+  margin-inline-start: auto;
+}
+
+.mas-env-pack__blocked {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+}
+
+.mas-env-verdict {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-1);
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+.mas-env-verdict__reason {
+  margin: 0;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-details {
+  min-inline-size: 0;
+}
+
+.mas-env-details__summary {
+  inline-size: fit-content;
+  color: var(--mas-text-muted);
+  font-size: var(--mas-text-sm);
+  cursor: pointer;
+}
+
+.mas-env-details__summary:hover {
+  color: var(--mas-text);
+}
+
+.mas-env-details[open] > .mas-env-details__summary {
+  margin-block-end: var(--mas-space-2);
+}
+
+.mas-env-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+}
+
+/* 64 hexadecimal digits, one token: code may wrap anywhere (the rule allows it for code only). */
+.mas-env-sha {
+  font-family: var(--mas-font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.mas-env-subtitle {
+  margin: var(--mas-space-2) 0 0;
+  font-size: var(--mas-text-base);
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-env-import,
+.mas-env-overrides,
+.mas-env-problems,
+.mas-env-savebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-env-problems,
+.mas-env-savebar {
+  padding: var(--mas-space-3);
+  border: 1px solid var(--mas-line-strong);
+  border-radius: var(--mas-radius-surface);
+}
+
+.mas-env-problems {
+  border-color: color-mix(in srgb, var(--mas-warning) 45%, var(--mas-line));
+  background: var(--mas-changed-soft);
+}
+
+.mas-env-problems__list {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin: 0;
+  padding-inline-start: 1.25em;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-filter {
+  flex: 1 1 12rem;
+  max-inline-size: 24rem;
+  min-inline-size: 0;
+}
+
+.mas-env-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+/*
+ * Wave U6B: the Mods part takes dropped .jar files. A dashed border shows the drop target while files
+ * are dragged over it; transparent the rest of the time, so the layout never moves.
+ */
+.mas-env-drop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  border: 2px dashed transparent;
+  border-radius: var(--mas-radius-surface);
+}
+
+.mas-env-drop--dragging {
+  border-color: var(--mas-accent);
+  background: var(--mas-accent-soft);
+}
+
+.mas-env-drop__hint {
+  margin: 0;
+  padding: var(--mas-space-2) var(--mas-space-3);
+  font-weight: var(--mas-weight-strong);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-checks,
+.mas-env-elements,
+.mas-env-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+}
+
+.mas-env-check--error {
+  border-color: color-mix(in srgb, var(--mas-danger) 45%, var(--mas-line));
+}
+
+.mas-env-check--warning {
+  border-color: color-mix(in srgb, var(--mas-warning) 45%, var(--mas-line));
+}
+
+.mas-env-check__problem {
+  margin: 0;
+  font-weight: var(--mas-weight-medium);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+/* D-225: the warning before the first launch of a mod, inside the confirmation's description. */
+.mas-env-warning {
+  display: grid;
+  gap: var(--mas-space-1);
+  margin-block-start: var(--mas-space-3);
+  padding: var(--mas-space-3);
+  border: 1px solid color-mix(in srgb, var(--mas-warning) 45%, var(--mas-line));
+  border-radius: var(--mas-radius-surface);
+  background: var(--mas-changed-soft);
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.mas-env-warning__title {
+  font-weight: var(--mas-weight-strong);
+}
+
+.mas-env-warning__title,
+.mas-env-warning__line {
+  display: block;
+}
+
+.mas-env-final {
+  display: flex;
+  justify-content: start;
+}

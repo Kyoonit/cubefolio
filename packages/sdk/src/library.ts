@@ -10,6 +10,7 @@ import type {
   Asset,
   AssetFilter,
   AssetIndex,
+  AssetSource,
   CollectionInfo,
   ExportManifest,
   RenderType,
@@ -33,8 +34,18 @@ export interface Library {
   readonly assets: readonly Asset[]
   /** export.json of an export folder; null for the LIBRARY/ folder of a collection. */
   readonly export: ExportManifest | null
+  /**
+   * index.json 1.1: the sources of the images (resource packs, then mods, then the game), highest
+   * priority first; null for an index of the game alone.
+   */
+  readonly sources: readonly AssetSource[] | null
   /** The element of that key, or undefined. */
   get(key: string): Asset | undefined
+  /**
+   * The source an element's image is drawn from (its `source` in `sources`); null when the index
+   * lists no sources or does not know it for that element (entity portraits, code alone).
+   */
+  sourceOf(asset: Pick<Asset, 'source'>): AssetSource | null
   /** Inventory icon of an id (and a variant; none when left out). */
   icon(id: string, variant?: string | null): Asset | undefined
   /** Block view (render `blockstate`) of an id. */
@@ -108,9 +119,11 @@ class OpenedLibrary implements Library {
   readonly collection: CollectionInfo
   readonly assets: readonly Asset[]
   readonly export: ExportManifest | null
+  readonly sources: readonly AssetSource[] | null
   /** Real path of `dir`, which every file read or given must stay in. */
   readonly #realDir: string
   readonly #byKey = new Map<string, Asset>()
+  readonly #sourceById = new Map<string, AssetSource>()
   readonly #byView = new Map<string, Asset>()
   readonly #byId = new Map<string, Asset[]>()
   #sprites: Promise<ResolvedSpriteSheets | null> | null = null
@@ -124,6 +137,8 @@ class OpenedLibrary implements Library {
     this.collection = index.collection
     this.assets = index.assets
     this.export = manifest
+    this.sources = index.sources ?? null
+    for (const source of index.sources ?? []) this.#sourceById.set(source.id, source)
     for (const asset of index.assets) {
       this.#byKey.set(asset.key, asset)
       if (asset.entity === null || asset.entity.camera === 'default') {
@@ -138,6 +153,10 @@ class OpenedLibrary implements Library {
 
   get(key: string): Asset | undefined {
     return this.#byKey.get(key)
+  }
+
+  sourceOf(asset: Pick<Asset, 'source'>): AssetSource | null {
+    return typeof asset.source === 'string' ? (this.#sourceById.get(asset.source) ?? null) : null
   }
 
   icon(id: string, variant?: string | null): Asset | undefined {
@@ -212,8 +231,25 @@ class OpenedLibrary implements Library {
 }
 
 /**
+ * The folders of an export of several sizes (`16px`, `32px`…) that export.json lists, or null when
+ * the folder holds no readable export.json of several sizes.
+ */
+async function sizeFolders(root: string, realRoot: string): Promise<string[] | null> {
+  try {
+    const text = await readOptional(root, realRoot, FILES.manifest)
+    if (text === null) return null
+    const folders = readExportManifest(parseJson(text, FILES.manifest), FILES.manifest).contents.sizes
+    return folders === undefined ? null : folders.map((entry) => entry.folder)
+  } catch {
+    // An unreadable export.json: the usual message about the missing index.
+    return null
+  }
+}
+
+/**
  * Opens the LIBRARY/ folder of a collection (`collections/<id>/LIBRARY`) or an export folder, read
- * only. Reads and checks index.json, and export.json when present. Throws an SdkFormatError for a
+ * only. An export of several sizes (mas.export 1.1) is opened one size at a time, by its folder
+ * `<N>px` (each holds index.json): its root is refused with an SdkError that names those folders. Reads and checks index.json, and export.json when present. Throws an SdkFormatError for a
  * file of another format or of an unknown major (the message says which SDK to take), an
  * SdkValidationError for invalid content, an SdkPathError for a path that would leave the folder, as
  * written or through a link or a junction. The folder given may itself be a link.
@@ -231,6 +267,16 @@ export async function openLibrary(dir: string): Promise<Library> {
     )
   })
   const text = realRoot === null ? null : await readOptional(root, realRoot, FILES.index)
+  if (realRoot !== null && text === null) {
+    // An export of several sizes (mas.export 1.1) has no index at its root: one folder per size has.
+    const folders = await sizeFolders(root, realRoot)
+    if (folders !== null) {
+      throw new SdkError(
+        FILES.index,
+        `${root} is an export of several sizes, with no ${FILES.index} at its root: open one of its folders, ${folders.join(', ')} (for example ${path.join(root, folders[0] ?? '')}); each opens like an export of one size.`,
+      )
+    }
+  }
   if (realRoot === null || text === null) {
     const hint =
       realRoot !== null && (await existsInside(root, realRoot, `LIBRARY/${FILES.index}`))

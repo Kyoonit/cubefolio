@@ -18,7 +18,7 @@ import net.minecraft.world.effect.MobEffect;
 
 /**
  * What distinguishes a creative stack from the other stacks of its item, read from its tag (NBT,
- * Minecraft 1.20.1 has no item components yet), for readable variant keys: one property, whose
+ * Minecraft 1.19.3 to 1.20.4 has no item components yet), for readable variant keys: one property, whose
  * value is a game identifier where possible, with the names the 26.x agent gives the same variants
  * so that both eras key them alike.
  *
@@ -29,7 +29,8 @@ import net.minecraft.world.effect.MobEffect;
  * <li>{@code instrument} → {@code instrument}; {@code Fireworks.Flight} → {@code flight_duration};
  * {@code EntityTag.variant} → {@code painting};</li>
  * <li>{@code BlockStateTag} → its properties (light level);</li>
- * <li>{@code Effects} of a suspicious stew → {@code effect} (effect ids joined by {@code +});</li>
+ * <li>{@code Effects} (up to 1.20.1) or {@code effects} (from 1.20.2) of a suspicious stew →
+ * {@code effect} (effect ids joined by {@code +});</li>
  * <li>{@code display.Name} given by a translation key → {@code name}, the last part of the key
  * (ominous banner);</li>
  * <li>any other top-level plain value → that value, named after its key in snake case, but
@@ -72,7 +73,7 @@ final class VariantProps {
                         }
                     }
                 }
-                case "Effects" -> stewEffects(value, props);
+                case "Effects", "effects" -> stewEffects(value, props);
                 case "display" -> {
                     if (value instanceof CompoundTag display) {
                         name(display.get("Name"), props);
@@ -98,6 +99,11 @@ final class VariantProps {
         }
     }
 
+    /**
+     * Up to 1.20.1 a stew saves {@code Effects: [{EffectId: <number>}]}, the effect's number in the
+     * effect registry ({@code MobEffect.byId} reads it there); from 1.20.2 it saves
+     * {@code effects: [{id: "<identifier>"}]}. Both give the same key, the effect's identifier.
+     */
     private static void stewEffects(Tag value, Map<String, Object> props) {
         if (!(value instanceof ListTag list)) {
             return;
@@ -105,9 +111,12 @@ final class VariantProps {
         List<String> ids = new ArrayList<>();
         for (Tag effect : list) {
             if (effect instanceof CompoundTag compound && compound.get("EffectId") instanceof NumericTag number) {
-                MobEffect mobEffect = MobEffect.byId(number.getAsInt());
+                MobEffect mobEffect = BuiltInRegistries.MOB_EFFECT.byId(number.getAsInt());
                 ResourceLocation key = mobEffect == null ? null : BuiltInRegistries.MOB_EFFECT.getKey(mobEffect);
                 ids.add(key == null ? Integer.toString(number.getAsInt()) : key.toString());
+            } else if (effect instanceof CompoundTag compound && compound.get("id") instanceof StringTag id) {
+                ResourceLocation location = ResourceLocation.tryParse(id.getAsString());
+                ids.add(location == null ? id.getAsString() : location.toString());
             }
         }
         if (!ids.isEmpty()) {

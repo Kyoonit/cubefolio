@@ -5,9 +5,12 @@
   "client": [
     "BlockModelRenderStateAccessor",
     "ChristmasChestMixin",
+    "DisplayAccessor",
     "FramerateLimitTrackerMixin",
     "ItemLayerAccessor",
     "ItemStackRenderStateAccessor",
+    "LevelLightMixin",
+    "LocalTimeMixin",
     "MinecraftMixin",
     "NeedleRestMixin",
     "SpriteAnimationMixin"
