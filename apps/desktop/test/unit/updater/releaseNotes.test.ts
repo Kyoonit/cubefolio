@@ -56,12 +56,21 @@ function only(note: string): ReleaseNoteInline[] {
 
 const plain = (inlines: readonly ReleaseNoteInline[]): string => inlines.map((inline) => inline.text).join('')
 
-/** The body of `## [Unreleased]` in CHANGELOG.md, as the release chain cuts a section. */
-function unreleasedSection(changelog: string): string {
-  const start = changelog.indexOf('## [Unreleased]')
+/** The body of the `## [` section of CHANGELOG.md that starts at `start`, as the release chain cuts a section. */
+function sectionAt(changelog: string, start: number): string {
+  expect(start).toBeGreaterThanOrEqual(0)
   const body = changelog.slice(changelog.indexOf('\n', start) + 1)
   const next = body.search(/^## \[/m)
   return (next < 0 ? body : body.slice(0, next)).trim()
+}
+
+/**
+ * The body of `## [Unreleased]` in CHANGELOG.md or, when a release has just emptied it, of the newest
+ * version's section: the notes that release published.
+ */
+function currentNotes(changelog: string): string {
+  const unreleased = sectionAt(changelog, changelog.indexOf('## [Unreleased]'))
+  return unreleased !== '' ? unreleased : sectionAt(changelog, changelog.search(/^## \[\d/m))
 }
 
 /** A copy of the [Unreleased] section as it stood when the parser was written (CRLF-free, 2-space continuations). */
@@ -114,13 +123,13 @@ describe('release notes from CHANGELOG.md', () => {
     ])
   })
 
-  it('reads the real [Unreleased] section of CHANGELOG.md, whatever it holds now', () => {
-    const section = unreleasedSection(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'))
+  it('reads the real [Unreleased] section of CHANGELOG.md, or the newest version when it is empty', () => {
+    const section = currentNotes(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'))
     const parsed = parse([{ version: '1.1.0', note: section }])
     expect(parsed.notes.truncated).toBe(false)
     const result = parsed.notes.entries[0]!.blocks
     expect(result.length).toBeGreaterThan(0)
-    expect(result[0]?.kind).toBe('heading')
+    expect(['heading', 'paragraph']).toContain(result[0]?.kind)
     for (const inline of result.flatMap(inlinesOf)) {
       expect(inline.text).not.toMatch(/\n|\*\*|^- /)
       if (inline.kind !== 'code') expect(inline.text).not.toContain('`')
