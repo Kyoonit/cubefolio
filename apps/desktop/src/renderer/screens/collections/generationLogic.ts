@@ -97,6 +97,14 @@ export interface StagedSummary {
   readonly removed: number
   readonly failed: number
   readonly total: number
+  /** New and updated elements rejected in Updates: "Integrate all" leaves them out (D-245). */
+  readonly rejectedNew: number
+  readonly rejectedUpdated: number
+  /**
+   * The plan was integrated already and these images were left out of it (D-245): they can only be
+   * discarded; a new preview of the version brings their elements back.
+   */
+  readonly leftOver: boolean
   /** The preview targets an older version than the latest release. */
   readonly stale: boolean
   readonly planStatus: string | null
@@ -112,6 +120,10 @@ export function stagedSummary(detail: CollectionDetail): StagedSummary | null {
   const counts = staged.plan?.counts
   const newImages = entry?.newImages ?? counts?.new ?? 0
   const updatedImages = entry?.updatedImages ?? counts?.updated ?? 0
+  const entries = staged.plan?.entries ?? []
+  const rejected = (kind: 'new' | 'updated') =>
+    entries.filter((item) => item.class === kind && item.decision === 'rejected').length
+  const planStatus = staged.plan?.status ?? entry?.planStatus ?? null
   return {
     version,
     newImages,
@@ -119,8 +131,11 @@ export function stagedSummary(detail: CollectionDetail): StagedSummary | null {
     removed: counts?.removed ?? 0,
     failed: counts?.failed ?? 0,
     total: newImages + updatedImages,
+    rejectedNew: Math.min(newImages, rejected('new')),
+    rejectedUpdated: Math.min(updatedImages, rejected('updated')),
+    leftOver: planStatus === 'integrated',
     stale: staged.stale,
-    planStatus: staged.plan?.status ?? entry?.planStatus ?? null,
+    planStatus,
   }
 }
 
@@ -131,17 +146,26 @@ export interface Impact {
 
 const UNTOUCHED_ALWAYS: readonly Line[] = [line('impact.otherCollections'), line('impact.minecraft')]
 
+/** The images "Integrate all" puts into the collection: what waits, less what was rejected (D-245). */
+export function integratedImages(summary: StagedSummary): number {
+  return summary.total - summary.rejectedNew - summary.rejectedUpdated
+}
+
 /** What integrating the staged images changes, and what it leaves as it is (the confirmation dialog). */
 export function integrationImpact(detail: CollectionDetail, summary: StagedSummary): Impact {
   const manifest = detail.show.collection
   const affects: Line[] = []
-  if (summary.newImages > 0) affects.push(line('impact.newImages', { count: summary.newImages }))
-  if (summary.updatedImages > 0) affects.push(line('impact.updatedImages', { count: summary.updatedImages }))
+  const added = summary.newImages - summary.rejectedNew
+  const replaced = summary.updatedImages - summary.rejectedUpdated
+  const rejected = summary.rejectedNew + summary.rejectedUpdated
+  if (added > 0) affects.push(line('impact.newImages', { count: added }))
+  if (replaced > 0) affects.push(line('impact.updatedImages', { count: replaced }))
   if (summary.removed > 0) affects.push(line('impact.removed', { count: summary.removed }))
   affects.push(line('impact.revision', { from: manifest.revision, to: manifest.revision + 1 }))
   affects.push(line('impact.history'))
   if (manifest.kind === 'historical') affects.push(line('impact.freezes'))
   const untouched: Line[] = []
+  if (rejected > 0) untouched.push(line('impact.rejected', { count: rejected }))
   if (manifest.revision > 0) untouched.push(line('impact.unchangedImages'))
   untouched.push(...UNTOUCHED_ALWAYS, line('impact.cache'))
   return { affects, untouched }

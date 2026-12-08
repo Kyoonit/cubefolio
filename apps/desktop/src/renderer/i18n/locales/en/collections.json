@@ -299,7 +299,7 @@
     "previewUnreadable": "The waiting preview cannot be read.",
     "previewOtherRevision": "The waiting images were prepared for another revision of the collection.",
     "previewInterrupted": "The preview was interrupted: generate again to finish it.",
-    "previewIntegrated": "This preview was integrated already: the elements it left out come back with the next update."
+    "previewIntegrated": "This preview was integrated already: discard what it left out, then preview the update again to bring those elements back."
   },
   "impact": {
     "newImages_one": "{{count, number}} new image added to the collection",
@@ -312,6 +312,8 @@
     "history": "A line in the history and a report",
     "freezes": "The collection becomes frozen (historical)",
     "unchangedImages": "The images that did not change",
+    "rejected_one": "{{count, number}} element you rejected in Updates, which keeps its current image",
+    "rejected_other": "{{count, number}} elements you rejected in Updates, which keep their current image",
     "otherCollections": "The other collections of the library",
     "minecraft": "Your Minecraft installation",
     "cache": "The data folder and its cache",
@@ -399,6 +401,10 @@
     "discard": "Discard",
     "titleFirst": "The first images are ready",
     "title": "An update waits for you",
+    "titleLeftOver": "Left out of the last integration",
+    "leftOver_one": "{{count, number}} image of Minecraft {{version}} was left out when this update was integrated: the collection keeps its old image for that element.",
+    "leftOver_other": "{{count, number}} images of Minecraft {{version}} were left out when this update was integrated: the collection keeps its old images for those elements.",
+    "leftOverNext": "To bring them in, discard them, then use \"Preview again with {{version}}\" in Updates and integrate that preview.",
     "summary_one": "{{count, number}} image of Minecraft {{version}} waits in the staging area.",
     "summary_other": "{{count, number}} images of Minecraft {{version}} wait in the staging area.",
     "unchanged": "The collection does not change until you integrate them.",
@@ -412,7 +418,7 @@
     "failed_one": "{{count, number}} failed",
     "failed_other": "{{count, number}} failed",
     "stale": "These images were prepared for another state of the collection: generate again before integrating.",
-    "reviewLater": "Here the images are integrated or discarded all together. Reviewing them one by one is done in Updates.",
+    "reviewLater": "Here the images are integrated or discarded all together; those you rejected in Updates stay out. Reviewing them one by one is done in Updates.",
     "reviewInUpdates": "Review in Updates",
     "integrateAction": "Integrate…",
     "discardAction": "Discard…",

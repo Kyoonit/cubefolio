@@ -9,6 +9,15 @@ project's archived private repository.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Integrate…** on a collection's page integrated nothing when the update had been previewed from
+  **Updates** without deciding on its elements: the collection moved to the new version and its
+  revision went up, but every image stayed in the staging area and the button stayed disabled. It
+  now integrates every waiting image, except those you rejected in **Updates**, as its confirmation
+  says. Images that an integration from **Updates** left out are now shown as **Left out of the last
+  integration**, with how to bring them back.
+
 ## [1.0.0-beta.3] — Minecraft 26.4
 
 Third public beta. Minecraft 26.4, released by Mojang on 8 December 2026, renders. Updating from

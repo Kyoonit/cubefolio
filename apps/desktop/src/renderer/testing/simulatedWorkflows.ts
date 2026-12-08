@@ -654,13 +654,21 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
 
   // ---- integration, discard, verification
 
-  function integrate(id: string): { operationId: string } {
+  function integrate(id: string, acceptPending: boolean): { operationId: string } {
     const collection = ctx.open(id)
     if (collection.frozen) throw frozen(collection, `integrate images into the collection "${id}"`)
     const staged = collection.staged
     if (staged === null) throw new SimError('no-preview', `Nothing waits in the staging area of "${id}".`)
     refuseBusyOn(id)
     const plan = planOf(staged)
+    // D-245: "Integrate all" accepts the new and updated elements still pending; a rejected one stays out.
+    if (acceptPending) {
+      plan.entries.forEach((entry, position) => {
+        if ((entry.class === 'new' || entry.class === 'updated') && entry.decision === 'pending') {
+          plan.entries[position] = { ...entry, decision: 'accepted' }
+        }
+      })
+    }
     const files = plan.entries.filter((entry) => entry.staged !== null && entry.decision === 'accepted').length
     const startedAt = ctx.now()
     return ctx.start({
@@ -1190,7 +1198,7 @@ export function createWorkflows(ctx: WorkflowContext): SimWorkflows {
   const handlers: WorkflowHandlers = {
     'library.verify': () => verify(null),
     'collections.generate': ({ id }) => generate(id),
-    'collections.integrate': ({ id }) => integrate(id),
+    'collections.integrate': ({ id, acceptPending }) => integrate(id, acceptPending === true),
     'collections.discard': ({ id }) => discard(id),
     'collections.verify': ({ id }) => verify(id),
     'collections.regenerate': regenerate,
