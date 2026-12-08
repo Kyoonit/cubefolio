@@ -9,6 +9,11 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.5] — Undecided elements and older images
+
+Fifth public beta, a fix. Updating from 1.0.0-beta.4: the application offers this update by itself
+on the beta channel (**Settings → Updates**); your settings, data and library are kept.
+
 ### Fixed
 
 - In **Updates**, **Integrate…** could integrate a preview while its elements were still undecided:
