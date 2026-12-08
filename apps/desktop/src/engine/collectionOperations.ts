@@ -9,6 +9,7 @@
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
   collectionModLoader,
+  computePlanCounts,
   type CollectionManifest,
   type UpdatePlan,
 } from '@mas/contracts'
@@ -66,11 +67,18 @@ export function workflowEnv(ctx: EngineContext, op: OperationContext, withSignal
   }
 }
 
+const isPending = (entry: UpdatePlan['entries'][number]): boolean =>
+  (entry.class === 'new' || entry.class === 'updated') && entry.decision === 'pending'
+
 /** D-245: the new and updated elements of a plan nobody decided on yet; a rejected one is left out. */
 export function pendingKeys(plan: UpdatePlan): string[] {
-  return plan.entries
-    .filter((entry) => (entry.class === 'new' || entry.class === 'updated') && entry.decision === 'pending')
-    .map((entry) => entry.key)
+  return plan.entries.filter(isPending).map((entry) => entry.key)
+}
+
+/** D-246: the plan as `acceptPending` would make it, in memory only (the integration summary). */
+export function withPendingAccepted(plan: UpdatePlan): UpdatePlan {
+  const entries = plan.entries.map((entry) => (isPending(entry) ? { ...entry, decision: 'accepted' as const } : entry))
+  return { ...plan, entries, counts: computePlanCounts(entries) }
 }
 
 /** collection.json of a collection the engine may change: not frozen, no operation on it. */

@@ -2,7 +2,7 @@
 // the schemas of `mas collection … --json` (workflows/outputs.ts builds both), plus what the window
 // derives: the status of each collection and why an action is not offered.
 import { CLI_OUTPUT_SCHEMA_VERSION, type CollectionManifest } from '@mas/contracts'
-import type { CollectionDetail, OperationSnapshot } from '@mas/contracts/ipc'
+import { elementsBehind, type CollectionDetail, type OperationSnapshot } from '@mas/contracts/ipc'
 import {
   checkCollectionName,
   collectionFolder,
@@ -214,7 +214,12 @@ async function indexCounts(ctx: EngineContext, id: string, dir: string): Promise
     const index = await readCollectionIndex(dir)
     if (index === null) return null
     const { total, byType, byCategory } = index.counts
-    return { total, byType: definedCounts(byType), byCategory: definedCounts(byCategory) }
+    return {
+      total,
+      byType: definedCounts(byType),
+      byCategory: definedCounts(byCategory),
+      behind: elementsBehind(index.assets, index.collection.minecraftVersion),
+    }
   } catch (error) {
     // CollectionDetail has no field for it: logged, and the counts stay unknown.
     ctx.log(`the index.json of the collection "${id}" could not be read: its counts are unknown`, error)

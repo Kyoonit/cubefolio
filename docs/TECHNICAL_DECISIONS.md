@@ -7124,6 +7124,54 @@ behaviour (wave 07, section 6.8).
   **Preview again with 26.3**, then **Integrate 2 images** on the page replace both (revision 3).
 - **Reversible**: yes (the page stops sending `acceptPending`).
 
+### D-246 — Updates integrates the undecided elements first, and a collection says which images are older
+
+**Status: Accepted (9 December 2026, the owner's report on 1.0.0-beta.4: the jukebox of the 26.4
+collection was still not up to date, the panel still said "Waiting for you", after accepting and
+previewing again several times).** Completes D-245.
+
+- **Context.** The owner's library, read without change: four integrations of 26.4 (21:47 and
+  21:56 on beta.3, 22:42 on beta.3, 22:47 on beta.4, 17 seconds after its preview) recorded **0
+  accepted** for `inventory/minecraft:jukebox` and `inventory/minecraft:desert_pyramid_map`; their
+  `index.json` records stayed `renderedWith`/`verifiedWith` 26.3 while the 2,949 others are verified
+  with 26.4. On a copy of that library, at the state of 22:46, **Accept** in the review is saved
+  (`update-plan.json`) and an integration then replaces both: the engine is right. The traps are in
+  the window. The integration of Updates was offered while elements were undecided, and confirmed
+  an integration that put no image in while moving the version and the revision. The images left
+  out were then shown as "Waiting for you". Once they were discarded, Updates said "Up to date"
+  although two images were still 26.3. The review labelled the collection's image with the
+  collection's version (26.4), not the version it was rendered with.
+- **Decision.**
+  - While elements are undecided, Updates offers **Accept the N undecided and integrate…** first.
+    It calls `collections.integrate` with `acceptPending` (D-245). Its confirmation is read from
+    `updates.integrationSummary` with the new `acceptPending: true`, which computes on the plan with
+    the pending new and updated elements accepted, in memory, nothing written.
+  - **Integrate only the decided ones…** stays, second. Its confirmation says plainly when no image
+    goes in.
+  - `CollectionDetail.counts.behind` gives the active elements whose `verifiedWith` is not the
+    collection's version (`elementsBehind`, contracts): their count and the first 50 keys.
+  - The collection page names them in a notice (**N elements still have images older than
+    Minecraft X**), with the way to bring them up to date. Updates says **Up to date, except N
+    elements**.
+  - The staging area an integration left is badged **Left out**.
+  - The review labels the collection's image with its `renderedWith` (`explorer.asset`).
+- **Limits.** A new element left undecided has no record in `index.json`: once its image is
+  discarded, nothing counts it as missing until the next preview lists it again. A rejected element
+  counts as behind, on purpose: its image is older than the collection's version.
+- **Proof.** `apps/desktop/test/unit/engine/undecidedElements.test.ts` (the real engine over the fake
+  agent): the summary with `acceptPending` counts 1 added and 2 replaced where the decided one
+  counts 0, writes nothing, and leaves a rejected element out; after an integration with nothing
+  decided, `counts.behind` names the 2 redrawn elements. The three tests failed before the fix.
+  Trial of the packaged application, built by `npm run dist:dir`, on a copy of the owner's library
+  with the real game (data folder of the 26.4 trial):
+  - the page shows **Left out** and names the 2 elements;
+  - after **Discard…**, Updates says **Up to date, except 2 elements**;
+  - **Preview again with 26.4** renders the same 2 modified elements (54.669 % and 0.391 % of
+    pixels), and the review shows the collection's image as 26.3;
+  - **Accept the 2 undecided and integrate…** gives revision 6: both records are `renderedWith`
+    and `verifiedWith` 26.4, 0 elements are behind, no notice remains.
+- **Reversible**: yes.
+
 ---
 
 ## Part 3 — Tool versions at design time

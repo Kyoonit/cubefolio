@@ -31,7 +31,7 @@ import {
   type PreviewResult,
 } from '@mas/core'
 import type { EngineServices } from './backend.ts'
-import { changeable, downloadProgress, workflowEnv } from './collectionOperations.ts'
+import { changeable, downloadProgress, withPendingAccepted, workflowEnv } from './collectionOperations.ts'
 import { runningOn } from './collectionCommands.ts'
 import { gameMemoryMb, type CommandHandlers, type EngineContext } from './context.ts'
 import { assertEnvironmentReady } from './environmentCommands.ts'
@@ -372,7 +372,7 @@ export const updateCommands = {
     }
   },
 
-  'updates.integrationSummary': async (ctx, { id }) => {
+  'updates.integrationSummary': async (ctx, { id, acceptPending }) => {
     // The checks of the integration before its transaction, then its plan: nothing is written.
     const target = await changeable(ctx, id, `integrate a preview into "${id}"`)
     const { dir, manifest } = target
@@ -394,7 +394,7 @@ export const updateCommands = {
       )
     }
     const index = plan.mode === 'generation' ? null : await readCollectionIndex(dir)
-    const integration = planIntegration(plan, index)
+    const integration = planIntegration(acceptPending === true ? withPendingAccepted(plan) : plan, index)
     const output: UpdateIntegrateOutput = {
       schema: CLI_OUTPUT_SCHEMA_VERSION,
       library: target.root,

@@ -179,6 +179,21 @@ export const CollectionListViewSchema = z.object({
 })
 export type CollectionListView = z.infer<typeof CollectionListViewSchema>
 
+/** The keys `counts.behind` lists at most (D-246). */
+export const BEHIND_KEYS = 50
+
+/** D-246: the active elements of an index whose image was not verified with `version`. */
+export function elementsBehind(
+  assets: readonly { readonly key: string; readonly status: string; readonly verifiedWith: string }[],
+  version: string,
+): { count: number; keys: string[] } {
+  const keys = assets
+    .filter((asset) => asset.status === 'active' && asset.verifiedWith !== version)
+    .map((asset) => asset.key)
+    .sort()
+  return { count: keys.length, keys: keys.slice(0, BEHIND_KEYS) }
+}
+
 export const CollectionDetailSchema = z.object({
   show: CollectionShowSchema,
   facts: CollectionFactsSchema,
@@ -188,6 +203,11 @@ export const CollectionDetailSchema = z.object({
       total: count,
       byType: z.record(z.string(), count),
       byCategory: z.record(z.string(), count),
+      /**
+       * D-246: the active elements whose image was last verified with another version than the
+       * collection's (left undecided or rejected at an update): how many, and the first keys, sorted.
+       */
+      behind: z.object({ count, keys: z.array(AssetKeySchema).max(BEHIND_KEYS) }),
     })
     .nullable(),
   /** The waiting preview (same as `mas update show --json`); null when nothing is staged. */
@@ -600,7 +620,15 @@ export const IPC_COMMANDS = {
     UpdateDecisionSchema,
   ),
   /** What an integration would add, replace, archive and mark removed; changes nothing (confirmed is false). */
-  'updates.integrationSummary': engine(z.object({ id: CollectionIdSchema }), UpdateIntegrateSchema),
+  /**
+   * What integrating the waiting preview would do, nothing written. With `acceptPending` (D-246):
+   * as if its new and updated elements still pending were accepted, as `collections.integrate` with
+   * `acceptPending` does them.
+   */
+  'updates.integrationSummary': engine(
+    z.object({ id: CollectionIdSchema, acceptPending: z.literal(true).optional() }),
+    UpdateIntegrateSchema,
+  ),
 
   // ---- engine: rendering studio (wave 08)
   'studio.status': engine(empty, StudioSnapshotSchema),

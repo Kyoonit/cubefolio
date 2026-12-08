@@ -163,7 +163,11 @@
     },
     "upToDate": {
       "title": "Up to date",
-      "description": "{{name}} holds Minecraft {{version}}, the latest release. Nothing waits for review."
+      "description": "{{name}} holds Minecraft {{version}}, the latest release. Nothing waits for review.",
+      "titleBehind_one": "Up to date, except {{count, number}} element",
+      "titleBehind_other": "Up to date, except {{count, number}} elements",
+      "descriptionBehind_one": "{{name}} holds Minecraft {{version}}, the latest release, but {{count, number}} element still has an older image (left undecided or rejected). Preview again with {{version}}, then accept and integrate it.",
+      "descriptionBehind_other": "{{name}} holds Minecraft {{version}}, the latest release, but {{count, number}} elements still have older images (left undecided or rejected). Preview again with {{version}}, then accept and integrate them."
     },
     "action": {
       "update": "Preview Minecraft {{version}}",
@@ -328,17 +332,25 @@
     "pending": {
       "title_one": "{{count, number}} element is still undecided",
       "title_other": "{{count, number}} elements are still undecided",
-      "body_one": "Integrating now leaves {{count, number}} element out: review it first, or integrate the rest and keep it for later.",
-      "body_other": "Integrating now leaves {{count, number}} elements out: review them first, or integrate the rest and keep them for later."
+      "body_one": "Accept and integrate takes it in with the rest. Integrate only the decided ones leaves it on its old image; it comes back with the next preview.",
+      "body_other": "Accept and integrate takes them in with the rest. Integrate only the decided ones leaves them on their old images; they come back with the next preview."
     },
     "review": "Review the elements",
     "action": "Integrate…",
+    "acceptAll_one": "Accept the undecided element and integrate…",
+    "acceptAll_other": "Accept the {{count, number}} undecided and integrate…",
+    "decidedOnly": "Integrate only the decided ones…",
     "refused": "The integration could not start",
     "confirm": {
       "title": "Integrate the preview into {{name}}?",
       "description_one": "{{count, number}} image of Minecraft {{version}} is copied into the collection. The image it replaces is archived, never deleted.",
       "description_other": "{{count, number}} images of Minecraft {{version}} are copied into the collection. The images they replace are archived, never deleted.",
-      "action": "Integrate"
+      "descriptionNone": "No image of Minecraft {{version}} goes into the collection: the undecided elements keep their old images, while its version and revision move on.",
+      "acceptsPending_one": "The undecided element is accepted first.",
+      "acceptsPending_other": "The {{count, number}} undecided elements are accepted first.",
+      "action": "Integrate",
+      "acceptAll": "Accept and integrate",
+      "decidedOnly": "Integrate only the decided ones"
     }
   },
   "impact": {

@@ -13,7 +13,7 @@ import { Button, IconButton } from '../../components/Button.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
-import { ImageComparator } from '../../components/ImageComparator.tsx'
+import { ImageComparator, type ImageComparatorProps } from '../../components/ImageComparator.tsx'
 import { ImageViewer } from '../../components/ImageViewer.tsx'
 import { ScreenHeader } from '../../components/ScreenHeader.tsx'
 import { SegmentedControl } from '../../components/SegmentedControl.tsx'
@@ -35,6 +35,7 @@ import { useStore } from '../../state/useStore.ts'
 import { errorProps } from '../collections/errorProps.ts'
 import { formatList, formatNumber } from '../collections/format.ts'
 import { Banner, Card } from '../collections/PageParts.tsx'
+import { useEngineQuery } from '../collections/useEngineQuery.ts'
 import {
   classBadge,
   comparisonLine,
@@ -361,6 +362,35 @@ function GroupDialog({
   )
 }
 
+type ComparatorSide = ImageComparatorProps['before']
+
+/**
+ * D-246: an updated element compared with the image the collection holds, labelled with the version
+ * that image was rendered with (an element left out of an update keeps an older one), not the
+ * collection's own version; that one only while the record is read.
+ */
+function UpdatedComparator({
+  collectionId,
+  entryKey,
+  name,
+  reason,
+  fallbackVersion,
+  before,
+  after,
+}: {
+  readonly collectionId: string
+  readonly entryKey: string
+  readonly name: string
+  readonly reason: string
+  readonly fallbackVersion: string
+  readonly before: Omit<ComparatorSide, 'version'>
+  readonly after: ComparatorSide
+}) {
+  const record = useEngineQuery('explorer.asset', { collectionId, key: entryKey, language: 'en' }, ['library.changed'])
+  const version = record.data?.record.renderedWith ?? fallbackVersion
+  return <ImageComparator shortcuts name={name} reason={reason} before={{ ...before, version }} after={after} />
+}
+
 function EntryReview({
   entry,
   collectionId,
@@ -395,16 +425,13 @@ function EntryReview({
     <div className="mas-updates-review-entry">
       <div className="mas-updates-review-image">
         {entry.class === 'updated' ? (
-          <ImageComparator
-            shortcuts
+          <UpdatedComparator
+            collectionId={collectionId}
+            entryKey={entry.key}
             name={shown}
             reason={reasons}
-            before={{
-              src: src(images.current),
-              label: t('review.image.current'),
-              version: collectionVersion,
-              onOpenFile: open(images.current),
-            }}
+            fallbackVersion={collectionVersion}
+            before={{ src: src(images.current), label: t('review.image.current'), onOpenFile: open(images.current) }}
             after={{
               src: src(images.next),
               label: t('review.image.next'),
