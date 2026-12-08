@@ -15,6 +15,7 @@
     "problem": "Problem",
     "recovering": "Recovering",
     "staged": "Waiting for you",
+    "leftOver": "Left out",
     "empty": "Never generated",
     "frozen": "Frozen",
     "ready": "Ready",
@@ -115,6 +116,15 @@
       "body": "Its update goes through the Updates screen: preview with a newer version of Minecraft, review of each change, then integration. Replaced images are archived in ARCHIVE/, never deleted.",
       "update": "Update",
       "explore": "Explore"
+    },
+    "behind": {
+      "title_one": "{{count, number}} element still has an image older than Minecraft {{version}}",
+      "title_other": "{{count, number}} elements still have images older than Minecraft {{version}}",
+      "body": "Their image was not replaced by an update: they were left undecided or rejected. To bring them up to date, open Updates, use “Preview again with {{version}}”, then accept and integrate them.",
+      "keys": "Elements with an older image",
+      "more_one": "and {{count, number}} more",
+      "more_other": "and {{count, number}} more",
+      "open": "Open Updates"
     },
     "empty": {
       "title": "Nothing is generated yet",

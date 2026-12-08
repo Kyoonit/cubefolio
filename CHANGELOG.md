@@ -9,6 +9,24 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.5] — Undecided elements and older images
+
+Fifth public beta, a fix. Updating from 1.0.0-beta.4: the application offers this update by itself
+on the beta channel (**Settings → Updates**); your settings, data and library are kept.
+
+### Fixed
+
+- In **Updates**, **Integrate…** could integrate a preview while its elements were still undecided:
+  no image went in, yet the collection moved on, and modified elements such as the jukebox of 26.4
+  kept their old images. While elements are undecided, Updates now offers **Accept the N undecided
+  and integrate…** first, and **Integrate only the decided ones…** second, whose confirmation says
+  when no image goes in.
+- A collection now says which elements still have images older than its version: a notice on its
+  page names them, and **Updates** shows **Up to date, except N elements** instead of **Up to date**.
+- Images left out of an integration are badged **Left out**, no longer **Waiting for you**.
+- The review of an update shows the version the collection's image was rendered with, no longer the
+  collection's own version.
+
 ## [1.0.0-beta.4] — Integrating from a collection's page
 
 Fourth public beta, a fix. Updating from 1.0.0-beta.3: the application offers this update by itself

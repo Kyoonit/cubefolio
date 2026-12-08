@@ -147,13 +147,19 @@ export function PreviewPanel({ detail, name, watch, kind }: PreviewPanelProps) {
     />
   )
 
+  // D-246: the elements an update left on an older image keep the collection from being up to date.
+  const behind = detail.counts?.behind.count ?? 0
   if (kind === 'up-to-date') {
     return (
       <>
         <EmptyState
           icon={CircleCheck}
-          title={t('preview.upToDate.title')}
-          description={t('preview.upToDate.description', { name, version })}
+          title={behind > 0 ? t('preview.upToDate.titleBehind', { count: behind }) : t('preview.upToDate.title')}
+          description={
+            behind > 0
+              ? t('preview.upToDate.descriptionBehind', { name, version, count: behind })
+              : t('preview.upToDate.description', { name, version })
+          }
           action={
             <>
               {checkAgain}

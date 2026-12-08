@@ -73,7 +73,9 @@ export function StagedPanel({ detail, summary, integrateReason, discardReason }:
         <h2 className="mas-card__title">
           {leftOver ? t('staged.titleLeftOver') : first ? t('staged.titleFirst') : t('staged.title')}
         </h2>
-        <StatusBadge status="changed">{t('status.staged')}</StatusBadge>
+        <StatusBadge status={leftOver ? 'warning' : 'changed'}>
+          {leftOver ? t('status.leftOver') : t('status.staged')}
+        </StatusBadge>
       </div>
       <p className="mas-page__text">
         {leftOver

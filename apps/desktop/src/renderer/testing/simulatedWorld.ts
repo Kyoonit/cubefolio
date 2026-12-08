@@ -34,6 +34,7 @@ import {
   type WatchCheckOutput,
 } from '@mas/contracts'
 import {
+  elementsBehind,
   type CacheDetail,
   type CollectionDetail,
   type CollectionListView,
@@ -715,7 +716,14 @@ export function detailOf(
   return {
     show: showOf(libraryDir, collection),
     facts: factsOf(collection),
-    counts: index === null || counts === null ? null : { total: index.active, ...counts },
+    counts:
+      index === null || counts === null
+        ? null
+        : {
+            total: index.active,
+            ...counts,
+            behind: elementsBehind(index.records, collection.minecraftVersion),
+          },
     staged: stagedShowOf(libraryDir, collection),
     unavailable: unavailableOf(collection, context),
   }

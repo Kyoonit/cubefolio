@@ -54,6 +54,7 @@ import { OperationPanel } from './OperationPanel.tsx'
 import { Banner, ReasonList, Section, StatTile, Tiles } from './PageParts.tsx'
 import { launchEnvironmentLines, modsText, packsText, profileProperties } from './profileText.ts'
 import { reasonText } from './reasonText.ts'
+import { BehindNotice } from './BehindNotice.tsx'
 import { StagedPanel } from './StagedPanel.tsx'
 import './screens.css'
 import { useEngineQuery } from './useEngineQuery.ts'
@@ -447,6 +448,8 @@ export function CollectionScreen({ id }: { readonly id: string }) {
           <p>{t('detail.filled.body')}</p>
         </Banner>
       ) : null}
+
+      {filled && running === null ? <BehindNotice detail={data} /> : null}
 
       {data.facts.status === 'empty' && running === null && failedGeneration === null && summary === null ? (
         <EmptyState

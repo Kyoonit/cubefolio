@@ -658,7 +658,10 @@ Decisions are saved in the plan; nothing is written to the collection yet.
 ### 3. Integrate
 
 **Go to the integration**, then **Integrate…**: the confirmation says what changes and what stays as
-it is. Confirm with **Integrate**.
+it is. Confirm with **Integrate**. While elements are still undecided, the first choice is **Accept
+the N undecided and integrate…**, which accepts them and integrates everything else with them;
+**Integrate only the decided ones…** leaves them out, and its confirmation says when no image goes
+in.
 
 - Replaced images are **archived**, never deleted (the collection's `ARCHIVE` folder).
 - An element removed from the game is marked as removed; its image is kept.
@@ -666,7 +669,9 @@ it is. Confirm with **Integrate**.
   come back at the next update. Their images stay in the staging area, shown on the collection's
   page as **Left out of the last integration**: discard them, then **Preview again with** the
   same version to bring these elements back now. (The **Integrate…** of the collection's page
-  integrates the undecided elements too.)
+  integrates the undecided elements too.) As long as an element keeps an image older than the
+  collection's version, the collection's page names it (**N elements still have images older than
+  Minecraft X**) and Updates says **Up to date, except N elements**.
 - Failed elements can be rendered again afterwards (**Render N elements again…**).
 
 After the integration: **Open the report**, or **See the new and modified elements in Explorer**. To
