@@ -9,6 +9,35 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.3] — Minecraft 26.4
+
+Third public beta. Minecraft 26.4, released by Mojang on 8 December 2026, renders. Updating from
+1.0.0-beta.2: the application offers this update by itself on the beta channel (**Settings →
+Updates**); your settings, data and library are kept.
+
+### Added
+
+- **Minecraft 26.4 renders**: icons, block views and entity portraits, drawn by the game itself
+  through the `fabric-26` capture agent (Fabric Loader 0.20.1). Tried with a complete generation by
+  the real game: 2,951 images, all checked. A current collection on 26.3 can now be updated to 26.4
+  from **Updates**: the preview lists 38 new elements (the frostbite and its spawn egg, the icicle,
+  ice crystal, ice ball and brittle ice, the calcite, packed ice brick and snow brick blocks,
+  chiseled soulshale, `music_disc_flurry`, the freezing potions and arrows) and 4 modified ones (the
+  jukebox, the desert pyramid map and two stages of the pumpkin stem). 94 Minecraft versions render
+  in all.
+
+### Not supported
+
+- **26.4-rc-2**: its files are those of 26.4-rc-1 and of 26.4, so it would give the same images;
+  use 26.4.
+- **NeoForge mods on 26.4**: NeoForge has only a test (beta) release for 26.4 so far; NeoForge stays
+  offered on the eleven versions from 1.20.6 to 26.3.
+
+### Development
+
+- The test of the release notes no longer fails once a release has emptied the `[Unreleased]`
+  section of `CHANGELOG.md`.
+
 ## [1.0.0-beta.2] — Every version, environments, shared render cache
 
 Second public beta. Collections now cover every release of Minecraft: Java Edition from 1.0 to 26.3

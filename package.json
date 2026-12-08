@@ -1,6 +1,6 @@
 {
   "name": "cubefolio",
-  "version": "1.0.0-beta.2",
+  "version": "1.0.0-beta.3",
   "private": true,
   "type": "module",
   "description": "Cubefolio: rendered Minecraft asset libraries. npm workspaces (packages/*, apps/*) and Gradle agent builds (agents/*). See README.md.",

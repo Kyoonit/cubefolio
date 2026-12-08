@@ -638,7 +638,7 @@ Any other form (`rc`, `alpha`, `beta.0`) is refused by the scripts and by the wo
 
 Before 1.0, versions followed the development waves (`0.<wave number>.0`) and existed only in the
 `package.json` files and `CHANGELOG.md`; none was published. No 0.10.0 is published (D-131): the
-first public release is the pre-release `v1.0.0-beta.1`, then `v1.0.0-beta.2`, then the stable
-`v1.0.0`.
+first public release is the pre-release `v1.0.0-beta.1`, then `v1.0.0-beta.2`, `v1.0.0-beta.3`
+(Minecraft 26.4, D-244), then the stable `v1.0.0`.
 
 A beta may be tagged on a commit of a working branch. A stable version is always tagged on `main`.

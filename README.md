@@ -64,12 +64,12 @@ grouped by series: releases, snapshots, pre-releases and release candidates, fil
 availability.
 
 A version can be rendered only when a capture agent has been built and tested for it. Today that
-is **93 exact versions**: every release Mojang lists from 1.0 to 1.7.10 and from 1.13 to 1.21.11,
-26.2 and 26.3, 1.8 and the last patch of 1.8 to 1.12, and eleven 26.4 snapshots.
+is **94 exact versions**: every release Mojang lists from 1.0 to 1.7.10 and from 1.13 to 1.21.11,
+26.2, 26.3 and 26.4, 1.8 and the last patch of 1.8 to 1.12, and eleven 26.4 snapshots.
 
 | Minecraft | Capture agent family | Loader |
 |---|---|---|
-| 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1, 26.3, 26.2 | `fabric-26` | Fabric |
+| 26.4, 26.4-snapshot-1 to 26.4-snapshot-9, 26.4-pre-3, 26.4-rc-1, 26.3, 26.2 | `fabric-26` | Fabric |
 | 1.21.5 to 1.21.11 | `fabric-1.21.5-1.21.11` | Fabric |
 | 1.21.2, 1.21.3, 1.21.4 | `fabric-1.21.2-1.21.4` | Fabric |
 | 1.20.5, 1.20.6, 1.21, 1.21.1 | `fabric-1.20.5-1.21.1` | Fabric |
@@ -204,7 +204,7 @@ supported versions
 ## Limitations
 
 - Windows only, and tried on Windows 10 so far; Windows 11 is targeted but not yet tried.
-- 93 Minecraft versions render today, from 1.0 to the 26.4 snapshots; the other versions are
+- 94 Minecraft versions render today, from 1.0 to 26.4; the other versions are
   listed but refused.
 - The installer is not code-signed, hence the SmartScreen warning.
 - Resource packs from Minecraft 1.6.1 only (the texture packs of 1.0 to 1.5.2 are not loaded), and

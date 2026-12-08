@@ -7051,6 +7051,39 @@ collection, with a warning to confirm the deletion").**
   file); its number of images is. Not tried on a real library in the application yet.
 - **Reversible**: yes (remove the command; nothing written in a library changes format).
 
+### D-244 — Minecraft 26.4 is declared on its release day
+
+**Status: Accepted (8 December 2026, the owner's request: build the agent of 26.4, which came out
+that day, and publish the update).** Applies D-163 (which versions get a jar) and D-228 (NeoForge
+only on a stable release).
+
+- **Context.** Mojang published 26.4 on 8 December 2026 (`latest.release` of the manifest, Java 25,
+  `java-runtime-epsilon`), after `26.4-rc-2` the day before. Fabric Loader 0.20.1, the loader of
+  every Fabric family, lists 26.4 as stable. Without a jar the application refuses the version (I-1),
+  so a current collection could not follow it.
+- **Decision.** `fabric-26` declares `26.4` (the release, newest of its series), with the `mc264`
+  sources unchanged; `minecraft_version`, the version of a plain `gradlew build`, moves from 26.3 to
+  26.4. `26.4-rc-2` gets no jar: its assets are those of rc-1 and of 26.4, and it is not the newest.
+  `render_revision` stays 2: no code of the agent changed. NeoForge is not offered on 26.4: on
+  8 December its Maven lists only `26.4.0.0-beta`; `docs/MAINTENANCE.md`, section 11.1, applies once
+  a stable release exists.
+- **Proof** (`docs/VERSION_COMPATIBILITY.md`, 5.10): asset scan rc-2 against rc-1 and 26.4 against
+  rc-2, both `unchanged`; `--try 26.4` compiles with `mc264`; the dependency verification
+  regenerated for 26.4 adds nothing; `npm run agents:build` gives 105 agents, the 104 of
+  v1.0.0-beta.2 byte-identical, so no render cache bucket (D-235) is lost; smoke `ready` in 18.2 s; a
+  complete generation of 2,951 images of 2,968 jobs, `render check` passed, 2,950 identical to rc-1
+  and `sheep#white` within D-11; a `current` collection of 26.3 updated to 26.4 on a test library
+  (38 new, 4 updated, 2,909 unchanged, 0 removed), integrated, verified and exported with the
+  `herald` and `launcher` profiles; the packaged application lists 26.4 as supported.
+- **Test fixed on the way.** `releaseNotes.test.ts` read the `[Unreleased]` section of `CHANGELOG.md`
+  and failed whenever a release had just emptied it (so on `main` since v1.0.0-beta.2). It now reads
+  that section, or the newest version's section when it is empty, the notes the last release
+  published, and accepts that they open with a paragraph.
+- **Limits.** Vulkan was not tried again on 26.4 (OpenGL, as the engine asks, D-124; rc-1, with the
+  same files, was tried under both). The jar adds 278,885 bytes to the installer.
+- **Reversible**: yes (remove `26.4` from `minecraft_versions`; a collection of 26.4 would then be
+  refused before launch, never rendered by another version's agent).
+
 ---
 
 ## Part 3 — Tool versions at design time

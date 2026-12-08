@@ -4,14 +4,15 @@ This document says which versions are supported, by which agent, and with what r
 updated at every wave that touches an agent. The "Status" column only changes on proof (a real-game
 test recorded during a wave).
 
-**What the application renders today: 93 exact Minecraft versions, every release Mojang lists
+**What the application renders today: 94 exact Minecraft versions, every release Mojang lists
 from 1.0 to 1.7.10 and from 1.13 to 1.21.11, 1.8, 1.8.9, 1.9.4, 1.10.2, 1.11.2, 1.12.2, 26.2, 26.3,
-and eleven snapshots and pre-releases of 26.4 (`26.4-snapshot-1` to `26.4-snapshot-9`,
+26.4, and eleven snapshots and pre-releases of 26.4 (`26.4-snapshot-1` to `26.4-snapshot-9`,
 `26.4-pre-3`, `26.4-rc-1`).** Every
 other version of the catalog is listed with its support status and the reason (D-158) but is not
 rendered: a version without an agent is refused before any download (invariant I-1).
 
-Last updated: 5 December 2026 (wave U5A: every family from 1.8 to 1.21.11, 5.7; wave U5B: 1.0 to
+Last updated: 8 December 2026 (Minecraft 26.4, released that day, 5.10). Before that, 5 December
+2026 (wave U5A: every family from 1.8 to 1.21.11, 5.7; wave U5B: 1.0 to
 1.7.10 and the engine before 1.8, 5.8; wave U6A: resource packs per version, 5.9, not yet tried
 with the real game on every era; wave U6B: Fabric mods on the Fabric families, section 2; wave U6C:
 NeoForge mods on eleven versions from 1.20.6, section 2).
@@ -816,6 +817,39 @@ and later must be installed before a list of packs is saved (its format is read 
 weekly snapshots before 1.14 have no format in the table (unknown, not guessed), and a version whose
 options the engine has not read (1.7, 1.7.1) refuses packs rather than guessing (D-214).
 
+### 5.10 Minecraft 26.4 (release, 8 December 2026)
+
+**Declared on its release day (D-244):** `26.4`, one `fabric-26` jar (agent 0.5.0, render revision
+2, Fabric Loader 0.20.1, sources `mc264`), `mas-agent-fabric-26-0.5.0+26.4.jar`, 278,885 bytes.
+Mojang's version file asks for Java 25 (`java-runtime-epsilon`); the jar's `version.json` gives
+resource pack format 104.0 and data pack format 129.0, the same as `26.4-rc-1`. `26.4-rc-2` is not
+declared: its assets are those of rc-1 and of 26.4 (scan below), and it is not the newest of the
+series (D-163). NeoForge is not offered on 26.4: on 8 December its Maven lists only
+`26.4.0.0-beta` (D-228).
+
+- **Asset scan** (D-159, rules revision 2): `26.4-rc-2` against `26.4-rc-1` and `26.4` against
+  `26.4-rc-2`, both `unchanged` (0 visual and 0 other file added, modified or removed).
+- **Compile**: `node scripts/build-agents.mjs --try 26.4` compiles with `mc264`. The dependency
+  verification regenerated for 26.4 adds nothing (rc-1's libraries).
+- **Build**: `npm run agents:build`, 105 agents in 4 min 52 s; the 104 jars of v1.0.0-beta.2 come out
+  byte-identical (same SHA-256), so the render cache buckets of D-235 stay valid.
+- **Smoke** (`session smoke --version 26.4`, fresh data folder): prepared in 30.1 s, `ready` in
+  18.2 s, 1,686 items, 1,311 blocks, 163 entities, OpenGL on the RTX 3080, clean stop in 1.3 s.
+- **Whole generation** (`render-20261208-210952-f488`, 512 px, supersample 4, the three render
+  types, default camera): 2,951 images of 2,968 jobs in 3 min 28 s; the 17 others are those of
+  rc-1 (14 without a visual, 3 `unsupported` fluids). `render check`: 2,951 passed. Against the
+  rc-1 session of table 7.1 (`render-20261205-025451-5c9c`): 2,950 identical, `sheep#white` one
+  pixel apart (4/255, D-11). New elements looked at: frostbite, icicle, the jukebox.
+- **Differential update** on a test library (`current` collection generated on 26.3, 2,913
+  elements, integrated, then updated to 26.4): 38 new (frostbite, ice ball, icicle, ice crystal,
+  brittle ice, the calcite, packed ice brick and snow brick blocks, chiseled soulshale,
+  `music_disc_flurry`, the freezing potions and arrows), 4 updated (`jukebox`, `desert_pyramid_map`,
+  `pumpkin_stem` stages 2 and 3), 2,909 unchanged, 0 removed, 1,294 elements rendered, staged in
+  2 min 9 s; integrated (2,951 records), `library verify` without finding, exported with the
+  `herald` (512 px) and `launcher` (256 px) profiles.
+- **Graphics backend**: OpenGL, as the engine asks (D-124). Vulkan was not tried again on 26.4: its
+  files are those of rc-1, tried under both backends (5.6).
+
 ## 6. Identifiers and historical data
 
 | Era | Identity of an element | What the index keeps |
@@ -937,6 +971,7 @@ the row was established; the wave reports themselves are kept in the private arc
 | `legacy-1.8` (agent 0.4.0, render revision 2, wave U5B fixes, 2026-12-05) | 1.8, 1.8.9 | Yes (strict builds) | Yes: 1.8.9 `ready` in 6.9 s | Yes: included, unchanged | Yes: included, unchanged | Yes: four cameras; rescaled normals (D-197, 48 portraits changed), the armor stand's base plate (D-206, three cameras), falling block at the fixed spot (D-167); 1.8.9 twice identical | Unchanged | Not measured | Real-game run, wave U5B (7.1) |
 | `legacy-1.9-1.12`, `legacy-1.13-1.14` (render revisions 2 and 0, wave U5B fixes, 2026-12-05) | 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.13, 1.13.2, 1.14.4 | Yes (strict builds of the twelve declared versions) | Yes: 1.12.2 and 1.14.4 smokes | Yes: included, unchanged | Yes: included, unchanged | Yes: rescaled normals (D-197), armor stand at rest and its base plate (D-206); 1.12.2 and 1.14.4 twice identical | Unchanged | Not measured | Real-game run, wave U5B (7.1) |
 | The seven Fabric families (render revisions unchanged, wave U5B fixes, 2026-12-05) | 24 versions from 1.15.1 to 26.4-rc-1 (7.1) | Yes (51 strict builds) | Yes | Yes: included, unchanged | Yes: included, unchanged | Yes: primed TNT plain (D-205), `text_display` from 1.20 to 1.21.1 and a missing render state refused from 1.20 (D-207), armor stand at rest (D-206); seven versions twice identical | Unchanged | Not measured | Real-game run, wave U5B (7.1) |
+| `fabric-26` (agent 0.5.0, render revision 2, 2026-12-08) | 26.4 | Yes (`mc264`, `npm run agents:build`, JDK 25) | Yes: `ready` in 18.2 s, clean stop | Yes: complete generation, 2,951 images of 2,968 jobs, `render check` passed; 2,950 identical to 26.4-rc-1, `sheep#white` within D-11 | Yes: included in the generation | Yes: included in the generation | Yes: included in the generation | Not measured | Real-game run, release of 26.4 (5.10, D-244) |
 
 ### 7.1 Wave U5A: one complete generation per declared version
 

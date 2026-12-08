@@ -29,9 +29,9 @@ Two words come up often in the window:
   draws the images.
 - **Unsigned installer.** The installer has no code-signing certificate for now (decision D-17).
   Windows therefore shows a SmartScreen warning (section 2).
-- **Supported Minecraft versions**: only those that have a capture agent. Today these are 93
-  versions: every release Mojang lists from 1.0 to 1.7.10 and from 1.13 to 1.21.11, 26.2 and
-  26.3, 1.8 and the last patch of 1.8 to 1.12 (1.8.9, 1.9.4, 1.10.2, 1.11.2, 1.12.2), and eleven 26.4
+- **Supported Minecraft versions**: only those that have a capture agent. Today these are 94
+  versions: every release Mojang lists from 1.0 to 1.7.10 and from 1.13 to 1.21.11, 26.2, 26.3
+  and 26.4, 1.8 and the last patch of 1.8 to 1.12 (1.8.9, 1.9.4, 1.10.2, 1.11.2, 1.12.2), and eleven 26.4
   snapshots. Other versions are listed
   but refused, with the reason. Details are in [VERSION_COMPATIBILITY.md](VERSION_COMPATIBILITY.md).
 - **Internet connection**: needed the first time a version of the game is used (it is downloaded from
@@ -591,7 +591,7 @@ acceptance, the classes, the diagnostics. What differs:
 Limits:
 
 - **NeoForge before 1.20.6 is not offered**, nor the versions NeoForge has only test (beta) releases
-  for (1.20.5, 1.21.2, 1.21.6, 1.21.7, 1.21.9), nor the 26.4 snapshots.
+  for (1.20.5, 1.21.2, 1.21.6, 1.21.7, 1.21.9, and 26.4 for now), nor the 26.4 snapshots.
 - **Forge mods are not supported.** A mod made for NeoForge before 1.20.5 describes itself as Forge
   mods do and is refused the same way.
 - **Two jars giving the same mod id are an error**, where NeoForge would keep the newest one silently.
