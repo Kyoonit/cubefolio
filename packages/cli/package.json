@@ -1,6 +1,6 @@
 {
   "name": "@mas/cli",
-  "version": "1.0.0-beta.3",
+  "version": "1.0.0-beta.4",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -12,7 +12,7 @@
     ".": "./src/cli.ts"
   },
   "dependencies": {
-    "@mas/contracts": "1.0.0-beta.3",
-    "@mas/core": "1.0.0-beta.3"
+    "@mas/contracts": "1.0.0-beta.4",
+    "@mas/core": "1.0.0-beta.4"
   }
 }

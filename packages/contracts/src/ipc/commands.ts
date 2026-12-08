@@ -489,7 +489,14 @@ export const IPC_COMMANDS = {
   'collections.delete': engine(z.object({ id: CollectionIdSchema, confirm }), CollectionDeletedSchema),
   /** First generation: prepares the version, previews everything as new and accepts it all. */
   'collections.generate': operation(z.object({ id: CollectionIdSchema })),
-  'collections.integrate': operation(z.object({ id: CollectionIdSchema, confirm })),
+  /**
+   * Integrates the accepted elements of the waiting preview. With `acceptPending` (the collection
+   * page's "Integrate all", D-245) the new and updated elements still pending are accepted first; a
+   * rejected element stays rejected. Without it (the Updates screen) only what was decided goes in.
+   */
+  'collections.integrate': operation(
+    z.object({ id: CollectionIdSchema, confirm, acceptPending: z.literal(true).optional() }),
+  ),
   'collections.discard': operation(z.object({ id: CollectionIdSchema, confirm })),
   'collections.verify': operation(z.object({ id: CollectionIdSchema })),
   /** Wave 08: renders chosen elements again in the collection's version; staged, then decided and integrated like a preview. */

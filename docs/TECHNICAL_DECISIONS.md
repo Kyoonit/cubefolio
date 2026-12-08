@@ -7084,6 +7084,46 @@ only on a stable release).
 - **Reversible**: yes (remove `26.4` from `minecraft_versions`; a collection of 26.4 would then be
   refused before launch, never rendered by another version's agent).
 
+### D-245 — "Integrate…" on a collection's page accepts what is still pending
+
+**Status: Accepted (8 December 2026, the owner's report: after **Integrate…** on the page of a
+current collection updated to 26.4, nothing was integrated and the button did nothing more).**
+Amends the integration of the collection page (wave 07, section 6.3); the Updates screen keeps its
+behaviour (wave 07, section 6.8).
+
+- **Context.** The page's staged panel integrates "all together" and its confirmation counts every
+  new and updated image. It sent `collections.integrate`, which integrates the **accepted** elements
+  only: `collections.generate` accepts everything it previews, `updates.preview` accepts nothing.
+  An update previewed from Updates and integrated from the page therefore integrated 0 elements, yet
+  the integration advanced the revision, set the collection's version and marked the plan
+  `integrated`. The images stayed in the staging area with the reason `previewIntegrated`, and the
+  button stayed disabled. On the owner's library: a first integration with 0 added and 42 pending,
+  then, after a new preview decided in Updates, 38 added and 2 left out (`jukebox`,
+  `desert_pyramid_map`, still 26.3 images in a 26.4 collection).
+- **Decision.** `collections.integrate` takes an optional `acceptPending: true`. With it, the engine
+  first accepts, in the same operation, the new and updated elements whose decision is `pending`
+  (by key, never a rejected one), then integrates. The page sends it; Updates does not, so an
+  integration from Updates still takes only what was decided there. The page's confirmation counts
+  the images that go in (rejected ones are counted out and named as kept). A staging area whose plan
+  is `integrated` is shown as **Left out of the last integration**, without **Integrate…**, with
+  **Discard…** and how to bring the elements back: discard, then preview the same version again (a
+  `current` collection may preview its own version, `previewTarget` mode `again`).
+- **Rejected.** Making the core refuse an integration with nothing accepted: an integration of only
+  removals, or of a preview that is all rejected, is legitimate. Accepting in the window with
+  `updates.decide` before `collections.integrate`: two commands, with a window between them, for
+  what the user confirmed as one action.
+- **Proof.** `apps/desktop/test/unit/engine/integrateAll.test.ts` (the real engine over the fake
+  agent): the pending elements of an update previewed in Updates are integrated (1 added,
+  2 replaced, 1 removed, 0 pending), a rejected one stays out, without `acceptPending` nothing
+  undecided goes in, and what an integration left out comes back with a new preview of the same
+  version after a discard. Without the fix the first two tests failed with 0 added. Trial in the
+  window of the build on the fake agent (`electron-vite build --mode e2e`): a `current` collection of
+  26.2 previewed to 26.3 from Updates with nothing decided, then **Integrate 3 images** on its page,
+  gives revision 2 in 26.3 with nothing left waiting; a second one, integrated from Updates with only
+  the new element accepted, shows **Left out of the last integration** (2 updated), and **Discard…**,
+  **Preview again with 26.3**, then **Integrate 2 images** on the page replace both (revision 3).
+- **Reversible**: yes (the page stops sending `acceptPending`).
+
 ---
 
 ## Part 3 — Tool versions at design time

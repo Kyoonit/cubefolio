@@ -37,8 +37,14 @@ export const KEPT_FINISHED = 100
 export interface OperationsStore extends ReadableStore<OperationsStoreState> {
   load(): Promise<void>
   generate(collectionId: string): Promise<IpcOutcome<OperationStarted>>
-  /** After the confirmation dialog. */
-  integrateConfirmed(collectionId: string): Promise<IpcOutcome<OperationStarted>>
+  /**
+   * After the confirmation dialog. `acceptPending` (the collection page, D-245) accepts first what
+   * nobody decided on; without it (Updates) only the decided elements are integrated.
+   */
+  integrateConfirmed(
+    collectionId: string,
+    options?: { readonly acceptPending: true },
+  ): Promise<IpcOutcome<OperationStarted>>
   /** After the confirmation dialog. */
   discardConfirmed(collectionId: string): Promise<IpcOutcome<OperationStarted>>
   verifyCollection(collectionId: string): Promise<IpcOutcome<OperationStarted>>
@@ -142,9 +148,9 @@ export function createOperationsStore(context: StoreContext): OperationsStore {
     async verifyCollection(collectionId) {
       return started('collections.verify', await request(context, 'collections.verify', { id: collectionId }))
     },
-    async integrateConfirmed(collectionId) {
+    async integrateConfirmed(collectionId, options) {
       const command = 'collections.integrate'
-      return started(command, await request(context, command, { id: collectionId, confirm: true }))
+      return started(command, await request(context, command, { id: collectionId, confirm: true, ...options }))
     },
     async discardConfirmed(collectionId) {
       const command = 'collections.discard'

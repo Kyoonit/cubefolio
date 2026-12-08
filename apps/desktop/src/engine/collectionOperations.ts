@@ -6,7 +6,12 @@
 // U6A: the game of a generation is prepared with the collection's resource packs (D-215, D-216); wave
 // U6B with its Fabric mods too, and a launch Fabric Loader refuses ends with the loader's sentence; wave
 // U6C with its NeoForge mods and the version's NeoForge agent (modLoader), FML's refusal told the same way.
-import { CLI_OUTPUT_SCHEMA_VERSION, collectionModLoader, type CollectionManifest } from '@mas/contracts'
+import {
+  CLI_OUTPUT_SCHEMA_VERSION,
+  collectionModLoader,
+  type CollectionManifest,
+  type UpdatePlan,
+} from '@mas/contracts'
 import type { OperationProgress } from '@mas/contracts/ipc'
 import {
   decideElements,
@@ -59,6 +64,13 @@ export function workflowEnv(ctx: EngineContext, op: OperationContext, withSignal
     onProgress: (progress) =>
       op.stage(progress.stage, progress.render === undefined ? undefined : renderProgress(progress.render)),
   }
+}
+
+/** D-245: the new and updated elements of a plan nobody decided on yet; a rejected one is left out. */
+export function pendingKeys(plan: UpdatePlan): string[] {
+  return plan.entries
+    .filter((entry) => (entry.class === 'new' || entry.class === 'updated') && entry.decision === 'pending')
+    .map((entry) => entry.key)
 }
 
 /** collection.json of a collection the engine may change: not frozen, no operation on it. */
@@ -197,12 +209,13 @@ export const collectionOperations = {
     return { operationId: started.id }
   },
 
-  'collections.integrate': async (ctx, { id }) => {
+  'collections.integrate': async (ctx, { id, acceptPending }) => {
     const { root, dir, summary, manifest } = await changeable(ctx, id, `integrate images into the collection "${id}"`)
     if (summary.staged.length === 0) {
       throw new EngineError('no-preview', `nothing waits in the staging area of "${id}"`)
     }
-    if (!isIntegrable(await waitingPreview(ctx, dir, summary), manifest)) {
+    const shown = await waitingPreview(ctx, dir, summary)
+    if (!isIntegrable(shown, manifest)) {
       throw new EngineError(
         'plan-state',
         `the preview of "${id}" is not ready to integrate (interrupted, or made at another revision): ` +
@@ -219,10 +232,15 @@ export const collectionOperations = {
       run: async (op) => {
         op.commit()
         studioOf(ctx).followUp(id, 'integrate', 'running')
-        const result = await integrateCollection(
-          { library: root, collection: id, confirm: true },
-          workflowEnv(ctx, op, false),
-        )
+        const env = workflowEnv(ctx, op, false)
+        // D-245: "Integrate all" accepts what is still pending, in the same operation, so nothing that
+        // was shown as waiting is left behind by an integration that advances the revision.
+        const plan = shown?.plan ?? null
+        const keys = acceptPending === true && plan !== null ? pendingKeys(plan) : []
+        if (keys.length > 0) {
+          await decideElements({ library: root, collection: id, selection: { keys }, decision: 'accepted' }, env)
+        }
+        const result = await integrateCollection({ library: root, collection: id, confirm: true }, env)
         return integrateOutput(root, dir, result)
       },
       onFinished: (snapshot) => {

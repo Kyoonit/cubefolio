@@ -252,8 +252,9 @@ At the end, the **The first images are ready** panel says how many images are wa
 does not change until you integrate them:
 
 - **Integrate…** opens a confirmation that says what is going to change. Confirm with **Integrate N
-  images**. The integration is written as a single block: if it is cut (a power failure, for
-  example), it is finished or undone the next time the library is opened;
+  images**. Every waiting image goes in, except those you rejected in **Updates**. The integration
+  is written as a single block: if it is cut (a power failure, for example), it is finished or undone
+  the next time the library is opened;
 - **Discard…** throws away the waiting images; **Generate** will render them again.
 
 A **Historical** collection becomes frozen at that moment.
@@ -662,7 +663,10 @@ it is. Confirm with **Integrate**.
 - Replaced images are **archived**, never deleted (the collection's `ARCHIVE` folder).
 - An element removed from the game is marked as removed; its image is kept.
 - Rejected elements, or those left undecided, are not integrated: they keep their previous image and
-  come back at the next update.
+  come back at the next update. Their images stay in the staging area, shown on the collection's
+  page as **Left out of the last integration**: discard them, then **Preview again with** the
+  same version to bring these elements back now. (The **Integrate…** of the collection's page
+  integrates the undecided elements too.)
 - Failed elements can be rendered again afterwards (**Render N elements again…**).
 
 After the integration: **Open the report**, or **See the new and modified elements in Explorer**. To

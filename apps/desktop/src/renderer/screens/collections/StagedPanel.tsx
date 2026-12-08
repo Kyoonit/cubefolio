@@ -1,7 +1,8 @@
 // The images waiting in the staging area: what they are, then their integration in bulk or their
 // discard, each after a confirmation that says what will be touched and what will not
 // (`collections.integrate` / `collections.discard` with `confirm: true`). Their review one by one
-// is in Updates, which the panel opens.
+// is in Updates, which the panel opens. D-245: integrating here accepts first what nobody decided on
+// (`acceptPending`), and what an integration left out is shown as such, to discard.
 import { type CollectionDetail } from '@mas/contracts/ipc'
 import { Check, ListChecks, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -14,7 +15,7 @@ import { useNavigation } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
 import { useStore } from '../../state/useStore.ts'
 import { type UnavailableReason } from './availability.ts'
-import { discardImpact, integrationImpact, type StagedSummary } from './generationLogic.ts'
+import { discardImpact, integratedImages, integrationImpact, type StagedSummary } from './generationLogic.ts'
 import { Card, ReasonList } from './PageParts.tsx'
 import { errorProps } from './errorProps.ts'
 import { lineText, reasonText } from './reasonText.ts'
@@ -43,19 +44,22 @@ export function StagedPanel({ detail, summary, integrateReason, discardReason }:
   const start = async (which: 'integrate' | 'discard') => {
     setSending(true)
     const outcome =
-      which === 'integrate' ? await app.operations.integrateConfirmed(id) : await app.operations.discardConfirmed(id)
+      which === 'integrate'
+        ? await app.operations.integrateConfirmed(id, { acceptPending: true })
+        : await app.operations.discardConfirmed(id)
     setSending(false)
     setAsking(null)
     setSent(outcome.ok ? null : which)
   }
 
   const first = detail.show.collection.revision === 0
+  const leftOver = summary.leftOver
   const integration = integrationImpact(detail, summary)
   const discard = discardImpact(detail, summary)
   const refused =
     sent !== null && startError !== null && startError.command === `collections.${sent}` ? startError.error : null
   const reasons = [
-    ...(integrateReason === null
+    ...(integrateReason === null || leftOver
       ? []
       : [{ id: 'integrate', action: t('staged.integrate'), reason: reasonText(t, integrateReason) }]),
     ...(discardReason === null
@@ -66,35 +70,45 @@ export function StagedPanel({ detail, summary, integrateReason, discardReason }:
   return (
     <Card tone="accent">
       <div className="mas-card__row">
-        <h2 className="mas-card__title">{first ? t('staged.titleFirst') : t('staged.title')}</h2>
+        <h2 className="mas-card__title">
+          {leftOver ? t('staged.titleLeftOver') : first ? t('staged.titleFirst') : t('staged.title')}
+        </h2>
         <StatusBadge status="changed">{t('status.staged')}</StatusBadge>
       </div>
       <p className="mas-page__text">
-        {t('staged.summary', { count: summary.total, version: summary.version })} {t('staged.unchanged')}
+        {leftOver
+          ? t('staged.leftOver', { count: summary.total, version: summary.version })
+          : `${t('staged.summary', { count: summary.total, version: summary.version })} ${t('staged.unchanged')}`}
       </p>
       <ul className="mas-chips" aria-label={t('staged.counts')}>
-        <li className="mas-chip mas-chip--fixed">{t('staged.new', { count: summary.newImages })}</li>
+        {summary.newImages > 0 || !leftOver ? (
+          <li className="mas-chip mas-chip--fixed">{t('staged.new', { count: summary.newImages })}</li>
+        ) : null}
         {summary.updatedImages > 0 ? (
           <li className="mas-chip mas-chip--fixed">{t('staged.updated', { count: summary.updatedImages })}</li>
         ) : null}
-        {summary.removed > 0 ? (
+        {summary.removed > 0 && !leftOver ? (
           <li className="mas-chip mas-chip--fixed">{t('staged.removed', { count: summary.removed })}</li>
         ) : null}
-        {summary.failed > 0 ? (
+        {summary.failed > 0 && !leftOver ? (
           <li className="mas-chip mas-chip--fixed">{t('staged.failed', { count: summary.failed })}</li>
         ) : null}
       </ul>
-      {summary.stale ? <p className="mas-page__text">{t('staged.stale')}</p> : null}
-      <p className="mas-page__muted">{t('staged.reviewLater')}</p>
+      {summary.stale && !leftOver ? <p className="mas-page__text">{t('staged.stale')}</p> : null}
+      <p className="mas-page__muted">
+        {leftOver ? t('staged.leftOverNext', { version: summary.version }) : t('staged.reviewLater')}
+      </p>
       <div className="mas-page__actions">
-        <Button
-          variant="primary"
-          icon={Check}
-          disabled={integrateReason !== null || sending}
-          onClick={() => setAsking('integrate')}
-        >
-          {t('staged.integrateAction')}
-        </Button>
+        {leftOver ? null : (
+          <Button
+            variant="primary"
+            icon={Check}
+            disabled={integrateReason !== null || sending}
+            onClick={() => setAsking('integrate')}
+          >
+            {t('staged.integrateAction')}
+          </Button>
+        )}
         <Button icon={Trash2} disabled={discardReason !== null || sending} onClick={() => setAsking('discard')}>
           {t('staged.discardAction')}
         </Button>
@@ -125,7 +139,7 @@ export function StagedPanel({ detail, summary, integrateReason, discardReason }:
         description={t('staged.confirmIntegrate.description')}
         affects={integration.affects.map((line) => lineText(t, line))}
         untouched={integration.untouched.map((line) => lineText(t, line))}
-        confirmLabel={t('staged.confirmIntegrate.confirm', { count: summary.total })}
+        confirmLabel={t('staged.confirmIntegrate.confirm', { count: integratedImages(summary) })}
         cancelLabel={t('staged.keepWaiting')}
         busy={sending}
         onConfirm={() => void start('integrate')}
