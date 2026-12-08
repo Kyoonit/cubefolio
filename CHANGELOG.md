@@ -9,6 +9,11 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.4] — Integrating from a collection's page
+
+Fourth public beta, a fix. Updating from 1.0.0-beta.3: the application offers this update by itself
+on the beta channel (**Settings → Updates**); your settings, data and library are kept.
+
 ### Fixed
 
 - **Integrate…** on a collection's page integrated nothing when the update had been previewed from
@@ -16,7 +21,8 @@ project's archived private repository.
   revision went up, but every image stayed in the staging area and the button stayed disabled. It
   now integrates every waiting image, except those you rejected in **Updates**, as its confirmation
   says. Images that an integration from **Updates** left out are now shown as **Left out of the last
-  integration**, with how to bring them back.
+  integration**, with how to bring them back: **Discard…**, then **Preview again with** the
+  collection's version in **Updates**, then **Integrate…**.
 
 ## [1.0.0-beta.3] — Minecraft 26.4
 
