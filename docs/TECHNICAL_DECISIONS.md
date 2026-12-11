@@ -7255,6 +7255,23 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
   `scripts/test/agentsPack.test.ts`, `publishAgentsPack.test.ts`, `testFeed.test.ts` for the release
   side. Layout: `apps/desktop/test/layout/agentsPack.spec.ts` (seven states, five widths, 100 % and
   150 % text, the confirmation, a refusal, the shared check button, no focus outline).
+  Trial of the packaged application (11 December 2026), a test build of 1.0.0-beta.5 made by
+  `dist:dir` with a test key and a local feed, whose bundled agents lacked Minecraft 26.4; the pack
+  made by `release:agents --test-config --yes` from `agents/dist` with a later `generatedAt`
+  (dry run: "Minecraft versions added: 26.4", one jar to upload), served by `release:test-feed`;
+  data, settings and library under `.mas-data/agent-packs-trial/`:
+  - `--fault agents-signature`, `agents-older`, `agents-protocol`: the automatic check, then
+    **Check for updates**, show each refusal in its words; the bundled agents stay (93 versions);
+  - `--fault corrupt --target .jar` and `agents-redirect`: the pack is offered ("Adds 1 Minecraft
+    version: 26.4. Downloads 1 file (279 kB)"), confirmed, then refused (`jar`; `host`: "Refusing to
+    contact localhost:45790", nothing asked of that host); nothing left in `agent-packs\`;
+  - no fault: installed, the engine restarted on it without a crash notice, Settings shows **Newer
+    agents** rendering 94 versions, and the Versions screen, which said "Not supported yet" for 26.4
+    with the way to Settings → Updates, says **Supported**; at the next start the pack is checked
+    again and used;
+  - one installed jar altered by a byte: at the next start the bundled agents are used, Settings
+    says why ("has 278886 bytes, agents.json says 278885"), the pack folder is removed, and the
+    automatic check offers the pack again.
 - **Reversible**: yes. Removing the feature leaves the bundled agents in use; installed packs are
   only in the data folder.
 
