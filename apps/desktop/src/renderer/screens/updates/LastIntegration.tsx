@@ -143,20 +143,22 @@ export function LastIntegration({ detail, reportId, at, version, result, canRege
               onChange={setWithExpected}
             />
           )}
-          <div className="mas-page__actions">
-            <Button
-              variant="primary"
-              icon={RotateCcw}
-              disabled={!canRegenerate || again.length === 0}
-              loading={start.starting}
-              onClick={() => {
-                start.clearError()
-                setAsking(true)
-              }}
-            >
-              {t('last.failures.action', { count: again.length })}
-            </Button>
-          </div>
+          {again.length === 0 ? null : (
+            <div className="mas-page__actions">
+              <Button
+                variant="primary"
+                icon={RotateCcw}
+                disabled={!canRegenerate || again.length === 0}
+                loading={start.starting}
+                onClick={() => {
+                  start.clearError()
+                  setAsking(true)
+                }}
+              >
+                {t('last.failures.action', { count: again.length })}
+              </Button>
+            </div>
+          )}
         </div>
       )}
       <ConfirmDialog

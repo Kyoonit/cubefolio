@@ -38,8 +38,8 @@ export interface FailureListsProps {
   readonly noLongerExpected?: readonly string[]
   /** Whether acknowledgements can change now (not frozen, no operation on the collection). */
   readonly canChange: boolean
-  /** Said under the title of the new failures (what they mean where they are shown). */
-  readonly body: ReactNode
+  /** Said under the title of the new failures (what they mean where they are shown); none when the page says it. */
+  readonly body?: ReactNode
   /** Actions on the new failures (a render again, for instance), after their list. */
   readonly actions?: ReactNode
   /** The caption of the lists (for assistive technologies). */
@@ -157,7 +157,7 @@ export function FailureLists({
       {fresh.length === 0 ? null : (
         <div className="mas-updates-stack" data-testid="failures-new">
           <p className="mas-card__title">{t('expected.newTitle', { count: fresh.length })}</p>
-          <p className="mas-page__muted">{body}</p>
+          {body === undefined ? null : <p className="mas-page__muted">{body}</p>}
           {canChange && groups.length > 0 ? (
             <div className="mas-page__actions">
               {groups.map((group) => (

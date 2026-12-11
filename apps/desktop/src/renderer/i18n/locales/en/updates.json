@@ -717,7 +717,7 @@
       "description": "Only how these failures are counted changes. No image is produced or replaced.",
       "affects_one": "{{count, number}} acknowledgement is taken back",
       "affects_other": "{{count, number}} acknowledgements are taken back",
-      "next": "The next time these elements fail, they are new failures again"
+      "next": "From now on, these failures count as new failures again, here and in the next updates"
     },
     "untouched": {
       "images": "The images of the collection: none is produced or replaced",

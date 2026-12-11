@@ -76,3 +76,11 @@
   display: grid;
   min-inline-size: 0;
 }
+
+/* D-248: the failures acknowledged as expected, after the new ones: quieter, set apart by a line,
+   never hidden. */
+.mas-updates-expected {
+  padding-block-start: var(--mas-space-3);
+  border-block-start: 1px solid var(--mas-line);
+  color: var(--mas-text-muted);
+}

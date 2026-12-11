@@ -256,7 +256,6 @@ export function PlanSection({ collectionId, show, reviewable, acknowledged, canC
               acknowledged={acknowledged}
               noLongerExpected={plan.noLongerExpected ?? []}
               canChange={canChangeExpected}
-              body={t('plan.classHelp.failed')}
               caption={t('plan.listCaption', { class: t('plan.classBadge.failed') })}
             />
           ) : (

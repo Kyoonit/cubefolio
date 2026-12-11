@@ -7250,6 +7250,19 @@ see).**
   `apps/desktop/test/layout/expectedFailures.spec.ts` (11: the split, the confirmations and the undo
   at 375 to 1440 px, text 100 % and 150 %, no internal scroll, no broken word, no missing key, no
   focus outline). The tests of the engine failed before the code.
+  Trial of the window built on the fake agent (`electron-vite build --mode e2e`, `MAS_E2E_FAILURES=1`,
+  trial folders under `.mas-data/`): the first generation of a 26.2 collection failed on 4 elements;
+  **Mark the 3 "empty_render" failures as expected…** then **Mark as expected…** on the bubble column
+  wrote the 4 rows, nothing else in `METADATA/` changed and no history line was added; the
+  integration's confirmation said **4 expected failures, acknowledged for this collection: not
+  integrated, as before**, its report is 1.1 with the result **Expected failures only**. The preview
+  of 26.3 showed **Failed · 1 + 2 expected**: the light block (`game_error`, another code) as the
+  only new failure, air and the bubble column as expected, the structure void, which rendered, as **1
+  acknowledgement no longer used**; the same split in its HTML report (`Failed renders (1)`,
+  `Expected failures, acknowledged (2)`, `No longer expected (1)`), in **Reports** and in **Rendering
+  Studio** (**Render 1 element again**). **No longer expected…** on air moved it back to the new
+  failures (**Failed · 2 + 1 expected**). The trial showed the help of the failed list twice and a
+  disabled **Render 0 elements again…** when every failure was expected: both fixed.
 - **Reversible**: yes. Without the file, every failure is new again; an older Cubefolio ignores the
   file and reads a 1.1 report as 1.0 (B.3).
 
