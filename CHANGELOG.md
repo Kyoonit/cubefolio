@@ -9,6 +9,13 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.6] — Agents between versions, expected failures, decide by difference
+
+Sixth public beta, three new features. Updating from 1.0.0-beta.5: the application offers this
+update by itself on the beta channel (**Settings → Updates**); your settings, data and library are
+kept. From this version on, the capture agents of a Minecraft version released later can arrive
+without a new version of the application.
+
 ### Added
 
 - New capture agents can arrive without a new version of the application. The check for updates

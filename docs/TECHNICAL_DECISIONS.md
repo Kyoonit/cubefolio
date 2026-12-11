@@ -7256,8 +7256,12 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
     sees a signature that does not match: it says so and finds the pack at the next check.
   - An agent that needs a newer protocol (or a newer engine) still needs a new application version:
     such a pack is refused (`protocol`).
-  - Gradle jars are not built reproducibly: after a rebuild of `agents/dist` every jar may differ
-    from the bundled one and be downloaded (about 33 MB for 105 agents) rather than copied.
+  - A pack downloads only the jars whose bytes differ from the bundled ones, and an unchanged agent
+    rebuilt later keeps its bytes: Gradle 9 writes archives with fixed entry dates and a fixed order
+    by default, the remapping of Loom and Ornithe keeps them, and javac gives the same classes from
+    the same sources (proved below). A change of JDK, of Gradle, or of the Loom, Ornithe or
+    ModDevGradle version can change every jar: the next pack then downloads them all (about 33 MB
+    for 105 agents). The dry run of `release:agents` lists what it would upload.
   - A pack replaces the whole agents list of its version: a pack that drops an agent removes that
     version until the next pack (the confirmation lists it).
   - A local program that can write the data folder can still swap a jar between its check and the
@@ -7317,6 +7321,11 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
   The engine's own refusal (`reload-refused`) was not seen in the window: the main process sees
   an operation as soon as the request that starts it is answered, so it refuses first; the engine
   check is proved by `engine/reloadHandshake.test.ts`.
+  Reproducible jars (12 December 2026): every jar of `agents/dist`, built on 9 December, rebuilt
+  from its sources, one Gradle run per game version with `compileJava`, `processResources`, `jar`
+  and, for the Loom and Ornithe builds that remap, `remapJar`, each forced with `--rerun`: the 105
+  jars (Fabric, Ornithe and NeoForge builds) have the SHA-256 that `agents.json` gives them, byte
+  for byte.
 - **Reversible**: yes. Removing the feature leaves the bundled agents in use; installed packs are
   only in the data folder.
 

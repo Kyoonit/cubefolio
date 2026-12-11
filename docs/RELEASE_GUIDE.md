@@ -748,6 +748,10 @@ options: `docs/TECHNICAL_DECISIONS.md`, D-17.
   (`gradle/verification-metadata.xml`, D-130). The third-party GitHub actions of the disabled
   `release.yml` are pinned by commit hash.
 - The same command builds locally and in the disabled workflow (`npm run dist`).
+- The capture agent jars are reproducible byte for byte (Gradle 9's archive defaults, D-247): an
+  agent rebuilt later from the same sources has the fingerprint of the bundled one, so an agents
+  pack uploads only the jars that changed. A new JDK, Gradle or Loom, Ornithe or ModDevGradle
+  version can change them all.
 - Each release records what was built in `build-info.json` (`npm run release:build-info`): commit,
   whether the working tree had uncommitted changes, date, tool versions, SHA-256 of the capture
   agents, and the update keys and feed accepted by this build. The verification (`release:verify`)
@@ -772,6 +776,7 @@ Before 1.0, versions followed the development waves (`0.<wave number>.0`) and ex
 `package.json` files and `CHANGELOG.md`; none was published. No 0.10.0 is published (D-131): the
 first public release is the pre-release `v1.0.0-beta.1`, then `v1.0.0-beta.2`, `v1.0.0-beta.3`
 (Minecraft 26.4, D-244), `v1.0.0-beta.4` (integrating from a collection's page, D-245),
-`v1.0.0-beta.5` (undecided elements and older images, D-246), then the stable `v1.0.0`.
+`v1.0.0-beta.5` (undecided elements and older images, D-246), `v1.0.0-beta.6` (agents packs,
+expected failures and decide by difference, D-247 to D-249), then the stable `v1.0.0`.
 
 A beta may be tagged on a commit of a working branch. A stable version is always tagged on `main`.
