@@ -7298,6 +7298,25 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
   - one installed jar altered by a byte: at the next start the bundled agents are used, Settings
     says why ("has 278886 bytes, agents.json says 278885"), the pack folder is removed, and the
     automatic check offers the pack again.
+  Second trial after the audit fixes (11 December 2026, commit 4755d1f, same test build made
+  again, a library of three collections copied from an earlier trial so that verifying it takes
+  about 9 s):
+  - `--fault agents-signature`: still refused in its words; the bundled agents stay (93 versions);
+  - the pack installed while the library verification ran (both asked in the same instant): no
+    restart, the pack waits with **Restart the engine now**; the verification succeeded;
+  - **Restart the engine now** asked in the same instant as a new verification: the host does not
+    send `reload` ("restart on other capture agents not asked: 1 request(s) in flight"), the engine
+    stays ready (0 restarts), the verification succeeds (9.6 s), the pack still waits;
+  - **Restart the engine now** once nothing runs: the engine restarts through `reload` without a
+    crash notice (0 restarts, no error), Settings shows **Newer agents** rendering 94 versions and
+    the Versions screen says **Supported** for 26.4 (the engine read the pack's `agents.json`
+    with its `agentsSha256`);
+  - a newer pack installed with nothing running: the engine restarts on it by itself through
+    `reload`, the older pack folder is removed, and at the next start the pack is checked again
+    and used (94 versions, 26.4 **Supported**, no manifest refused).
+  The engine's own refusal (`reload-refused`) was not seen in the window: the main process sees
+  an operation as soon as the request that starts it is answered, so it refuses first; the engine
+  check is proved by `engine/reloadHandshake.test.ts`.
 - **Reversible**: yes. Removing the feature leaves the bundled agents in use; installed packs are
   only in the data folder.
 
