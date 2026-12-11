@@ -121,11 +121,23 @@ export interface FailureSelection {
   readonly keys: readonly string[]
   /** Failures counted by the engine (a group lists 20 of them at most). */
   readonly total: number
+  /** D-248: the failures the collection acknowledged as expected, counted apart (not in `total`). */
+  readonly expected: number
 }
 
-export function failureSelection(errors: readonly ErrorGroup[]): FailureSelection {
-  const keys = [...new Set(errors.flatMap((group) => group.items.map((item) => item.key)))]
-  return { keys, total: errors.reduce((sum, group) => sum + group.count, 0) }
+/**
+ * The elements a render again takes: those of the new failures only, unless `withExpected` (D-248: the
+ * failures the collection acknowledged as expected are left out by default).
+ */
+export function failureSelection(errors: readonly ErrorGroup[], withExpected = false): FailureSelection {
+  const taken = errors.filter((group) => withExpected || !group.expected)
+  const keys = [...new Set(taken.flatMap((group) => group.items.map((item) => item.key)))]
+  const count = (groups: readonly ErrorGroup[]) => groups.reduce((sum, group) => sum + group.count, 0)
+  return {
+    keys,
+    total: count(taken),
+    expected: count(errors.filter((group) => group.expected)),
+  }
 }
 
 /** `inventory/minecraft:stone#lit@side` → `minecraft:stone#lit@side`: the element without its render type. */

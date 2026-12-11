@@ -98,6 +98,8 @@ export interface FixtureOptions {
   readonly launcher?: (options: GameLauncherOptions) => SessionLauncher
   /** D-243: where `mas collection delete --yes` sends a folder (a fake: never the machine's Recycle Bin). */
   readonly recycle?: Recycler
+  /** D-248: the game also lists minecraft:air, whose render fails with this code (none: no such item). */
+  readonly airFails?: 'empty_render' | 'unsupported' | 'game_error'
 }
 
 const mcmeta = (packFormat: number) => JSON.stringify({ pack: { pack_format: packFormat, description: 'A test pack' } })
@@ -197,7 +199,20 @@ export async function cliFixture(options: FixtureOptions = {}): Promise<CliFixtu
           entries: [
             fakeEntry({ kind: 'item', id: 'minecraft:stone', isBlock: true, order: 1 }),
             fakeEntry({ kind: 'item', id: 'minecraft:diamond', order: 2 }),
+            ...(options.airFails === undefined ? [] : [fakeEntry({ kind: 'item', id: 'minecraft:air', order: 3 })]),
           ],
+          ...(options.airFails === undefined
+            ? {}
+            : {
+                renderer: (body: { readonly target: { readonly id: string } }) =>
+                  body.target.id === 'minecraft:air'
+                    ? {
+                        kind: 'failed' as const,
+                        code: options.airFails ?? 'empty_render',
+                        message: 'the game drew nothing',
+                      }
+                    : { kind: 'image' as const },
+              }),
         },
       })
     },

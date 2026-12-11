@@ -249,14 +249,22 @@ function stagePrinter(ctx: CommandContext): (progress: WorkflowProgress) => void
   }
 }
 
-/** The counts of a plan as field lines, then `extra`, aligned together. */
-function countLines(counts: PlanCounts, extra: readonly (readonly [string, string])[] = []): string {
+/**
+ * The counts of a plan as field lines, then `extra`, aligned together; `expected`: of the failures,
+ * those the collection acknowledged as expected (D-248), said apart.
+ */
+function countLines(counts: PlanCounts, extra: readonly (readonly [string, string])[] = [], expected = 0): string {
   const lines: [string, string][] = [
     ['new', `${counts.new}`],
     ['updated', `${counts.updated}`],
     ['unchanged', `${counts.unchanged}`],
     ['removed', `${counts.removed}`],
-    ['failed', `${counts.failed}`],
+    [
+      'failed',
+      expected === 0
+        ? `${counts.failed}`
+        : `${counts.failed - expected} new, ${expected} expected (acknowledged for this collection)`,
+    ],
   ]
   if (counts.candidate > 0) lines.push(['candidate', `${counts.candidate} (not compared yet)`])
   lines.push(
@@ -722,13 +730,18 @@ function printShow(ctx: CommandContext, output: UpdateShowOutput, selected: Stag
     }
     return
   }
+  const expected = plan.entries.filter((entry) => entry.class === 'failed' && entry.expected === true)
   io.stdout(
     `Preview: ${modeLine(plan.mode, plan.fromVersion, plan.version)}, ${plan.status}${plan.full ? ' (--full)' : ''}\n` +
-      countLines(plan.counts, [
-        ['plan', plan.path],
-        ['report', output.report?.html ?? 'none yet (the preview is not finished)'],
-        ['made', `${plan.createdAt}, changed ${plan.updatedAt}`],
-      ]),
+      countLines(
+        plan.counts,
+        [
+          ['plan', plan.path],
+          ['report', output.report?.html ?? 'none yet (the preview is not finished)'],
+          ['made', `${plan.createdAt}, changed ${plan.updatedAt}`],
+        ],
+        expected.length,
+      ),
   )
   if (plan.scope.keys !== null || plan.scope.categories !== null) {
     io.stdout(
@@ -741,10 +754,21 @@ function printShow(ctx: CommandContext, output: UpdateShowOutput, selected: Stag
         `${plan.controlSample.mismatches.length} mismatch(es)\n`,
     )
   }
-  for (const kind of ['new', 'updated', 'candidate', 'removed', 'failed'] as const) {
-    const entries = plan.entries.filter((entry) => entry.class === kind)
+  // D-248: the new failures, then those the collection acknowledged as expected, listed apart.
+  const lists = [
+    ...(['new', 'updated', 'candidate', 'removed'] as const).map((kind) => ({
+      title: `${kind[0]?.toUpperCase()}${kind.slice(1)}`,
+      entries: plan.entries.filter((entry) => entry.class === kind),
+    })),
+    {
+      title: 'Failed',
+      entries: plan.entries.filter((entry) => entry.class === 'failed' && entry.expected !== true),
+    },
+    { title: 'Expected failures, acknowledged', entries: expected },
+  ]
+  for (const { title, entries } of lists) {
     if (entries.length === 0) continue
-    io.stdout(`${kind[0]?.toUpperCase()}${kind.slice(1)} (${entries.length}):\n`)
+    io.stdout(`${title} (${entries.length}):\n`)
     for (const entry of entries.slice(0, SHOWN_PER_CLASS)) {
       const decision = entry.decision === null ? '' : `  ${entry.decision}`
       const detail =
@@ -757,6 +781,16 @@ function printShow(ctx: CommandContext, output: UpdateShowOutput, selected: Stag
     }
     if (entries.length > SHOWN_PER_CLASS)
       io.stdout(`  and ${entries.length - SHOWN_PER_CLASS} more (--json lists them all)\n`)
+  }
+  const unused = plan.noLongerExpected ?? []
+  if (unused.length > 0) {
+    io.stdout(
+      `No longer expected (${unused.length}): these elements rendered; their acknowledgement stays until it is ` +
+        'taken back in the window:\n',
+    )
+    for (const key of unused.slice(0, SHOWN_PER_CLASS)) io.stdout(`  ${key}\n`)
+    if (unused.length > SHOWN_PER_CLASS)
+      io.stdout(`  and ${unused.length - SHOWN_PER_CLASS} more (--json lists them all)\n`)
   }
   for (const alert of output.alerts) io.stdout(`Alert ${alert.code}: ${alert.message}\n`)
   if (output.stale) {

@@ -4,7 +4,14 @@
 // named for another collection) is listed apart, with the reason, and never hides the others. The
 // entries are kept by file (path, size, time of change), so a new filter reads only what changed.
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { LibraryReportSchema, OperationIdSchema, REPORTS_DIR, reportPaths, type LibraryReport } from '@mas/contracts'
+import {
+  expectedFailureCount,
+  LibraryReportSchema,
+  OperationIdSchema,
+  REPORTS_DIR,
+  reportPaths,
+  type LibraryReport,
+} from '@mas/contracts'
 import type { ReportEntry, ReportResult, ReportsList } from '@mas/contracts/ipc'
 import { safeJoin, type CollectionSummary } from '@mas/core'
 import type { CommandHandlers, EngineContext } from './context.ts'
@@ -40,9 +47,13 @@ function isMissing(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
-/** `failures` when elements failed, `findings` when a verification found anomalies, `ok` otherwise. */
+/**
+ * `failures` when elements failed, `expected` when every failure was acknowledged as expected when the
+ * report was written (D-248), `findings` when a verification found anomalies, `ok` otherwise.
+ */
 export function reportResult(report: LibraryReport): ReportResult {
-  if (report.lists.failed.length > 0 || (report.counts?.failed ?? 0) > 0) return 'failures'
+  const failed = Math.max(report.lists.failed.length, report.counts?.failed ?? 0)
+  if (failed > 0) return failed > expectedFailureCount(report) ? 'failures' : 'expected'
   if ((report.verification?.findings.length ?? 0) > 0) return 'findings'
   return 'ok'
 }
@@ -58,6 +69,7 @@ export function reportEntry(summary: CollectionSummary, report: LibraryReport): 
     versions: { from: report.versions.from, to: report.versions.to },
     result: reportResult(report),
     counts: report.counts,
+    expectedFailures: expectedFailureCount(report),
     findings: report.verification === null ? null : report.verification.findings.length,
   }
 }

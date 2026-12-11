@@ -115,6 +115,7 @@ export * from './export/index.ts'
 
 export * from './workflows/find.ts'
 export * from './workflows/mappings.ts'
+export * from './workflows/expectedFailures.ts'
 export * from './workflows/verify.ts'
 export * from './workflows/watch.ts'
 export * from './workflows/versionScan.ts'

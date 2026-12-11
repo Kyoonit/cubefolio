@@ -129,9 +129,25 @@ export const LibraryReportSchema = z
       new: keys,
       updated: keys,
       removed: keys,
-      failed: z.array(z.object({ key: AssetKeySchema, code: ErrorCodeSchema, message: nonEmpty })),
+      failed: z.array(
+        z.object({
+          key: AssetKeySchema,
+          code: ErrorCodeSchema,
+          message: nonEmpty,
+          /**
+           * mas.report 1.1 (D-248): the collection acknowledged this failure as expected (same key, same
+           * code) when the report was written. Still a failure, counted in `counts.failed`.
+           */
+          expected: z.literal(true).optional(),
+        }),
+      ),
       accepted: keys,
       rejected: keys,
+      /**
+       * mas.report 1.1 (D-248): the acknowledgements of expected failures whose element rendered in this
+       * operation: no longer used, kept until the owner takes them back.
+       */
+      noLongerExpected: keys.optional(),
     }),
     controlSample: z
       .object({
@@ -176,3 +192,18 @@ export const LibraryReportSchema = z
   })
   .meta({ title: 'MAS report', description: 'REPORTS/<id>.json of a collection (mas.report 1.x).' })
 export type LibraryReport = z.infer<typeof LibraryReportSchema>
+
+/**
+ * The `formatVersion` a report is written with (D-248): 1.1 when a failure is marked expected or an
+ * acknowledgement is no longer used, 1.0 otherwise (the same bytes as before).
+ */
+export function reportFormatVersion(report: Pick<LibraryReport, 'lists'>): '1.0' | '1.1' {
+  const told =
+    report.lists.failed.some((failure) => failure.expected === true) || (report.lists.noLongerExpected ?? []).length > 0
+  return told ? '1.1' : '1.0'
+}
+
+/** The failures of a report the collection had acknowledged as expected when it was written (D-248). */
+export function expectedFailureCount(report: Pick<LibraryReport, 'lists'>): number {
+  return report.lists.failed.filter((failure) => failure.expected === true).length
+}

@@ -34,6 +34,7 @@ import {
 } from '@mas/contracts'
 import { type IntegrationPlan, planIntegration } from '../diff/integrationPlan.ts'
 import { buildReport } from '../diff/reportWriter.ts'
+import { expectedFailuresOf } from './expectedFailures.ts'
 import { UpdatePlanError } from '../diff/updatePlanner.ts'
 import {
   buildAssetIndex,
@@ -196,6 +197,8 @@ async function integrate(
     finishedAt: at,
     plan: integrated,
     journal: null,
+    // D-248: the failures acknowledged as expected are marked in the report, still failures.
+    expectedFailures: await expectedFailuresOf(dir),
   })
   const counts = integration.counts
   const steps: TransactionStep[] = [

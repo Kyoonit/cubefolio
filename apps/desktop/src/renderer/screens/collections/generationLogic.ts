@@ -108,6 +108,11 @@ export interface StagedSummary {
   /** The preview targets an older version than the latest release. */
   readonly stale: boolean
   readonly planStatus: string | null
+  /**
+   * D-248: of `failed`, the failures the collection acknowledged as expected (same element, same code):
+   * counted apart, never hidden.
+   */
+  readonly expectedFailed: number
 }
 
 /** What waits in the staging area, from the preview `mas update show` reads; null when nothing does. */
@@ -124,12 +129,15 @@ export function stagedSummary(detail: CollectionDetail): StagedSummary | null {
   const rejected = (kind: 'new' | 'updated') =>
     entries.filter((item) => item.class === kind && item.decision === 'rejected').length
   const planStatus = staged.plan?.status ?? entry?.planStatus ?? null
+  const failed = counts?.failed ?? 0
+  const expectedFailed = entries.filter((item) => item.class === 'failed' && item.expected === true).length
   return {
     version,
     newImages,
     updatedImages,
     removed: counts?.removed ?? 0,
-    failed: counts?.failed ?? 0,
+    failed,
+    expectedFailed: Math.min(failed, expectedFailed),
     total: newImages + updatedImages,
     rejectedNew: Math.min(newImages, rejected('new')),
     rejectedUpdated: Math.min(updatedImages, rejected('updated')),
@@ -166,6 +174,10 @@ export function integrationImpact(detail: CollectionDetail, summary: StagedSumma
   if (manifest.kind === 'historical') affects.push(line('impact.freezes'))
   const untouched: Line[] = []
   if (rejected > 0) untouched.push(line('impact.rejected', { count: rejected }))
+  // D-248: the failures are not integrated; the new ones and the expected ones are counted apart.
+  const newFailed = summary.failed - summary.expectedFailed
+  if (newFailed > 0) untouched.push(line('impact.failedNew', { count: newFailed }))
+  if (summary.expectedFailed > 0) untouched.push(line('impact.failedExpected', { count: summary.expectedFailed }))
   if (manifest.revision > 0) untouched.push(line('impact.unchangedImages'))
   untouched.push(...UNTOUCHED_ALWAYS, line('impact.cache'))
   return { affects, untouched }

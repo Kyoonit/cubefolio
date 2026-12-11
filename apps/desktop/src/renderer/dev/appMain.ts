@@ -7,6 +7,7 @@
 //             long-text              names, paths and messages as long as the contract allows
 //             large-library          5,000 elements and a preview of 26.3 to review
 //             huge-library           20,000 elements
+//             expected-failures      the large library, one failure of its preview acknowledged as expected (D-248)
 //             rendering              a first generation of every element of 26.3 that renders for
 //                                    about four minutes: the live feed of the Rendering Studio
 //   ?step=400       duration of one step of an operation, in milliseconds

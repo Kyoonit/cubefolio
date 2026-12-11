@@ -257,6 +257,9 @@ does not change until you integrate them:
   the next time the library is opened;
 - **Discard…** throws away the waiting images; **Generate** will render them again.
 
+The panel also counts the elements whose render failed. Those the collection acknowledged as
+expected are counted apart (**N expected failures**): see **Expected failures** in section 6.
+
 A **Historical** collection becomes frozen at that moment.
 
 On a collection's page you also find **Verify**, **Rename** (see below), **Duplicate** (the copy
@@ -673,6 +676,30 @@ in.
   collection's version, the collection's page names it (**N elements still have images older than
   Minecraft X**) and Updates says **Up to date, except N elements**.
 - Failed elements can be rendered again afterwards (**Render N elements again…**).
+
+#### Expected failures
+
+Some elements fail in every version, always for the same reason: the game draws nothing for air or
+the light block (`empty_render`), and some blocks have no inventory image (`unsupported`). Rendering
+them again changes nothing, and Cubefolio never makes an image up in their place. So that a new
+failure does not get lost among them, a collection can **acknowledge** such a failure as expected:
+
+- In the **Failed** list of a preview, or under the failures of the last integration, **Mark as
+  expected…** acknowledges one element. When several elements failed with the same code, **Mark the
+  N "code" failures as expected…** acknowledges them all at once. The confirmation says it plainly:
+  no image is produced or replaced; only how the failure is counted changes.
+- From then on, everywhere the collection's failures are shown (the preview, the confirmation of an
+  integration, the collection's page, the reports, **Rendering Studio**), the **new failures** come
+  first and are counted as failures. The **expected failures, acknowledged** come after them, in a
+  quieter list, counted apart: they are never hidden.
+- An acknowledgement holds for one element **and one failure code**. If the element later fails with
+  another code, it is a new failure again. If it renders, its acknowledgement is listed as **no
+  longer used**; it is never removed on its own. **No longer expected…** takes an acknowledgement
+  back.
+- **Render N elements again…** leaves the expected failures out; tick **Also render the expected
+  failures again** to include them.
+- A frozen (historical) collection can no longer change: acknowledge its failures before the
+  integration that freezes it.
 
 After the integration: **Open the report**, or **See the new and modified elements in Explorer**. To
 give up on a preview, **Discard this preview…** throws away the waiting images without touching the

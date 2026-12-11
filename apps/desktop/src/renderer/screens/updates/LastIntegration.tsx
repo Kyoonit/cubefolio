@@ -2,29 +2,36 @@
 // the new and updated elements in Explorer, and the elements whose render failed, listed with their
 // message and rendered again on request (collections.regenerate, confirmed). A render again is only
 // possible once nothing waits: the engine refuses it while a preview is staged.
+// D-248: the failures are split, the new ones first, then those the collection acknowledged as expected
+// (FailureLists); "Render again" takes the new ones only, unless the owner ticks the expected ones too.
 import { type UpdateIntegrateOutput } from '@mas/contracts'
 import { type CollectionDetail } from '@mas/contracts/ipc'
 import { FileText, RotateCcw, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button.tsx'
+import { Checkbox } from '../../components/Checkbox.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
-import { DataList, type DataColumn } from '../../components/DataList.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
-import { Pagination } from '../../components/Pagination.tsx'
 import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
 import { useNavigation } from '../../navigation/navigation.ts'
 import { detailProps, errorProps } from '../collections/errorProps.ts'
 import { formatDate } from '../collections/format.ts'
 import { Card, Section } from '../collections/PageParts.tsx'
 import { useEngineQuery } from '../collections/useEngineQuery.ts'
-import { FailureReason } from './FailureReason.tsx'
-import { entryName } from './reviewLogic.ts'
-import { integrationResult, pageOf, PLAN_PAGE_SIZE } from './updatesLogic.ts'
+import { splitShown } from './expectedLogic.ts'
+import { FailureLists } from './FailureLists.tsx'
+import { integrationResult } from './updatesLogic.ts'
 import { useStartOperation } from './useStartOperation.ts'
 import './updates.css'
 
-type Failure = { readonly key: string; readonly code: string; readonly message: string }
+type Failure = {
+  readonly key: string
+  readonly code: string
+  readonly message: string
+  /** Acknowledged as expected when the report was written (D-248). */
+  readonly expected?: true | undefined
+}
 
 export interface LastIntegrationProps {
   readonly detail: CollectionDetail
@@ -44,32 +51,19 @@ export function LastIntegration({ detail, reportId, at, version, result, canRege
   const id = detail.show.collection.id
   const report = useEngineQuery('reports.get', { collectionId: id, reportId })
   const start = useStartOperation(id)
-  const [page, setPage] = useState(1)
   const [asking, setAsking] = useState(false)
+  const [withExpected, setWithExpected] = useState(false)
 
   const failures: readonly Failure[] = report.data?.report.lists.failed ?? []
-  const current = pageOf(failures, page)
-  const lines = result === null ? [] : integrationResult(result)
+  const split = splitShown(failures, detail.expectedFailures)
+  const again = withExpected ? failures : split.fresh
+  const reportExpected = failures.filter((failure) => failure.expected === true).length
+  const lines = result === null ? [] : integrationResult(result, reportExpected)
 
   const confirm = async () => {
-    await start.regenerate(failures.map((failure) => failure.key))
+    await start.regenerate(again.map((failure) => failure.key))
     setAsking(false)
   }
-
-  const columns: DataColumn<Failure>[] = [
-    {
-      id: 'element',
-      header: t('plan.columns.element'),
-      primary: true,
-      mono: true,
-      cell: (failure) => entryName(failure.key)?.id ?? failure.key,
-    },
-    {
-      id: 'failure',
-      header: t('plan.columns.failure'),
-      cell: (failure) => <FailureReason code={failure.code} message={failure.message} />,
-    },
-  ]
 
   return (
     <Section
@@ -126,24 +120,14 @@ export function LastIntegration({ detail, reportId, at, version, result, canRege
       ) : failures.length === 0 ? null : (
         <div className="mas-updates-stack">
           <p className="mas-card__title">{t('last.failures.title', { count: failures.length })}</p>
-          <p className="mas-page__muted">{t('last.failures.body')}</p>
-          <DataList
+          <FailureLists
+            collectionId={id}
+            failures={failures}
+            acknowledged={detail.expectedFailures}
+            canChange={!detail.show.collection.frozen}
+            body={t('last.failures.body')}
             caption={t('last.failures.caption')}
-            columns={columns}
-            rows={current.items}
-            rowKey={(failure) => failure.key}
-            stackBelow="md"
           />
-          {current.pageCount > 1 ? (
-            <Pagination
-              page={current.page}
-              pageCount={current.pageCount}
-              onChange={setPage}
-              label={t('plan.pages')}
-              totalItems={current.total}
-              pageSize={PLAN_PAGE_SIZE}
-            />
-          ) : null}
           {start.error === null ? null : (
             <ErrorState
               size="inline"
@@ -152,34 +136,44 @@ export function LastIntegration({ detail, reportId, at, version, result, canRege
               untouched={t('preview.untouched')}
             />
           )}
+          {split.expected.length === 0 ? null : (
+            <Checkbox
+              label={t('expected.regenerateExpected', { count: split.expected.length })}
+              checked={withExpected}
+              onChange={setWithExpected}
+            />
+          )}
           <div className="mas-page__actions">
             <Button
               variant="primary"
               icon={RotateCcw}
-              disabled={!canRegenerate}
+              disabled={!canRegenerate || again.length === 0}
               loading={start.starting}
               onClick={() => {
                 start.clearError()
                 setAsking(true)
               }}
             >
-              {t('last.failures.action', { count: failures.length })}
+              {t('last.failures.action', { count: again.length })}
             </Button>
           </div>
         </div>
       )}
       <ConfirmDialog
         open={asking}
-        title={t('last.failures.confirm.title', { count: failures.length })}
+        title={t('last.failures.confirm.title', { count: again.length })}
         description={t('last.failures.confirm.description', { version: detail.show.collection.minecraftVersion })}
         affects={[
           t('last.failures.confirm.renders', {
-            count: failures.length,
+            count: again.length,
             version: detail.show.collection.minecraftVersion,
           }),
           t('preview.confirm.staged'),
         ]}
         untouched={[
+          ...(withExpected || split.expected.length === 0
+            ? []
+            : [t('last.failures.confirm.expectedLeft', { count: split.expected.length })]),
           t('preview.confirm.library'),
           t('preview.confirm.otherCollections'),
           t('preview.confirm.minecraft'),

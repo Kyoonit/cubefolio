@@ -316,6 +316,10 @@
               "message": {
                 "type": "string",
                 "minLength": 1
+              },
+              "expected": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -334,6 +338,14 @@
           }
         },
         "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^(?:(inventory|blockstate)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?|(entity)\\/([a-z0-9_.-]+:[a-z0-9_./-]+)(?:#([a-z0-9_.-]{1,64}))?(?:@(front|side|back))?)$"
+          }
+        },
+        "noLongerExpected": {
           "type": "array",
           "items": {
             "type": "string",

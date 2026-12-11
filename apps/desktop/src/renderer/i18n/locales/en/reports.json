@@ -3,6 +3,7 @@
   "result": {
     "ok": "Succeeded",
     "failures": "With failures",
+    "expected": "Expected failures only",
     "findings": "With anomalies"
   },
   "filters": {
@@ -46,6 +47,7 @@
     },
     "versionChange": "{{from}} → {{to}}",
     "counts": "{{added}} new · {{updated}} updated · {{removed}} removed · {{failed}} failed",
+    "countsExpected": "{{added}} new · {{updated}} updated · {{removed}} removed · {{failed}} failed · {{expected}} expected failures",
     "findings_one": "{{count, number}} anomaly",
     "findings_other": "{{count, number}} anomalies",
     "noCounts": "—"
@@ -188,6 +190,14 @@
     "failures": "Failures",
     "failuresSub_one": "{{count, number}} element could not be rendered.",
     "failuresSub_other": "{{count, number}} elements could not be rendered.",
+    "expectedFailures_one": "Expected failure, acknowledged ({{count, number}})",
+    "expectedFailures_other": "Expected failures, acknowledged ({{count, number}})",
+    "expectedFailuresSub": "The collection had acknowledged these failures as expected, each for its code, when this report was written. They are still failures: no image was made for them.",
+    "expectedFailuresLabel": "Expected failures",
+    "noLongerExpected_one": "No longer expected ({{count, number}})",
+    "noLongerExpected_other": "No longer expected ({{count, number}})",
+    "noLongerExpectedSub": "These elements rendered: their acknowledgement as an expected failure is no longer used. It stays until it is taken back.",
+    "noLongerExpectedLabel": "Acknowledgements no longer used",
     "codeCount_one": "{{code}}: {{count, number}}",
     "codeCount_other": "{{code}}: {{count, number}}",
     "listCount_one": "{{count, number}} element.",

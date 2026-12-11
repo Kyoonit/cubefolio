@@ -1,12 +1,15 @@
 // The failures of the last run, grouped by cause (the agent's error code, largest group first),
 // each with its elements and their message, and the relaunch of the elements listed: a
 // regeneration of those keys, asked first, staged like a preview.
+// D-248: the groups of failures the collection acknowledged as expected come after the new ones,
+// quieter and counted apart; a render again leaves them out unless the owner ticks them.
 import { type IpcError, type StudioSnapshot } from '@mas/contracts/ipc'
 import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { breakable } from '../../components/BreakableText.tsx'
 import { Button } from '../../components/Button.tsx'
+import { Checkbox } from '../../components/Checkbox.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { ErrorState } from '../../components/ErrorState.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
@@ -33,7 +36,8 @@ export function FailurePanel({ snapshot, row, context }: FailurePanelProps) {
   const [asking, setAsking] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<IpcError | null>(null)
-  const selection = failureSelection(snapshot.errors)
+  const [withExpected, setWithExpected] = useState(false)
+  const selection = failureSelection(snapshot.errors, withExpected)
 
   if (snapshot.errors.length === 0) {
     return (
@@ -58,12 +62,26 @@ export function FailurePanel({ snapshot, row, context }: FailurePanelProps) {
   }
 
   return (
-    <Section heading={t('failures.title')} sub={t('failures.sub', { count: selection.total })}>
+    <Section
+      heading={t('failures.title')}
+      sub={
+        selection.expected === 0
+          ? t('failures.sub', { count: selection.total - (withExpected ? selection.expected : 0) })
+          : t('failures.subExpected', {
+              count: selection.total - (withExpected ? selection.expected : 0),
+              expected: selection.expected,
+            })
+      }
+    >
       <ul className="mas-studio-failures">
         {snapshot.errors.map((group) => (
-          <li key={group.code} className="mas-studio-failures__group">
+          <li key={`${group.code}-${String(group.expected)}`} className="mas-studio-failures__group">
             <div className="mas-studio-failures__head">
-              <StatusBadge status="error">{t('failures.count', { count: group.count })}</StatusBadge>
+              {group.expected ? (
+                <StatusBadge status="info">{t('failures.countExpected', { count: group.count })}</StatusBadge>
+              ) : (
+                <StatusBadge status="error">{t('failures.count', { count: group.count })}</StatusBadge>
+              )}
               <span className="mas-studio-failures__cause">{causeOf(group.code)}</span>
               <span className="mas-studio-failures__code mas-mono">{breakable(group.code)}</span>
             </div>
@@ -81,6 +99,13 @@ export function FailurePanel({ snapshot, row, context }: FailurePanelProps) {
           </li>
         ))}
       </ul>
+      {selection.expected === 0 ? null : (
+        <Checkbox
+          label={t('failures.withExpected', { count: selection.expected })}
+          checked={withExpected}
+          onChange={setWithExpected}
+        />
+      )}
       <div className="mas-page__actions">
         <Button
           icon={RotateCcw}
