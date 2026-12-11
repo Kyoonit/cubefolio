@@ -226,6 +226,7 @@
       "updated": "Modified",
       "removed": "Removed",
       "failed": "Failed",
+      "expectedFailed": "Expected failures",
       "unchanged": "Unchanged"
     },
     "decisions": "Decisions: {{pending}} pending, {{accepted}} accepted, {{rejected}} rejected",
@@ -235,6 +236,7 @@
       "updated": "Modified · {{formatted}}",
       "removed": "Removed · {{formatted}}",
       "failed": "Failed · {{formatted}}",
+      "failedSplit": "Failed · {{formatted}} + {{expected}} expected",
       "candidate": "Not rendered yet · {{formatted}}"
     },
     "classBadge": {
@@ -373,6 +375,8 @@
     "freezes": "The collection becomes frozen on Minecraft {{version}}",
     "failed_one": "{{count, number}} failed element, not integrated (it can be rendered again afterwards)",
     "failed_other": "{{count, number}} failed elements, not integrated (they can be rendered again afterwards)",
+    "expectedFailed_one": "{{count, number}} expected failure, acknowledged for this collection: not integrated, as before",
+    "expectedFailed_other": "{{count, number}} expected failures, acknowledged for this collection: not integrated, as before",
     "rejected_one": "{{count, number}} rejected element: the collection keeps its current image",
     "rejected_other": "{{count, number}} rejected elements: the collection keeps their current images",
     "pending_one": "{{count, number}} undecided element, not integrated",
@@ -390,7 +394,9 @@
     "removed_one": "{{count, number}} element marked removed",
     "removed_other": "{{count, number}} elements marked removed",
     "notIntegrated_one": "{{count, number}} element not integrated (rejected, undecided or failed)",
-    "notIntegrated_other": "{{count, number}} elements not integrated (rejected, undecided or failed)"
+    "notIntegrated_other": "{{count, number}} elements not integrated (rejected, undecided or failed)",
+    "expectedFailed_one": "Of the failures, {{count, number}} expected failure, acknowledged",
+    "expectedFailed_other": "Of the failures, {{count, number}} expected failures, acknowledged"
   },
   "last": {
     "heading": "Last integration",
@@ -416,7 +422,9 @@
         "description": "The game renders them with Minecraft {{version}}, the version of the collection.",
         "renders_one": "Minecraft {{version}} starts in the background and renders {{count, number}} element",
         "renders_other": "Minecraft {{version}} starts in the background and renders {{count, number}} elements",
-        "action": "Render again"
+        "action": "Render again",
+        "expectedLeft_one": "{{count, number}} expected failure, acknowledged: not rendered again",
+        "expectedLeft_other": "{{count, number}} expected failures, acknowledged: not rendered again"
       }
     }
   },
@@ -717,5 +725,53 @@
       "within": "Only pending modified elements that differ by at most {{percent, number}} % of their pixels",
       "kept": "Decisions already taken, and the elements without a pixel measure"
     }
+  },
+  "expected": {
+    "newTitle_one": "{{count, number}} new failure",
+    "newTitle_other": "{{count, number}} new failures",
+    "title_one": "{{formatted}} expected failure, acknowledged",
+    "title_other": "{{formatted}} expected failures, acknowledged",
+    "body": "This collection acknowledged these failures as expected, each for its code. They are still failures: no image was made for them. They are counted apart and are not rendered again by default.",
+    "caption": "Failures acknowledged as expected",
+    "columns": {
+      "expect": "Expected?",
+      "unexpect": "Acknowledged"
+    },
+    "mark": "Mark as expected…",
+    "markGroup_one": "Mark the {{count, number}} “{{code}}” failure as expected…",
+    "markGroup_other": "Mark the {{count, number}} “{{code}}” failures as expected…",
+    "markAction": "Mark as expected",
+    "unmark": "No longer expected…",
+    "unmarkAction": "No longer expected",
+    "unmarkUnused_one": "Take back {{count, number}} acknowledgement…",
+    "unmarkUnused_other": "Take back {{count, number}} acknowledgements…",
+    "unusedTitle_one": "{{count, number}} acknowledgement no longer used",
+    "unusedTitle_other": "{{count, number}} acknowledgements no longer used",
+    "unusedBody": "These elements rendered, so their acknowledgement as an expected failure is no longer used. It is never removed on its own: it stays until you take it back.",
+    "refused": "The expected failures could not be changed",
+    "confirmMark": {
+      "title_one": "Mark this failure as expected?",
+      "title_other": "Mark {{count, number}} failures as expected?",
+      "description": "Only how these failures are counted changes. No image is produced or replaced: they stay failures, listed after the new ones and counted apart.",
+      "affects_one": "{{count, number}} failure is acknowledged as expected for this collection, for its code",
+      "affects_other": "{{count, number}} failures are acknowledged as expected for this collection, each for its code",
+      "affectsCode_one": "{{count, number}} “{{code}}” failure is acknowledged as expected for this collection",
+      "affectsCode_other": "{{count, number}} “{{code}}” failures are acknowledged as expected for this collection",
+      "next": "When the same element fails again with the same code, it is listed as an expected failure; with another code, it is a new failure again"
+    },
+    "confirmUnmark": {
+      "title_one": "No longer expect this failure?",
+      "title_other": "No longer expect {{count, number}} failures?",
+      "description": "Only how these failures are counted changes. No image is produced or replaced.",
+      "affects_one": "{{count, number}} acknowledgement is taken back",
+      "affects_other": "{{count, number}} acknowledgements are taken back",
+      "next": "From now on, these failures count as new failures again, here and in the next updates"
+    },
+    "untouched": {
+      "images": "The images of the collection: none is produced or replaced",
+      "others": "The other failures, and the other collections of the library"
+    },
+    "regenerateExpected_one": "Also render the {{count, number}} expected failure again",
+    "regenerateExpected_other": "Also render the {{count, number}} expected failures again"
   }
 }

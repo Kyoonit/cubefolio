@@ -32,6 +32,7 @@ import {
   PackImportSchema,
   PacksListSchema,
 } from './environmentViews.ts'
+import { ExpectedFailuresSchema } from './expectedFailures.ts'
 import { ModImportSchema, ModRecordSchema, ModsListSchema } from './mods.ts'
 import {
   ExportPlanSchema,
@@ -117,6 +118,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   environmentElements: EnvironmentElementsSchema,
   environmentOverrides: EnvironmentOverridesSchema,
   environmentShow: EnvironmentViewSchema,
+  'expected-failures': ExpectedFailuresSchema,
   find: FindSchema,
   fingerprints: FingerprintsSchema,
   history: HistorySchema,

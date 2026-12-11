@@ -2,7 +2,18 @@
 // first read from the plan they describe, and the list and detail of the Reports screen, with the
 // rules of the real engine (src/engine/reportCommands.ts): newest first, a result per report,
 // unreadable files listed apart. Synthetic data only.
-import { FILE_FORMATS, type LibraryReport, type PlanEntry, type ReportCounts, type ReportKind } from '@mas/contracts'
+import {
+  type ExpectedFailure,
+  expectedFailureCount,
+  expectedFailureLookup,
+  FILE_FORMATS,
+  type LibraryReport,
+  noLongerExpected,
+  type PlanEntry,
+  type ReportCounts,
+  type ReportKind,
+  reportFormatVersion,
+} from '@mas/contracts'
 import {
   type IpcPayload,
   type ReportDetail,
@@ -52,22 +63,28 @@ export function reportCountsOf(entries: readonly PlanEntry[]): ReportCounts {
   return counts
 }
 
-function listsOf(entries: readonly PlanEntry[]): LibraryReport['lists'] {
+/** D-248: `acknowledged`, the collection's expected failures when the report was written, as core writes them. */
+function listsOf(entries: readonly PlanEntry[], acknowledged: readonly ExpectedFailure[]): LibraryReport['lists'] {
   const lists: LibraryReport['lists'] = { new: [], updated: [], removed: [], failed: [], accepted: [], rejected: [] }
+  const lookup = expectedFailureLookup(acknowledged)
   for (const entry of entries) {
     if (entry.class === 'new') lists.new.push(entry.key)
     if (entry.class === 'updated') lists.updated.push(entry.key)
     if (entry.class === 'removed') lists.removed.push(entry.key)
     if (entry.class === 'failed') {
+      const code = entry.failure?.code ?? 'render_failed'
       lists.failed.push({
         key: entry.key,
-        code: entry.failure?.code ?? 'render_failed',
+        code,
         message: entry.failure?.message ?? 'The element could not be rendered.',
+        ...(lookup.get(entry.key) === code ? { expected: true as const } : {}),
       })
     }
     if (entry.decision === 'accepted') lists.accepted.push(entry.key)
     if (entry.decision === 'rejected') lists.rejected.push(entry.key)
   }
+  const unused = noLongerExpected(acknowledged, entries)
+  if (unused.length > 0) lists.noLongerExpected = unused
   return lists
 }
 
@@ -116,6 +133,7 @@ export function makeReport(input: ReportInput): SimReport {
   // Decisions change in place afterwards (updates.decide): the report keeps those of its time.
   const given = input.plan
   const eager = given === undefined || isLazy(given) ? null : [...given.entries]
+  const acknowledged = [...(input.collection.expectedFailures ?? [])]
   const { kind } = input
   return {
     id: input.id,
@@ -134,9 +152,10 @@ export function makeReport(input: ReportInput): SimReport {
       const rendering = kind === 'generation' || kind === 'preview' || kind === 'regeneration'
       const counts = entries !== null && WITH_COUNTS.has(kind) ? reportCountsOf(entries) : null
       const empty = { new: [], updated: [], removed: [], failed: [], accepted: [], rejected: [] }
+      const lists = counts === null || entries === null ? empty : listsOf(entries, acknowledged)
       return {
         format: FILE_FORMATS.report.format,
-        formatVersion: FILE_FORMATS.report.version,
+        formatVersion: reportFormatVersion({ lists }),
         id: input.id,
         kind,
         collection,
@@ -154,7 +173,7 @@ export function makeReport(input: ReportInput): SimReport {
         plan: plan === undefined ? null : `UPDATED/${plan.version}/update-plan.json`,
         journal: kind === 'integration' ? input.id : null,
         counts,
-        lists: counts === null || entries === null ? empty : listsOf(entries),
+        lists,
         controlSample:
           plan === undefined || plan.mode === 'generation' || !WITH_COUNTS.has(kind)
             ? null
@@ -189,7 +208,8 @@ export function unreadableReport(id: string, kind: ReportKind, at: string, to: s
 // The Reports screen
 
 function resultOf(report: LibraryReport): ReportResult {
-  if (report.lists.failed.length > 0 || (report.counts?.failed ?? 0) > 0) return 'failures'
+  const failed = Math.max(report.lists.failed.length, report.counts?.failed ?? 0)
+  if (failed > 0) return failed > expectedFailureCount(report) ? 'failures' : 'expected'
   if ((report.verification?.findings.length ?? 0) > 0) return 'findings'
   return 'ok'
 }
@@ -205,6 +225,7 @@ function entryOf(collection: SimCollection, report: SimReport, body: LibraryRepo
     versions: { from: report.from, to: report.to },
     result: resultOf(body),
     counts: body.counts === null ? null : { ...body.counts },
+    expectedFailures: expectedFailureCount(body),
     findings: body.verification === null ? null : body.verification.findings.length,
   }
 }

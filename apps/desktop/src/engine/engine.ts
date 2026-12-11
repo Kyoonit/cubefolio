@@ -31,6 +31,7 @@ import {
 import { environmentCommands } from './environmentCommands.ts'
 import { ipcErrorOf } from './errors.ts'
 import { explorerCommands } from './explorerCommands.ts'
+import { expectedFailureCommands } from './expectedFailureCommands.ts'
 import { exportCommands } from './exportCommands.ts'
 import { libraryCommands } from './libraryCommands.ts'
 import { OperationManager } from './operations.ts'
@@ -50,6 +51,7 @@ export const ENGINE_HANDLERS: CommandHandlers = {
   ...catalogCommands,
   ...explorerCommands,
   ...updateCommands,
+  ...expectedFailureCommands,
   ...studioCommands,
   ...reportCommands,
   ...versionCommands,

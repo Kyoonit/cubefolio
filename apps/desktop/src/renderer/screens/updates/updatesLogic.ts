@@ -313,6 +313,8 @@ export interface PlanCounters {
   readonly pending: number
   readonly accepted: number
   readonly rejected: number
+  /** D-248: of `failed`, those the collection acknowledged as expected (counted apart). */
+  readonly expectedFailed: number
 }
 
 export function planCounters(plan: ShowPlan): PlanCounters {
@@ -327,6 +329,10 @@ export function planCounters(plan: ShowPlan): PlanCounters {
     pending: counts.pending,
     accepted: counts.accepted,
     rejected: counts.rejected,
+    expectedFailed: Math.min(
+      counts.failed,
+      plan.entries.filter((entry) => entry.class === 'failed' && entry.expected === true).length,
+    ),
   }
 }
 
@@ -422,7 +428,10 @@ export function integrationImpact(summary: UpdateIntegrateOutput, detail: Collec
   affects.push(line('impact.report'))
   if (manifest.kind === 'historical') affects.push(line('impact.freezes', { version: summary.version }))
   const untouched: Line[] = []
-  if (counts.failed > 0) untouched.push(line('impact.failed', { count: counts.failed }))
+  // D-248: the new failures and those the collection acknowledged as expected, counted apart.
+  const expected = Math.min(counts.failed, expectedFailedOf(detail, summary.version))
+  if (counts.failed - expected > 0) untouched.push(line('impact.failed', { count: counts.failed - expected }))
+  if (expected > 0) untouched.push(line('impact.expectedFailed', { count: expected }))
   if (counts.rejected > 0) untouched.push(line('impact.rejected', { count: counts.rejected }))
   if (counts.pending > 0) untouched.push(line('impact.pending', { count: counts.pending }))
   untouched.push(line('impact.otherCollections'), line('impact.minecraft'))
@@ -434,8 +443,15 @@ export function integratedCount(summary: UpdateIntegrateOutput): number {
   return summary.counts.added + summary.counts.replaced + summary.counts.reappeared
 }
 
-/** What a confirmed integration did, for its result. */
-export function integrationResult(result: UpdateIntegrateOutput): Line[] {
+/** D-248: the failures of the waiting plan of `version` the collection acknowledged as expected. */
+export function expectedFailedOf(detail: CollectionDetail, version: string): number {
+  const plan = detail.staged?.plan
+  if (plan === null || plan === undefined || plan.version !== version) return 0
+  return plan.entries.filter((entry) => entry.class === 'failed' && entry.expected === true).length
+}
+
+/** What a confirmed integration did, for its result; `expected`: its failures acknowledged as expected (D-248). */
+export function integrationResult(result: UpdateIntegrateOutput, expected = 0): Line[] {
   const { counts } = result
   const lines: Line[] = [line('result.added', { count: counts.added + counts.reappeared })]
   lines.push(line('result.replaced', { count: counts.replaced }))
@@ -444,6 +460,7 @@ export function integrationResult(result: UpdateIntegrateOutput): Line[] {
   if (counts.failed + counts.rejected + counts.pending > 0) {
     lines.push(line('result.notIntegrated', { count: counts.failed + counts.rejected + counts.pending }))
   }
+  if (expected > 0) lines.push(line('result.expectedFailed', { count: Math.min(expected, counts.failed) }))
   return lines
 }
 

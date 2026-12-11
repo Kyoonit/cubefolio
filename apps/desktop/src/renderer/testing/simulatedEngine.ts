@@ -37,6 +37,7 @@ import { SimError } from './simulatedErrors.ts'
 import { addNeoForgeDemo, createSimulatedEnvironments } from './simulatedEnvironments.ts'
 import { DROPPED_FOLDER } from './simulatedMods.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
+import { expectFailures, unexpectFailures } from './simulatedExpectedFailures.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
 import {
   cleanRenderCache,
@@ -811,6 +812,20 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       }
     },
     'collections.checkName': ({ id, name }) => checkName(name, id ?? null),
+    'collections.expectFailures': ({ id, failures }) => {
+      const collection = open(id)
+      refuseBusy(id)
+      const count = expectFailures(collection, failures, now())
+      if (count > 0) changed([id])
+      return { collectionId: id, changed: count, failures: [...(collection.expectedFailures ?? [])] }
+    },
+    'collections.unexpectFailures': ({ id, keys }) => {
+      const collection = open(id)
+      refuseBusy(id)
+      const count = unexpectFailures(collection, keys)
+      if (count > 0) changed([id])
+      return { collectionId: id, changed: count, failures: [...(collection.expectedFailures ?? [])] }
+    },
     'collections.rename': ({ id, name }) => {
       const collection = open(id)
       if (collection.frozen) throw new SimError('frozen', `The collection "${id}" is frozen: read and verify only.`)

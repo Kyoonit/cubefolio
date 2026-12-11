@@ -92,8 +92,13 @@ export function StagedPanel({ detail, summary, integrateReason, discardReason }:
         {summary.removed > 0 && !leftOver ? (
           <li className="mas-chip mas-chip--fixed">{t('staged.removed', { count: summary.removed })}</li>
         ) : null}
-        {summary.failed > 0 && !leftOver ? (
-          <li className="mas-chip mas-chip--fixed">{t('staged.failed', { count: summary.failed })}</li>
+        {summary.failed - summary.expectedFailed > 0 && !leftOver ? (
+          <li className="mas-chip mas-chip--fixed">
+            {t('staged.failed', { count: summary.failed - summary.expectedFailed })}
+          </li>
+        ) : null}
+        {summary.expectedFailed > 0 && !leftOver ? (
+          <li className="mas-chip mas-chip--fixed">{t('staged.expectedFailed', { count: summary.expectedFailed })}</li>
         ) : null}
       </ul>
       {summary.stale && !leftOver ? <p className="mas-page__text">{t('staged.stale')}</p> : null}

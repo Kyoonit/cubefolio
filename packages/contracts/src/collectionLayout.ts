@@ -48,6 +48,8 @@ export const METADATA_FILES = {
   resourceGraph: 'resource-graph.json',
   categoryOverrides: 'category-overrides.json',
   idMappings: 'id-mappings.json',
+  /** The failures acknowledged as expected (D-248); absent until the first one. */
+  expectedFailures: 'expected-failures.json',
   history: 'history.json',
   /** The transaction in progress; absent when none is open. */
   journal: 'journal.json',

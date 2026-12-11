@@ -7,7 +7,10 @@ import {
   type CollectionListOutput,
   type CollectionManifest,
   type CollectionShowOutput,
+  expectedFailureLookup,
+  type FailureRef,
   type LibraryVerifyOutput,
+  noLongerExpected,
   type UpdateDiscardOutput,
   type UpdateIntegrateOutput,
   type UpdatePlan,
@@ -28,6 +31,7 @@ import {
 import { listStagedVersions, readUpdatePlan, type StagedVersion } from '../library/staging.ts'
 import { safeJoin } from '../platform/safePath.ts'
 import { isPendingStaging, selectStagedVersion, stagedImageCount } from './context.ts'
+import { expectedFailuresOf } from './expectedFailures.ts'
 import { readHistoryFile } from './mappings.ts'
 import {
   WorkflowError,
@@ -227,7 +231,14 @@ function stagedOutput(item: StagedVersion): UpdateShowOutput['staged'][number] {
   }
 }
 
-function planOutput(dir: string, plan: UpdatePlan): NonNullable<UpdateShowOutput['plan']> {
+/** D-248: `expected` acknowledgements mark the failures they match, and those no longer used are listed. */
+function planOutput(
+  dir: string,
+  plan: UpdatePlan,
+  expected: readonly FailureRef[] = [],
+): NonNullable<UpdateShowOutput['plan']> {
+  const lookup = expectedFailureLookup(expected)
+  const unused = noLongerExpected(expected, plan.entries)
   return {
     version: plan.toVersion,
     path: inCollectionFolder(dir, `UPDATED/${plan.toVersion}/update-plan.json`),
@@ -264,7 +275,11 @@ function planOutput(dir: string, plan: UpdatePlan): NonNullable<UpdateShowOutput
               },
         failure: entry.failure,
         ...(entry.cached === true ? { cached: true as const } : {}),
+        ...(entry.class === 'failed' && entry.failure !== null && lookup.get(entry.key) === entry.failure.code
+          ? { expected: true as const }
+          : {}),
       })),
+    ...(unused.length === 0 ? {} : { noLongerExpected: unused }),
     ...(plan.cache === undefined
       ? {}
       : {
@@ -329,7 +344,7 @@ export async function updateShowOutput(
     revision: manifest.revision,
     frozen: manifest.frozen,
     staged: staged.map(stagedOutput),
-    plan: plan === null ? null : planOutput(dir, plan),
+    plan: plan === null ? null : planOutput(dir, plan, await expectedFailuresOf(dir)),
     report: plan === null ? null : await planReport(dir, plan),
     alerts:
       plan === null

@@ -7253,6 +7253,100 @@ hundreds of modified elements).** Builds on the decisions of the review (wave 08
 
 ---
 
+### D-248 — A collection acknowledges failures as expected, and its updates show the new ones first
+
+**Status: Accepted (11 December 2026, the owner's request: every update of the 26.4 collection
+listed the same 17 failures, 14 `empty_render` and 3 `unsupported`, so a new failure was hard to
+see).**
+
+- **Context.** Some elements fail in every version for the same reason: the game draws nothing for
+  air, the light block or the structure void (`empty_render`), a block has no inventory render
+  (`unsupported`). Rendering them again changes nothing, and no image may be made up in their place
+  (I-1). Each preview, report and studio run counted them again as failures, among which a new one
+  went unnoticed.
+- **Decision.**
+  - A collection keeps its acknowledgements in `METADATA/expected-failures.json`
+    (`mas.expected-failures` 1.0, `ExpectedFailuresSchema` in `packages/contracts`, published as
+    `schemas/expected-failures.schema.json`): one row per element, `key`, `code`, `minecraftVersion`
+    and `at`. `workflows/expectedFailures.ts` of core writes it through `library/Transaction`
+    (operation `metadata`, one write), as the identifier mappings are written.
+  - Only a failure the collection shows can be acknowledged: one of its waiting preview, else one of
+    the report of its last integration, with the same code. Anything else is refused (`not-found`)
+    and nothing is written. The same pair again writes nothing; another code for the same element
+    replaces its row.
+  - Matching: same element key, same failure code. An element that fails later with another code is
+    a new failure again. One that renders leaves its acknowledgement **no longer used**
+    (`noLongerExpected`, contracts): it is listed, never removed automatically (I-5), until the owner
+    takes it back.
+  - A frozen (historical) collection refuses the change (`FrozenCollectionError`), as it refuses its
+    identifier mappings and every other metadata. Its failures are acknowledged before the
+    integration that freezes it.
+  - **Rejected: a history line for each change.** `HISTORY_OPERATIONS` is a closed list: a new
+    operation would make an older Cubefolio unable to read the history, and so to integrate. Each
+    row of the file carries its date and the version it was seen in.
+  - Engine commands `collections.expectFailures` (pairs key and code) and
+    `collections.unexpectFailures` (keys), both with `confirm: true`, refused (`busy`) while an
+    operation runs on the collection; `CollectionDetail.expectedFailures` gives the rows.
+  - Reports: a failure acknowledged when the report is written carries `expected: true`, and
+    `lists.noLongerExpected` names the acknowledged elements that rendered. Only such a report is
+    written `mas.report` 1.1 (`reportFormatVersion`); any other stays 1.0. `counts.failed` keeps
+    counting every failure (I-8). The HTML report has a tile **Expected failures** next to **Failed
+    renders**, which counts the new ones, and lists the expected ones in a quieter section after them.
+    The list of reports gives the result **Expected failures only** when every failure was
+    acknowledged (`ReportEntry.expectedFailures`, result `expected`).
+  - The window splits every list of a collection's failures, new ones first, counted as failures,
+    then the expected ones, counted apart (**N expected failures, acknowledged**), never hidden (I-8).
+    This covers the plan of a waiting preview, the failures of the last integration, the waiting
+    images on the collection's page, the confirmations and the result of an integration, the reports
+    and the Rendering Studio (error groups carry `expected`). **Mark as expected…** acknowledges one
+    element, **Mark the N "code" failures as expected…** a group of one code; **No longer
+    expected…** takes one back. Each change is confirmed by a dialog that says no image is produced
+    or replaced and only the classification changes. The window splits a list with the rows read
+    now; a report keeps the marks of its time. **Render N elements again…** (last integration,
+    Rendering Studio) takes the new failures only; a box adds the expected ones.
+  - Command line: `mas` has no command to acknowledge a failure. `mas update show` says
+    `failed  N new, M expected (acknowledged for this collection)` and lists **Failed (N)**, then
+    **Expected failures, acknowledged (M)**, then **No longer expected (K)**; `--json` marks the
+    entries `expected: true` and gives `plan.noLongerExpected`. `mas update preview` prints and exits
+    as before: an expected failure is still a failure.
+  - The export format does not change (I-10): the file and the 1.1 report are internal files of the
+    collection (`docs/ASSET_FORMAT.md`, A.6).
+  - Tests: the fake agent of the engine tests lists four failing elements with
+    `createTestBackend({ failures: true })` (`MAS_E2E_FAILURES=1` for the build on the fake agent);
+    the scenario `expected-failures` of the development pages has one acknowledged failure.
+- **Limits.** An acknowledgement holds for an element and a code, whatever the version: one made in
+  26.4 also matches the same failure in 26.5. The Rendering Studio reads the acknowledgements when a
+  run starts, and the simulated studio of the development pages shows every failure as new. A
+  collection copied by **Duplicate** keeps its acknowledgements (its `METADATA/` is copied).
+- **Proof.** `packages/contracts/test/expectedFailures.test.ts` (7 tests: matching, split, rows no
+  longer used, report 1.1 written only when needed); `packages/core/test/workflows/expectedFailures.test.ts`
+  (6: shown failures, transaction writing only `METADATA/`, refusals, frozen collection, the next
+  report and `mas update show` marks, another code is new, a render leaves the row unused);
+  `apps/desktop/test/unit/engine/expectedFailures.test.ts` (5, the real engine over the fake agent:
+  groups by code, detail, next preview split, Studio groups, result `expected`, undo, frozen
+  refusal); `apps/desktop/test/unit/expectedFailuresWindow.test.ts` (6, window logic and the
+  simulated engine); `packages/cli/test/expectedFailures.test.ts` (`mas update show`, text and JSON);
+  `apps/desktop/test/layout/expectedFailures.spec.ts` (11: the split, the confirmations and the undo
+  at 375 to 1440 px, text 100 % and 150 %, no internal scroll, no broken word, no missing key, no
+  focus outline). The tests of the engine failed before the code.
+  Trial of the window built on the fake agent (`electron-vite build --mode e2e`, `MAS_E2E_FAILURES=1`,
+  trial folders under `.mas-data/`): the first generation of a 26.2 collection failed on 4 elements;
+  **Mark the 3 "empty_render" failures as expected…** then **Mark as expected…** on the bubble column
+  wrote the 4 rows, nothing else in `METADATA/` changed and no history line was added; the
+  integration's confirmation said **4 expected failures, acknowledged for this collection: not
+  integrated, as before**, its report is 1.1 with the result **Expected failures only**. The preview
+  of 26.3 showed **Failed · 1 + 2 expected**: the light block (`game_error`, another code) as the
+  only new failure, air and the bubble column as expected, the structure void, which rendered, as **1
+  acknowledgement no longer used**; the same split in its HTML report (`Failed renders (1)`,
+  `Expected failures, acknowledged (2)`, `No longer expected (1)`), in **Reports** and in **Rendering
+  Studio** (**Render 1 element again**). **No longer expected…** on air moved it back to the new
+  failures (**Failed · 2 + 1 expected**). The trial showed the help of the failed list twice and a
+  disabled **Render 0 elements again…** when every failure was expected: both fixed.
+- **Reversible**: yes. Without the file, every failure is new again; an older Cubefolio ignores the
+  file and reads a 1.1 report as 1.0 (B.3).
+
+---
+
 ## Part 3 — Tool versions at design time
 
 To be taken as is in wave 00, unless a newer compatible stable version exists. The "Retained"

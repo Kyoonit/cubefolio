@@ -269,11 +269,12 @@ export function ReportsScreen({ preset }: ReportsScreenProps) {
                         const summary = entrySummary(entry)
                         if (summary.kind === 'findings') return t('list.findings', { count: summary.count })
                         if (summary.kind === 'none') return t('list.noCounts')
-                        return t('list.counts', {
+                        return t(summary.expected > 0 ? 'list.countsExpected' : 'list.counts', {
                           added: formatNumber(language, summary.new),
                           updated: formatNumber(language, summary.updated),
                           removed: formatNumber(language, summary.removed),
                           failed: formatNumber(language, summary.failed),
+                          expected: formatNumber(language, summary.expected),
                         })
                       },
                     },

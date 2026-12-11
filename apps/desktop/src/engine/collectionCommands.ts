@@ -25,6 +25,7 @@ import {
 import { deriveCollectionId, takenIds } from './collectionIds.ts'
 import type { CommandHandlers, EngineContext } from './context.ts'
 import { EngineError } from './errors.ts'
+import { expectedFailuresForWindow } from './expectedFailureCommands.ts'
 import { warmSearchIndex } from './explorerCommands.ts'
 import { forgetCollectionKeptOutputs, libraryKeyOf } from './keptOutputs.ts'
 import {
@@ -262,6 +263,7 @@ export const collectionCommands = {
       facts: await collectionFacts(root, summary, logTo(ctx)),
       counts: await indexCounts(ctx, id, dir),
       staged: shown === null || shown.selected === null ? null : await updateShowOutput(root, id, dir, shown, latest),
+      expectedFailures: await expectedFailuresForWindow(ctx, dir, id),
       unavailable: unavailableActions({
         summary,
         manifest,

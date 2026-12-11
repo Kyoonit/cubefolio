@@ -20,6 +20,16 @@ project's archived private repository.
   first and can be undone.
 - The review's filter **Over X %**, and **Review only these N**, walk only the modified elements
   that differ by more than the threshold, or whose size changed, to check them by eye.
+- **Expected failures** (D-248): a collection can acknowledge a failure that comes back in every
+  update, such as the 14 `empty_render` and 3 `unsupported` failures of a 26.4 collection, as
+  expected, one element or every failure of one code at a time (**Mark as expected…**). No image is
+  produced or replaced: only how the failure is counted changes. Everywhere the collection's failures
+  are shown, the new failures come first and are counted as failures, then the expected ones, in a
+  quieter list, counted apart (**14 expected failures, acknowledged**). An element that fails later
+  with another code is a new failure again; one that renders keeps its acknowledgement, listed as no
+  longer used, until **No longer expected…** takes it back. **Render N elements again…** leaves the
+  expected failures out unless you tick them. Reports mark them, and `mas update show` lists them
+  apart.
 
 ## [1.0.0-beta.5] — Undecided elements and older images
 

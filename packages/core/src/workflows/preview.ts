@@ -60,6 +60,7 @@ import {
   UpdatePlanSchema,
 } from '@mas/contracts'
 import { buildReport } from '../diff/reportWriter.ts'
+import { expectedFailuresOf } from './expectedFailures.ts'
 import { environmentSources } from '../environments/environment.ts'
 import { openModLayers } from '../environments/modLayers.ts'
 import { openEnvironmentLayers } from '../environments/packLayers.ts'
@@ -433,6 +434,8 @@ class PreviewRun {
       durations: { enumerationMs: this.enumerationMs, renderMs: this.renderMs, compareMs: this.compareMs },
       plan,
       latestVersion: this.ask.latestVersion,
+      // D-248: the failures acknowledged as expected are marked in the report, still failures.
+      expectedFailures: await expectedFailuresOf(this.context.dir),
     })
     const counts = plan.counts
     const steps: TransactionStep[] = [
