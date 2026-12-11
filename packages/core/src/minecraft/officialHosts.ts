@@ -40,10 +40,12 @@ export class DisallowedHostError extends Error {
 }
 
 /**
- * Returns the parsed URL when it is https, on an exact official host, without credentials and on
- * the default port; throws DisallowedHostError otherwise.
+ * Returns the parsed URL when it is https, on an exact host of `hosts`, without credentials and on
+ * the default port; throws DisallowedHostError otherwise. `what` names the list in the refusal
+ * ("an official host"). The engine's downloads use it with OFFICIAL_HOSTS; the main process of the
+ * application uses it with its own list for the agents packs (D-247), on every redirect hop too.
  */
-export function assertOfficialUrl(url: string): URL {
+export function assertUrlOnHosts(url: string, hosts: ReadonlySet<string>, what: string): URL {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -59,8 +61,16 @@ export function assertOfficialUrl(url: string): URL {
   if (parsed.port !== '') {
     throw new DisallowedHostError(url, `Refusing to contact ${parsed.host}: only the default https port is allowed`)
   }
-  if (!OFFICIAL_SET.has(parsed.hostname)) {
-    throw new DisallowedHostError(url, `Refusing to contact ${parsed.hostname}: not an official host`)
+  if (!hosts.has(parsed.hostname)) {
+    throw new DisallowedHostError(url, `Refusing to contact ${parsed.hostname}: not ${what}`)
   }
   return parsed
+}
+
+/**
+ * Returns the parsed URL when it is https, on an exact official host, without credentials and on
+ * the default port; throws DisallowedHostError otherwise.
+ */
+export function assertOfficialUrl(url: string): URL {
+  return assertUrlOnHosts(url, OFFICIAL_SET, 'an official host')
 }

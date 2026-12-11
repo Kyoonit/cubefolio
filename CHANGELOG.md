@@ -9,6 +9,18 @@ project's archived private repository.
 
 ## [Unreleased]
 
+### Added
+
+- New capture agents can arrive without a new version of the application. The check for updates
+  also looks for agents published for your version; **Settings → Updates** shows the agents in use
+  and how many Minecraft versions they render, and offers newer ones with the versions they add.
+  They are installed only after you confirm, checked (signature of the publisher, fingerprint of
+  every file), and the engine restarts on them when nothing runs.
+- The Versions screen says that a version not supported yet for lack of an agent can be supported
+  this way, and links to **Settings → Updates**.
+- For maintainers: `npm run release:agents -- <version>` publishes such a pack on the release of
+  that version, and `npm run release:test-feed` serves a test pack with faults.
+
 ## [1.0.0-beta.5] — Undecided elements and older images
 
 Fifth public beta, a fix. Updating from 1.0.0-beta.4: the application offers this update by itself

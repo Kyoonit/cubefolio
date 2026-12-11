@@ -59,6 +59,8 @@ const unavailable = (message: string): EngineReply => ({ ok: false, error: { cod
 
 export class EngineHost {
   readonly #options: EngineHostOptions
+  /** What `init` sends; D-247: reload() changes the agents folder. */
+  #init: Omit<EngineInit, 'type'>
   #state: EngineState = 'starting'
   #since = new Date().toISOString()
   #restarts = 0
@@ -78,9 +80,17 @@ export class EngineHost {
 
   #shutdown: Promise<void> | null = null
   #onShutdownExit: (() => void) | null = null
+  /** D-247: the process is stopping to be started again by reload(); its exit is not a death. */
+  #onReloadExit: (() => void) | null = null
 
   constructor(options: EngineHostOptions) {
     this.#options = options
+    this.#init = options.init
+  }
+
+  /** The values sent with `init` to the next engine process. */
+  init(): Omit<EngineInit, 'type'> {
+    return { ...this.#init }
   }
 
   status(): EngineStatus {
@@ -108,6 +118,44 @@ export class EngineHost {
       this.#spawn()
     }
     return this.status()
+  }
+
+  /**
+   * D-247: stops the engine cleanly (as at quit: `shutdown`, then killed after `graceMs` plus a
+   * margin) and starts it again with `changes` merged into its `init` (another agents folder). Only
+   * from `ready`; the caller first checks that no operation and no game client runs. The window sees
+   * `starting` then `ready`, not a crash. Resolves false when nothing was done.
+   */
+  async reload(changes: Partial<Omit<EngineInit, 'type'>>, graceMs: number): Promise<boolean> {
+    const child = this.#child
+    if (this.#state !== 'ready' || child === null || this.#shutdown !== null || this.#onReloadExit !== null) {
+      return false
+    }
+    this.#init = { ...this.#init, ...changes }
+    this.#setState('starting')
+    await new Promise<void>((resolve) => {
+      let giveUpTimer: ReturnType<typeof setTimeout> | null = null
+      const killTimer = setTimeout(() => {
+        this.#options.log?.('the engine did not stop in time for its restart: killed')
+        child.kill()
+        // A process that does not even die is left to Electron; the new one starts anyway.
+        giveUpTimer = setTimeout(() => this.#exited(this.#generation, -1), KILL_MARGIN_MS)
+      }, graceMs + KILL_MARGIN_MS)
+      this.#onReloadExit = () => {
+        clearTimeout(killTimer)
+        if (giveUpTimer !== null) clearTimeout(giveUpTimer)
+        resolve()
+      }
+      try {
+        child.postMessage({ type: 'shutdown', graceMs })
+      } catch (error) {
+        this.#options.log?.('shutdown could not be sent: killing the engine', error)
+        child.kill()
+      }
+    })
+    if (this.#shutdown !== null) return false
+    this.#spawn()
+    return true
   }
 
   /** Relays one command of the engine; never rejects. */
@@ -194,7 +242,7 @@ export class EngineHost {
       child.kill()
     }, this.#options.readyTimeoutMs ?? READY_TIMEOUT_MS)
     try {
-      child.postMessage({ type: 'init', ...this.#options.init })
+      child.postMessage({ type: 'init', ...this.#init })
     } catch (error) {
       this.#killReason = `init could not be sent: ${describe(error)}`
       child.kill()
@@ -296,6 +344,13 @@ export class EngineHost {
     if (generation !== this.#generation || this.#child === null) return
     this.#child = null
     this.#clearTimer('ready')
+    const reloaded = this.#onReloadExit
+    if (reloaded !== null) {
+      this.#onReloadExit = null
+      this.#failAll({ code: 'engine-unavailable', message: 'the engine is restarting on other capture agents' })
+      reloaded()
+      if (this.#shutdown === null) return
+    }
     if (this.#shutdown !== null) {
       const error = { code: 'engine-unavailable', message: 'the engine stopped with the application' }
       this.#failAll(error)

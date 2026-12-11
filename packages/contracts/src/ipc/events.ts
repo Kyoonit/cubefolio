@@ -1,9 +1,10 @@
 // Events sent to the window (wave 07, section 6.3). The engine emits `operation.updated`,
 // `library.changed` and `library.recovered`; the main process emits `engine.status`,
-// `app.closeRequested` and `appUpdate.state`. The main process validates every event before forwarding it.
+// `app.closeRequested`, `appUpdate.state` and `agentsPack.state`. The main process validates every event before forwarding it.
 import { z } from 'zod'
 import { CollectionIdSchema } from '../library.ts'
 import { RECOVERY_ACTIONS } from '../libraryCliOutput.ts'
+import { AgentsPackStateSchema } from './agentPacks.ts'
 import { EngineStatusSchema } from './commands.ts'
 import { OperationSnapshotSchema } from './operations.ts'
 import { UpdateStateSchema } from './updates.ts'
@@ -27,6 +28,8 @@ export const IPC_EVENTS = {
   'studio.updated': StudioSnapshotSchema,
   /** Wave 10, emitted by the main process: the update state changed (phase, progress, error). */
   'appUpdate.state': UpdateStateSchema,
+  /** D-247, emitted by the main process: the agents in use or the agents pack of this version changed. */
+  'agentsPack.state': AgentsPackStateSchema,
 } as const satisfies Record<string, z.ZodType>
 
 export type IpcEventName = keyof typeof IPC_EVENTS

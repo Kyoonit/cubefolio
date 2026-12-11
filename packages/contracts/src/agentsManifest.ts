@@ -18,8 +18,9 @@ export type AgentLoader = (typeof AGENT_LOADERS)[number]
 /** A family name of docs/VERSION_COMPATIBILITY.md, section 3: fabric-26, legacy-1.8… */
 export const AgentFamilySchema = z.string().regex(/^[a-z][a-z0-9.-]*$/)
 
-/** A plain file name: no folder, no drive, no traversal. */
-const jarFileName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*\.jar$/)
+/** A plain jar file name: no folder, no drive, no traversal. Also the jars of an agents pack (D-247). */
+export const AGENT_JAR_FILE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*\.jar$/
+const jarFileName = z.string().regex(AGENT_JAR_FILE_PATTERN)
 
 export const AgentEntrySchema = z.object({
   family: AgentFamilySchema,

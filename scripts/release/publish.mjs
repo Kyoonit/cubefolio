@@ -5,7 +5,8 @@
 // PRODUCT.releases create the release as a draft when it is missing (pre-release for a beta), upload
 // ONLY the published files of the release list that the release lacks (lib/releaseFiles.mjs: the
 // installer and the updater's files, never the whole build folder), remove any other file from the
-// release, check that all of them are there, publish the draft, and delete the published releases
+// release but those of an agents pack (agents.json, agents.json.sig and the jars that release:agents
+// uploaded, D-247), check that all of them are there, publish the draft, and delete the published releases
 // older than the KEPT_RELEASES newest, keeping their tags (D-136). It can be run again after any
 // failure: what is already uploaded with the right size is not uploaded again, an upload that stopped
 // halfway is replaced, and nothing is created twice.
@@ -18,7 +19,7 @@ import { PRODUCT } from '../../apps/desktop/src/shared/product.ts'
 import { readChangelog, releaseNotes } from './lib/changelog.mjs'
 import { guarded, parseArgs, ReleaseError, runAsScript, UsageError } from './lib/common.mjs'
 import { testConfigFile } from './lib/keys.mjs'
-import { releaseFiles } from './lib/releaseFiles.mjs'
+import { isAgentsPackAsset, releaseFiles } from './lib/releaseFiles.mjs'
 import { main as verifyMain } from './verify.mjs'
 
 const USAGE = 'node scripts/release/publish.mjs <version> [--yes] [--dir apps/desktop/dist]'
@@ -97,7 +98,7 @@ export async function main(argv, ctx) {
         `  3. gh release view ${plan.tag} ${target.join(' ')}; if missing: gh release create ${plan.tag} --draft${plan.prerelease ? ' --prerelease' : ''} ...`,
       )
       ctx.log(
-        `  4. gh release upload ${plan.tag} <missing files> ${target.join(' ')} (an unfinished upload, and any file not listed above, is deleted first)`,
+        `  4. gh release upload ${plan.tag} <missing files> ${target.join(' ')} (an unfinished upload, and any file not listed above, is deleted first; the files of an agents pack, agents.json, agents.json.sig and the jars, are kept)`,
       )
       ctx.log(`  5. gh release edit ${plan.tag} --draft=false ${target.join(' ')} (publishes the draft)`)
       ctx.log(
@@ -184,11 +185,14 @@ export async function main(argv, ctx) {
         return { good, broken, absent }
       }
 
-      // Any other file (a screenshot, a build record, a file of an older chain) leaves the release.
-      const extra = (release.assets ?? []).map((asset) => asset.name).filter((name) => !plan.files.includes(name))
+      // Any other file (a screenshot, a build record, a file of an older chain) leaves the release,
+      // but those of an agents pack (D-247): release:agents uploads them after the release.
+      const others = (release.assets ?? []).map((asset) => asset.name).filter((name) => !plan.files.includes(name))
+      const extra = others.filter((name) => !isAgentsPackAsset(name))
+      const kept = others.length - extra.length
       let { good, broken, absent } = state()
       ctx.log(
-        `4/6 files: ${good.length} already there, ${broken.length} to replace, ${absent.length} to upload, ${extra.length} to remove`,
+        `4/6 files: ${good.length} already there, ${broken.length} to replace, ${absent.length} to upload, ${extra.length} to remove, ${kept} of an agents pack kept`,
       )
       for (const name of [...extra, ...broken])
         must(run(['release', 'delete-asset', plan.tag, name, ...target, '--yes']), `gh release delete-asset ${name}`)

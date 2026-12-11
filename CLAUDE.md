@@ -100,6 +100,7 @@ data) for the layout rules. The old suites remain only in the archived private r
 | `npm run build` | Builds the application (`apps/desktop/out/`) |
 | `npm run dist`, `npm run dist:dir` | Builds the NSIS installer (`apps/desktop/dist/`), or only the unpacked app |
 | `npm run release:<step>` | Release chain run from the maintainer's PC: `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes`, `publish`; `test-feed` serves a local update feed with faults for update trials (D-151); see [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) |
+| `npm run release:agents -- <appVersion> [--yes]` | Publishes an agents pack (new capture agents) on the release of an application version already out (D-247); a dry run without `--yes`. See [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md), section 6.2 |
 
 A fresh clone has no capture agent jar: run `npm run agents:build` before `npm run dist`.
 

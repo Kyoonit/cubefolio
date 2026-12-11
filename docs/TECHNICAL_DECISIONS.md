@@ -7174,6 +7174,92 @@ previewing again several times).** Completes D-245.
 
 ---
 
+### D-247 — New capture agents arrive as a signed pack on the release of the installed version
+
+**Status: Accepted (11 December 2026).** A Minecraft version released after an application version
+needed a new release of the whole application to get its capture agent (D-244: 26.4 waited for
+beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed hosts).
+
+- **Context.** An agent is one jar per Minecraft version, listed with its SHA-256 and size in
+  `agents.json` (`agents/dist`), bundled in the installer's `resources\agents`. The engine reads the
+  folder it is given at `init` (`agentsDir`) and `loadAgentCatalog` checks every jar it lists. Two
+  constraints shape the delivery: electron-updater reads the GitHub releases and `publish.mjs` keeps
+  the two newest (D-136), so a separate release for agents would be taken for an application version
+  and deleted; and a pack must not be a way around the update signatures.
+- **Decision.**
+  - **Where.** A pack is attached to the GitHub release `v<appVersion>` it is for: `agents.json`
+    (the bytes of `agents/dist`), `agents.json.sig`, and only the jars that release's installer does
+    not bundle. An application reads only the pack of its own version (404: no pack); an older
+    version keeps its bundled agents. `release:publish` keeps these files (`isAgentsPackAsset`).
+  - **Trust.** Ed25519, the same release key and accepted keys as the update files. The signed
+    message (`mas.agents-signature/1.0`, `agentsSignatureMessage` of `packages/contracts`) is rebuilt
+    by the application from its product, its own version, the kind `agents`, the SHA-256 of the exact
+    bytes of `agents.json` and the `generatedAt` written in them, never from the fields of the `.sig`
+    (`AgentsSignatureSchema`). Accepted only if the signature verifies, `generatedAt` is later than
+    the bundled `agents.json`'s (and than the agents in use: no downgrade), every agent speaks a
+    protocol this application speaks, the list is consistent (one agent per version and slot, one
+    hash per jar name, `AGENTS_PACK_LIMITS`), and every jar matches its SHA-256 and size
+    (`apps/desktop/src/main/agentPacks/packCheck.ts`).
+  - **Downloads.** Jars identical to bundled ones (same SHA-256 and size, any name) are copied from
+    `resources\agents`; the others are downloaded from the release, first address and every redirect
+    hop checked against `github.com`, `release-assets.githubusercontent.com` and
+    `objects.githubusercontent.com` (exact names, https, no credentials, default port) by
+    `assertUrlOnHosts`, the rule of the engine's `Downloader`, now exported as `@mas/core/hosts` (the
+    main process may import it: ESLint `MAIN_CORE_IMPORTS`). Redirects are followed by hand; any other
+    host is refused before it is contacted. A pack is never read from the mirror. A test build reads
+    the exact origin of its local feed only.
+  - **Installation.** `%LOCALAPPDATA%\Cubefolio\agent-packs\<appVersion>\<generatedAt>\` (never the
+    library, never the resources), written in `.tmp-*` beside it, checked again in full, then renamed
+    (`packStore.ts`). Only on the owner's click, after a confirmation that lists the versions added,
+    the agents replaced (and whether their render revision changes), the versions removed and the
+    download; refused while an operation runs or a studio game client is open (F-707), saying which.
+  - **Use.** At every start, before the engine starts, the main process checks the newest pack of its
+    version again in full (signature, manifest, every jar) and gives its folder as `agentsDir`;
+    otherwise the bundled folder, with the reason shown in Settings → Updates. After an installation,
+    when nothing runs, the engine restarts on the new folder: `EngineHost.reload` sends `shutdown` as
+    at quit, starts a new process with the new `agentsDir`, and the window sees `starting` then
+    `ready`, never a crash; its stores are read again. Otherwise the pack waits (**Restart the engine
+    now**) and is used at the next start anyway.
+  - **Older folders.** Only the folder in use is kept: at start and after the engine moved to a new
+    pack, older packs, a pack that failed its check, leftovers of an installation and the packs of
+    other application versions are removed (`removeOtherPacks`). They can never be used again; a pack
+    can always be installed again from its release.
+  - **Window.** The check runs with every update check of the application (`alsoCheck` of
+    `UpdateManager`: same setting, same button, same availability). Settings → Updates shows
+    **Capture agents**: the agents in use (installed with the application, or of a date) and how many
+    Minecraft versions they render, why an installed pack is not used, then the offer, the progress,
+    or the refusal in plain words. A version the Versions screen calls "Not supported yet" for lack of
+    an agent says new agents can arrive this way, and the latest release links to Settings → Updates.
+  - **Release side.** `npm run release:agents -- <appVersion> [--yes]` (`scripts/release/agentsPack.mjs`,
+    dry run without `--yes`) builds the pack from `agents/dist` against that version's build folder,
+    signs it with `MAS_UPDATE_SIGNING_KEY_FILE` (a key the version's `build-info.json` trusts), and
+    uploads it with `gh` (jars first, then `agents.json` and its `.sig`). `npm run release:test-feed`
+    serves a test pack with faults: `agents-signature`, `agents-older`, `agents-protocol`,
+    `agents-redirect`, and `corrupt --target .jar` (D-151).
+- **Limits.**
+  - The `mas` command line keeps its own agents folder (`agents/dist` or `--agents`): it never reads a
+    pack.
+  - While a pack is being uploaded, an application that checks between `agents.json` and its `.sig`
+    sees a signature that does not match: it says so and finds the pack at the next check.
+  - An agent that needs a newer protocol (or a newer engine) still needs a new application version:
+    such a pack is refused (`protocol`).
+  - Gradle jars are not built reproducibly: after a rebuild of `agents/dist` every jar may differ
+    from the bundled one and be downloaded (about 33 MB for 105 agents) rather than copied.
+  - A pack replaces the whole agents list of its version: a pack that drops an agent removes that
+    version until the next pack (the confirmation lists it).
+- **Proof.** Unit tests: `apps/desktop/test/unit/agentPacks/` (`packCheck`, `packStore`,
+  `packFetch`, `agentPackManager`), `apps/desktop/test/unit/engineReload.test.ts`, and
+  `scripts/test/agentPacksFeed.test.ts`: the manager of the main process against the real test feed
+  offers, installs and uses a signed pack, uses it again at the next start, and refuses each fault
+  (signature, older, protocol, corrupted jar, redirect to another host) with the bundled agents kept;
+  `scripts/test/agentsPack.test.ts`, `publishAgentsPack.test.ts`, `testFeed.test.ts` for the release
+  side. Layout: `apps/desktop/test/layout/agentsPack.spec.ts` (seven states, five widths, 100 % and
+  150 % text, the confirmation, a refusal, the shared check button, no focus outline).
+- **Reversible**: yes. Removing the feature leaves the bundled agents in use; installed packs are
+  only in the data folder.
+
+---
+
 ## Part 3 — Tool versions at design time
 
 To be taken as is in wave 00, unless a newer compatible stable version exists. The "Retained"

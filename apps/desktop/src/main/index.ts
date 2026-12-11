@@ -24,6 +24,9 @@ import {
 import { IPC_CHANNELS, type IpcResponseEnvelope } from '@mas/contracts/ipc'
 import { currentPathContext, resolvePaths } from '@mas/core/paths'
 import { PRODUCT } from '../shared/product.ts'
+import { AgentPackManager } from './agentPacks/agentPackManager.ts'
+import { fetchPackFile, packSource } from './agentPacks/packFetch.ts'
+import { prepareAgentPacks } from './agentPacks/startup.ts'
 import { agentsDir, allowedEntries, devServerUrl, windowEntry } from './appPaths.ts'
 import { ASSET_PRIVILEGES, ASSET_SCHEME, createAssetHandler, windowOrigins } from './assetProtocol.ts'
 import { createCloseGuard, type CloseAnswer, type CloseGuard } from './closeGuard.ts'
@@ -193,19 +196,32 @@ function startApplication(): void {
     manager.dispose()
   }
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     if (!__MAS_DEV__) Menu.setApplicationMenu(null)
     hardenSession(session.defaultSession, { rendererDir, devServerOrigin: devServer, devTools }, log)
+
+    const updateTest = parseUpdateTestConfig(__MAS_UPDATE_TEST__, log)
+    const updateKeys = trustedKeys(updateTest, releaseKeys(undefined, log)).keys
+    // D-247: the newest agents pack of this version, checked again in full, or the bundled agents.
+    const agentsSetup = await prepareAgentPacks({
+      packaged: app.isPackaged,
+      keys: updateKeys,
+      dataDir,
+      appVersion: app.getVersion(),
+      product: PRODUCT.appUserModelId,
+      bundledDir: agentsDir({
+        packaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+      }),
+      log,
+    })
 
     const host = new EngineHost({
       fork: forkEngine,
       init: {
         appVersion: app.getVersion(),
-        agentsDir: agentsDir({
-          packaged: app.isPackaged,
-          appPath: app.getAppPath(),
-          resourcesPath: process.resourcesPath,
-        }),
+        agentsDir: agentsSetup.kind === 'ready' ? agentsSetup.choice.dir : agentsSetup.dir,
         testMode: __MAS_E2E__,
       },
       emit: (event, payload) => {
@@ -220,7 +236,28 @@ function startApplication(): void {
       log,
     })
     engine = host
-    const updateTest = parseUpdateTestConfig(__MAS_UPDATE_TEST__, log)
+    // A game client that is not stopped (or failed) still runs the game: it also keeps the installer waiting.
+    const busyNow = () => ({
+      operations: host.runningOperations(),
+      studio: studioState !== 'stopped' && studioState !== 'error',
+    })
+    const feed = feedSource(updateTest)
+    const agentPacks = new AgentPackManager({
+      setup: agentsSetup,
+      dataDir,
+      fetchFile: (file, maxBytes) => fetchPackFile(packSource(feed, app.getVersion()), file, maxBytes),
+      busy: busyNow,
+      // The engine stops cleanly, then starts again on the new agents. Checked again in the same tick as
+      // the shutdown is sent, so that no operation can start in between.
+      restartEngine: (dir) => {
+        const now = busyNow()
+        if (now.operations.length > 0 || now.studio) return Promise.resolve(false)
+        return host.reload({ agentsDir: dir }, SHUTDOWN_GRACE_MS)
+      },
+      now: () => new Date(),
+      emit: (state) => sendEvent('agentsPack.state', state),
+      log,
+    })
     const installRecord = createInstallRecordStore({
       markerFile: installAttemptFile(dataDir),
       // The installer writes under %LOCALAPPDATA%\<executable name> (its PRODUCT_FILENAME): see installRecord.ts.
@@ -232,11 +269,7 @@ function startApplication(): void {
       hashFile: sha512OfFile,
       removeFile: (file) => rm(file, { force: true }),
       now: () => new Date(),
-      // A game client that is not stopped (or failed) still runs the game: it also keeps the installer waiting.
-      busy: () => ({
-        operations: host.runningOperations(),
-        studio: studioState !== 'stopped' && studioState !== 'error',
-      }),
+      busy: busyNow,
       emit: (state) => sendEvent('appUpdate.state', state),
       // The engine and its game sessions stop first; will-quit then has nothing left to do.
       prepareQuit: async () => {
@@ -246,10 +279,13 @@ function startApplication(): void {
       packaged: app.isPackaged,
       installedVersion: app.getVersion(),
       product: PRODUCT.appUserModelId,
-      feed: feedSource(updateTest),
+      feed,
       mirror: mirrorSource(updateTest, PRODUCT.updateMirror, log),
-      keys: trustedKeys(updateTest, releaseKeys(undefined, log)).keys,
+      keys: updateKeys,
       installRecord,
+      alsoCheck: () => {
+        agentPacks.check().catch((error: unknown) => log('the agents pack check failed', error))
+      },
       log,
     })
     updates = manager
@@ -341,6 +377,11 @@ function startApplication(): void {
           noteLink: (version, link) => manager.noteLink(version, link),
           installerLogFile: () => manager.installerLogFile(),
           dismissFailure: () => manager.dismissFailure(),
+        },
+        agentPacks: {
+          status: () => agentPacks.status(),
+          install: () => agentPacks.install(),
+          restartEngine: () => agentPacks.restartEngine(),
         },
         log,
       }),

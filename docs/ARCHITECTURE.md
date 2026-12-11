@@ -504,6 +504,17 @@ parsed into a small tree (`releaseNotes.ts`) that the window draws with React el
 by number (`appUpdate.open`); an optional mirror of the feed, empty; and an indicator at the end of
 the title bar (`renderer/shell/UpdateIndicator.tsx`).
 
+**Agents packs** (`src/main/agentPacks/`, D-247). New capture agents for the installed version, read
+from the GitHub release of that version with every update check: `agents.json`, its Ed25519
+`.sig` (the keys of the updates, a message rebuilt by the application) and the jars its installer
+lacks (`packCheck.ts`, `packPlan.ts`; downloads on the allow-list of `@mas/core/hosts`,
+`packFetch.ts`). Installed on the user's click under `agent-packs\` of the data folder
+(`packStore.ts`), checked again in full at every start before the engine is given the folder as
+`agentsDir` (`startup.ts`), the bundled agents otherwise. After an installation the engine
+restarts on the new folder (`EngineHost.reload`: a clean `shutdown`, then `init` with the new
+folder; the window sees `starting`, never a crash), never while work runs
+(`agentPackManager.ts`).
+
 **Main process.**
 
 - *Single instance* (`requestSingleInstanceLock`): a second launch brings the window back.
@@ -534,7 +545,8 @@ the title bar (`renderer/shell/UpdateIndicator.tsx`).
   shutdown, game sessions included).
 - *Engine host* (`engineHost.ts`, `restartPolicy.ts`): starts the engine, relays its messages,
   restarts it after its death with a delay that doubles (500 ms to 8 s); beyond three deaths in two
-  minutes it stays in the `crashed` state and waits for `engine.restart`.
+  minutes it stays in the `crashed` state and waits for `engine.restart`. `reload` stops a ready
+  engine cleanly and starts it again with another `agentsDir` (D-247).
 
 **Bridge.** `src/preload/` imports only `electron` and `@mas/contracts/ipc/channels` (constants without
 zod). It exposes `window.mas` through `contextBridge`; `ipcRenderer` never reaches the page.
@@ -688,7 +700,7 @@ and a report are full pages, not overlaid windows.
 
 | Folder | May import |
 |---|---|
-| `src/main/` | `electron`, `@mas/contracts`; from `@mas/core`, only `@mas/core/paths` and `@mas/core/safePath` |
+| `src/main/` | `electron`, `@mas/contracts`; from `@mas/core`, only `@mas/core/paths`, `@mas/core/safePath` and `@mas/core/hosts` (the allow-list of the agents packs' downloads, D-247) |
 | `src/preload/` | `electron` and `@mas/contracts/ipc/channels`; the rest as `import type` |
 | `src/engine/` | `@mas/core`; `@mas/core/testing` only from `src/engine/testing/` |
 | `src/renderer/` | `@mas/contracts` and `src/shared/`; neither Electron, nor Node, nor `@mas/core` |
@@ -759,6 +771,9 @@ Three distinct locations, never mixed.
   catalog\     version_manifest_v2.json      Copy of Mojang's version manifest (wave 02)
                asset-changes.json            Results of the asset comparisons (wave U4)
                asset-indexes\<sha1>.json     Asset indexes of the compared versions, by fingerprint
+  agent-packs\ <appVersion>\<generatedAt>\   Capture agents published after the release (D-247):
+                                             agents.json, its .sig and the jars, checked at
+                                             every start; only the folder in use is kept
   logs\        main.log, main.1.log          Log of the main process and of the engine (D-109): 1 MiB, one previous file kept
 
 <Chosen library folder>\                     Default: Documents\Cubefolio Library
