@@ -5,6 +5,7 @@ import { type IpcError, type MasBridge } from '@mas/contracts/ipc'
 import { MAS_ASSET_IMAGES, type ImageUrls } from '../ipc/imageUrls.ts'
 import { createIpcClient, type IpcClient } from '../ipc/ipcClient.ts'
 import { createActivityStore, type ActivityStore } from './activityStore.ts'
+import { createAgentPacksStore, type AgentPacksStore } from './agentPacksStore.ts'
 import { createAppInfoStore, type AppInfoStore } from './appInfoStore.ts'
 import { createAppUpdateStore, type AppUpdateStore } from './appUpdateStore.ts'
 import { createCloseStore, type CloseStore } from './closeStore.ts'
@@ -29,6 +30,8 @@ export interface AppState {
   readonly appInfo: AppInfoStore
   /** Wave 10: the update of the application, kept by the main process. */
   readonly appUpdate: AppUpdateStore
+  /** D-247: the capture agents in use and the agents pack of this version, kept by the main process. */
+  readonly agentPacks: AgentPacksStore
   readonly settings: SettingsStore
   readonly library: LibraryStore
   readonly collections: CollectionsStore
@@ -70,6 +73,7 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
   const engine = createEngineStore(context)
   const appInfo = createAppInfoStore(context)
   const appUpdate = createAppUpdateStore(context)
+  const agentPacks = createAgentPacksStore(context)
   const settings = createSettingsStore(context)
   const library = createLibraryStore(context)
   const collections = createCollectionsStore(context)
@@ -114,7 +118,10 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
   )
 
   // The engine crashes: running operations are interrupted; it comes back: everything is read again.
+  // It restarts on other capture agents (D-247: ready, starting, ready): everything is read again too,
+  // the versions it supports first of all.
   let engineState = engine.getState().status?.state ?? null
+  let engineWasReady = engineState === 'ready'
   cleanups.push(
     engine.subscribe(() => {
       const status = engine.getState().status
@@ -127,7 +134,10 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
       } else if (status.state === 'ready' && (previous === 'crashed' || previous === 'restarting')) {
         notifications.notify('info', { type: 'engine-restarted', status })
         void refreshAll()
+      } else if (status.state === 'ready' && previous === 'starting' && engineWasReady) {
+        void refreshAll()
       }
+      if (status.state === 'ready') engineWasReady = true
     }),
   )
 
@@ -215,6 +225,7 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
     engine,
     appInfo,
     appUpdate,
+    agentPacks,
     settings,
     library,
     collections,
@@ -232,6 +243,7 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
         engine.load(),
         appInfo.load(),
         appUpdate.load(),
+        agentPacks.load(),
         settings.load(),
         library.load(),
         operations.load(),
@@ -245,6 +257,7 @@ export function createAppState(bridge: MasBridge, options: AppStateOptions = {})
       for (const store of [
         engine,
         appUpdate,
+        agentPacks,
         library,
         collections,
         operations,

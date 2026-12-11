@@ -99,6 +99,11 @@ export interface UpdateManagerDeps {
   readonly keys: readonly string[]
   /** Wave U2: the installation marker and the installer's log; null in builds that keep none. */
   readonly installRecord?: InstallRecordStore | null
+  /**
+   * D-247: what is checked with every update check, manual, automatic or retried (the agents pack of
+   * this version): same setting, same button. Not awaited: its result has its own state.
+   */
+  readonly alsoCheck?: () => void
   /** The release notes parser (releaseNotes.ts); replaced by the tests. */
   readonly parseNotes?: (raw: RawReleaseNotes, installed: string, offered: string) => ParsedReleaseNotes
   readonly log?: (message: string, detail?: unknown) => void
@@ -203,6 +208,7 @@ export class UpdateManager {
 
   /** Checks now. Always ends in a visible state (up to date, available, or an error). */
   check(): Promise<UpdateState> {
+    if (this.#state.phase !== 'unavailable') this.#deps.alsoCheck?.()
     return this.#run(async () => {
       await this.#check()
       return this.status()

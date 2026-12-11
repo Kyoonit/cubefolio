@@ -1,10 +1,14 @@
 // What the review of a waiting update shows (wave 08, section 6.2), computed without React: where
 // the review stands (loading, nothing waiting, an element under review, the end), the images of the
 // element compared, the words of its decision and of the undo, and the grouped actions offered.
+// D-249: the filters and the order offered, and the decision by difference (how many pending modified
+// elements are within the threshold, how many to check by eye, and the actions on those within).
 // Lines are keys of the `updates` namespace with their values; the screen translates them.
 import { parseAssetKey, type PlanDecision } from '@mas/contracts'
 import { type StatusKind } from '../../components/StatusBadge.tsx'
+import { hasDifferences, isBeyond, pendingWithin } from '../../state/byDifference.ts'
 import {
+  isReviewable,
   type DecisionAction,
   type DecisionsStoreState,
   type PlanEntryView,
@@ -133,6 +137,8 @@ export function undoLine(action: DecisionAction): Line {
       return line(`review.undo.class.${action.class}.${action.decision}`, { count: action.count })
     case 'keys':
       return line(`review.undo.keys.${action.decision}`, { count: action.count })
+    case 'threshold':
+      return line(`review.undo.threshold.${action.decision}`, { count: action.count, percent: action.threshold })
   }
 }
 
@@ -142,6 +148,15 @@ export type GroupAction =
   | {
       readonly kind: 'pending'
       readonly filter: ReviewFilter
+      readonly decision: TakenDecision
+      readonly keys: readonly string[]
+      /** The threshold of the `beyond` filter, which its label says. */
+      readonly threshold: number
+    }
+  /** D-249: the pending modified elements within the threshold, as counted when the action was offered. */
+  | {
+      readonly kind: 'threshold'
+      readonly threshold: number
       readonly decision: TakenDecision
       readonly keys: readonly string[]
     }
@@ -167,33 +182,112 @@ export function groupActions(state: DecisionsStoreState): GroupAction[] {
   const keys = pendingKeys(state.review)
   if (keys.length > 0) {
     for (const decision of ['accepted', 'rejected'] as const) {
-      actions.push({ kind: 'pending', filter: state.filter, decision, keys })
+      actions.push({ kind: 'pending', filter: state.filter, decision, keys, threshold: state.threshold })
     }
   }
   return actions
 }
 
 export function groupActionId(action: GroupAction): string {
-  return action.kind === 'class'
-    ? `class-${action.class}-${action.decision}`
-    : `pending-${action.filter}-${action.decision}`
+  switch (action.kind) {
+    case 'class':
+      return `class-${action.class}-${action.decision}`
+    case 'pending':
+      return `pending-${action.filter}-${action.decision}`
+    case 'threshold':
+      return `threshold-${action.decision}`
+  }
 }
 
 export function groupActionLine(action: GroupAction): Line {
-  return action.kind === 'class'
-    ? line(`review.group.class.${action.class}.${action.decision}`, { count: action.count })
-    : line(`review.group.pending.${action.filter}.${action.decision}`, { count: action.keys.length })
+  switch (action.kind) {
+    case 'class':
+      return line(`review.group.class.${action.class}.${action.decision}`, { count: action.count })
+    case 'pending':
+      return line(`review.group.pending.${action.filter}.${action.decision}`, {
+        count: action.keys.length,
+        ...(action.filter === 'beyond' ? { percent: action.threshold } : {}),
+      })
+    case 'threshold':
+      return line(`difference.group.${action.decision}`, { count: action.keys.length, percent: action.threshold })
+  }
 }
 
 /** What a grouped action changes, and what it does not, for its confirmation. */
 export function groupActionImpact(action: GroupAction): { readonly affects: Line[]; readonly untouched: Line[] } {
   const count = action.kind === 'class' ? action.count : action.keys.length
   const affects = [line(`review.groupImpact.${action.decision}`, { count })]
+  const untouched = [line('review.groupImpact.library'), line('review.groupImpact.undo')]
   if (action.kind === 'class') affects.push(line('review.groupImpact.overrides'))
-  return {
-    affects,
-    untouched: [line('review.groupImpact.library'), line('review.groupImpact.undo')],
+  if (action.kind === 'threshold') {
+    affects.push(line('difference.impact.within', { percent: action.threshold }))
+    untouched.unshift(line('difference.impact.kept'))
   }
+  return { affects, untouched }
+}
+
+// ---- D-249: decide by difference
+
+/** The filters of the review: new and modified when the plan has some, beyond the threshold with measures. */
+export function reviewFilters(state: DecisionsStoreState): ReviewFilter[] {
+  const filters: ReviewFilter[] = ['all']
+  if (state.counts.new.total > 0) filters.push('new')
+  if (state.counts.updated.total > 0) filters.push('updated')
+  if (hasDifferences(state.entries) || state.filter === 'beyond') filters.push('beyond')
+  return filters
+}
+
+/** The label of a filter: its elements, whatever their decision. */
+export function filterLine(state: DecisionsStoreState, filter: ReviewFilter): Line {
+  if (filter === 'beyond') {
+    const count = state.entries.filter((entry) => isReviewable(entry) && isBeyond(entry, state.threshold)).length
+    return line('review.filter.beyond', { count, percent: state.threshold })
+  }
+  return line(`review.filter.${filter}`, { count: state.counts[filter].total })
+}
+
+/** The order by difference means something: modified elements are measured and the filter shows them. */
+export function orderOffered(state: DecisionsStoreState): boolean {
+  return state.filter !== 'new' && hasDifferences(state.entries)
+}
+
+export interface DifferenceSummary {
+  readonly threshold: number
+  /** The pending modified elements within the threshold, in plan order. */
+  readonly within: readonly string[]
+  /** The modified elements beyond it or without a measure, whatever their decision: to check by eye. */
+  readonly beyond: number
+}
+
+/** Where the plan stands against the threshold; null when no modified element has a measure. */
+export function differenceSummary(state: DecisionsStoreState): DifferenceSummary | null {
+  if (!hasDifferences(state.entries)) return null
+  const reviewed = state.entries.filter(isReviewable)
+  return {
+    threshold: state.threshold,
+    within: pendingWithin(reviewed, state.threshold),
+    beyond: reviewed.filter((entry) => isBeyond(entry, state.threshold)).length,
+  }
+}
+
+export function differenceLines(summary: DifferenceSummary): { readonly within: Line; readonly beyond: Line | null } {
+  const percent = summary.threshold
+  const count = summary.within.length
+  return {
+    within: count > 0 ? line('difference.within', { count, percent }) : line('difference.withinNone', { percent }),
+    beyond: summary.beyond > 0 ? line('difference.beyond', { count: summary.beyond, percent }) : null,
+  }
+}
+
+/** Accept or reject the pending modified elements within the threshold, when there are some. */
+export function differenceActions(summary: DifferenceSummary): GroupAction[] {
+  if (summary.within.length === 0) return []
+  return (['accepted', 'rejected'] as const).map((decision) => ({
+    kind: 'threshold' as const,
+    threshold: summary.threshold,
+    decision,
+    keys: summary.within,
+  }))
 }
 
 /** What the end of the review says: the decisions taken and what integrating would do with them. */

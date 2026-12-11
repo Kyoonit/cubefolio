@@ -32,11 +32,13 @@ import {
 import { describeValidationError } from '../ipc/ipcClient.ts'
 import { PRODUCT } from '../../shared/product.ts'
 import { type ImageUrls } from '../ipc/imageUrls.ts'
+import { createSimAgentPacks, type SimAgentPacksControl } from './simulatedAgentPacks.ts'
 import { createSimAppUpdate, type SimAppUpdateControl } from './simulatedAppUpdate.ts'
 import { SimError } from './simulatedErrors.ts'
 import { addNeoForgeDemo, createSimulatedEnvironments } from './simulatedEnvironments.ts'
 import { DROPPED_FOLDER } from './simulatedMods.ts'
 import { createSimulatedExports, EXPORT_FOLDER } from './simulatedExports.ts'
+import { expectFailures, unexpectFailures } from './simulatedExpectedFailures.ts'
 import { createSimulatedImages } from './simulatedImages.ts'
 import {
   cleanRenderCache,
@@ -96,6 +98,8 @@ export interface SimulatedEngine extends MasBridge {
   readonly closeAnswers: readonly string[]
   /** The updates of the application: scripts what a check finds and sets the state (wave 10). */
   readonly appUpdate: SimAppUpdateControl
+  /** D-247: the agents pack of this version, checked with every update check. */
+  readonly agentPacks: SimAgentPacksControl
   /** The engine process dies now; the main process restarts it shortly after. */
   crash(): void
   /** The user closes the window: app.closeRequested with the running operations; false if none runs. */
@@ -659,10 +663,30 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     channel: () => world.settings.updates?.channel ?? 'stable',
   })
 
+  // D-247: the agents pack, checked with the update check; installed, the engine restarts on it
+  // (ready, starting, ready: not a crash).
+  const agentPacks = createSimAgentPacks({
+    iso,
+    stepMs,
+    later,
+    emit: (payload) => emit('agentsPack.state', payload),
+    running: () => [...running.values()].map((operation) => operation.snapshot),
+    restartEngine: () => {
+      if (world.engine.state !== 'ready') return
+      setEngine({ ...world.engine, state: 'starting', since: iso() })
+      later(stepMs * 2, () => setEngine({ ...world.engine, state: 'ready', since: iso(), lastError: null }))
+    },
+  })
+
   // ---- the commands
 
   const handlers: Handlers = {
     ...appUpdate.handlers,
+    'appUpdate.check': (payload) => {
+      if (appUpdate.control.state.phase !== 'unavailable') agentPacks.control.check()
+      return appUpdate.handlers['appUpdate.check'](payload)
+    },
+    ...agentPacks.handlers,
     ...environments.handlers,
     'app.info': () => ({
       productName: PRODUCT.name,
@@ -811,6 +835,20 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
       }
     },
     'collections.checkName': ({ id, name }) => checkName(name, id ?? null),
+    'collections.expectFailures': ({ id, failures }) => {
+      const collection = open(id)
+      refuseBusy(id)
+      const count = expectFailures(collection, failures, now())
+      if (count > 0) changed([id])
+      return { collectionId: id, changed: count, failures: [...(collection.expectedFailures ?? [])] }
+    },
+    'collections.unexpectFailures': ({ id, keys }) => {
+      const collection = open(id)
+      refuseBusy(id)
+      const count = unexpectFailures(collection, keys)
+      if (count > 0) changed([id])
+      return { collectionId: id, changed: count, failures: [...(collection.expectedFailures ?? [])] }
+    },
     'collections.rename': ({ id, name }) => {
       const collection = open(id)
       if (collection.frozen) throw new SimError('frozen', `The collection "${id}" is frozen: read and verify only.`)
@@ -1007,6 +1045,7 @@ export function createSimulatedEngine(options: SimulatedEngineOptions = {}): Sim
     },
     crash,
     appUpdate: appUpdate.control,
+    agentPacks: agentPacks.control,
     imageUrls,
     requestClose() {
       const operations = [...running.values()].map((operation) => operation.snapshot)

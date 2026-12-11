@@ -466,7 +466,8 @@ export class SimStudio {
       groups.set(job.failure.code, group)
     }
     const errors = [...groups]
-      .map(([code, group]) => ({ code, ...group }))
+      // D-248: the simulated studio does not read acknowledgements: every failure of a run is new.
+      .map(([code, group]) => ({ code, expected: false, ...group }))
       .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : 1))
     const rate = this.measuredRate(done)
     this.snapshotValue = { ...this.snapshotValue, progress: this.progressOf(done, rate), recent, errors }

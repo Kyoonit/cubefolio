@@ -5,7 +5,7 @@
 // does all of it; this only shows its state (appUpdate.state) and asks. Wave U2: the release notes
 // are parsed blocks (ReleaseNotesView), a failed installation has its panel above the status, the
 // errors that the release page gets around offer it, and the window names what to open, never an
-// address (appUpdate.open).
+// address (appUpdate.open). D-247: the capture agents follow, checked with the same button.
 import { defaultUpdateChannel, UPDATE_CHANNELS, type UpdateChannel } from '@mas/contracts'
 import { type UpdateState } from '@mas/contracts/ipc'
 import { Download, ExternalLink, Info, RefreshCw, RotateCw, ShieldCheck } from 'lucide-react'
@@ -27,6 +27,7 @@ import { operationTitle, stageLabel } from '../../../shell/operationText.ts'
 import { Segmented } from '../../../shell/Segmented.tsx'
 import { useNameOf } from '../../../shell/useNameOf.ts'
 import { InlineError, SettingRow, SettingsSection } from '../SettingsParts.tsx'
+import { AgentsPackPanel } from './AgentsPackPanel.tsx'
 import { InstallFailurePanel } from './InstallFailurePanel.tsx'
 import { ReleaseNotesView } from './ReleaseNotesView.tsx'
 import {
@@ -127,6 +128,7 @@ export function UpdatesSection() {
           {view.actionError === null ? null : (
             <InlineError title={t('updates.actionFailed')} error={view.actionError} />
           )}
+          <AgentsPackPanel />
         </>
       )}
     </SettingsSection>

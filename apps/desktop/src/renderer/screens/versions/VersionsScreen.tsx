@@ -257,6 +257,19 @@ export function VersionsScreen() {
                 {t(latestStatus === 'error' ? 'latest.agentError' : 'latest.notSupported')}
               </p>
             )}
+            {latestStatus === 'not-yet' ? (
+              // D-247: new capture agents arrive through the update check, without a new application.
+              <div className="mas-page__actions">
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  icon={Settings}
+                  onClick={() => navigation.navigate({ screen: 'settings', section: 'updates' })}
+                >
+                  {t('latest.newAgents')}
+                </Button>
+              </div>
+            ) : null}
             <p className="mas-page__muted">{t('latest.snapshot', { version: list.catalog.latest.snapshot })}</p>
             {latest.current.length === 0 ? (
               <div className="mas-versions-latest__none">

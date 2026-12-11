@@ -5,6 +5,8 @@
 // no frame that scrolls inside the page (lists and grids wrap, long words break).
 import {
   type CollectionKind,
+  expectedFailureLookup,
+  type FailureRef,
   type Generator,
   type LibraryReport,
   type ReportCounts,
@@ -13,6 +15,8 @@ import {
   type VerificationCode,
   FILE_FORMATS,
   LibraryReportSchema,
+  noLongerExpected,
+  reportFormatVersion,
   updatePlanPath,
 } from '@mas/contracts'
 import { type PlanAlert, planAlerts } from './updatePlanner.ts'
@@ -60,6 +64,12 @@ export interface BuildReportInput {
   /** Required for a verification. */
   readonly verification?: LibraryReport['verification'] | undefined
   readonly categoryOverrides?: LibraryReport['categoryOverrides'] | undefined
+  /**
+   * D-248: the failures the collection acknowledged as expected when the report is written: the plan's
+   * failures they match (same key, same code) are marked `expected`, and those whose element rendered are
+   * listed as no longer used (mas.report 1.1).
+   */
+  readonly expectedFailures?: readonly FailureRef[] | undefined
 }
 
 function iso(date: Date): string {
@@ -105,15 +115,21 @@ export function reportCounts(plan: UpdatePlan): ReportCounts {
   return counts
 }
 
-function planLists(plan: UpdatePlan | null): LibraryReport['lists'] {
+function planLists(plan: UpdatePlan | null, expected: readonly FailureRef[]): LibraryReport['lists'] {
   const lists: LibraryReport['lists'] = { new: [], updated: [], removed: [], failed: [], accepted: [], rejected: [] }
+  const lookup = expectedFailureLookup(expected)
   for (const entry of plan?.entries ?? []) {
     if (entry.class === 'new' || entry.class === 'updated' || entry.class === 'removed')
       lists[entry.class].push(entry.key)
-    if (entry.class === 'failed' && entry.failure !== null) lists.failed.push({ key: entry.key, ...entry.failure })
+    if (entry.class === 'failed' && entry.failure !== null) {
+      const acknowledged = lookup.get(entry.key) === entry.failure.code
+      lists.failed.push({ key: entry.key, ...entry.failure, ...(acknowledged ? { expected: true as const } : {}) })
+    }
     if (entry.decision === 'accepted') lists.accepted.push(entry.key)
     if (entry.decision === 'rejected') lists.rejected.push(entry.key)
   }
+  const unused = plan === null ? [] : noLongerExpected(expected, plan.entries)
+  if (unused.length > 0) lists.noLongerExpected = unused
   return lists
 }
 
@@ -153,9 +169,10 @@ export function buildReport(input: BuildReportInput): LibraryReport {
     alerts.push({ code: alert.code, message: alert.message })
   }
   const durations = input.durations ?? {}
+  const lists = planLists(plan, input.expectedFailures ?? [])
   const report: LibraryReport = {
     format: FILE_FORMATS.report.format,
-    formatVersion: FILE_FORMATS.report.version,
+    formatVersion: reportFormatVersion({ lists }),
     id: input.id,
     kind,
     collection: {
@@ -178,7 +195,7 @@ export function buildReport(input: BuildReportInput): LibraryReport {
     plan: input.planPath !== undefined ? input.planPath : plan === null ? null : updatePlanPath(plan.toVersion),
     journal: input.journal ?? null,
     counts: withCounts ? reportCounts(plan) : null,
-    lists: planLists(plan),
+    lists,
     controlSample: withCounts
       ? {
           percent: plan.controlSample.percent,
@@ -227,9 +244,14 @@ export interface ReportTexts {
     readonly durations: string
     readonly controlSample: string
     readonly failed: string
+    /** D-248: the failures acknowledged as expected, after the new ones. */
+    readonly expected: string
+    readonly noLongerExpected: string
     readonly verification: string
     readonly overrides: string
   } & Readonly<Record<ListName, string>>
+  /** D-248: the tile of the expected failures, and what the two lists of expected failures mean. */
+  readonly expected: { readonly tile: string; readonly note: string; readonly noLongerNote: string }
   readonly counts: Readonly<Record<keyof ReportCounts, string>>
   readonly durations: Readonly<Record<DurationName, string>>
   readonly controlSample: {
@@ -266,6 +288,7 @@ function quantities(report: LibraryReport) {
     unchanged: (counts?.unchangedByFingerprint ?? 0) + (counts?.unchangedByComparison ?? 0),
     removed: counts?.removed ?? report.lists.removed.length,
     failed: counts?.failed ?? report.lists.failed.length,
+    expected: report.lists.failed.filter((failure) => failure.expected === true).length,
     accepted: counts?.accepted ?? report.lists.accepted.length,
     rejected: counts?.rejected ?? report.lists.rejected.length,
     findings: report.verification?.findings.length ?? 0,
@@ -273,6 +296,14 @@ function quantities(report: LibraryReport) {
     checkedFiles: report.verification?.checkedFiles ?? 0,
     overrides: report.categoryOverrides.length,
   }
+}
+
+/** D-248: the new failures, then the expected ones when there are any. */
+function failedText(q: { readonly failed: number; readonly expected: number }, n: (value: number) => string): string {
+  const fresh = `${n(q.failed - q.expected)} failed`
+  return q.expected === 0
+    ? fresh
+    : `${fresh}, ${n(q.expected)} expected ${plural(q.expected, 'failure', 'failures')} (acknowledged)`
 }
 
 const ENGLISH: ReportTexts = {
@@ -311,6 +342,8 @@ const ENGLISH: ReportTexts = {
     accepted: 'Accepted',
     rejected: 'Rejected',
     failed: 'Failed renders',
+    expected: 'Expected failures, acknowledged',
+    noLongerExpected: 'No longer expected',
     verification: 'Verification',
     overrides: 'Category corrections',
   },
@@ -365,6 +398,15 @@ const ENGLISH: ReportTexts = {
     'settings-changed': 'Render settings changed',
     'agent-revision-changed': 'Agent changed',
   },
+  expected: {
+    tile: 'Expected failures',
+    note:
+      'This collection acknowledged these failures as expected, each for its code: they failed again with the same ' +
+      'code. They are still failures: no image was made for them.',
+    noLongerNote:
+      'These elements rendered: their acknowledgement as an expected failure is no longer used. It stays until it ' +
+      'is taken back.',
+  },
   noPrevious: 'none (first generation)',
   none: 'none',
   keys: (count, n) => `${n(count)} ${plural(count, 'key', 'keys')}`,
@@ -374,11 +416,11 @@ const ENGLISH: ReportTexts = {
     const { from, to } = report.versions
     switch (report.kind) {
       case 'generation':
-        return `First generation of ${name} in ${to}: ${n(q.new)} new, ${n(q.failed)} failed.`
+        return `First generation of ${name} in ${to}: ${n(q.new)} new, ${failedText(q, n)}.`
       case 'preview':
         return (
           `Update preview of ${name} from ${from ?? '—'} to ${to}: ${n(q.new)} new, ${n(q.updated)} updated, ` +
-          `${n(q.unchanged)} unchanged, ${n(q.removed)} removed, ${n(q.failed)} failed.`
+          `${n(q.unchanged)} unchanged, ${n(q.removed)} removed, ${failedText(q, n)}.`
         )
       case 'integration':
         return (
@@ -386,7 +428,7 @@ const ENGLISH: ReportTexts = {
           `${n(q.rejected)} rejected, ${n(q.removed)} marked removed.`
         )
       case 'regeneration':
-        return `Regeneration of ${name} in ${to}: ${n(q.updated)} updated, ${n(q.unchanged)} unchanged, ${n(q.failed)} failed.`
+        return `Regeneration of ${name} in ${to}: ${n(q.updated)} updated, ${n(q.unchanged)} unchanged, ${failedText(q, n)}.`
       case 'verification':
         return (
           `Verification of ${name} (${to}): ${n(q.findings)} ${plural(q.findings, 'finding', 'findings')} on ` +
@@ -560,12 +602,20 @@ export function renderReportHtml(
   const counts = checked.counts
   if (counts !== null) {
     const names = Object.keys(texts.counts) as (keyof ReportCounts)[]
-    const tiles = names.map((name) => {
-      const tone = name === 'failed' && counts.failed > 0 ? ' bad' : ''
-      return (
-        `<li class="tile${tone}"><span class="number">${t(f.n(counts[name]))}</span>` +
+    // D-248: the Failed tile counts the new failures; the expected ones have their own tile next to it.
+    const expected = quantities(checked).expected
+    const tiles = names.flatMap((name) => {
+      const value = name === 'failed' ? counts.failed - expected : counts[name]
+      const tone = name === 'failed' && value > 0 ? ' bad' : ''
+      const tile =
+        `<li class="tile${tone}"><span class="number">${t(f.n(value))}</span>` +
         `<span class="label">${t(texts.counts[name])}</span></li>`
-      )
+      if (name !== 'failed' || expected === 0) return [tile]
+      return [
+        tile,
+        `<li class="tile"><span class="number">${t(f.n(expected))}</span>` +
+          `<span class="label">${t(texts.expected.tile)}</span></li>`,
+      ]
     })
     parts.push(
       `<section id="counts"><h2>${t(texts.sections.counts)}</h2><ul class="tiles">${tiles.join('')}</ul></section>`,
@@ -608,15 +658,33 @@ export function renderReportHtml(
     )
   }
 
-  if (checked.lists.failed.length > 0) {
-    const cards = checked.lists.failed.map(
+  // D-248: the new failures first, as before; then the expected ones, quieter, never left out (I-8).
+  const fresh = checked.lists.failed.filter((failure) => failure.expected !== true)
+  const acknowledged = checked.lists.failed.filter((failure) => failure.expected === true)
+  const failureCards = (failures: typeof fresh, tone: string) =>
+    failures.map(
       (failure) =>
-        `<li class="card bad"><p class="title"><code>${t(failure.key)}</code></p>` +
+        `<li class="card${tone}"><p class="title"><code>${t(failure.key)}</code></p>` +
         `<p><code>${t(failure.code)}</code> ${t(failure.message)}</p></li>`,
     )
+  if (fresh.length > 0) {
     parts.push(
-      `<section id="failed"><h2>${t(`${texts.sections.failed} (${f.n(cards.length)})`)}</h2>` +
-        `<ul class="cards">${cards.join('')}</ul></section>`,
+      `<section id="failed"><h2>${t(`${texts.sections.failed} (${f.n(fresh.length)})`)}</h2>` +
+        `<ul class="cards">${failureCards(fresh, ' bad').join('')}</ul></section>`,
+    )
+  }
+  if (acknowledged.length > 0) {
+    parts.push(
+      `<section id="expected-failures"><h2>${t(`${texts.sections.expected} (${f.n(acknowledged.length)})`)}</h2>` +
+        `<p class="muted">${t(texts.expected.note)}</p>` +
+        `<ul class="cards">${failureCards(acknowledged, '').join('')}</ul></section>`,
+    )
+  }
+  const unused = checked.lists.noLongerExpected ?? []
+  if (unused.length > 0) {
+    parts.push(
+      `<section id="no-longer-expected"><h2>${t(`${texts.sections.noLongerExpected} (${f.n(unused.length)})`)}</h2>` +
+        `<p class="muted">${t(texts.expected.noLongerNote)}</p>${keyList(unused, texts, f.n)}</section>`,
     )
   }
 

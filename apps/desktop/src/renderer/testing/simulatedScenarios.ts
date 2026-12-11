@@ -77,6 +77,11 @@ export const SIMULATED_SCENARIOS = [
   'large-library',
   /** A current collection of 20,000 elements (26.3): paging, searching, sorting at scale. */
   'huge-library',
+  /**
+   * D-248: the large library, whose collection acknowledged one of the failures of its waiting preview
+   * as expected: the failures are split, new ones first, then the expected one.
+   */
+  'expected-failures',
 ] as const
 export type SimulatedScenario = (typeof SIMULATED_SCENARIOS)[number]
 
@@ -756,6 +761,23 @@ function largeLibrary(): SimLibrary {
   return { collections: [item], orphans: [] }
 }
 
+/** D-248: the large library; its collection acknowledged the last failure of its preview as expected. */
+function expectedFailuresLibrary(): SimLibrary {
+  const library = largeLibrary()
+  const item = library.collections[0]
+  if (item !== undefined && item.staged !== null) {
+    const plan = force(item.staged.plan)
+    const failed = plan.entries.filter((entry) => entry.class === 'failed' && entry.failure !== null)
+    item.expectedFailures = failed.slice(-1).map((entry) => ({
+      key: entry.key,
+      code: entry.failure?.code ?? '',
+      minecraftVersion: plan.version,
+      at: '2026-11-28T07:45:00Z',
+    }))
+  }
+  return library
+}
+
 /** 20,000 elements at 26.3 (views of building blocks pad the count), integrated, nothing staged. */
 function hugeLibrary(): SimLibrary {
   const base = specsAt('26.3', EVERYTHING).length
@@ -856,5 +878,7 @@ export function buildScenario(scenario: SimulatedScenario): ScenarioScript {
       return { ...none, world: world(settingsFor(), [[DEFAULT_LIBRARY_DIR, largeLibrary()]]) }
     case 'huge-library':
       return { ...none, world: world(settingsFor(), [[DEFAULT_LIBRARY_DIR, hugeLibrary()]]) }
+    case 'expected-failures':
+      return { ...none, world: world(settingsFor(), [[DEFAULT_LIBRARY_DIR, expectedFailuresLibrary()]]) }
   }
 }

@@ -9,6 +9,44 @@ project's archived private repository.
 
 ## [Unreleased]
 
+## [1.0.0-beta.6] — Agents between versions, expected failures, decide by difference
+
+Sixth public beta, three new features. Updating from 1.0.0-beta.5: the application offers this
+update by itself on the beta channel (**Settings → Updates**); your settings, data and library are
+kept. From this version on, the capture agents of a Minecraft version released later can arrive
+without a new version of the application.
+
+### Added
+
+- New capture agents can arrive without a new version of the application. The check for updates
+  also looks for agents published for your version; **Settings → Updates** shows the agents in use
+  and how many Minecraft versions they render, and offers newer ones with the versions they add.
+  They are installed only after you confirm, checked (signature of the publisher, fingerprint of
+  every file), and the engine restarts on them when nothing runs.
+- The Versions screen says that a version not supported yet for lack of an agent can be supported
+  this way, and links to **Settings → Updates**.
+- For maintainers: `npm run release:agents -- <version>` publishes such a pack on the release of
+  that version, and `npm run release:test-feed` serves a test pack with faults.
+- Decide by difference: in **Updates** and in the review, the modified elements of a preview can be
+  ordered by the share of their pixels that differ (**Least different first**, **Most different
+  first**), and the review opens in the order of the list.
+- The review offers **Decide by difference**: pick a threshold (0.5, 1, 2 or 5 % of the pixels), see
+  how many pending modified elements differ by at most that share, and accept or reject them at once.
+  Decisions already taken and elements whose size changed are left alone; the decision is confirmed
+  first and can be undone.
+- The review's filter **Over X %**, and **Review only these N**, walk only the modified elements
+  that differ by more than the threshold, or whose size changed, to check them by eye.
+- **Expected failures** (D-248): a collection can acknowledge a failure that comes back in every
+  update, such as the 14 `empty_render` and 3 `unsupported` failures of a 26.4 collection, as
+  expected, one element or every failure of one code at a time (**Mark as expected…**). No image is
+  produced or replaced: only how the failure is counted changes. Everywhere the collection's failures
+  are shown, the new failures come first and are counted as failures, then the expected ones, in a
+  quieter list, counted apart (**14 expected failures, acknowledged**). An element that fails later
+  with another code is a new failure again; one that renders keeps its acknowledgement, listed as no
+  longer used, until **No longer expected…** takes it back. **Render N elements again…** leaves the
+  expected failures out unless you tick them. Reports mark them, and `mas update show` lists them
+  apart.
+
 ## [1.0.0-beta.5] — Undecided elements and older images
 
 Fifth public beta, a fix. Updating from 1.0.0-beta.4: the application offers this update by itself

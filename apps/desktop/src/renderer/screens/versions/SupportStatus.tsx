@@ -31,9 +31,11 @@ export function SupportNote({ support, family }: { readonly support: VersionSupp
     case 'partial':
       return <p className="mas-page__text">{t('support.partial', { kinds: list(support.coverage) })}</p>
     case 'not-yet':
+      // D-247: an agent built later can arrive without a new version of the application.
       return (
         <p className="mas-page__muted">
           {t(`support.reason.${support.reason ?? 'no-agent'}`, { family: family ?? '' })}
+          {(support.reason ?? 'no-agent') === 'no-agent' ? ` ${t('support.newAgents')}` : null}
         </p>
       )
     case 'error':

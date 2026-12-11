@@ -18,7 +18,7 @@ and never paste a secret, a token or a log containing a token anywhere.
 | User's Minecraft installation | Never opened for writing, never modified. Everything happens in the application's data folder: store, Mojang's Java runtimes (never the system Java) and isolated instances. |
 | Minecraft process | Launched without a shell, with a single-use session token, local connection on `127.0.0.1` only, no port open on the network. The process tree is killed at the end or on failure; no orphaned Java (D-33). |
 | Electron interface | `contextIsolation` on, `nodeIntegration` off, `sandbox` on, typed IPC channel validated by schema, no remote URL loaded in the window (details and proofs: section "Application window"). Electron fuses set at packaging (section "Updates, releases and packaging"). |
-| Updates | Downloaded only from the GitHub Releases of this repository (`Kyoonit/cubefolio`). Ed25519 signature verified before the version is offered, SHA-512 verified before installing, never installed during an engine operation (section "Updates, releases and packaging" and `docs/RELEASE_GUIDE.md`). |
+| Updates | Downloaded only from the GitHub Releases of this repository (`Kyoonit/cubefolio`). Ed25519 signature verified before the version is offered, SHA-512 verified before installing, never installed during an engine operation (section "Updates, releases and packaging" and `docs/RELEASE_GUIDE.md`). Capture agents published for an installed version (D-247): same key, same release, every jar's SHA-256 and size checked before use and at every start (section "Capture agents packs"). |
 | File paths | Every write goes through a function that refuses to leave the allowed folder (library, application data). Names coming from the game or from a resource pack are sanitized. A collection's display name becomes its folder name only through `collectionFolderName` (forbidden and control characters replaced, Windows device names, leading spaces and trailing dots or spaces, 64 characters at most), and the folder is then joined by `safeJoin` (D-139). |
 | Archives | Every `.jar` or `.zip` read refuses entries whose path leaves the target folder (zip slip) and caps the uncompressed size (section "Archives"). |
 
@@ -166,6 +166,25 @@ shows its host and asks the main process to open link number N, which opens it i
 (D-145, D-150).
 
 Format details and reasons: `docs/TECHNICAL_DECISIONS.md`, D-100, D-102 and D-143 to D-152.
+
+### Capture agents packs
+
+New capture agents for an installed version (D-247) are read from the GitHub release of that very
+version: `agents.json`, `agents.json.sig` and jars. Before anything is offered, the main process
+checks the Ed25519 signature on a message it rebuilds itself (product, its own version, kind
+`agents`, SHA-256 of the exact bytes of `agents.json`, its `generatedAt`), with the keys of the
+updates; refuses agents not newer than those bundled and those in use, agents of a protocol it does
+not speak, and an inconsistent or oversized list. Jars are copied from the installed agents when
+identical, otherwise downloaded from `github.com` and GitHub's release-asset hosts only (exact names,
+every redirect hop checked before it is contacted, never the mirror, each file within an idle timeout
+and an overall deadline), and each is checked against its SHA-256 and size before it is written. A
+pack is installed only on the user's click, under the application's data folder (never through a
+link or junction; the clean-up never follows one). The engine restarts on it only when it works on
+nothing: the engine itself refuses the restart while it answers a request, runs an operation or has
+a game client open. The pack is checked again in full at every start of the application, and the
+bundled agents are used when it fails; the engine is given the SHA-256 of the `agents.json` checked
+and refuses any other manifest at each of its own starts, and each jar is checked against that
+manifest before every launch.
 
 ### Signing keys
 

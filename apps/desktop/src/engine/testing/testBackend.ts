@@ -99,18 +99,80 @@ export const TEST_CHANGES = {
   added: ['inventory/minecraft:copper_lantern'],
   /** Listed by 26.2 only. */
   removed: ['inventory/minecraft:wither_rose'],
-  /** Drawn in another colour by 26.3; the diamond also has a new texture in the 26.3 jar. */
+  /**
+   * Drawn in another colour by 26.3; the diamond also has a new texture in the 26.3 jar. D-249: the
+   * diamond is redrawn whole (25 % of its pixels differ), the healing potion only in a corner of its
+   * square (0.391 %), so that the modified elements differ by different shares.
+   */
   redrawn: ['inventory/minecraft:diamond', 'inventory/minecraft:potion#healing'],
 } as const
+
+/** D-249: the redrawn elements that 26.3 changes only in a corner (`touchedUp`). */
+const TOUCHED_UP: ReadonlySet<string> = new Set<string>(['inventory/minecraft:potion#healing'])
+
+/** The square of `iconImage` with its top-left corner, a sixteenth of the side wide, in another colour. */
+function touchedUp(image: ReturnType<typeof iconImage>, corner: Colour): ReturnType<typeof iconImage> {
+  const size = image.width
+  const low = Math.floor(size / 4)
+  const side = Math.max(1, Math.floor(size / 16))
+  const data = Uint8Array.from(image.data)
+  for (let y = low; y < low + side; y++) {
+    for (let x = low; x < low + side; x++) data.set([...corner, 255], (y * size + x) * 4)
+  }
+  return { width: size, height: image.height, data }
+}
 
 const ONLY_IN: Readonly<Record<string, readonly InventoryEntry[]>> = {
   '26.2': [fakeEntry({ kind: 'item', id: 'minecraft:wither_rose', isBlock: true, order: 3 })],
   '26.3': [fakeEntry({ kind: 'item', id: 'minecraft:copper_lantern', isBlock: true, order: 2 })],
 }
 
-/** The elements the fake game of `version` lists. */
-export function testEntries(version: string): readonly InventoryEntry[] {
-  return [...FAKE_ENTRIES, ...(ONLY_IN[version] ?? [])]
+/**
+ * D-248: with `failures`, four more elements whose render fails, as the owner's 26.4 collection had such
+ * failures in every update: air draws nothing (`empty_render`) and the bubble column is not offered
+ * (`unsupported`) in both versions; the structure void draws nothing in 26.2 and renders in 26.3; the light
+ * block draws nothing in 26.2 and fails with `game_error` in 26.3.
+ */
+export const TEST_FAILURES = {
+  air: 'inventory/minecraft:air',
+  bubbleColumn: 'inventory/minecraft:bubble_column',
+  structureVoid: 'inventory/minecraft:structure_void',
+  light: 'inventory/minecraft:light',
+} as const
+
+const FAILING_ENTRIES: readonly InventoryEntry[] = [
+  fakeEntry({ kind: 'item', id: 'minecraft:air', order: 30 }),
+  fakeEntry({ kind: 'item', id: 'minecraft:bubble_column', order: 31 }),
+  fakeEntry({ kind: 'item', id: 'minecraft:structure_void', order: 32 }),
+  fakeEntry({ kind: 'item', id: 'minecraft:light', order: 33 }),
+]
+
+type FailureCode = 'empty_render' | 'unsupported' | 'game_error'
+
+/** The code each failing element fails with in a version; absent: it renders. */
+const FAILURES_IN: Readonly<Record<string, Readonly<Record<string, FailureCode>>>> = {
+  '26.2': {
+    [TEST_FAILURES.air]: 'empty_render',
+    [TEST_FAILURES.bubbleColumn]: 'unsupported',
+    [TEST_FAILURES.structureVoid]: 'empty_render',
+    [TEST_FAILURES.light]: 'empty_render',
+  },
+  '26.3': {
+    [TEST_FAILURES.air]: 'empty_render',
+    [TEST_FAILURES.bubbleColumn]: 'unsupported',
+    [TEST_FAILURES.light]: 'game_error',
+  },
+}
+
+const FAILURE_MESSAGES: Readonly<Record<FailureCode, string>> = {
+  empty_render: 'the game drew nothing for this element',
+  unsupported: 'this render is not offered for this element',
+  game_error: 'the game threw an error while drawing this element',
+}
+
+/** The elements the fake game of `version` lists; with `failures` (D-248), the four failing ones too. */
+export function testEntries(version: string, failures = false): readonly InventoryEntry[] {
+  return [...FAKE_ENTRIES, ...(ONLY_IN[version] ?? []), ...(failures ? FAILING_ENTRIES : [])]
 }
 
 const REDRAWN_IN = new Map<string, ReadonlySet<string>>([['26.3', new Set<string>(TEST_CHANGES.redrawn)]])
@@ -235,6 +297,8 @@ export interface TestBackendOptions {
   readonly fabricRefusal?: string
   /** Wave U6C: 26.3 also has a NeoForge agent (TEST_NEOFORGE_AGENT). */
   readonly neoforge?: boolean
+  /** D-248: the game lists four more elements whose render fails (TEST_FAILURES). */
+  readonly failures?: boolean
   /**
    * Wave U6C: a game prepared with NeoForge mods is refused by "FancyModLoader" with this sentence: it
    * exits before its agent connects, with the crash evidence `neoforge-loader` (D-233).
@@ -478,13 +542,19 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
         ...(refusal === null ? {} : { connect: false }),
         heartbeatMs: 20,
         agent: {
-          entries: testEntries(request.version),
+          entries: testEntries(request.version, options.failures === true),
           renderer: (body) => {
             const size = body.canvas.size
             const key = `${body.target.render}:${body.target.id}#${body.target.variant ?? ''}`
             const asset = assetKey(body.target.render, body.target.id, body.target.variant ?? null, body.camera)
-            const colour = colourOf(redrawn?.has(asset) === true ? `${key}@${request.version}` : key)
-            return { kind: 'image', image: iconImage(size, colour), pixelsPerBlock: size / 2 }
+            const failure = options.failures === true ? FAILURES_IN[request.version]?.[asset] : undefined
+            if (failure !== undefined) return { kind: 'failed', code: failure, message: FAILURE_MESSAGES[failure] }
+            const redraw = redrawn?.has(asset) === true
+            const corner = redraw && TOUCHED_UP.has(asset)
+            const colour = colourOf(redraw && !corner ? `${key}@${request.version}` : key)
+            const icon = iconImage(size, colour)
+            const image = corner ? touchedUp(icon, colourOf(`${key}@${request.version}`)) : icon
+            return { kind: 'image', image, pixelsPerBlock: size / 2 }
           },
           ...(options.renderDelayMs === undefined ? {} : { renderDelayMs: options.renderDelayMs }),
         },

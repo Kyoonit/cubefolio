@@ -10,6 +10,7 @@ runEngineProcess({
   backendFor: (init) =>
     createSystemBackend(
       init.agentsDir,
+      init.agentsSha256,
       createLogger({
         scope: 'engine',
         level: 'warn',

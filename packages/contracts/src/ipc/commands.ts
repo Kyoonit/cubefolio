@@ -5,13 +5,14 @@
 // changes or removes something asks `confirm: true`, which the window sends only after a
 // confirmation dialog that says what will and will not be touched (docs/UI_DESIGN.md, section 5).
 import { z } from 'zod'
-import { GameIdSchema, RENDER_TYPES, VariantKeySchema } from '../agentProtocol.ts'
+import { ErrorCodeSchema, GameIdSchema, RENDER_TYPES, VariantKeySchema } from '../agentProtocol.ts'
 import { IsoDateSchema, MinecraftVersionSchema, Sha256Schema } from '../assetFormat.ts'
 import { ASSET_CATEGORIES, AssetKeySchema } from '../assetIndex.ts'
 import { AssetSourceIdSchema } from '../assetSources.ts'
 import { CACHE_PARTS, CacheStatusSchema, VersionStatusSchema, VersionsListSchema } from '../cliOutput.ts'
 import { CollectionProfileSchema, ProfileRenderSchema } from '../collection.ts'
 import { PACK_ORIGINS, ResourcePackListSchema } from '../environment.ts'
+import { ExpectedFailureSchema } from '../expectedFailures.ts'
 import {
   AssetSourcesViewSchema,
   EnvironmentDiagnosticsSchema,
@@ -47,6 +48,7 @@ import { MAX_SIZES } from '../sizes.ts'
 import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
 import { PLAN_DECISIONS } from '../updatePlan.ts'
 import { RenderCacheSummarySchema } from '../renderCache.ts'
+import { AgentsPackActionResultSchema, AgentsPackStateSchema } from './agentPacks.ts'
 import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
 import {
   UPDATE_INSTALL_WHEN,
@@ -212,6 +214,11 @@ export const CollectionDetailSchema = z.object({
     .nullable(),
   /** The waiting preview (same as `mas update show --json`); null when nothing is staged. */
   staged: UpdateShowSchema.nullable(),
+  /**
+   * D-248: the failures the collection acknowledged as expected (METADATA/expected-failures.json), in the
+   * order they were made; empty when none. Every screen splits this collection's failures with them.
+   */
+  expectedFailures: z.array(ExpectedFailureSchema),
   /** Why an action is not offered: frozen, staged, unsupported version… keyed by action; an action
    * missing from the record is offered (partial record: zod 4 records over an enum need every key). */
   unavailable: z.partialRecord(
@@ -220,6 +227,20 @@ export const CollectionDetailSchema = z.object({
   ),
 })
 export type CollectionDetail = z.infer<typeof CollectionDetailSchema>
+
+/** D-248: the most failures one command marks as expected, or takes back. */
+export const MAX_EXPECTED_FAILURES_CHANGE = 50_000
+
+/** D-248: a failure to acknowledge, as the window lists it: the element and the code it failed with. */
+export const FailureRefSchema = z.object({ key: AssetKeySchema, code: ErrorCodeSchema })
+
+/** D-248: the acknowledgements of a collection after a change, and how many the change added, replaced or removed. */
+export const ExpectedFailuresChangeSchema = z.object({
+  collectionId: CollectionIdSchema,
+  changed: count,
+  failures: z.array(ExpectedFailureSchema),
+})
+export type ExpectedFailuresChange = z.infer<typeof ExpectedFailuresChangeSchema>
 
 /**
  * The folder a display name gives a collection (D-139), checked before a creation, a duplication
@@ -437,6 +458,15 @@ export const IPC_COMMANDS = {
   'appUpdate.open': main(UpdateOpenRequestSchema, z.object({ opened: z.boolean() })),
   /** Wave U2: the user read the failed installation notice: it goes (the marker file is removed). */
   'appUpdate.dismissFailure': main(empty, UpdateStateSchema),
+  /** D-247: the capture agents in use and the agents pack of this version, checked with the updates (appUpdate.check). */
+  'agentsPack.status': main(empty, AgentsPackStateSchema),
+  /**
+   * D-247: installs the pack offered (its jars downloaded or copied, each checked), then restarts the
+   * engine on it when nothing runs. Refused while a long operation or a game client runs.
+   */
+  'agentsPack.install': main(z.object({ confirm }), AgentsPackActionResultSchema),
+  /** D-247: restarts the engine on the installed pack; refused while a long operation or a game client runs. */
+  'agentsPack.restartEngine': main(empty, AgentsPackActionResultSchema),
 
   // ---- engine: settings, licence, folders
   'settings.get': engine(empty, SettingsViewSchema),
@@ -521,6 +551,30 @@ export const IPC_COMMANDS = {
   'collections.verify': operation(z.object({ id: CollectionIdSchema })),
   /** Wave 08: renders chosen elements again in the collection's version; staged, then decided and integrated like a preview. */
   'collections.regenerate': operation(RegenerateRequestSchema),
+  /**
+   * D-248: acknowledges failures as expected, each for its element and its code; an element acknowledged
+   * with another code gets this one. Each failure must be one the collection shows (its waiting preview or
+   * its last integration). No image is produced or replaced: only how these failures are classified
+   * changes. Refused for a frozen collection and while an operation runs on it. Sent only after a
+   * confirmation.
+   */
+  'collections.expectFailures': engine(
+    z.object({
+      id: CollectionIdSchema,
+      failures: z.array(FailureRefSchema).min(1).max(MAX_EXPECTED_FAILURES_CHANGE),
+      confirm,
+    }),
+    ExpectedFailuresChangeSchema,
+  ),
+  /** D-248: "No longer expected": takes acknowledgements back, by element key; the same refusals. */
+  'collections.unexpectFailures': engine(
+    z.object({
+      id: CollectionIdSchema,
+      keys: z.array(AssetKeySchema).min(1).max(MAX_EXPECTED_FAILURES_CHANGE),
+      confirm,
+    }),
+    ExpectedFailuresChangeSchema,
+  ),
 
   // ---- engine: environments (wave U6A)
   /** The resource packs kept under <data>/environments/, newest import first. */

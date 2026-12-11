@@ -7,16 +7,20 @@
 //             long-text              names, paths and messages as long as the contract allows
 //             large-library          5,000 elements and a preview of 26.3 to review
 //             huge-library           20,000 elements
+//             expected-failures      the large library, one failure of its preview acknowledged as expected (D-248)
 //             rendering              a first generation of every element of 26.3 that renders for
 //                                    about four minutes: the live feed of the Rendering Studio
 //   ?step=400       duration of one step of an operation, in milliseconds
 //   ?text=150       text at 150 %
 //   ?update=available | downloaded | failed | rate-limited | stalled | mirror
 //                   the update of the application starts in this state (wave U2)
+//   ?agents=available | installed | pack | fallback | signature | older | unavailable
+//                   the agents pack of this version starts in this state (D-247)
 //   ?cache=mismatch the check of the images a preview takes from the render cache finds other bytes (U7)
 import '../styles/fonts.ts'
 import '../styles/index.css'
 import { mountApp } from '../shell/mount.ts'
+import { isSimAgentsPreset } from '../testing/simulatedAgentPacks.ts'
 import { isSimUpdatePreset } from '../testing/simulatedAppUpdate.ts'
 import { createSimulatedEngine, scenarioFromSearch } from '../testing/simulatedEngine.ts'
 
@@ -34,6 +38,8 @@ const engine = createSimulatedEngine({
 })
 const updatePreset = search.get('update')
 if (isSimUpdatePreset(updatePreset)) engine.appUpdate.preset(updatePreset)
+const agentsPreset = search.get('agents')
+if (isSimAgentsPreset(agentsPreset)) engine.agentPacks.preset(agentsPreset)
 
 const missing: string[] = []
 const appState = mountApp(container, engine, {

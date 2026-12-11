@@ -18,6 +18,8 @@ import {
   assetKey,
   type AssetCategory,
   type CollectionProfile,
+  expectedFailureLookup,
+  type ExpectedFailureLookup,
   type InventoryEntry,
   type RenderType,
 } from '@mas/contracts'
@@ -32,6 +34,7 @@ import {
 } from '@mas/contracts/ipc'
 import {
   decideCategory,
+  expectedFailuresOf,
   MEASURE_DIR,
   planRender,
   readCategoryOverridesFile,
@@ -69,6 +72,11 @@ export interface GameRunInfo {
    * integration of what this run stages exports them again (stage `export` pending).
    */
   readonly hasKeptOutputs?: boolean | undefined
+  /**
+   * D-248: the failures the collection acknowledged as expected, by key (read by observeGameRun when
+   * absent): grouped apart in `errors`, after the new ones.
+   */
+  readonly expectedFailures?: ExpectedFailureLookup | undefined
 }
 
 /** One game operation, from its start to its end, as the observer sees it. */
@@ -234,7 +242,13 @@ export class StudioObserver {
       recent: this.#recent.map((item) => ({ ...item })),
       errors: [...this.#errors.values()]
         .map((group) => ({ ...group, items: group.items.map((item) => ({ ...item })) }))
-        .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)),
+        // D-248: the new failures first, then the expected ones; each part largest group first.
+        .sort(
+          (a, b) =>
+            Number(a.expected) - Number(b.expected) ||
+            b.count - a.count ||
+            (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+        ),
       logTail: this.#logTail.map((line) => ({ ...line })),
       lastError: this.#lastError === null ? null : { ...this.#lastError },
       resumable: this.#resumable === null ? null : { ...this.#resumable },
@@ -385,10 +399,13 @@ export class StudioObserver {
           })
           if (this.#recent.length > RECENT_MAX) this.#recent.length = RECENT_MAX
         } else {
-          const group = this.#errors.get(outcome.body.code) ?? { code: outcome.body.code, count: 0, items: [] }
+          const code = outcome.body.code
+          const expected = current.info.expectedFailures?.get(key) === code
+          const id = `${code}\n${String(expected)}`
+          const group = this.#errors.get(id) ?? { code, expected, count: 0, items: [] }
           group.count++
           if (group.items.length < ERROR_ITEMS_MAX) group.items.push({ key, message: outcome.body.message })
-          this.#errors.set(outcome.body.code, group)
+          this.#errors.set(id, group)
         }
         current.answered.add(key)
         this.#changed()
@@ -644,7 +661,20 @@ export async function observeGameRun<T>(
   info: GameRunInfo,
   body: (run: GameRun) => Promise<T>,
 ): Promise<T> {
-  const run = studioOf(ctx).begin(info)
+  let expectedFailures = info.expectedFailures
+  if (expectedFailures === undefined) {
+    try {
+      expectedFailures = expectedFailureLookup(await expectedFailuresOf(info.collectionDir))
+    } catch (error) {
+      // Every failure then shows as new, never the other way round.
+      ctx.log(
+        `the expected failures of "${info.collectionId}" cannot be read: the studio shows every failure as new`,
+        error,
+      )
+      expectedFailures = new Map()
+    }
+  }
+  const run = studioOf(ctx).begin({ ...info, expectedFailures })
   try {
     const result = await body(run)
     run.finish(null, false)

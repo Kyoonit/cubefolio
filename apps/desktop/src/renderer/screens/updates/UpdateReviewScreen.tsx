@@ -4,9 +4,23 @@
 // keyboard (A, R, S, ←/→, U or Ctrl+Z) or by mouse; grouped actions are confirmed first. Decisions go
 // through the engine (decisionsStore): a refused one is said with its message. LIBRARY/ is never
 // touched here; the end of the review leads to the integration.
+// D-249: the review is ordered by the share of differing pixels of the modified elements, the pending
+// ones within a threshold are accepted or rejected at once (confirmed, undoable), and the filter
+// "Over N %" walks only those to check by eye.
 import { breakable } from '../../components/BreakableText.tsx'
 import { type RouteOf } from '../../navigation/navigation.ts'
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Keyboard, ListChecks, SkipForward, Undo2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Keyboard,
+  ListChecks,
+  SkipForward,
+  Undo2,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '../../components/Button.tsx'
@@ -23,13 +37,13 @@ import { Skeleton, SkeletonGroup } from '../../components/Skeleton.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { useNavigation } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
+import { DIFFERENCE_ORDERS, DIFFERENCE_THRESHOLDS } from '../../state/byDifference.ts'
 import { selectRow } from '../../state/collectionsStore.ts'
 import {
   selectCurrent,
   selectUndoable,
   type DecisionsStoreState,
   type PlanEntryView,
-  type ReviewFilter,
 } from '../../state/decisionsStore.ts'
 import { useStore } from '../../state/useStore.ts'
 import { errorProps } from '../collections/errorProps.ts'
@@ -40,14 +54,20 @@ import {
   classBadge,
   comparisonLine,
   decisionBadge,
+  differenceActions,
+  differenceLines,
+  differenceSummary,
   entryName,
+  filterLine,
   finishedLines,
   groupActionId,
   groupActionImpact,
   groupActionLine,
   groupActions,
+  orderOffered,
   positionLine,
   REVIEW_SHORTCUTS,
+  reviewFilters,
   reviewImages,
   reviewPhase,
   undoLine,
@@ -57,9 +77,6 @@ import {
 import './updates.css'
 
 export type UpdateReviewScreenProps = Omit<RouteOf<'update-review'>, 'screen'>
-
-const FILTERS: readonly ReviewFilter[] = ['all', 'new', 'updated']
-
 /** Arrows pressed on a slider, a radio group or a tab list move that control, not the review. */
 function movesAControl(event: KeyboardEvent): boolean {
   const target = event.target
@@ -69,7 +86,7 @@ function movesAControl(event: KeyboardEvent): boolean {
   return role === 'radio' || role === 'slider' || role === 'tab'
 }
 
-export function UpdateReviewScreen({ collectionId, elementKey }: UpdateReviewScreenProps) {
+export function UpdateReviewScreen({ collectionId, elementKey, order }: UpdateReviewScreenProps) {
   const { t, i18n } = useTranslation('updates')
   const language = i18n.language
   const app = useAppState()
@@ -82,8 +99,10 @@ export function UpdateReviewScreen({ collectionId, elementKey }: UpdateReviewScr
 
   useEffect(() => {
     void app.decisions.open(collectionId)
+    // Opened from the plan's list in an order (D-249): the review follows it.
+    if (order !== undefined) app.decisions.setOrder(order)
     if (app.collections.getState().list.status === 'idle') void app.collections.loadList()
-  }, [app, collectionId])
+  }, [app, collectionId, order])
 
   const mine = state.collectionId === collectionId
   const phase = mine ? reviewPhase(state) : 'loading'
@@ -214,23 +233,35 @@ export function UpdateReviewScreen({ collectionId, elementKey }: UpdateReviewScr
   }
 
   const counts = state.counts
-  const filterOptions = FILTERS.filter((filter) => filter === 'all' || counts[filter].total > 0).map((filter) => ({
-    value: filter,
-    label: t(`review.filter.${filter}`, { formatted: formatNumber(language, counts[filter].total) }),
-  }))
+  const filterOptions = reviewFilters(state).map((filter) => {
+    const label = filterLine(state, filter)
+    const formatted = formatNumber(language, Number(label.values['count'] ?? 0))
+    return { value: filter, label: t(label.key, { ...label.values, formatted }) }
+  })
   const actions = groupActions(state)
 
   return (
     <div className="mas-page">
       {top}
       <div className="mas-updates-review-bar">
-        <SegmentedControl
-          label={t('review.filter.label')}
-          value={state.filter}
-          options={filterOptions}
-          onChange={(filter) => app.decisions.setFilter(filter)}
-          size="sm"
-        />
+        <div className="mas-updates-review-views">
+          <SegmentedControl
+            label={t('review.filter.label')}
+            value={state.filter}
+            options={filterOptions}
+            onChange={(filter) => app.decisions.setFilter(filter)}
+            size="sm"
+          />
+          {orderOffered(state) ? (
+            <SegmentedControl
+              label={t('difference.order.label')}
+              value={state.order}
+              options={DIFFERENCE_ORDERS.map((value) => ({ value, label: t(`difference.order.${value}`) }))}
+              onChange={(value) => app.decisions.setOrder(value)}
+              size="sm"
+            />
+          ) : null}
+        </div>
         <p className="mas-page__muted mas-num">
           {t('review.counts', {
             pending: formatNumber(language, counts.all.pending),
@@ -296,6 +327,15 @@ export function UpdateReviewScreen({ collectionId, elementKey }: UpdateReviewScr
           planVersion={plan?.version ?? ''}
         />
       )}
+      <DifferenceCard
+        state={state}
+        onAction={setGroup}
+        onReviewBeyond={() => {
+          app.decisions.setFilter('beyond')
+          app.decisions.goTo(0)
+          window.scrollTo(0, 0)
+        }}
+      />
       {actions.length === 0 ? null : (
         <Card>
           <div className="mas-updates-stack">
@@ -326,10 +366,80 @@ export function UpdateReviewScreen({ collectionId, elementKey }: UpdateReviewScr
         onConfirm={(action) => {
           setGroup(null)
           if (action.kind === 'class') void app.decisions.decideClass(action.class, action.decision)
-          else void app.decisions.decideKeys(action.keys, action.decision)
+          else if (action.kind === 'threshold') {
+            void app.decisions.decideWithin(action.keys, action.threshold, action.decision)
+          } else void app.decisions.decideKeys(action.keys, action.decision)
         }}
       />
     </div>
+  )
+}
+
+/**
+ * D-249: decide by difference. A threshold among a few presets; how many pending modified elements
+ * are within it, with the actions on them (confirmed like the grouped decisions); how many differ by
+ * more or have no measure, with the filter that reviews only those. Nothing without a measured one.
+ */
+function DifferenceCard({
+  state,
+  onAction,
+  onReviewBeyond,
+}: {
+  readonly state: DecisionsStoreState
+  readonly onAction: (action: GroupAction) => void
+  readonly onReviewBeyond: () => void
+}) {
+  const { t } = useTranslation('updates')
+  const app = useAppState()
+  const summary = differenceSummary(state)
+  if (summary === null) return null
+  const lines = differenceLines(summary)
+  const actions = differenceActions(summary)
+  return (
+    <Card>
+      <div className="mas-updates-stack" data-testid="review-by-difference">
+        <p className="mas-card__title">{t('difference.title')}</p>
+        <p className="mas-page__muted">{t('difference.body')}</p>
+        <SegmentedControl
+          label={t('difference.threshold')}
+          value={String(state.threshold)}
+          options={DIFFERENCE_THRESHOLDS.map((percent) => ({
+            value: String(percent),
+            label: t('difference.preset', { percent }),
+          }))}
+          onChange={(value) => app.decisions.setThreshold(Number(value))}
+          size="sm"
+        />
+        <p className="mas-page__text">{t(lines.within.key, lines.within.values)}</p>
+        {actions.length === 0 ? null : (
+          <div className="mas-page__actions">
+            {actions.map((action) => (
+              <Button
+                key={groupActionId(action)}
+                variant="secondary"
+                size="sm"
+                icon={action.decision === 'accepted' ? Check : X}
+                onClick={() => onAction(action)}
+              >
+                {t(`difference.action.${action.decision}`, { count: summary.within.length })}
+              </Button>
+            ))}
+          </div>
+        )}
+        {lines.beyond === null ? null : (
+          <>
+            <p className="mas-page__text">{t(lines.beyond.key, lines.beyond.values)}</p>
+            {state.filter === 'beyond' ? null : (
+              <div className="mas-page__actions">
+                <Button variant="secondary" size="sm" icon={Eye} onClick={onReviewBeyond}>
+                  {t('difference.reviewBeyond', { count: summary.beyond })}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
   )
 }
 

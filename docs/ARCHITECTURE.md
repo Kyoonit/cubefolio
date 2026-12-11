@@ -163,6 +163,12 @@ export).
   `history.environmentChanges`; `ipc` the command `versions.compare`, the operation kind `compare`,
   `CacheDetail.renders`, the explorer's new filters and facets (`EXPLORER_SOURCE_KINDS`) and
   `ExplorerProvenanceSchema`.
+- D-248: `expectedFailures` (`METADATA/expected-failures.json`, `mas.expected-failures` 1.0; the
+  matching of a failure, same key and same code, `splitFailures`, `noLongerExpected`); `report` 1.1
+  (`expected` on a failure, `lists.noLongerExpected`, `reportFormatVersion`); `updateCliOutput` the
+  same marks in `mas update show --json`; `ipc` the commands `collections.expectFailures` and
+  `collections.unexpectFailures`, `CollectionDetail.expectedFailures`, the report result `expected`
+  and `ReportEntry.expectedFailures`, the `expected` studio error groups.
 
 Rule: no module redefines a format locally.
 
@@ -182,7 +188,7 @@ engine process of the application.
 | `diff/` | Comparison of an enumeration with a collection, update plan, integration plan, reports (wave 06) | `planUpdate`, `applyRenderResults`, `applyDecisions`, `planIntegration`, `buildReport`, `renderReportHtml` |
 | `export/` | Exports of a collection to a self-contained folder or a ZIP file (wave 09, ASSET_FORMAT part C): provided and personal profiles, plan and writing, sizes without enlargement, the export's `index.json`, CSV, sprite sheets, HTML catalogue, streamed ZIP (through `platform/zipWriter.ts` since wave U6A); described after the table | `listExportProfiles`, `findExportProfile`, `saveExportProfile`, `deleteExportProfile`, `planExport`, `runExport`, `exportDestination`, `ExportError`, `buildSpriteSheets`, `csvText`, `catalogueHtml` |
 | `watch/` | Detection of a new Minecraft version (wave 06) | `checkLatestRelease` |
-| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82); asset comparisons over files the caller fetches, and the file that keeps their results (`versionScan.ts`, wave U4); a collection's environment: its view, its change after approval, the elements a pack overrides and the conflict view of one element (`environment.ts`, wave U6A, D-216, D-218); the checks of a draft list of mods, the class of each element of the last generation (`modElements.ts`) and the diagnostics text (`environmentDiagnostics.ts`) (wave U6B, D-222, D-226, D-227); the render cache shared across collections, its keys, its eligibility rule, its check sample (`cacheCheckSample(servedByBucket, percent, seed)`, at least one per serving bucket) and its locked reads and writes (`renderCache.ts`, used by `preview.ts`), the dimensions and transparency of each PNG of a version comparison (`versionScan.ts`), the class of one element (`modElements.ts`, `elementClassifier`) (wave U7, D-235 to D-237) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath`; `diffVersions`, `scanVersions`, `readAssetChanges`, `saveAssetChange`, `currentAssetChange` (wave U4); `environmentView`, `setEnvironment`, `environmentOverrides`, `environmentAsset` (wave U6A); `environmentModChecks`, `environmentElements`, `environmentDiagnostics` (wave U6B); `renderCacheAccessOf`, `renderCacheKey`, `renderCacheBucketId`, `cacheableEntry`, `cacheCheckSample`, `openRenderCache`, `elementClassifier`, `readLastResourceGraph` (wave U7) |
+| `workflows/` | The complete sequences: session → plan → staging area → integration, collection queue, search, mappings, verification, watch (wave 06); 128 px thumbnails, on demand and in the background after an integration (`thumbnails.ts`, wave 08, D-82); asset comparisons over files the caller fetches, and the file that keeps their results (`versionScan.ts`, wave U4); a collection's environment: its view, its change after approval, the elements a pack overrides and the conflict view of one element (`environment.ts`, wave U6A, D-216, D-218); the failures a collection acknowledged as expected, read, added and taken back through a transaction (`expectedFailures.ts`, D-248); the checks of a draft list of mods, the class of each element of the last generation (`modElements.ts`) and the diagnostics text (`environmentDiagnostics.ts`) (wave U6B, D-222, D-226, D-227); the render cache shared across collections, its keys, its eligibility rule, its check sample (`cacheCheckSample(servedByBucket, percent, seed)`, at least one per serving bucket) and its locked reads and writes (`renderCache.ts`, used by `preview.ts`), the dimensions and transparency of each PNG of a version comparison (`versionScan.ts`), the class of one element (`modElements.ts`, `elementClassifier`) (wave U7, D-235 to D-237) | `previewCollection`, `regenerateCollection`, `decideElements`, `integrateCollection`, `discardPreview`, `runCollectionQueue`, `findElement`, `addMapping`, `verifyLibrary`, `watchLibrary`; `ensureThumbnail`, `pregenerateThumbnails`, `thumbnailPath`; `diffVersions`, `scanVersions`, `readAssetChanges`, `saveAssetChange`, `currentAssetChange` (wave U4); `environmentView`, `setEnvironment`, `environmentOverrides`, `environmentAsset` (wave U6A); `environmentModChecks`, `environmentElements`, `environmentDiagnostics` (wave U6B); `renderCacheAccessOf`, `renderCacheKey`, `renderCacheBucketId`, `cacheableEntry`, `cacheCheckSample`, `openRenderCache`, `elementClassifier`, `readLastResourceGraph` (wave U7); `expectedFailuresOf`, `knownFailures`, `expectFailures`, `unexpectFailures` (D-248) |
 | `platform/` | Paths, settings, atomic writes, safe join of paths coming from outside, logging (wave 00); safe reading of archives, file locks, process tree (wave 02); the streamed ZIP writer, moved from `export/` in wave U6A because the pack store zips folders with it too (`zipWriter.ts`, D-94, D-210) | `resolvePaths`, `loadPaths`, `readSettings`, `atomicWriteFile`, `safeJoin`, `safeJoinReal`, `createLogger`, `extractArchive`, `readArchiveEntry`, `acquireLock`, `killProcessTree`; `createZipWriter`, `ZipLimitError` |
 
 Allowed dependencies between folders (an arrow = "may import"):
@@ -504,6 +510,21 @@ parsed into a small tree (`releaseNotes.ts`) that the window draws with React el
 by number (`appUpdate.open`); an optional mirror of the feed, empty; and an indicator at the end of
 the title bar (`renderer/shell/UpdateIndicator.tsx`).
 
+**Agents packs** (`src/main/agentPacks/`, D-247). New capture agents for the installed version, read
+from the GitHub release of that version with every update check: `agents.json`, its Ed25519
+`.sig` (the keys of the updates, a message rebuilt by the application) and the jars its installer
+lacks (`packCheck.ts`, `packPlan.ts`; downloads on the allow-list of `@mas/core/hosts`,
+`packFetch.ts`). Installed on the user's click under `agent-packs\` of the data folder
+(`packStore.ts`; never through a link or junction), checked again in full at every start before
+the engine is given the folder as `agentsDir` with the SHA-256 of the `agents.json` checked
+(`agentsSha256`: the engine's catalog refuses any other manifest, at that start and every later
+one), the bundled agents otherwise (`startup.ts`). After an installation the engine restarts on
+the new folder (`EngineHost.reload`: the `reload` message, which the engine refuses with
+`reload-refused` while it answers a request, runs an operation or has a game client open, and the
+host does not send while a request is in flight; otherwise a clean stop, then `init` with the new
+folder; the window sees `starting`, never a crash), never while work runs
+(`agentPackManager.ts`).
+
 **Main process.**
 
 - *Single instance* (`requestSingleInstanceLock`): a second launch brings the window back.
@@ -534,14 +555,15 @@ the title bar (`renderer/shell/UpdateIndicator.tsx`).
   shutdown, game sessions included).
 - *Engine host* (`engineHost.ts`, `restartPolicy.ts`): starts the engine, relays its messages,
   restarts it after its death with a delay that doubles (500 ms to 8 s); beyond three deaths in two
-  minutes it stays in the `crashed` state and waits for `engine.restart`.
+  minutes it stays in the `crashed` state and waits for `engine.restart`. `reload` stops a ready
+  engine that works on nothing (reload handshake) and starts it again with another `agentsDir` (D-247).
 
 **Bridge.** `src/preload/` imports only `electron` and `@mas/contracts/ipc/channels` (constants without
 zod). It exposes `window.mas` through `contextBridge`; `ipcRenderer` never reaches the page.
 
 **Engine.** `src/engine/` loads `@mas/core`, revalidates everything it receives and runs the commands
 and long operations: a single game session at a time, cancellation through `operations.cancel`,
-clean shutdown on `shutdown`. `src/engine/testing/` is the test entry point (fake agent of
+clean shutdown on `shutdown`, and on `reload` only when nothing runs (D-247). `src/engine/testing/` is the test entry point (fake agent of
 `@mas/core/testing`, synthetic jar written under `<data>/e2e-synthetic/`): it is built only
 by `electron-vite build --mode e2e` and accepts only `testMode: true`; the production entry point
 refuses `testMode`.
@@ -556,10 +578,10 @@ wave 08 `explorer/`, `updates/`, `studio/`, `versions/`, `reports/`, then `expor
 `testing/` (simulated engine, reserved for development and the trial pages) and `dev/`
 (`components.html`, `app.html`: pages served by Vite, never built for production). Style rules: [UI_DESIGN.md](UI_DESIGN.md).
 
-**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 81 commands, each with a
+**Window ⇄ engine contract** (`packages/contracts/src/ipc/`, D-76): 83 commands, each with a
 request schema, a result schema and an owner (`main` for 19, including the six
 `appUpdate.*`: four of wave 10, `open` and `dismissFailure` of wave U2, `dialog.choosePack` of
-wave U6A and `dialog.chooseMods` of wave U6B; `engine` for the other 62, `collections.delete` of D-243 included); 7 events (`engine.status`,
+wave U6A and `dialog.chooseMods` of wave U6B; `engine` for the other 64, `collections.delete` of D-243 and `collections.expectFailures` and `collections.unexpectFailures` of D-248 included); 7 events (`engine.status`,
 `operation.updated`, `library.changed`, `library.recovered`, `studio.updated`, `app.closeRequested`,
 `appUpdate.state`); 14 long operations
 (`library.verify`, `collections.generate`, `collections.integrate`, `collections.discard`,
@@ -688,7 +710,7 @@ and a report are full pages, not overlaid windows.
 
 | Folder | May import |
 |---|---|
-| `src/main/` | `electron`, `@mas/contracts`; from `@mas/core`, only `@mas/core/paths` and `@mas/core/safePath` |
+| `src/main/` | `electron`, `@mas/contracts`; from `@mas/core`, only `@mas/core/paths`, `@mas/core/safePath` and `@mas/core/hosts` (the allow-list of the agents packs' downloads, D-247) |
 | `src/preload/` | `electron` and `@mas/contracts/ipc/channels`; the rest as `import type` |
 | `src/engine/` | `@mas/core`; `@mas/core/testing` only from `src/engine/testing/` |
 | `src/renderer/` | `@mas/contracts` and `src/shared/`; neither Electron, nor Node, nor `@mas/core` |
@@ -759,6 +781,9 @@ Three distinct locations, never mixed.
   catalog\     version_manifest_v2.json      Copy of Mojang's version manifest (wave 02)
                asset-changes.json            Results of the asset comparisons (wave U4)
                asset-indexes\<sha1>.json     Asset indexes of the compared versions, by fingerprint
+  agent-packs\ <appVersion>\<generatedAt>\   Capture agents published after the release (D-247):
+                                             agents.json, its .sig and the jars, checked at
+                                             every start; only the folder in use is kept
   logs\        main.log, main.1.log          Log of the main process and of the engine (D-109): 1 MiB, one previous file kept
 
 <Chosen library folder>\                     Default: Documents\Cubefolio Library

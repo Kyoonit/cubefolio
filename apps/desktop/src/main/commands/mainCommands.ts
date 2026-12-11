@@ -4,6 +4,8 @@ import path from 'node:path'
 import { EXPORT_FILES, FILE_FORMATS, MAX_MOD_IMPORT_FILES } from '@mas/contracts'
 import {
   IpcCallError,
+  type AgentsPackActionResult,
+  type AgentsPackState,
   type AppInfo,
   type EngineStatus,
   type ExternalLink,
@@ -62,6 +64,12 @@ export interface MainCommandDeps {
     readonly installerLogFile: () => string | null
     /** Wave U2: the notice of a failed installation goes, with its marker. */
     readonly dismissFailure: () => Promise<UpdateState>
+  }
+  /** D-247: the agents packs of this version (agentPackManager.ts). */
+  readonly agentPacks: {
+    readonly status: () => AgentsPackState
+    readonly install: () => Promise<AgentsPackActionResult>
+    readonly restartEngine: () => Promise<AgentsPackActionResult>
   }
   readonly log?: (message: string, detail?: unknown) => void
 }
@@ -244,6 +252,9 @@ export function createMainHandlers(deps: MainCommandDeps): MainHandlers {
     'appUpdate.install': ({ when }) => deps.updates.install(when),
     'appUpdate.open': (request) => openUpdateTarget(deps, request),
     'appUpdate.dismissFailure': () => deps.updates.dismissFailure(),
+    'agentsPack.status': () => deps.agentPacks.status(),
+    'agentsPack.install': () => deps.agentPacks.install(),
+    'agentsPack.restartEngine': () => deps.agentPacks.restartEngine(),
     'app.answerClose': ({ answer }) => {
       // Answered at once: with `stop-and-close` the window goes away once the engine has stopped.
       void deps.answerClose(answer)

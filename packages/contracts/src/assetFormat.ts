@@ -33,8 +33,12 @@ export const FILE_FORMATS = {
   updatePlan: { format: 'mas.update-plan', version: '1.1' },
   /** METADATA/journal.json and METADATA/journals/<id>.json (A.6). */
   journal: { format: 'mas.journal', version: '1.0' },
-  /** REPORTS/<id>.json (A.6). */
-  report: { format: 'mas.report', version: '1.0' },
+  /**
+   * REPORTS/<id>.json (A.6). 1.1: each failure's `expected` and `lists.noLongerExpected`, written only by a
+   * report that has something to tell about expected failures (D-248); any other report is still 1.0
+   * (reportFormatVersion).
+   */
+  report: { format: 'mas.report', version: '1.1' },
   /** METADATA/fingerprints.json (A.6). */
   fingerprints: { format: 'mas.fingerprints', version: '1.0' },
   /**
@@ -46,6 +50,8 @@ export const FILE_FORMATS = {
   categoryOverrides: { format: 'mas.category-overrides', version: '1.0' },
   /** METADATA/id-mappings.json (A.6). */
   idMappings: { format: 'mas.id-mappings', version: '1.0' },
+  /** METADATA/expected-failures.json (A.6): the failures acknowledged as expected (D-248). */
+  expectedFailures: { format: 'mas.expected-failures', version: '1.0' },
   /** METADATA/history.json (A.6). 1.1: summaryCode and summaryParams, optional. */
   history: { format: 'mas.history', version: '1.1' },
   /**

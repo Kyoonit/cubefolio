@@ -359,7 +359,13 @@ function StagedUpdate({
           untouched={t('preview.untouched')}
         />
       )}
-      <PlanSection collectionId={id} show={show} reviewable={integrable} />
+      <PlanSection
+        collectionId={id}
+        show={show}
+        reviewable={integrable}
+        acknowledged={detail.expectedFailures}
+        canChangeExpected={!detail.show.collection.frozen}
+      />
       {integrable ? <IntegrationPanel detail={detail} show={show} name={name} /> : null}
       <ConfirmDialog
         open={resuming}

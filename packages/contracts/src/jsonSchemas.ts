@@ -32,6 +32,7 @@ import {
   PackImportSchema,
   PacksListSchema,
 } from './environmentViews.ts'
+import { ExpectedFailuresSchema } from './expectedFailures.ts'
 import { ModImportSchema, ModRecordSchema, ModsListSchema } from './mods.ts'
 import {
   ExportPlanSchema,
@@ -66,7 +67,7 @@ import {
   ResourceGraphSchema,
 } from './libraryMetadata.ts'
 import { LibraryReportSchema } from './libraryReport.ts'
-import { BuildInfoSchema, InstallAttemptSchema, UpdateSignatureSchema } from './release.ts'
+import { AgentsSignatureSchema, BuildInfoSchema, InstallAttemptSchema, UpdateSignatureSchema } from './release.ts'
 import { SessionManifestSchema } from './sessionManifest.ts'
 import { SettingsSchema } from './settings.ts'
 import { SpriteSheetsSchema } from './spriteSheets.ts'
@@ -92,6 +93,7 @@ const PUBLIC_SCHEMAS: Readonly<Record<(typeof PUBLIC_SCHEMA_NAMES)[keyof typeof 
 const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   agentProtocol: ProtocolMessageSchema,
   agentsManifest: AgentsManifestSchema,
+  agentsSignature: AgentsSignatureSchema,
   ...PUBLIC_SCHEMAS,
   exportPlan: ExportPlanSchema,
   exportProfileShow: ExportProfileShowSchema,
@@ -117,6 +119,7 @@ const PUBLISHED: Readonly<Record<string, z.ZodType>> = {
   environmentElements: EnvironmentElementsSchema,
   environmentOverrides: EnvironmentOverridesSchema,
   environmentShow: EnvironmentViewSchema,
+  'expected-failures': ExpectedFailuresSchema,
   find: FindSchema,
   fingerprints: FingerprintsSchema,
   history: HistorySchema,

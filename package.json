@@ -1,6 +1,6 @@
 {
   "name": "cubefolio",
-  "version": "1.0.0-beta.5",
+  "version": "1.0.0-beta.6",
   "private": true,
   "type": "module",
   "description": "Cubefolio: rendered Minecraft asset libraries. npm workspaces (packages/*, apps/*) and Gradle agent builds (agents/*). See README.md.",
@@ -39,6 +39,7 @@
     "release:inspect": "node scripts/release/inspect.mjs",
     "release:notes": "node scripts/release/notes.mjs",
     "release:publish": "node scripts/release/publish.mjs",
+    "release:agents": "node scripts/release/agentsPack.mjs",
     "release:test-feed": "node scripts/release/testFeed.mjs"
   },
   "devDependencies": {

@@ -257,6 +257,9 @@ does not change until you integrate them:
   the next time the library is opened;
 - **Discard…** throws away the waiting images; **Generate** will render them again.
 
+The panel also counts the elements whose render failed. Those the collection acknowledged as
+expected are counted apart (**N expected failures**): see **Expected failures** in section 6.
+
 A **Historical** collection becomes frozen at that moment.
 
 On a collection's page you also find **Verify**, **Rename** (see below), **Duplicate** (the copy
@@ -653,6 +656,21 @@ change.
 - **Grouped decisions**: accept or reject a whole class, or everything still pending. Each grouped
   decision is confirmed and can be undone.
 
+A large release can list hundreds of modified elements. Each one says the share of its pixels that
+differ from the collection's image ("0.391 % of the pixels differ"); you can decide by that share:
+
+- **Order**: the list of modified elements in **Updates** and the review can show **Least different
+  first** or **Most different first** (or **Plan order**). Elements without a measure (new ones, or
+  modified ones whose size changed) come last. **Review N elements** opens the review in the order of
+  the list.
+- **Decide by difference** (in the review): pick a threshold, **0.5 %**, **1 %**, **2 %** or **5 %**.
+  The card says how many pending modified elements differ by at most that share; **Accept these N**
+  or **Reject these N** decides them at once, after a confirmation. Decisions you already took are
+  kept, and elements whose size changed are never decided this way. `U` or `Ctrl+Z` undoes it like
+  any other decision.
+- **Check the rest by eye**: the filter **Over X %** (or **Review only these N** in the card) shows
+  only the modified elements that differ by more than the threshold, or whose size changed.
+
 Decisions are saved in the plan; nothing is written to the collection yet.
 
 ### 3. Integrate
@@ -673,6 +691,30 @@ in.
   collection's version, the collection's page names it (**N elements still have images older than
   Minecraft X**) and Updates says **Up to date, except N elements**.
 - Failed elements can be rendered again afterwards (**Render N elements again…**).
+
+#### Expected failures
+
+Some elements fail in every version, always for the same reason: the game draws nothing for air or
+the light block (`empty_render`), and some blocks have no inventory image (`unsupported`). Rendering
+them again changes nothing, and Cubefolio never makes an image up in their place. So that a new
+failure does not get lost among them, a collection can **acknowledge** such a failure as expected:
+
+- In the **Failed** list of a preview, or under the failures of the last integration, **Mark as
+  expected…** acknowledges one element. When several elements failed with the same code, **Mark the
+  N "code" failures as expected…** acknowledges them all at once. The confirmation says it plainly:
+  no image is produced or replaced; only how the failure is counted changes.
+- From then on, everywhere the collection's failures are shown (the preview, the confirmation of an
+  integration, the collection's page, the reports, **Rendering Studio**), the **new failures** come
+  first and are counted as failures. The **expected failures, acknowledged** come after them, in a
+  quieter list, counted apart: they are never hidden.
+- An acknowledgement holds for one element **and one failure code**. If the element later fails with
+  another code, it is a new failure again. If it renders, its acknowledgement is listed as **no
+  longer used**; it is never removed on its own. **No longer expected…** takes an acknowledgement
+  back.
+- **Render N elements again…** leaves the expected failures out; tick **Also render the expected
+  failures again** to include them.
+- A frozen (historical) collection can no longer change: acknowledge its failures before the
+  integration that freezes it.
 
 After the integration: **Open the report**, or **See the new and modified elements in Explorer**. To
 give up on a preview, **Discard this preview…** throws away the waiting images without touching the
@@ -882,8 +924,37 @@ What the application guarantees:
   version: the application waits for a stable version newer than yours. Changing channel forgets what
   the old channel had offered.
 
+### New capture agents
+
+A new Minecraft version needs a capture agent built for it. Such agents can be published for your
+version of the application, without a new version of it: every check for updates (automatic or
+**Check for updates**) also looks for them. The **Capture agents** part of **Settings → Updates**
+shows:
+
+- the agents in use: **Installed with the application**, or **Newer agents** of a date, and how many
+  Minecraft versions they render;
+- when newer agents are published: their date, the Minecraft versions they add, the agents they
+  replace, and how much is downloaded (files the application already has are copied, not
+  downloaded). **Install the new agents…** asks for confirmation first.
+
+Once installed, the engine restarts on them by itself (a few seconds; the window stays open). If an
+operation is running or a game client is open, nothing is installed and the screen says what runs;
+an installed pack that waits says **Restart the engine now**, and is used at the next start anyway.
+
+What the application guarantees:
+
+- **Signed by the publisher.** The list of agents is signed with the same key as the updates, for
+  your version only. Every file is checked against its fingerprint and size before it is used, and
+  again at every start. Agents older than the ones in use, agents that need a newer application, and
+  files downloaded from anywhere but the GitHub release are refused, and the screen says why.
+- **Nothing else changes.** Your library and collections stay as they are until you generate and
+  approve again. The agents installed with the application stay available: if newer agents fail
+  their check at start, those are used and the screen says why.
+- The Versions screen says when a version not supported yet may get its agent this way.
+
 Current limits:
 
+- The command line (`mas`) does not use these agents: it keeps its own agents folder.
 - A build that holds no release key shows "Updates are off: this build holds no release key to check
   signatures with, so every update would be refused."
 - A development build shows "Updates are off in this build: it is a development build, not an
@@ -948,6 +1019,8 @@ in the collection", for example). An error never leaves a collection half change
 | **The update server asked to wait** | GitHub receives too many requests and gave a time. | Nothing to do: the application checks again after the time shown. The installer can also be downloaded by hand with **Open the release page**. |
 | **The download stopped receiving data** | No data arrived for a minute, three times in a row. | The application tries again later; **Check for updates** runs it right away. |
 | **The update to X did not finish** | The installer stopped before the end; your version still works and nothing of yours was touched. | Read what the installer wrote, then install X from **Open the release page**, or try the update again. **Dismiss** removes the notice. |
+| **The new agents are not signed by the publisher**, **A file of the new agents does not match** or **A download led outside the release** (Capture agents) | Newer capture agents published for your version failed a check and were refused; nothing was installed. | Nothing to do: the agents in use stay, and the next check for updates looks again. If it keeps happening, wait for the next version of the application. |
+| **Newer agents were installed but are not used** (Capture agents) | Installed agents failed their check at start (a file changed or is missing). The agents installed with the application are used. | **Check for updates** offers the newer agents again; install them once more. |
 
 Closing the window during an operation opens a question: **Stop and close** stops what is running
 cleanly (your collections stay as they were, a generation can resume), **Keep running** lets it finish.

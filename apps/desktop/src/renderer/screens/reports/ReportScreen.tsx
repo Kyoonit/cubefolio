@@ -93,8 +93,22 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
   const result = reportResult(data)
   const kind = t(`collections:historyOperation.${data.kind}`)
   const codeLabel = (code: string): string => (isTranslatedError(i18n, code) ? i18n.t(errorKey(code)) : code)
-  const failedGroups = new Map<string, number>()
-  for (const failure of data.lists.failed) failedGroups.set(failure.code, (failedGroups.get(failure.code) ?? 0) + 1)
+  // D-248: the new failures, then those acknowledged as expected when the report was written, apart.
+  const newFailures = data.lists.failed.filter((failure) => failure.expected !== true)
+  const expectedFailures = data.lists.failed.filter((failure) => failure.expected === true)
+  const groupsOf = (failures: readonly { readonly code: string }[]) => {
+    const groups = new Map<string, number>()
+    for (const failure of failures) groups.set(failure.code, (groups.get(failure.code) ?? 0) + 1)
+    return [...groups.entries()]
+  }
+  const failureEntry = (failure: { readonly key: string; readonly code: string; readonly message: string }) => (
+    <div className="mas-reports-entry">
+      <span className="mas-page__mono">{breakable(failure.key)}</span>
+      <span className="mas-reports-entry__code">{codeLabel(failure.code)}</span>
+      <span className="mas-reports-entry__message">{failure.message}</span>
+    </div>
+  )
+  const noLongerExpected = data.lists.noLongerExpected ?? []
 
   return (
     <div className="mas-page">
@@ -224,27 +238,58 @@ export function ReportScreen({ collectionId, reportId }: ReportScreenProps) {
         )}
       </div>
 
-      {data.lists.failed.length === 0 ? null : (
-        <Section heading={t('report.failures')} sub={t('report.failuresSub', { count: data.lists.failed.length })}>
+      {newFailures.length === 0 ? null : (
+        <Section heading={t('report.failures')} sub={t('report.failuresSub', { count: newFailures.length })}>
           <ul className="mas-reports-codes">
-            {[...failedGroups.entries()].map(([code, count]) => (
+            {groupsOf(newFailures).map(([code, count]) => (
               <li key={code}>
                 <StatusBadge status="error">{t('report.codeCount', { code: codeLabel(code), count })}</StatusBadge>
               </li>
             ))}
           </ul>
           <KeyList
-            items={data.lists.failed}
+            items={newFailures}
             itemKey={(failure) => failure.key}
             label={t('report.failures')}
             layout="rows"
-            render={(failure) => (
-              <div className="mas-reports-entry">
-                <span className="mas-page__mono">{breakable(failure.key)}</span>
-                <span className="mas-reports-entry__code">{codeLabel(failure.code)}</span>
-                <span className="mas-reports-entry__message">{failure.message}</span>
-              </div>
-            )}
+            render={failureEntry}
+          />
+        </Section>
+      )}
+
+      {expectedFailures.length === 0 ? null : (
+        <Section
+          heading={t('report.expectedFailures', { count: expectedFailures.length })}
+          sub={t('report.expectedFailuresSub')}
+        >
+          <ul className="mas-reports-codes">
+            {groupsOf(expectedFailures).map(([code, count]) => (
+              <li key={code}>
+                <StatusBadge status="info">{t('report.codeCount', { code: codeLabel(code), count })}</StatusBadge>
+              </li>
+            ))}
+          </ul>
+          <KeyList
+            items={expectedFailures}
+            itemKey={(failure) => failure.key}
+            label={t('report.expectedFailuresLabel')}
+            layout="rows"
+            render={failureEntry}
+          />
+        </Section>
+      )}
+
+      {noLongerExpected.length === 0 ? null : (
+        <Section
+          heading={t('report.noLongerExpected', { count: noLongerExpected.length })}
+          sub={t('report.noLongerExpectedSub')}
+        >
+          <KeyList
+            items={noLongerExpected}
+            itemKey={(key) => key}
+            label={t('report.noLongerExpectedLabel')}
+            layout="rows"
+            render={(key) => <span className="mas-page__mono">{breakable(key)}</span>}
           />
         </Section>
       )}

@@ -6,9 +6,11 @@
 import {
   CLI_OUTPUT_SCHEMA_VERSION,
   collectionFormatVersion,
+  expectedFailureLookup,
   FILE_FORMATS,
   GAME_MEMORY_MB,
   RENDER_TYPES,
+  noLongerExpected,
   TRACKS_LATEST_RELEASE,
   type AssetChangeSummary,
   type CacheStatus,
@@ -17,6 +19,7 @@ import {
   type CollectionManifest,
   type CollectionProfile,
   type CollectionShowOutput,
+  type ExpectedFailure,
   type HistoryEntry,
   type KeptOutput,
   type LibraryReport,
@@ -143,6 +146,8 @@ export interface SimCollection {
   missing: Set<string>
   reports: SimReport[]
   history: HistoryEntry[]
+  /** D-248: the failures acknowledged as expected (METADATA/expected-failures.json); none when absent. */
+  expectedFailures?: ExpectedFailure[]
   /** The folder under collections/ (D-139); the id when absent (a collection made before the rename followed the name). */
   folder?: string
   /** A scenario where Windows keeps a file of this folder open: every rename is refused (`folder-in-use`). */
@@ -589,6 +594,10 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
   const plan = planOf(staged)
   const images = stagedImagesOf(plan)
   const report = reportFiles(libraryDir, collection.id, staged.reportId)
+  // D-248: as core's updateShowOutput, the acknowledgements read now mark the failures they match.
+  const acknowledged = collection.expectedFailures ?? []
+  const lookup = expectedFailureLookup(acknowledged)
+  const unused = noLongerExpected(acknowledged, plan.entries)
   const areas: ('NEW' | 'UPDATED')[] = []
   if (images.newImages > 0) areas.push('NEW')
   if (images.updatedImages > 0 || images.diffImages > 0) areas.push('UPDATED')
@@ -641,7 +650,11 @@ export function stagedShowOf(libraryDir: string, collection: SimCollection): Upd
                 },
           failure: entry.failure === null ? null : { ...entry.failure },
           ...(staged.cache?.cachedKeys.has(entry.key) === true ? { cached: true as const } : {}),
+          ...(entry.class === 'failed' && entry.failure !== null && lookup.get(entry.key) === entry.failure.code
+            ? { expected: true as const }
+            : {}),
         })),
+      ...(unused.length === 0 ? {} : { noLongerExpected: unused }),
       ...(staged.cache === undefined
         ? {}
         : {
@@ -725,6 +738,7 @@ export function detailOf(
             behind: elementsBehind(index.records, collection.minecraftVersion),
           },
     staged: stagedShowOf(libraryDir, collection),
+    expectedFailures: (collection.expectedFailures ?? []).map((failure) => ({ ...failure })),
     unavailable: unavailableOf(collection, context),
   }
 }

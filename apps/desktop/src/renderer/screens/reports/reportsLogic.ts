@@ -1,7 +1,13 @@
 // What the Reports screens decide without React: the period filter, the value a filter select
 // shows, the result of a report, its summary line, the anomalies of a verification grouped by
 // code, the library verification to show, and why a new one is not offered.
-import { REPORT_ALERTS, type LibraryReport, type VerificationCode, type VerificationFinding } from '@mas/contracts'
+import {
+  expectedFailureCount,
+  REPORT_ALERTS,
+  type LibraryReport,
+  type VerificationCode,
+  type VerificationFinding,
+} from '@mas/contracts'
 import { type OperationSnapshot, type ReportEntry, type ReportResult } from '@mas/contracts/ipc'
 import { type StatusKind } from '../../components/StatusBadge.tsx'
 
@@ -51,6 +57,8 @@ export function resultBadge(result: ReportResult): StatusKind {
       return 'ok'
     case 'failures':
       return 'error'
+    case 'expected':
+      return 'info'
     case 'findings':
       return 'warning'
   }
@@ -59,7 +67,9 @@ export function resultBadge(result: ReportResult): StatusKind {
 /** The result of a report read in full, as the list gives it for an entry. */
 export function reportResult(report: LibraryReport): ReportResult {
   if (report.verification !== null && report.verification.findings.length > 0) return 'findings'
-  if (report.lists.failed.length > 0 || (report.counts?.failed ?? 0) > 0) return 'failures'
+  // D-248: failures all acknowledged as expected when the report was written make their own result.
+  const failed = Math.max(report.lists.failed.length, report.counts?.failed ?? 0)
+  if (failed > 0) return failed > expectedFailureCount(report) ? 'failures' : 'expected'
   return 'ok'
 }
 
@@ -69,7 +79,9 @@ export type EntrySummary =
       readonly new: number
       readonly updated: number
       readonly removed: number
+      /** The new failures (D-248: those acknowledged as expected are `expected`). */
       readonly failed: number
+      readonly expected: number
     }
   | { readonly kind: 'findings'; readonly count: number }
   | { readonly kind: 'none' }
@@ -77,7 +89,8 @@ export type EntrySummary =
 export function entrySummary(entry: ReportEntry): EntrySummary {
   if (entry.counts !== null) {
     const { new: added, updated, removed, failed } = entry.counts
-    return { kind: 'counts', new: added, updated, removed, failed }
+    const expected = Math.min(failed, entry.expectedFailures)
+    return { kind: 'counts', new: added, updated, removed, failed: failed - expected, expected }
   }
   if (entry.findings !== null) return { kind: 'findings', count: entry.findings }
   return { kind: 'none' }

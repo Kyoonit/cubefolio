@@ -438,10 +438,15 @@ export const StudioSnapshotSchema = z.object({
       }),
     )
     .max(STUDIO_RECENT_MAX),
-  /** Failures grouped by cause (the agent's error code), largest group first. */
+  /**
+   * Failures grouped by cause (the agent's error code), largest group first. D-248: the failures the
+   * collection acknowledged as expected (same key, same code) are grouped apart (`expected`), after the
+   * new ones.
+   */
   errors: z.array(
     z.object({
       code: nonEmpty,
+      expected: z.boolean(),
       count: z.int().min(1),
       items: z.array(z.object({ key: AssetKeySchema, message: nonEmpty })).max(20),
     }),
@@ -467,8 +472,11 @@ export type StudioLogPage = z.infer<typeof StudioLogPageSchema>
 // ---------------------------------------------------------------------------------------------
 // Reports
 
-/** `failures`: elements failed to render; `findings`: a verification found anomalies. */
-export const REPORT_RESULTS = ['ok', 'failures', 'findings'] as const
+/**
+ * `failures`: elements failed to render; `expected` (D-248): every failure was acknowledged as expected when
+ * the report was written; `findings`: a verification found anomalies.
+ */
+export const REPORT_RESULTS = ['ok', 'failures', 'expected', 'findings'] as const
 export type ReportResult = (typeof REPORT_RESULTS)[number]
 
 export const ReportEntrySchema = z.object({
@@ -481,6 +489,8 @@ export const ReportEntrySchema = z.object({
   versions: z.object({ from: MinecraftVersionSchema.nullable(), to: MinecraftVersionSchema }),
   result: z.enum(REPORT_RESULTS),
   counts: ReportCountsSchema.nullable(),
+  /** D-248: the failures of `counts.failed` the report marks expected (0 for a report of 1.0). */
+  expectedFailures: count,
   /** Anomalies of a verification; null for other kinds. */
   findings: count.nullable(),
 })

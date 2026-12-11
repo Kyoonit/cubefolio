@@ -1,6 +1,6 @@
 {
   "name": "@mas/core",
-  "version": "1.0.0-beta.5",
+  "version": "1.0.0-beta.6",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,10 +9,11 @@
     ".": "./src/index.ts",
     "./paths": "./src/platform/paths.ts",
     "./safePath": "./src/platform/safePath.ts",
+    "./hosts": "./src/minecraft/officialHosts.ts",
     "./testing": "./src/session/testing/index.ts"
   },
   "dependencies": {
-    "@mas/contracts": "1.0.0-beta.5",
+    "@mas/contracts": "1.0.0-beta.6",
     "@xmcl/core": "2.16.3",
     "yauzl": "3.4.0",
     "zod": "4.6.7"

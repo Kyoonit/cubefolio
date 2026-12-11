@@ -141,6 +141,11 @@ const ShowEntrySchema = z.object({
   failure: z.object({ code: nonEmpty, message: nonEmpty }).nullable(),
   /** Wave U7 (D-235): the staged image was taken from the shared render cache (plan entry `cached`). */
   cached: z.literal(true).optional(),
+  /**
+   * D-248: a failure the collection acknowledged as expected (METADATA/expected-failures.json, same key and
+   * same code). Still a failure, counted in `counts.failed`.
+   */
+  expected: z.literal(true).optional(),
 })
 
 export const UpdateShowSchema = z
@@ -179,6 +184,11 @@ export const UpdateShowSchema = z
         }),
         /** Every entry except the unchanged ones, whose number is in counts. */
         entries: z.array(ShowEntrySchema),
+        /**
+         * D-248: the acknowledgements of expected failures whose element rendered in this preview (unchanged
+         * ones included): no longer used, kept until the owner takes them back. Absent when none.
+         */
+        noLongerExpected: z.array(AssetKeySchema).optional(),
         /**
          * Wave U7 (D-235): the plan's use of the shared render cache (update-plan.json 1.1 `cache`); absent
          * when no bucket matched.

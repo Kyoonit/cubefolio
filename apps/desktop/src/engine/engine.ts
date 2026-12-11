@@ -31,6 +31,7 @@ import {
 import { environmentCommands } from './environmentCommands.ts'
 import { ipcErrorOf } from './errors.ts'
 import { explorerCommands } from './explorerCommands.ts'
+import { expectedFailureCommands } from './expectedFailureCommands.ts'
 import { exportCommands } from './exportCommands.ts'
 import { libraryCommands } from './libraryCommands.ts'
 import { OperationManager } from './operations.ts'
@@ -38,6 +39,7 @@ import type { EnginePort } from './port.ts'
 import { reportCommands } from './reportCommands.ts'
 import { settingsCommands } from './settingsCommands.ts'
 import { studioCommands } from './studioCommands.ts'
+import { studioOf } from './studioObserver.ts'
 import { updateCommands } from './updateCommands.ts'
 import { versionCommands } from './versionCommands.ts'
 
@@ -50,6 +52,7 @@ export const ENGINE_HANDLERS: CommandHandlers = {
   ...catalogCommands,
   ...explorerCommands,
   ...updateCommands,
+  ...expectedFailureCommands,
   ...studioCommands,
   ...reportCommands,
   ...versionCommands,
@@ -287,6 +290,40 @@ export function createEngine(options: EngineOptions): Engine {
     options.onStopped?.()
   }
 
+  /**
+   * D-247: what keeps the engine from restarting on other capture agents now, or null. The engine sees
+   * what the main process cannot yet: a request accepted and not answered (an operation it is about
+   * to start), a collection held by a command, a game client still open.
+   */
+  function busyReason(): string | null {
+    if (unanswered.size > 0) {
+      return unanswered.size === 1 ? 'a request is being answered' : `${unanswered.size} requests are being answered`
+    }
+    if (ctx === null) return null
+    const running = ctx.operations.running().length
+    if (running > 0) return running === 1 ? 'an operation runs' : `${running} operations run`
+    if (ctx.operations.holdsAny()) return 'a command holds a collection'
+    const studio = studioOf(ctx).snapshot().state
+    if (studio !== 'stopped' && studio !== 'error') return `a game client is open in the studio (${studio})`
+    return null
+  }
+
+  /**
+   * D-247: stops as for shutdown when nothing runs, in the same turn as the check (state becomes
+   * `stopping` at once: a request that arrives next is answered engine-unavailable, never cut).
+   * Otherwise answers reload-refused and keeps working.
+   */
+  async function onReload(graceMs: number): Promise<void> {
+    if (state === 'stopping' || state === 'stopped') return
+    const reason = state === 'ready' ? busyReason() : `the engine is ${state}`
+    if (reason !== null) {
+      log(`restart on other capture agents refused: ${reason}`)
+      port.postMessage({ type: 'reload-refused', reason })
+      return
+    }
+    await onShutdown(graceMs)
+  }
+
   async function handle(raw: unknown): Promise<void> {
     const parsed = EngineInboundSchema.safeParse(raw)
     if (!parsed.success) {
@@ -303,6 +340,7 @@ export function createEngine(options: EngineOptions): Engine {
     const message = parsed.data
     if (message.type === 'init') onInit(message)
     else if (message.type === 'request') await onRequest(message.request)
+    else if (message.type === 'reload') await onReload(message.graceMs)
     else await onShutdown(message.graceMs)
   }
 

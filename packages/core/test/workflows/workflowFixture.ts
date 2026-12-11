@@ -279,10 +279,13 @@ export function gameAccess(
     readonly entries?: readonly InventoryEntry[]
     /** Asset keys drawn as the game's missing-texture checkerboard (a mod whose files the game never read). */
     readonly checkerboard?: readonly string[]
+    /** D-248: asset keys that fail with the agent code given (`empty_render`, `unsupported`…). */
+    readonly failures?: Readonly<Record<string, 'empty_render' | 'unsupported' | 'game_error'>>
   } = {},
 ): TestGame {
   const failing = new Set(options.failing ?? [])
   const checkerboard = new Set(options.checkerboard ?? [])
+  const failures = new Map(Object.entries(options.failures ?? {}))
   const fake = createFakeGame({
     heartbeatMs: 20,
     agent: {
@@ -291,6 +294,8 @@ export function gameAccess(
         const key = assetKey(body.target.render, body.target.id, body.target.variant ?? null, body.camera)
         options.onRender?.(key)
         if (checkerboard.has(key)) return { kind: 'image', image: missingTextureImage(body.canvas.size) }
+        const code = failures.get(key)
+        if (code !== undefined) return { kind: 'failed', code, message: `${code} on purpose by the test` }
         return failing.has(key)
           ? { kind: 'failed', code: 'game_error', message: 'failed on purpose by the test' }
           : { kind: 'image' }

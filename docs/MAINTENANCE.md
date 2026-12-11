@@ -138,9 +138,10 @@ the **Dashboard** and the **Updates** section announce it too.
 
 ### 2.4 Shipping to users
 
-The agents ship inside the application: a Minecraft version is supported on a user's machine only
-after a new application version (`docs/RELEASE_GUIDE.md`). Once it is installed, users
-update their current collection from the application.
+The agents ship inside the application: a Minecraft version is supported on a user's machine after a
+new application version (`docs/RELEASE_GUIDE.md`), or, when only agents changed, after an agents pack
+for the version they have installed (section 2.7, D-247). Once it is installed, users update their
+current collection from the application.
 
 A render revision raised after a release reaches users' collections: at their next update, every
 element of a collection of that family is rendered again and compared, and the changed images come
@@ -255,6 +256,51 @@ step (`docs/VERSION_COMPATIBILITY.md`, 5.8; D-192 to D-199, D-202).
    reads the world's position or light differs there. Then compare the boundary with the next
    family: the same entity lit differently on both sides is a state of the agent (rescaled normals,
    D-197), not of the game, until the game's code says otherwise.
+
+### 2.7 When only an agent changes: an agents pack (D-247)
+
+A new Minecraft version whose agent needs no change of the application, or a fixed agent, reaches
+users without an application release: an agents pack is attached to the GitHub release of the
+version they have installed (`docs/RELEASE_GUIDE.md`, section 6.2). The users get it from
+**Settings → Updates**. When the application's own code changes too, make a normal release.
+
+1. **The agent.** Change the adapter as in section 2.2 (its `gradle.properties`: the versions it is
+   built for, `render_revision` when the images change), then build the agents:
+
+   ```powershell
+   npm run agents:build
+   ```
+
+2. **The real trial**, as in section 2.2, step 7: the agent is proven with the real game before it
+   is shipped (D-158), and the documents of step 10 are updated.
+3. **The dry run**, for the application version the users have installed (here 1.0.0). Its build
+   folder must still hold that version (`--dir` names another folder). Read what it prints: the
+   Minecraft versions added and removed, the agents changed, the files it would upload.
+
+   ```powershell
+   npm run release:agents -- 1.0.0
+   ```
+
+4. **The pack**, with the key file and the token set on the command line first:
+
+   ```powershell
+   $env:MAS_UPDATE_SIGNING_KEY_FILE = "C:\path\outside\repo\update-signing-key.pem"
+   ```
+
+   ```powershell
+   $env:GH_TOKEN = gh auth token
+   ```
+
+   ```powershell
+   npm run release:agents -- 1.0.0 --yes
+   ```
+
+   ```powershell
+   Remove-Item Env:GH_TOKEN, Env:MAS_UPDATE_SIGNING_KEY_FILE
+   ```
+
+5. **Commit** the adapter's change on its branch and open the pull request, as in section 2.2,
+   step 11: the next application release bundles the same agents.
 
 ## 3. Dependencies, Electron and Node.js
 
