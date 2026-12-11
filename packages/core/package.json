@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./paths": "./src/platform/paths.ts",
     "./safePath": "./src/platform/safePath.ts",
+    "./hosts": "./src/minecraft/officialHosts.ts",
     "./testing": "./src/session/testing/index.ts"
   },
   "dependencies": {

@@ -7172,86 +7172,134 @@ previewing again several times).** Completes D-245.
     and `verifiedWith` 26.4, 0 elements are behind, no notice remains.
 - **Reversible**: yes.
 
-### D-249 — Decide by difference: modified elements ordered by their share of differing pixels
+### D-247 — New capture agents arrive as a signed pack on the release of the installed version
 
-**Status: Accepted (11 December 2026, the owner's request: a preview of a large release lists
-hundreds of modified elements).** Builds on the decisions of the review (wave 08, D-245, D-246).
+**Status: Accepted (11 December 2026).** A Minecraft version released after an application version
+needed a new release of the whole application to get its capture agent (D-244: 26.4 waited for
+beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed hosts).
 
-- **Context.** A preview of a large Minecraft release can list hundreds of modified elements. The
-  owner decided them by class (every modified element) or one by one. The plan already measures each
-  of them: `comparison.differentPercent`, the share of its pixels that differ from the image in the
-  collection, which the plan's table shows ("0.391 % of the pixels differ"). The window receives
-  every entry of the plan except the unchanged ones, with that share (`collections.get` →
-  `staged.plan.entries`, the output of `mas update show`): it sees every element that can be
-  decided.
+- **Context.** An agent is one jar per Minecraft version, listed with its SHA-256 and size in
+  `agents.json` (`agents/dist`), bundled in the installer's `resources\agents`. The engine reads the
+  folder it is given at `init` (`agentsDir`) and `loadAgentCatalog` checks every jar it lists. Two
+  constraints shape the delivery: electron-updater reads the GitHub releases and `publish.mjs` keeps
+  the two newest (D-136), so a separate release for agents would be taken for an application version
+  and deleted; and a pack must not be a way around the update signatures.
 - **Decision.**
-  - **Order.** **Plan order**, **Least different first**, **Most different first**: in the list of
-    modified elements of Updates, and in the review (every filter but New). Measured elements come
-    by their share, equal shares in plan order; elements without a measure (new elements, a size that
-    changed) follow, in plan order. **Review N elements** from the ordered list opens the review in
-    that order (route `update-review`, field `order`).
-  - **Threshold.** Four presets: 0.5, 1, 2 and 5 % of the pixels; 0.5 % by default. 0.1 % is not
-    offered: it is the default profile's own equivalence threshold
-    (`compare.maxDifferentPixelsPercent`), within which an image counts as unchanged and is not
-    listed. A card **Decide by difference** in the review says how many pending modified elements
-    differ by at most the threshold, and offers **Accept these N** and **Reject these N**. Each is
-    confirmed with its impact, as the grouped decisions are; the impact says that decisions already
-    taken and elements without a measure stay as they are. The card also says how many modified
-    elements differ by more or have no measure.
-  - **The share as shown.** The share is compared rounded to three decimals, as the window writes it
-    (`{{percent, number}}`): an element shown at 0.5 % is within 0.5 %.
-  - **Only pending elements.** The keys are those counted when the card is shown. On confirmation,
-    the store keeps only those still pending and within the threshold, so an element decided in
-    between is never overwritten. They go as keys through the existing `updates.decide` (in chunks
-    of 50,000), as the decisions of a filter already do. They are saved in the plan, one undo step
-    takes them back (**Undo: N elements within X % accepted**), and nothing is written to the
-    collection (I-6).
-  - **No contract change.** The window holds every element that can be decided with its share, so
-    the selection is computed there, once (`apps/desktop/src/renderer/state/byDifference.ts`, used by
-    the decisions store, the review and the plan's list). Extending the selection of `updates.decide`
-    would have duplicated it in the engine for nothing.
-  - **Checking by eye.** The review gets a filter **Over X % · N**: the modified elements beyond the
-    threshold or without a measure, whatever their decision. **Review only these N** in the card
-    selects it, from its first element.
-  - The test backend of the e2e build redraws 26.3's healing potion only in a corner (0.391 % of its
-    pixels) and the diamond whole (25 %), so that the two modified elements differ by different
-    shares.
+  - **Where.** A pack is attached to the GitHub release `v<appVersion>` it is for: `agents.json`
+    (the bytes of `agents/dist`), `agents.json.sig`, and only the jars that release's installer does
+    not bundle. An application reads only the pack of its own version (404: no pack); an older
+    version keeps its bundled agents. `release:publish` keeps these files (`isAgentsPackAsset`).
+  - **Trust.** Ed25519, the same release key and accepted keys as the update files. The signed
+    message (`mas.agents-signature/1.0`, `agentsSignatureMessage` of `packages/contracts`) is rebuilt
+    by the application from its product, its own version, the kind `agents`, the SHA-256 of the exact
+    bytes of `agents.json` and the `generatedAt` written in them, never from the fields of the `.sig`
+    (`AgentsSignatureSchema`). Accepted only if the signature verifies, `generatedAt` is later than
+    the bundled `agents.json`'s (and than the agents in use: no downgrade), every agent speaks a
+    protocol this application speaks, the list is consistent (one agent per version and slot, one
+    hash per jar name, `AGENTS_PACK_LIMITS`), and every jar matches its SHA-256 and size
+    (`apps/desktop/src/main/agentPacks/packCheck.ts`).
+  - **Downloads.** Jars identical to bundled ones (same SHA-256 and size, any name) are copied from
+    `resources\agents`; the others are downloaded from the release, first address and every redirect
+    hop checked against `github.com`, `release-assets.githubusercontent.com` and
+    `objects.githubusercontent.com` (exact names, https, no credentials, default port) by
+    `assertUrlOnHosts`, the rule of the engine's `Downloader`, now exported as `@mas/core/hosts` (the
+    main process may import it: ESLint `MAIN_CORE_IMPORTS`). Redirects are followed by hand; any other
+    host is refused before it is contacted. A pack is never read from the mirror. A test build reads
+    the exact origin of its local feed only. Each file has an idle timeout (30 s) and an overall
+    deadline (`packDeadlineMs`: 60 s plus its largest allowed size at 32 KiB/s), so a server that
+    trickles bytes cannot keep an installation going.
+  - **Installation.** `%LOCALAPPDATA%\Cubefolio\agent-packs\<appVersion>\<generatedAt>\` (never the
+    library, never the resources), written in `.tmp-*` beside it, checked again in full, then renamed
+    (`packStore.ts`). When `agent-packs` or its version folder is a link or junction, no pack is
+    read, written or removed through it (the bundled agents are used, with the reason), and the
+    clean-up leaves alone any entry that is one. Only on the owner's click, after a confirmation that lists the versions added,
+    the agents replaced (and whether their render revision changes), the versions removed and the
+    download; refused while an operation runs or a studio game client is open (F-707), saying which.
+  - **Use.** At every start, before the engine starts, the main process checks the newest pack of its
+    version again in full (signature, manifest, every jar) and gives its folder as `agentsDir`;
+    otherwise the bundled folder, with the reason shown in Settings → Updates. With the folder, the
+    engine's `init` carries `agentsSha256`, the SHA-256 of the `agents.json` bytes checked: the
+    engine's catalog compares the bytes it reads with it and refuses any other manifest (or none), at
+    that start and at every later one (a restart after a crash, a reload); each jar is then checked
+    against that manifest before every launch, as before. After an installation, when nothing runs,
+    the engine restarts on the new folder: `EngineHost.reload` sends `reload` (not while a request
+    is in flight), which the engine itself refuses (`reload-refused`) while it answers a request,
+    runs an operation, holds a collection or has a game client open, all of which the main process
+    may not know yet; otherwise it stops as at quit, in the same turn as its check, and a request sent
+    meanwhile is answered `engine-unavailable`, never cut. A new process starts with the new
+    `agentsDir`, and the window sees `starting` then `ready`, never a crash; its stores are read
+    again. Otherwise the pack waits (**Restart the engine
+    now**) and is used at the next start anyway.
+  - **Older folders.** Only the folder in use is kept: at start and after the engine moved to a new
+    pack, older packs, a pack that failed its check, leftovers of an installation and the packs of
+    other application versions are removed (`removeOtherPacks`). They can never be used again; a pack
+    can always be installed again from its release.
+  - **Window.** The check runs with every update check of the application (`alsoCheck` of
+    `UpdateManager`: same setting, same button, same availability). Settings → Updates shows
+    **Capture agents**: the agents in use (installed with the application, or of a date) and how many
+    Minecraft versions they render, why an installed pack is not used, then the offer, the progress,
+    or the refusal in plain words. A version the Versions screen calls "Not supported yet" for lack of
+    an agent says new agents can arrive this way, and the latest release links to Settings → Updates.
+  - **Release side.** `npm run release:agents -- <appVersion> [--yes]` (`scripts/release/agentsPack.mjs`,
+    dry run without `--yes`) builds the pack from `agents/dist` against that version's build folder,
+    signs it with `MAS_UPDATE_SIGNING_KEY_FILE` (a key the version's `build-info.json` trusts), and
+    uploads it with `gh` (jars first, then `agents.json` and its `.sig`). `release:publish` run
+    again on a version keeps its pack only while it works with the installer published (`generatedAt`
+    later than that installer's agents, every jar on the release or bundled): otherwise it stops
+    before any change, or removes the pack with `--drop-agents-pack`. `npm run release:test-feed`
+    serves a test pack with faults: `agents-signature`, `agents-older`, `agents-protocol`,
+    `agents-redirect`, and `corrupt --target .jar` (D-151).
 - **Limits.**
-  - The decision by threshold is offered in the review only: Updates lists and orders the modified
-    elements, while the decisions and their undo live in the review.
-  - The order and the threshold last as long as the open collection, in the session. They come back
-    to plan order and 0.5 % on another collection or after a restart.
-  - Only presets are offered, no threshold typed in.
-  - The share is the plan's: the whole image, transparent pixels included.
-  - The keys come from the window's view of the plan. A decision taken elsewhere in between, with
-    `mas update accept` before the window reads the plan again, could be replaced, as with the
-    existing decisions of a filter.
-- **Proof.**
-  - `apps/desktop/test/unit/reviewByDifference.test.ts` (11 tests): the rules (rounding, order,
-    selection, bounds), the lines of the review, and the decisions store on the simulated engine
-    (hundreds of modified elements): the review in order, a threshold decision that keeps an explicit
-    decision, is saved by the engine and undone, a stale selection that decides nothing twice, the
-    filter beyond the threshold.
-  - `apps/desktop/test/unit/engine/decideByDifference.test.ts` (2 tests, the real engine over the fake
-    agent): the window reads 25 and 0.391 %, orders them, and the potion alone is decided and undone
-    in the plan, the collection's revision unchanged.
-  - `apps/desktop/test/layout/reviewByDifference.spec.ts` (11 tests): the plan ordered, the review,
-    the confirmation, the decision applied and the filter beyond the threshold at 375 to 1440 px, 100
-    and 150 % text; the order followed by the plan and the review, the decision undone.
-  - Trial of the e2e build (`electron-vite build --mode e2e`, fake agent, trial data folder): a
-    collection generated in 26.2, then 26.3 previewed.
-    - **Least different first** lists the potion (0.391 %), then the diamond (25 %).
-    - **Most different first**, then **Review 3 elements**, opens the review on the diamond in
-      that order.
-    - At 0.5 %, **Accept this element** says 1 element and the kept decisions. Once applied,
-      `update-plan.json` holds the potion accepted and the diamond and the copper lantern pending.
-    - **Review only this element** shows the diamond, **1 of 1**.
-    - **Undo: 1 element within 0.5 % accepted** brings the three back to pending. A potion rejected
-      by hand leaves nothing within 0.5 or 5 %.
-    - The collection stays at revision 1, Minecraft 26.2.
-- **Reversible**: yes.
-
----
+  - The `mas` command line keeps its own agents folder (`agents/dist` or `--agents`): it never reads a
+    pack.
+  - While a pack is being uploaded, an application that checks between `agents.json` and its `.sig`
+    sees a signature that does not match: it says so and finds the pack at the next check.
+  - An agent that needs a newer protocol (or a newer engine) still needs a new application version:
+    such a pack is refused (`protocol`).
+  - Gradle jars are not built reproducibly: after a rebuild of `agents/dist` every jar may differ
+    from the bundled one and be downloaded (about 33 MB for 105 agents) rather than copied.
+  - A pack replaces the whole agents list of its version: a pack that drops an agent removes that
+    version until the next pack (the confirmation lists it).
+  - A local program that can write the data folder can still swap a jar between its check and the
+    game's launch (as for the bundled agents); it cannot make the engine read another manifest.
+  - A refused engine restart (work started meanwhile) leaves the pack waiting: **Restart the engine
+    now** tries again, and the next start uses it anyway.
+- **Proof.** Unit tests: `apps/desktop/test/unit/agentPacks/` (`packCheck`, `packStore`,
+  `packFetch`, `agentPackManager`), `apps/desktop/test/unit/engineReload.test.ts`, and after an
+  independent security audit (five points, each with a test written failing first): the reload
+  handshake (`engine/reloadHandshake.test.ts`: refused while a request is answered or an operation
+  runs, a later request answered `engine-unavailable`; `engineReload.test.ts`: not sent while a
+  request is in flight, an engine that refuses is kept), the manifest bound to its hash
+  (`packages/core/test/minecraft/agentCatalog.test.ts`, `engine/environmentErrors.test.ts`), the
+  publish check (`publishAgentsPack.test.ts`: an older pack, a jar neither on the release nor
+  bundled, `--drop-agents-pack`), the deadline (`packFetch.test.ts`: a local server sending a byte
+  every 20 ms is cut) and links (`packStore.test.ts`: junctions as the packs folder, the version
+  folder or an entry leave their target untouched); and
+  `scripts/test/agentPacksFeed.test.ts`: the manager of the main process against the real test feed
+  offers, installs and uses a signed pack, uses it again at the next start, and refuses each fault
+  (signature, older, protocol, corrupted jar, redirect to another host) with the bundled agents kept;
+  `scripts/test/agentsPack.test.ts`, `publishAgentsPack.test.ts`, `testFeed.test.ts` for the release
+  side. Layout: `apps/desktop/test/layout/agentsPack.spec.ts` (seven states, five widths, 100 % and
+  150 % text, the confirmation, a refusal, the shared check button, no focus outline).
+  Trial of the packaged application (11 December 2026), a test build of 1.0.0-beta.5 made by
+  `dist:dir` with a test key and a local feed, whose bundled agents lacked Minecraft 26.4; the pack
+  made by `release:agents --test-config --yes` from `agents/dist` with a later `generatedAt`
+  (dry run: "Minecraft versions added: 26.4", one jar to upload), served by `release:test-feed`;
+  data, settings and library under `.mas-data/agent-packs-trial/`:
+  - `--fault agents-signature`, `agents-older`, `agents-protocol`: the automatic check, then
+    **Check for updates**, show each refusal in its words; the bundled agents stay (93 versions);
+  - `--fault corrupt --target .jar` and `agents-redirect`: the pack is offered ("Adds 1 Minecraft
+    version: 26.4. Downloads 1 file (279 kB)"), confirmed, then refused (`jar`; `host`: "Refusing to
+    contact localhost:45790", nothing asked of that host); nothing left in `agent-packs\`;
+  - no fault: installed, the engine restarted on it without a crash notice, Settings shows **Newer
+    agents** rendering 94 versions, and the Versions screen, which said "Not supported yet" for 26.4
+    with the way to Settings → Updates, says **Supported**; at the next start the pack is checked
+    again and used;
+  - one installed jar altered by a byte: at the next start the bundled agents are used, Settings
+    says why ("has 278886 bytes, agents.json says 278885"), the pack folder is removed, and the
+    automatic check offers the pack again.
+- **Reversible**: yes. Removing the feature leaves the bundled agents in use; installed packs are
+  only in the data folder.
 
 ### D-248 — A collection acknowledges failures as expected, and its updates show the new ones first
 
@@ -7344,6 +7392,85 @@ see).**
   disabled **Render 0 elements again…** when every failure was expected: both fixed.
 - **Reversible**: yes. Without the file, every failure is new again; an older Cubefolio ignores the
   file and reads a 1.1 report as 1.0 (B.3).
+
+### D-249 — Decide by difference: modified elements ordered by their share of differing pixels
+
+**Status: Accepted (11 December 2026, the owner's request: a preview of a large release lists
+hundreds of modified elements).** Builds on the decisions of the review (wave 08, D-245, D-246).
+
+- **Context.** A preview of a large Minecraft release can list hundreds of modified elements. The
+  owner decided them by class (every modified element) or one by one. The plan already measures each
+  of them: `comparison.differentPercent`, the share of its pixels that differ from the image in the
+  collection, which the plan's table shows ("0.391 % of the pixels differ"). The window receives
+  every entry of the plan except the unchanged ones, with that share (`collections.get` →
+  `staged.plan.entries`, the output of `mas update show`): it sees every element that can be
+  decided.
+- **Decision.**
+  - **Order.** **Plan order**, **Least different first**, **Most different first**: in the list of
+    modified elements of Updates, and in the review (every filter but New). Measured elements come
+    by their share, equal shares in plan order; elements without a measure (new elements, a size that
+    changed) follow, in plan order. **Review N elements** from the ordered list opens the review in
+    that order (route `update-review`, field `order`).
+  - **Threshold.** Four presets: 0.5, 1, 2 and 5 % of the pixels; 0.5 % by default. 0.1 % is not
+    offered: it is the default profile's own equivalence threshold
+    (`compare.maxDifferentPixelsPercent`), within which an image counts as unchanged and is not
+    listed. A card **Decide by difference** in the review says how many pending modified elements
+    differ by at most the threshold, and offers **Accept these N** and **Reject these N**. Each is
+    confirmed with its impact, as the grouped decisions are; the impact says that decisions already
+    taken and elements without a measure stay as they are. The card also says how many modified
+    elements differ by more or have no measure.
+  - **The share as shown.** The share is compared rounded to three decimals, as the window writes it
+    (`{{percent, number}}`): an element shown at 0.5 % is within 0.5 %.
+  - **Only pending elements.** The keys are those counted when the card is shown. On confirmation,
+    the store keeps only those still pending and within the threshold, so an element decided in
+    between is never overwritten. They go as keys through the existing `updates.decide` (in chunks
+    of 50,000), as the decisions of a filter already do. They are saved in the plan, one undo step
+    takes them back (**Undo: N elements within X % accepted**), and nothing is written to the
+    collection (I-6).
+  - **No contract change.** The window holds every element that can be decided with its share, so
+    the selection is computed there, once (`apps/desktop/src/renderer/state/byDifference.ts`, used by
+    the decisions store, the review and the plan's list). Extending the selection of `updates.decide`
+    would have duplicated it in the engine for nothing.
+  - **Checking by eye.** The review gets a filter **Over X % · N**: the modified elements beyond the
+    threshold or without a measure, whatever their decision. **Review only these N** in the card
+    selects it, from its first element.
+  - The test backend of the e2e build redraws 26.3's healing potion only in a corner (0.391 % of its
+    pixels) and the diamond whole (25 %), so that the two modified elements differ by different
+    shares.
+- **Limits.**
+  - The decision by threshold is offered in the review only: Updates lists and orders the modified
+    elements, while the decisions and their undo live in the review.
+  - The order and the threshold last as long as the open collection, in the session. They come back
+    to plan order and 0.5 % on another collection or after a restart.
+  - Only presets are offered, no threshold typed in.
+  - The share is the plan's: the whole image, transparent pixels included.
+  - The keys come from the window's view of the plan. A decision taken elsewhere in between, with
+    `mas update accept` before the window reads the plan again, could be replaced, as with the
+    existing decisions of a filter.
+- **Proof.**
+  - `apps/desktop/test/unit/reviewByDifference.test.ts` (11 tests): the rules (rounding, order,
+    selection, bounds), the lines of the review, and the decisions store on the simulated engine
+    (hundreds of modified elements): the review in order, a threshold decision that keeps an explicit
+    decision, is saved by the engine and undone, a stale selection that decides nothing twice, the
+    filter beyond the threshold.
+  - `apps/desktop/test/unit/engine/decideByDifference.test.ts` (2 tests, the real engine over the fake
+    agent): the window reads 25 and 0.391 %, orders them, and the potion alone is decided and undone
+    in the plan, the collection's revision unchanged.
+  - `apps/desktop/test/layout/reviewByDifference.spec.ts` (11 tests): the plan ordered, the review,
+    the confirmation, the decision applied and the filter beyond the threshold at 375 to 1440 px, 100
+    and 150 % text; the order followed by the plan and the review, the decision undone.
+  - Trial of the e2e build (`electron-vite build --mode e2e`, fake agent, trial data folder): a
+    collection generated in 26.2, then 26.3 previewed.
+    - **Least different first** lists the potion (0.391 %), then the diamond (25 %).
+    - **Most different first**, then **Review 3 elements**, opens the review on the diamond in
+      that order.
+    - At 0.5 %, **Accept this element** says 1 element and the kept decisions. Once applied,
+      `update-plan.json` holds the potion accepted and the diamond and the copper lantern pending.
+    - **Review only this element** shows the diamond, **1 of 1**.
+    - **Undo: 1 element within 0.5 % accepted** brings the three back to pending. A potion rejected
+      by hand leaves nothing within 0.5 or 5 %.
+    - The collection stays at revision 1, Minecraft 26.2.
+- **Reversible**: yes.
 
 ---
 

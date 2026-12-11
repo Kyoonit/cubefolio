@@ -48,6 +48,7 @@ import { MAX_SIZES } from '../sizes.ts'
 import { UpdateIntegrateSchema, UpdateShowSchema } from '../updateCliOutput.ts'
 import { PLAN_DECISIONS } from '../updatePlan.ts'
 import { RenderCacheSummarySchema } from '../renderCache.ts'
+import { AgentsPackActionResultSchema, AgentsPackStateSchema } from './agentPacks.ts'
 import { IpcOperationIdSchema, OperationSnapshotSchema, OperationStartedSchema } from './operations.ts'
 import {
   UPDATE_INSTALL_WHEN,
@@ -457,6 +458,15 @@ export const IPC_COMMANDS = {
   'appUpdate.open': main(UpdateOpenRequestSchema, z.object({ opened: z.boolean() })),
   /** Wave U2: the user read the failed installation notice: it goes (the marker file is removed). */
   'appUpdate.dismissFailure': main(empty, UpdateStateSchema),
+  /** D-247: the capture agents in use and the agents pack of this version, checked with the updates (appUpdate.check). */
+  'agentsPack.status': main(empty, AgentsPackStateSchema),
+  /**
+   * D-247: installs the pack offered (its jars downloaded or copied, each checked), then restarts the
+   * engine on it when nothing runs. Refused while a long operation or a game client runs.
+   */
+  'agentsPack.install': main(z.object({ confirm }), AgentsPackActionResultSchema),
+  /** D-247: restarts the engine on the installed pack; refused while a long operation or a game client runs. */
+  'agentsPack.restartEngine': main(empty, AgentsPackActionResultSchema),
 
   // ---- engine: settings, licence, folders
   'settings.get': engine(empty, SettingsViewSchema),

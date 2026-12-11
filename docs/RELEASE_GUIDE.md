@@ -3,7 +3,8 @@
 How a version of Cubefolio is built, signed and published to the GitHub Releases of
 `Kyoonit/cubefolio`, and how the installed application updates itself. Every command in this guide
 exists: the release chain lives in `scripts/release/` and runs through `npm run release:<step>`, with
-the steps `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes` and `publish`.
+the steps `prepare`, `keys`, `build-info`, `sign`, `verify`, `inspect`, `notes` and `publish`, and
+`agents` for an agents pack (section 6.2).
 
 **Status on 2 December 2026.** The production signing key is listed
 (`apps/desktop/src/main/updater/releaseKeys.json`, key `57779a9999140090`), and the first release is
@@ -112,6 +113,9 @@ The list is written once, in `scripts/release/lib/releaseFiles.mjs`. Signing, ve
 publication all read it. **A release holds only the installer and the files the updater reads**
 (D-136): publication uploads these files, never the whole build folder (which also holds the
 unpacked application), and removes any other file from the release (a screenshot, a build record).
+The one exception is an agents pack, attached to the release afterwards (section 6.2, D-247):
+publication keeps `agents.json`, `agents.json.sig` and the jars, as long as the pack still works
+with the installer published.
 
 | File | Published | Role |
 |---|---|---|
@@ -393,8 +397,8 @@ npm run release:publish -- 1.0.0 --yes
 - `release:publish --yes` runs the verification again, extracts the notes from `CHANGELOG.md`,
   creates the release in `Kyoonit/cubefolio` as a draft if it does not exist (a pre-release for a
   beta), titled `Cubefolio X.Y.Z` or `Cubefolio X.Y.Z Beta N`, uploads **only** the published files
-  of section 3 that it lacks, removes any other file from the release, checks that they are all
-  there, then publishes the draft. Last, it deletes every published release but the two newest,
+  of section 3 that it lacks, removes any other file from the release but those of an agents pack
+  that still works with this installer (section 6.2), checks that they are all there, then publishes the draft. Last, it deletes every published release but the two newest,
   keeping their tags (section 3, D-136); a draft is never deleted. It can be run again after any
   failure: what is already uploaded with the right size is not uploaded again.
 - The key file and the token stay outside the repository. Close the PowerShell session afterwards, or
@@ -424,6 +428,101 @@ the names above. Use a library in a neutral folder: no personal path or user nam
 screen. Save them as PNG in `docs/images/`, keep them to a few hundred kilobytes in all
 (`npm run hygiene:check` refuses large files) and commit them. The script that took them
 automatically until D-137 remains in the archived private repository.
+
+### 6.2 Agents packs
+
+Decision D-247. An agents pack brings new capture agents to the users of a version that is already
+released, without a new application release: the agent of a new Minecraft version, or a fixed
+agent. Use it when only agents changed. When the application's own code changed too, make a normal
+release (sections 5 and 6): its installer bundles the new agents. The users of that version get the
+pack from **Settings > Updates**.
+
+**What a pack is.** Three kinds of files, attached to the GitHub release `v<version>` beside its
+installer:
+
+- `agents.json`: the one of `agents/dist`, byte for byte, as `npm run agents:build` wrote it;
+- `agents.json.sig`: its Ed25519 signature (format `mas.agents-signature`), made with the key of the
+  update files (section 4). It covers the product, the application version, the SHA-256 of
+  `agents.json` and its `generatedAt`;
+- the jars that the installer of that version does not bundle. A jar with the same bytes as a
+  bundled one, whatever its name, is never uploaded: the application copies it from its own
+  installation.
+
+**The bundle of the version.** `release:agents` reads what the installer of that version ships from
+its build folder: `build-info.json`, whose `appVersion` must be the version given, and
+`win-unpacked\resources\agents\agents.json`, which must list exactly the jars of `build-info.json`.
+The default folder is `apps\desktop\dist`, which holds the last version built; give another folder
+with `--dir`. A production pack refuses a test build (test keys or a generic feed).
+
+**What is refused**, in the dry run too:
+
+- a pack whose `generatedAt` is not later than the bundled one: run `npm run agents:build`;
+- an agent that speaks no protocol version of the application. The check uses
+  `SUPPORTED_PROTOCOL_VERSIONS` of the working tree: make the pack from a commit whose agent
+  protocol is the one of the version;
+- two agents for one Minecraft version in the same slot (the NeoForge slot, or the main one);
+- one jar name listed with two SHA-256, a jar whose bytes are not the ones `agents.json` gives;
+- a file over the limits the application reads (`AGENTS_PACK_LIMITS`,
+  `packages/contracts/src/release.ts`).
+
+**The commands.** Build the agents and try them for real first (`docs/MAINTENANCE.md`,
+section 2.7). Without `--yes`, `release:agents` is a dry run: it reads no key, writes and uploads
+nothing, and prints the tag and the repository, the `generatedAt` of the bundle and of the pack, the
+Minecraft versions added and removed against the bundle, the agents changed (same version and slot,
+another jar), the files to upload with their sizes, then the steps of `--yes`.
+
+```powershell
+npm run release:agents -- 1.0.0
+```
+
+After reading it, the key file and the token, then the pack for real:
+
+```powershell
+$env:MAS_UPDATE_SIGNING_KEY_FILE = "C:\path\outside\repo\update-signing-key.pem"
+```
+
+```powershell
+$env:GH_TOKEN = gh auth token
+```
+
+```powershell
+npm run release:agents -- 1.0.0 --yes
+```
+
+With `--yes`:
+
+1. the signing key must be in `releaseKeys.json` **and** trusted by the application of that version
+   (the `updateKeys` of its `build-info.json`): after a key rotation, an older version still trusts
+   only the old key, and would refuse a pack signed with the new one;
+2. it writes `.mas-data\release\agents-pack\<version>\` (`--out` for another folder), holding
+   exactly the files to upload, then checks the signature again;
+3. on the release, which must exist (publish the application first): it uploads the jars
+   (`--clobber`), then `agents.json` and `agents.json.sig` together, so that a signed manifest never
+   names a jar that is not there yet;
+4. it removes the `.jar` files of the release that the pack does not upload (those of an earlier
+   pack). Nothing else is ever removed;
+5. it checks that every file is on the release with its size.
+
+It can be run again after any failure. Clear both variables afterwards:
+
+```powershell
+Remove-Item Env:GH_TOKEN, Env:MAS_UPDATE_SIGNING_KEY_FILE
+```
+
+**What publication keeps.** `release:publish` run again on a version keeps `agents.json`,
+`agents.json.sig` and every jar of its release, once it has checked that the pack still works with
+the installer it publishes (the one of `--dir`, whose `win-unpacked` it reads): its `generatedAt`
+later than the agents that installer bundles, and every jar it names either on the release with its
+size or bundled by that installer. A pack that fails (a rebuilt installer with newer agents, or
+without a jar the pack copies from it) stops the command before any change, with the reason. Then
+either publish the installer the pack was made for, or add `--drop-agents-pack`: the pack's files
+leave the release with the other stray files, and `release:agents` can make a new pack for this
+installer. When the release itself is deleted (two releases at most, D-136), its pack goes with it.
+
+**While the upload runs.** `--clobber` replaces one file after the other. A check made by an
+installed application during the upload may see the new `agents.json` with the old signature, or
+the reverse, or an old manifest whose jar was just removed: it refuses the pack and keeps its
+agents. Its next check works.
 
 ## 7. Behaviour of the installed application
 
@@ -564,11 +663,44 @@ cache, `%LOCALAPPDATA%\@masdesktop-updater`. These are electron-builder options 
    | `--fault corrupt [--at <offset>]` | one byte of the installer is inverted (default: the middle) | the SHA-512 check: the download is refused and removed (a differential download falls back to a full one) |
    | `--fault 429 --retry-after <s> [--http-date]` | the update file answers 429 with `Retry-After` | "rate-limited", and the mirror |
    | `--fault 403 --retry-after <s>` | the update file answers 403, `x-ratelimit-remaining: 0`, `x-ratelimit-reset` | "rate-limited", and the mirror |
+   | `--fault agents-signature` | `agents.json.sig` keeps its form, but the bytes of its signature are altered | the signature check of a pack: refused |
+   | `--fault agents-older` | `agents.json` gets `generatedAt` 2000-01-01, and its `.sig` is signed again for those bytes with the test key | the age check: a pack with a good signature, older than the bundled agents, is refused |
+   | `--fault agents-protocol` | the same, every agent's `protocol` replaced by `[99]` | the protocol check of a pack |
+   | `--fault agents-redirect` | a jar answers `302` to the same server under its other loopback name (`localhost` when asked as `127.0.0.1`, and the reverse), same port and path | the host check: the redirect is refused, though following it would work |
+   | `--fault corrupt --target .jar` | one byte of a jar is inverted | the SHA-256 check of a jar |
 
    `--target <end of the file name>` changes the files a fault applies to (default: `.exe` for
-   stall, cut and corrupt, `.yml` for 429 and 403). Several ranges in one request are answered as
-   `multipart/byteranges`, as the differential download of a generic feed asks; with stall and cut,
-   only a response longer than `--after` counts.
+   stall, cut and corrupt, `.yml` for 429 and 403, `agents.json.sig` for agents-signature,
+   `agents.json` for agents-older and agents-protocol, whose signature is the same name followed by
+   `.sig`, and `.jar` for agents-redirect). agents-older and agents-protocol count the manifest and
+   its signature apart, and serve the whole altered file (a `Range` is ignored). They sign with the
+   key of `MAS_UPDATE_SIGNING_KEY_FILE`, the test key of step 1: the feed refuses a key of
+   `releaseKeys.json`. Several ranges in one request are answered as `multipart/byteranges`, as the
+   differential download of a generic feed asks; with stall and cut, only a response longer than
+   `--after` counts.
+
+   **A test agents pack** (section 6.2). With the test build of step 3 (its `build-info.json` trusts
+   the test key) and agents built after it, `release:agents` with a test configuration writes a TEST
+   pack and never uploads it:
+
+   ```powershell
+   npm run agents:build
+   ```
+
+   ```powershell
+   $env:MAS_UPDATE_SIGNING_KEY_FILE = "C:\path\outside\repo\update-test-key.pem"
+   ```
+
+   ```powershell
+   npm run release:agents -- 1.0.1 --dir .mas-data/u2-trial/dist-1.0.1 --test-config .mas-data/u2-trial/update-test.json --yes
+   ```
+
+   It writes `.mas-data\release\agents-pack\1.0.1\` and prints the command that serves it, on the
+   address of `feedUrl` in the test configuration:
+
+   ```powershell
+   npm run release:test-feed -- --dir .mas-data/release/agents-pack/1.0.1 --port 45780
+   ```
 
 7. **Install 1.0.1** from `.mas-data\u2-trial\dist-1.0.1`, then start it with its settings, data and
    library kept under `.mas-data\`, so that the trial never reads or writes the real ones:
@@ -593,8 +725,8 @@ starts again above 256 KiB (`apps/desktop/build/installer.nsh`). A `start` line 
 `installed` line, and a version that did not change, is an installation that did not finish.
 
 Afterwards, uninstall Cubefolio U2 Trial from the Windows settings, then delete by hand
-`%LOCALAPPDATA%\cubefolio-u2trial-updater`, `%LOCALAPPDATA%\Cubefolio U2 Trial` and
-`.mas-data\u2-trial`.
+`%LOCALAPPDATA%\cubefolio-u2trial-updater`, `%LOCALAPPDATA%\Cubefolio U2 Trial`,
+`.mas-data\u2-trial` and, after a test pack, `.mas-data\release\agents-pack`.
 
 ## 8. Windows code signing (decision D-17)
 

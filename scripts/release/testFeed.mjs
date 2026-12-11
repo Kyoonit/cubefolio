@@ -2,8 +2,9 @@
 // only, the way a generic electron-updater feed is read, and can break on purpose so that the
 // application's behaviour under a bad network can be tried for real.
 //   node scripts/release/testFeed.mjs --dir <folder> [--port 45780]
-//        [--fault stall|cut|corrupt|429|403] [--times 1] [--target <file name suffix>]
-//        [--after <bytes>] [--at <byte offset>] [--retry-after <seconds>] [--http-date]
+//        [--fault stall|cut|corrupt|429|403|agents-signature|agents-older|agents-protocol|agents-redirect]
+//        [--times 1] [--target <file name suffix>] [--after <bytes>] [--at <byte offset>]
+//        [--retry-after <seconds>] [--http-date]
 // Every request is logged: method, path, Range, status, bytes sent, and the fault applied.
 // Ranges: one range gives 206 with Content-Range; several give 206 multipart/byteranges, one part per
 // range in the order asked (what electron-updater's differential download sends against a generic
@@ -14,22 +15,65 @@
 //   corrupt  one byte of the file, at --at (default: the middle), is inverted in what is sent
 //   429      429 Too Many Requests with Retry-After (seconds, or an HTTP date with --http-date)
 //   403      403 with x-ratelimit-remaining: 0 and x-ratelimit-reset (GitHub's rate limit)
+// and those of an agents pack (D-247, scripts/release/agentsPack.mjs):
+//   agents-signature  agents.json.sig is the same JSON with its decoded signature bytes altered (still
+//                     64 bytes of base64): it no longer matches
+//   agents-older      agents.json gets generatedAt 2000-01-01T00:00:00.000Z, and agents.json.sig (its own
+//                     counter) is signed again for those bytes: the signature is good, only the age is wrong
+//   agents-protocol   the same, every agent's protocol replaced by [99]
+//   agents-redirect   302 to the same server under its other loopback name (http://localhost:<this port>
+//                     <same path> when asked as 127.0.0.1, http://127.0.0.1:... when asked as localhost):
+//                     another host, so that a client that refuses proves it checks the host
+// A jar whose bytes differ from its SHA-256 is --fault corrupt --target .jar. agents-older and
+// agents-protocol re-serialise the manifest (2-space indentation, final newline) and sign with the key of
+// MAS_UPDATE_SIGNING_KEY_FILE or UPDATE_SIGNING_KEY (lib/keys.mjs, readSigningKey), product and
+// appVersion taken from the agents.json.sig served; a key of releaseKeys.json is refused: the feed signs
+// only with a test key.
 // A matching request is one whose path ends with --target (default: .exe for stall, cut and corrupt,
-// .yml for 429 and 403); for stall and cut its body must be longer than --after, for corrupt its
-// bytes must include --at. Stops on Ctrl+C. Never listens on another address than 127.0.0.1.
+// .yml for 429 and 403, agents.json.sig for agents-signature, agents.json for agents-older and
+// agents-protocol, whose signature is <target>.sig, and .jar for agents-redirect); for stall and cut its
+// body must be longer than --after, for corrupt its bytes must include --at. Stops on Ctrl+C. Never
+// listens on another address than 127.0.0.1.
 import { randomBytes } from 'node:crypto'
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path'
-import { guarded, parseArgs, runAsScript, UsageError } from './lib/common.mjs'
+import { SIGNATURE_SUFFIX } from '../../packages/contracts/src/release.ts'
+import { guarded, parseArgs, ReleaseError, runAsScript, UsageError } from './lib/common.mjs'
+import { keyIdOf, publicKeyBase64, readReleaseKeys, readSigningKey } from './lib/keys.mjs'
+import { buildAgentsSignature } from './lib/signature.mjs'
 
 const USAGE =
-  'node scripts/release/testFeed.mjs --dir <folder> [--port 45780] [--fault stall|cut|corrupt|429|403] [--times 1] [--target <suffix>] [--after <bytes>] [--at <offset>] [--retry-after <seconds>] [--http-date]'
+  'node scripts/release/testFeed.mjs --dir <folder> [--port 45780] [--fault stall|cut|corrupt|429|403|agents-signature|agents-older|agents-protocol|agents-redirect] [--times 1] [--target <suffix>] [--after <bytes>] [--at <offset>] [--retry-after <seconds>] [--http-date]'
 
 export const HOST = '127.0.0.1'
 export const DEFAULT_PORT = 45780
-export const FAULTS = ['stall', 'cut', 'corrupt', '429', '403']
-const DEFAULT_TARGET = { stall: '.exe', cut: '.exe', corrupt: '.exe', 429: '.yml', 403: '.yml' }
+export const FAULTS = [
+  'stall',
+  'cut',
+  'corrupt',
+  '429',
+  '403',
+  'agents-signature',
+  'agents-older',
+  'agents-protocol',
+  'agents-redirect',
+]
+const DEFAULT_TARGET = {
+  stall: '.exe',
+  cut: '.exe',
+  corrupt: '.exe',
+  429: '.yml',
+  403: '.yml',
+  'agents-signature': 'agents.json.sig',
+  'agents-older': 'agents.json',
+  'agents-protocol': 'agents.json',
+  'agents-redirect': '.jar',
+}
+/** The faults that serve an altered agents.json with a signature made again for it. */
+export const SIGNED_AGAIN_FAULTS = ['agents-older', 'agents-protocol']
+export const OLDER_GENERATED_AT = '2000-01-01T00:00:00.000Z'
+export const FOREIGN_PROTOCOL = 99
 const DEFAULT_AFTER = 1024 * 1024
 const DEFAULT_RETRY_AFTER = 60
 
@@ -150,14 +194,62 @@ export function faultOptions(values, flags) {
 }
 
 const time = (now) => new Date(now()).toTimeString().slice(0, 8)
+const asJsonFile = (value) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`)
+
+/** The agents.json an agents-older or agents-protocol fault serves instead of `bytes`. */
+export function alteredManifest(kind, bytes) {
+  const manifest = JSON.parse(bytes.toString('utf8'))
+  if (manifest === null || typeof manifest !== 'object' || !Array.isArray(manifest.agents)) {
+    throw new Error('not an agents manifest')
+  }
+  if (kind === 'agents-older') return asJsonFile({ ...manifest, generatedAt: OLDER_GENERATED_AT })
+  return asJsonFile({
+    ...manifest,
+    agents: manifest.agents.map((agent) => ({ ...agent, protocol: [FOREIGN_PROTOCOL] })),
+  })
+}
+
+/** The agents.json.sig of an agents-signature fault: the same JSON, its decoded signature bytes altered. */
+export function tamperedSignature(bytes) {
+  const json = JSON.parse(bytes.toString('utf8'))
+  if (json === null || typeof json !== 'object' || typeof json.signature !== 'string') {
+    throw new Error('not a signature file')
+  }
+  const raw = Buffer.from(json.signature, 'base64')
+  if (raw.length !== 64) throw new Error('its signature is not 64 bytes')
+  raw[0] ^= 0xff
+  return asJsonFile({ ...json, signature: raw.toString('base64') })
+}
+
+/**
+ * The agents.json.sig of an agents-older or agents-protocol fault: signed with `signingKey` for the
+ * manifest that fault serves, the product and appVersion being those of the .sig on disk.
+ */
+export function resignedSignature(kind, signatureBytes, manifestBytes, signingKey) {
+  const served = JSON.parse(signatureBytes.toString('utf8'))
+  if (served === null || typeof served !== 'object' || typeof served.product !== 'string') {
+    throw new Error('not an agents signature')
+  }
+  if (typeof served.appVersion !== 'string') throw new Error('not an agents signature')
+  const manifest = alteredManifest(kind, manifestBytes)
+  return asJsonFile(
+    buildAgentsSignature(signingKey, { version: served.appVersion, manifestBytes: manifest, product: served.product }),
+  )
+}
 
 /**
  * The feed server (not listening yet): serves `dir`, applies `fault` (faultOptions) and calls `log`
- * with one line per request. `now` gives the time in milliseconds (tests fix it).
- * @param {{ dir: string, fault?: ReturnType<typeof faultOptions>, log?: (line: string) => void, now?: () => number }} options
+ * with one line per request. `now` gives the time in milliseconds (tests fix it). `signingKey` (a
+ * private KeyObject, a TEST key) signs the manifests of agents-older and agents-protocol again.
+ * @param {{ dir: string, fault?: ReturnType<typeof faultOptions>, log?: (line: string) => void, now?: () => number, signingKey?: import('node:crypto').KeyObject | null }} options
  */
-export function createFeedServer({ dir, fault = null, log = console.log, now = Date.now }) {
+export function createFeedServer({ dir, fault = null, log = console.log, now = Date.now, signingKey = null }) {
+  if (fault !== null && SIGNED_AGAIN_FAULTS.includes(fault.kind) && signingKey === null) {
+    throw new Error(`--fault ${fault.kind} needs a signing key (a test key) to sign agents.json again`)
+  }
   const counter = fault === null ? null : createFaultCounter(fault.times)
+  // agents-older and agents-protocol: the signature has its own count, apart from the manifest's.
+  const signatureCounter = fault === null ? null : createFaultCounter(fault.times)
   const root = resolve(dir)
 
   return createServer((request, response) => {
@@ -210,6 +302,14 @@ export function createFeedServer({ dir, fault = null, log = console.log, now = D
       }
       return
     }
+    if (targeted && fault.kind === 'agents-redirect' && counter.take()) {
+      // The same server under another host name: a client that followed it would get the file.
+      const other = (request.headers.host ?? '').startsWith('localhost') ? '127.0.0.1' : 'localhost'
+      const location = `http://${other}:${request.socket.localPort}${url.pathname}${url.search}`
+      note = ` [fault agents-redirect ${counter.used}/${fault.times} to ${location}]`
+      simple(302, { Location: location }, `moved to ${location} (test feed)\n`)
+      return
+    }
 
     const file = resolveInside(root, url.pathname)
     let size = -1
@@ -227,6 +327,25 @@ export function createFeedServer({ dir, fault = null, log = console.log, now = D
     }
 
     const type = CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'
+
+    // The faults of an agents pack that serve other bytes than the file's, whole (a Range is ignored).
+    const altered = alteredContent(fault, url.pathname, file, { counter, signatureCounter, signingKey })
+    if (altered !== null && altered.counter.used < fault.times) {
+      let bytes = null
+      try {
+        bytes = altered.make()
+      } catch (error) {
+        note = ` [fault ${fault.kind} not applied: ${error instanceof Error ? error.message : String(error)}]`
+      }
+      if (bytes !== null && altered.counter.take()) {
+        note = ` [fault ${fault.kind} ${altered.what} ${altered.counter.used}/${fault.times}]`
+        response.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length, 'Cache-Control': 'no-store' })
+        state.sent = request.method === 'HEAD' ? 0 : bytes.length
+        response.end(request.method === 'HEAD' ? undefined : bytes)
+        return
+      }
+    }
+
     const asked = parseRange(range, size)
     if (asked.kind === 'unsatisfiable') {
       simple(416, { 'Content-Range': `bytes */${size}` }, 'range not satisfiable\n')
@@ -290,6 +409,35 @@ export function createFeedServer({ dir, fault = null, log = console.log, now = D
       },
     )
   })
+}
+
+/**
+ * The altered answer of an agents fault for the file at `pathname`, or null when none applies:
+ * { counter, what, make() } where make() gives the bytes to serve instead of the file's.
+ */
+function alteredContent(fault, pathname, file, { counter, signatureCounter, signingKey }) {
+  if (fault === null) return null
+  if (fault.kind === 'agents-signature' && pathname.endsWith(fault.target)) {
+    return { counter, what: 'signature altered', make: () => tamperedSignature(readFileSync(file)) }
+  }
+  if (!SIGNED_AGAIN_FAULTS.includes(fault.kind)) return null
+  if (pathname.endsWith(`${fault.target}${SIGNATURE_SUFFIX}`)) {
+    return {
+      counter: signatureCounter,
+      what: 'signature made again',
+      make: () =>
+        resignedSignature(
+          fault.kind,
+          readFileSync(file),
+          readFileSync(file.slice(0, -SIGNATURE_SUFFIX.length)),
+          signingKey,
+        ),
+    }
+  }
+  if (pathname.endsWith(fault.target)) {
+    return { counter, what: 'manifest altered', make: () => alteredManifest(fault.kind, readFileSync(file)) }
+  }
+  return null
 }
 
 /**
@@ -363,7 +511,17 @@ export async function main(argv, ctx) {
     const port = values['--port'] === undefined ? DEFAULT_PORT : Number(values['--port'])
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new UsageError('--port must be 1 to 65535')
     const fault = faultOptions(values, flags)
-    const server = createFeedServer({ dir, fault, log: ctx.log })
+    let signingKey = null
+    if (fault !== null && SIGNED_AGAIN_FAULTS.includes(fault.kind)) {
+      signingKey = readSigningKey(ctx.env)
+      const keyId = keyIdOf(publicKeyBase64(signingKey))
+      if (readReleaseKeys(ctx.root).some((key) => key.keyId === keyId)) {
+        throw new ReleaseError(
+          `the signing key (${keyId}) is a release key of releaseKeys.json: the test feed signs only with a test key`,
+        )
+      }
+    }
+    const server = createFeedServer({ dir, fault, log: ctx.log, signingKey })
     await new Promise((done, fail) => {
       server.once('error', fail)
       server.listen(port, HOST, done)

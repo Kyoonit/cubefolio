@@ -3,7 +3,13 @@
 // and nothing else, never the whole build folder (which also holds the unpacked application).
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CHANNEL_FILES, channelOfVersion, SIGNATURE_SUFFIX } from '../../../packages/contracts/src/release.ts'
+import { AGENT_JAR_FILE_PATTERN } from '../../../packages/contracts/src/agentsManifest.ts'
+import {
+  AGENTS_PACK_FILES,
+  CHANNEL_FILES,
+  channelOfVersion,
+  SIGNATURE_SUFFIX,
+} from '../../../packages/contracts/src/release.ts'
 import { PRODUCT } from '../../../apps/desktop/src/shared/product.ts'
 import { parseUpdateYml, ReleaseError } from './common.mjs'
 import { feedNotes, feedNotesLine, withFeedNotes } from './feedNotes.mjs'
@@ -21,6 +27,17 @@ export const SBOM_FILE = 'sbom.cdx.json'
 export const BUILDER_UPDATE_FILE = 'latest.yml'
 
 export const installerName = (version) => `${PRODUCT.artifactName}-Setup-${version}.exe`
+
+/**
+ * A file of the agents pack a release may hold beside its own files (D-247, scripts/release/agentsPack.mjs):
+ * agents.json, agents.json.sig and the jars. A release holds no other jar, so any jar is one of them.
+ * Publishing the release again keeps them (publish.mjs).
+ */
+export function isAgentsPackAsset(name) {
+  return (
+    name === AGENTS_PACK_FILES.manifest || name === AGENTS_PACK_FILES.signature || AGENT_JAR_FILE_PATTERN.test(name)
+  )
+}
 
 /**
  * The files of the release of `version`. A stable build serves both channels (a beta user must

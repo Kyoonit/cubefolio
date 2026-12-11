@@ -21,7 +21,7 @@ import type {
   StudioSnapshot,
 } from '@mas/contracts/ipc'
 import { readSettings, writeSettings, type Recycler } from '@mas/core'
-import { createEngine } from '../../../src/engine/engine.ts'
+import { createEngine, type Engine } from '../../../src/engine/engine.ts'
 import type { EnginePort } from '../../../src/engine/port.ts'
 import {
   createTestBackend,
@@ -54,6 +54,12 @@ export interface TestEngine {
   /** The collection ids of every `library.changed` event sent so far (wave U6A). */
   readonly changed: string[][]
   readonly logs: string[]
+  /** D-247: the messages to the main process other than ready, responses and events (reload-refused, stopped). */
+  readonly control: Array<{ readonly type: string; readonly [field: string]: unknown }>
+  /** Sends a raw message of the main process (D-247: reload, shutdown). */
+  send(message: unknown): void
+  /** The engine as createEngine gives it (its state). */
+  readonly engine: Engine
   call<C extends IpcCommandName>(command: C, payload: IpcPayload<C>): Promise<IpcResult<C>>
   /** The error a command answers (fails the test when it succeeds). */
   refusal<C extends IpcCommandName>(command: C, payload: IpcPayload<C>): Promise<IpcError>
@@ -93,6 +99,7 @@ export async function startTestEngine(
   const operations: OperationSnapshot[] = []
   const changed: string[][] = []
   const logs: string[] = []
+  const control: Array<{ readonly type: string; readonly [field: string]: unknown }> = []
   const waiting = new Map<string, (outcome: { ok: true; result: unknown } | { ok: false; error: IpcError }) => void>()
   let listener: ((message: unknown) => void) | null = null
   let ready = false
@@ -113,11 +120,11 @@ export async function startTestEngine(
         if (message.event.event === 'library.changed') {
           changed.push([...(message.event.payload as { collectionIds: string[] }).collectionIds])
         }
-      }
+      } else control.push(message)
     },
   }
   const backend = createTestBackend(options)
-  createEngine({
+  const created = createEngine({
     port,
     expectTestMode: true,
     backendFor: () => backend,
@@ -169,6 +176,9 @@ export async function startTestEngine(
     operations,
     changed,
     logs,
+    control,
+    send,
+    engine: created,
     async call(command, payload) {
       const outcome = await raw(command, payload)
       if (!outcome.ok) throw new IpcFailure(command, outcome.error)

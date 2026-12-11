@@ -68,8 +68,11 @@ const isNodeBuiltin = (source) =>
 /** The only modules the sandboxed preload script may load (it must stay small and without zod). */
 const PRELOAD_VALUE_MODULES = new Set(['electron', '@mas/contracts/ipc/channels'])
 
-/** Light parts of core the main process may load: folder locations and safe path joining. */
-const MAIN_CORE_IMPORTS = new Set(['@mas/core/paths', '@mas/core/safePath'])
+/**
+ * Light parts of core the main process may load: folder locations, safe path joining, and the host
+ * allow-list check (D-247: the agents packs are downloaded by the main process, hop by hop).
+ */
+const MAIN_CORE_IMPORTS = new Set(['@mas/core/paths', '@mas/core/safePath', '@mas/core/hosts'])
 
 /** Where a file of apps/desktop sits: its zone of src/, `test`, or `other` (configuration). */
 function locateDesktop(relative) {
@@ -126,7 +129,7 @@ function desktopProblem(where, source, typeOnly, filename, cwd) {
       : '@mas/core/testing (fake agent) is only for src/engine/testing/ and the tests'
   }
   if (zone === 'main' && /^@mas\/core(\/.*)?$/.test(source) && !MAIN_CORE_IMPORTS.has(source)) {
-    return 'the main process imports only @mas/core/paths and @mas/core/safePath: @mas/core runs in the engine process'
+    return 'the main process imports only @mas/core/paths, @mas/core/safePath and @mas/core/hosts: @mas/core runs in the engine process'
   }
   return null
 }

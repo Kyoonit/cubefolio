@@ -14,6 +14,8 @@ export const RELEASE_FORMATS = {
    * installer of an update runs; read at the next start to tell a finished update from a failed one.
    */
   installAttempt: { format: 'mas.install-attempt', version: '1.0' },
+  /** D-247: agents.json.sig beside the agents.json of an agents pack (AGENTS_PACK_FILES). */
+  agentsSignature: { format: 'mas.agents-signature', version: '1.0' },
 } as const
 
 /** The Git tag of a release version (`v1.0.0-beta.2`): the one place the `v` prefix is written. */
@@ -193,6 +195,85 @@ export const UpdateSignatureSchema = z
 export type UpdateSignature = z.infer<typeof UpdateSignatureSchema>
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/)
+
+// ---- Agents packs (D-247): new capture agents for an application version, without a new release.
+
+/**
+ * The files of an agents pack, attached to the GitHub release of the application version they are
+ * for (`v<version>`), beside the installer: the manifest, its signature, and only the jars that the
+ * installer of that version does not already bundle (named as the manifest names them).
+ */
+export const AGENTS_PACK_FILES = { manifest: 'agents.json', signature: 'agents.json.sig' } as const
+
+/** The `kind` line of the signed message of a pack: an update signature can never pass for one. */
+export const AGENTS_SIGNATURE_KIND = 'agents'
+
+/**
+ * Bounds of what the application downloads for a pack; anything larger is refused before it is
+ * read whole. A manifest of today's 105 agents is about 40 KiB, a jar about 0.3 MiB.
+ */
+export const AGENTS_PACK_LIMITS = {
+  manifestBytes: 1024 * 1024,
+  signatureBytes: 16 * 1024,
+  jarBytes: 64 * 1024 * 1024,
+  /** All the jars of one pack together. */
+  totalBytes: 512 * 1024 * 1024,
+  agents: 2000,
+} as const
+
+/** What the signature of a pack vouches for. */
+export interface AgentsSignedFields {
+  /** The application's stable identifier (PRODUCT.appUserModelId). */
+  readonly product: string
+  /** The application version whose release holds the pack. */
+  readonly version: string
+  /** SHA-256 of the exact bytes of agents.json, lowercase hexadecimal. */
+  readonly sha256: string
+  /** The `generatedAt` of that agents.json, as written in it. */
+  readonly generatedAt: string
+}
+
+/**
+ * The exact bytes that are signed for a pack (UTF-8): a header of its own (never the one of an update
+ * signature), then one field per line, newline-terminated. The application rebuilds it from what it
+ * expects (its own product and version, the kind) and from the agents.json it downloaded (its
+ * SHA-256 and its generatedAt), never from the fields written in the .sig file.
+ */
+export function agentsSignatureMessage(fields: AgentsSignedFields): string {
+  for (const value of Object.values(fields)) {
+    if (typeof value !== 'string' || value === '' || /[\r\n]/.test(value)) {
+      throw new Error('a signed field is empty or holds a line break')
+    }
+  }
+  if (!/^[0-9a-f]{64}$/.test(fields.sha256)) throw new Error('the SHA-256 of a pack is 64 lowercase hex characters')
+  return [
+    `${RELEASE_FORMATS.agentsSignature.format}/${RELEASE_FORMATS.agentsSignature.version}`,
+    `product=${fields.product}`,
+    `version=${fields.version}`,
+    `kind=${AGENTS_SIGNATURE_KIND}`,
+    `sha256=${fields.sha256}`,
+    `generatedAt=${fields.generatedAt}`,
+    '',
+  ].join('\n')
+}
+
+/** agents.json.sig: the fields are repeated for people; the application does not trust them. */
+export const AgentsSignatureSchema = z
+  .looseObject({
+    format: z.literal(RELEASE_FORMATS.agentsSignature.format),
+    version: z.literal(RELEASE_FORMATS.agentsSignature.version),
+    algorithm: z.literal('ed25519'),
+    keyId: KeyIdSchema,
+    product: z.string().min(1),
+    appVersion: ReleaseVersionSchema,
+    kind: z.literal(AGENTS_SIGNATURE_KIND),
+    sha256,
+    generatedAt: z.iso.datetime({ offset: true }),
+    /** The 64-byte Ed25519 signature in base64. */
+    signature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/),
+  })
+  .meta({ title: 'MAS agents signature', description: 'agents.json.sig of an agents pack (D-247).' })
+export type AgentsSignature = z.infer<typeof AgentsSignatureSchema>
 
 /** build-info.json: what was built, from what, with which tools (docs/RELEASE_GUIDE.md, section 9). */
 export const BuildInfoSchema = z

@@ -11,6 +11,15 @@ project's archived private repository.
 
 ### Added
 
+- New capture agents can arrive without a new version of the application. The check for updates
+  also looks for agents published for your version; **Settings → Updates** shows the agents in use
+  and how many Minecraft versions they render, and offers newer ones with the versions they add.
+  They are installed only after you confirm, checked (signature of the publisher, fingerprint of
+  every file), and the engine restarts on them when nothing runs.
+- The Versions screen says that a version not supported yet for lack of an agent can be supported
+  this way, and links to **Settings → Updates**.
+- For maintainers: `npm run release:agents -- <version>` publishes such a pack on the release of
+  that version, and `npm run release:test-feed` serves a test pack with faults.
 - Decide by difference: in **Updates** and in the review, the modified elements of a preview can be
   ordered by the share of their pixels that differ (**Least different first**, **Most different
   first**), and the review opens in the order of the list.

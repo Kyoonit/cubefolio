@@ -6,7 +6,7 @@
 // Its public key must be listed in releaseKeys.json (or in the test configuration of a test build).
 // For each update file of the release (latest.yml, beta.yml) it checks the version, recomputes the
 // SHA-512 of the installer and refuses a mismatch, then writes <file>.sig. The key is never logged.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   guarded,
@@ -18,29 +18,11 @@ import {
   sha256Hex,
   sha512Base64,
 } from './lib/common.mjs'
-import { acceptedKeys, keyIdOf, privateKeyFromPem, publicKeyBase64, testConfigFile } from './lib/keys.mjs'
+import { acceptedKeys, keyIdOf, publicKeyBase64, readSigningKey, testConfigFile } from './lib/keys.mjs'
 import { releaseFiles, SUMS_FILE } from './lib/releaseFiles.mjs'
 import { buildSignature } from './lib/signature.mjs'
 
 const USAGE = 'node scripts/release/sign.mjs [--dir apps/desktop/dist] [--test-config <file> [--version <v>]]'
-
-function readPrivateKey(env) {
-  const file = env.MAS_UPDATE_SIGNING_KEY_FILE ?? ''
-  const pem = env.UPDATE_SIGNING_KEY ?? ''
-  if (file !== '' && pem !== '') {
-    throw new ReleaseError('set only one of MAS_UPDATE_SIGNING_KEY_FILE and UPDATE_SIGNING_KEY')
-  }
-  if (file === '' && pem === '') {
-    throw new ReleaseError(
-      'no signing key: set MAS_UPDATE_SIGNING_KEY_FILE (path of the PEM file) or UPDATE_SIGNING_KEY (PEM text)',
-    )
-  }
-  if (file !== '') {
-    if (!existsSync(file)) throw new ReleaseError('MAS_UPDATE_SIGNING_KEY_FILE does not name an existing file')
-    return privateKeyFromPem(readFileSync(file, 'utf8'))
-  }
-  return privateKeyFromPem(pem)
-}
 
 export async function main(argv, ctx) {
   return guarded(USAGE, ctx, async () => {
@@ -51,7 +33,7 @@ export async function main(argv, ctx) {
     const version = releaseVersion(root, values['--version'], testFile)
     const files = releaseFiles(version)
 
-    const privateKey = readPrivateKey(ctx.env)
+    const privateKey = readSigningKey(ctx.env)
     const keyId = keyIdOf(publicKeyBase64(privateKey))
     const keys = acceptedKeys(root, testFile)
     if (!keys.some((key) => key.keyId === keyId)) {

@@ -45,7 +45,8 @@ function toBase64Url(base64: string): string {
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-function verifyWith(publicKey: string, message: string, signature: string): boolean {
+/** Whether `signature` (base64) is an Ed25519 signature of `message` (UTF-8) by `publicKey` (raw, base64). */
+export function verifyEd25519(publicKey: string, message: string, signature: string): boolean {
   try {
     const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: toBase64Url(publicKey) }, format: 'jwk' })
     return verify(null, Buffer.from(message, 'utf8'), key, Buffer.from(signature, 'base64'))
@@ -74,7 +75,7 @@ export function verifyUpdateSignature(input: VerifyInput): SignatureVerdict {
   if (candidates.length === 0)
     return { ok: false, reason: 'the signature was made by a key this version does not know' }
   for (const key of candidates) {
-    if (verifyWith(key, message, signature.signature)) return { ok: true, keyId: signature.keyId }
+    if (verifyEd25519(key, message, signature.signature)) return { ok: true, keyId: signature.keyId }
   }
   return { ok: false, reason: 'the signature does not match this version, channel and installer' }
 }

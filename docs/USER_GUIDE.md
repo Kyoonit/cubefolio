@@ -924,8 +924,37 @@ What the application guarantees:
   version: the application waits for a stable version newer than yours. Changing channel forgets what
   the old channel had offered.
 
+### New capture agents
+
+A new Minecraft version needs a capture agent built for it. Such agents can be published for your
+version of the application, without a new version of it: every check for updates (automatic or
+**Check for updates**) also looks for them. The **Capture agents** part of **Settings → Updates**
+shows:
+
+- the agents in use: **Installed with the application**, or **Newer agents** of a date, and how many
+  Minecraft versions they render;
+- when newer agents are published: their date, the Minecraft versions they add, the agents they
+  replace, and how much is downloaded (files the application already has are copied, not
+  downloaded). **Install the new agents…** asks for confirmation first.
+
+Once installed, the engine restarts on them by itself (a few seconds; the window stays open). If an
+operation is running or a game client is open, nothing is installed and the screen says what runs;
+an installed pack that waits says **Restart the engine now**, and is used at the next start anyway.
+
+What the application guarantees:
+
+- **Signed by the publisher.** The list of agents is signed with the same key as the updates, for
+  your version only. Every file is checked against its fingerprint and size before it is used, and
+  again at every start. Agents older than the ones in use, agents that need a newer application, and
+  files downloaded from anywhere but the GitHub release are refused, and the screen says why.
+- **Nothing else changes.** Your library and collections stay as they are until you generate and
+  approve again. The agents installed with the application stay available: if newer agents fail
+  their check at start, those are used and the screen says why.
+- The Versions screen says when a version not supported yet may get its agent this way.
+
 Current limits:
 
+- The command line (`mas`) does not use these agents: it keeps its own agents folder.
 - A build that holds no release key shows "Updates are off: this build holds no release key to check
   signatures with, so every update would be refused."
 - A development build shows "Updates are off in this build: it is a development build, not an
@@ -990,6 +1019,8 @@ in the collection", for example). An error never leaves a collection half change
 | **The update server asked to wait** | GitHub receives too many requests and gave a time. | Nothing to do: the application checks again after the time shown. The installer can also be downloaded by hand with **Open the release page**. |
 | **The download stopped receiving data** | No data arrived for a minute, three times in a row. | The application tries again later; **Check for updates** runs it right away. |
 | **The update to X did not finish** | The installer stopped before the end; your version still works and nothing of yours was touched. | Read what the installer wrote, then install X from **Open the release page**, or try the update again. **Dismiss** removes the notice. |
+| **The new agents are not signed by the publisher**, **A file of the new agents does not match** or **A download led outside the release** (Capture agents) | Newer capture agents published for your version failed a check and were refused; nothing was installed. | Nothing to do: the agents in use stay, and the next check for updates looks again. If it keeps happening, wait for the next version of the application. |
+| **Newer agents were installed but are not used** (Capture agents) | Installed agents failed their check at start (a file changed or is missing). The agents installed with the application are used. | **Check for updates** offers the newer agents again; install them once more. |
 
 Closing the window during an operation opens a question: **Stop and close** stops what is running
 cleanly (your collections stay as they were, a generation can resume), **Keep running** lets it finish.

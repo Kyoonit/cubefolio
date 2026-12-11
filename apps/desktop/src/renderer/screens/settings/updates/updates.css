@@ -18,6 +18,21 @@
   font-weight: 600;
 }
 
+/* D-247: the capture agents, below the update of the application, separated by a line. */
+.mas-updates__agents {
+  display: grid;
+  gap: var(--mas-space-3);
+  min-inline-size: 0;
+  padding-block-start: var(--mas-space-4);
+  border-block-start: 1px solid var(--mas-line);
+}
+
+.mas-updates__agents-title {
+  margin: 0;
+  font-size: var(--mas-text-base);
+  font-weight: var(--mas-weight-strong);
+}
+
 .mas-updates__notes-title {
   margin: 0;
   color: var(--mas-text-muted);

@@ -41,6 +41,29 @@ export function privateKeyFromPem(pem) {
   return key
 }
 
+/**
+ * The private signing key of the release scripts (sign.mjs, agentsPack.mjs, testFeed.mjs), from
+ * exactly one of MAS_UPDATE_SIGNING_KEY_FILE (path of a PEM file outside the repository) and
+ * UPDATE_SIGNING_KEY (the PEM text itself). No message ever contains the key.
+ */
+export function readSigningKey(env) {
+  const file = env.MAS_UPDATE_SIGNING_KEY_FILE ?? ''
+  const pem = env.UPDATE_SIGNING_KEY ?? ''
+  if (file !== '' && pem !== '') {
+    throw new ReleaseError('set only one of MAS_UPDATE_SIGNING_KEY_FILE and UPDATE_SIGNING_KEY')
+  }
+  if (file === '' && pem === '') {
+    throw new ReleaseError(
+      'no signing key: set MAS_UPDATE_SIGNING_KEY_FILE (path of the PEM file) or UPDATE_SIGNING_KEY (PEM text)',
+    )
+  }
+  if (file !== '') {
+    if (!existsSync(file)) throw new ReleaseError('MAS_UPDATE_SIGNING_KEY_FILE does not name an existing file')
+    return privateKeyFromPem(readFileSync(file, 'utf8'))
+  }
+  return privateKeyFromPem(pem)
+}
+
 function acceptedKey(publicKey, source) {
   if (
     typeof publicKey !== 'string' ||

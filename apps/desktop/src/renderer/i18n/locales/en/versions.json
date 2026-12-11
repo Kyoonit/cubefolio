@@ -39,12 +39,13 @@
       "network": "Checked with Mojang on {{date}}.",
       "cache": "Mojang could not be reached: copy saved on {{date}}."
     },
-    "notSupported": "No capture agent is built for this release yet: current collections cannot move to it.",
+    "notSupported": "No capture agent is built for this release yet: current collections cannot move to it. New capture agents can arrive without a new version of the application.",
     "agentError": "Current collections cannot move to this release.",
     "snapshot": "Latest snapshot: {{version}}.",
     "current": "Current collections",
     "noCurrent": "No current collection follows the latest release.",
-    "create": "Create a collection"
+    "create": "Create a collection",
+    "newAgents": "Look for new agents in Settings, Updates"
   },
   "gap": {
     "status": {
@@ -137,7 +138,8 @@
       "inventory": "inventory icons",
       "blockstate": "block views",
       "entity": "entity portraits"
-    }
+    },
+    "newAgents": "New capture agents can arrive without a new version of the application: they are looked for with every check for updates (Settings, Updates)."
   },
   "changes": {
     "title": "Asset changes",

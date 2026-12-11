@@ -39,6 +39,7 @@
     "release:inspect": "node scripts/release/inspect.mjs",
     "release:notes": "node scripts/release/notes.mjs",
     "release:publish": "node scripts/release/publish.mjs",
+    "release:agents": "node scripts/release/agentsPack.mjs",
     "release:test-feed": "node scripts/release/testFeed.mjs"
   },
   "devDependencies": {

@@ -548,14 +548,24 @@ async function versionStatusOf(
 
 /**
  * The backend of the application: @mas/core over the data folder, the agents of `agentsDir`. The
- * services of a data folder are made once (the agent catalog is read then) and kept.
+ * services of a data folder are made once (the agent catalog is read then) and kept. D-247: with
+ * `agentsSha256`, the catalog refuses an agents.json that is not the one the main process checked.
  */
-export function createSystemBackend(agentsDir: string, logger?: Logger): EngineBackend {
+export function createSystemBackend(
+  agentsDir: string,
+  agentsSha256: string | undefined,
+  logger?: Logger,
+): EngineBackend {
   const made = new Map<string, Promise<MinecraftServices>>()
   const servicesOf = (dataDir: string): Promise<MinecraftServices> => {
     let services = made.get(dataDir)
     if (services === undefined) {
-      services = createMinecraftServices({ dataDir, agentsDir, ...(logger === undefined ? {} : { logger }) })
+      services = createMinecraftServices({
+        dataDir,
+        agentsDir,
+        ...(agentsSha256 === undefined ? {} : { agentsSha256 }),
+        ...(logger === undefined ? {} : { logger }),
+      })
       made.set(dataDir, services)
       services.catch(() => made.delete(dataDir))
     }

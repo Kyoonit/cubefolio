@@ -199,7 +199,7 @@
     },
     "autoCheck": {
       "label": "Check for updates automatically",
-      "hint": "At start and then now and then. Nothing is downloaded or installed by this."
+      "hint": "At start and then now and then, for the application and for new capture agents. Nothing is downloaded or installed by this."
     },
     "autoDownload": {
       "label": "Download updates automatically",
@@ -321,6 +321,123 @@
       "noLog": "The installer wrote no log: it may not have started.",
       "openLog": "Open the installer's log",
       "dismiss": "Dismiss"
+    },
+    "agents": {
+      "title": "Capture agents",
+      "unreadable": "The capture agents could not be read",
+      "actionFailed": "The capture agents could not be changed",
+      "inUse": {
+        "badge": {
+          "bundled": "Installed with the application",
+          "pack": "Newer agents"
+        },
+        "bundled": "The agents installed with the application render {{versions}}.",
+        "pack": "The agents of {{date}} render {{versions}}.",
+        "versions_one": "{{formatted}} Minecraft version",
+        "versions_other": "{{formatted}} Minecraft versions",
+        "unknown": "The list of the agents in use could not be read."
+      },
+      "fallback": {
+        "title": "Newer agents were installed but are not used",
+        "untouched": "The agents installed with the application are used instead. Check for updates to install the newer agents again."
+      },
+      "unavailable": {
+        "development": "New capture agents arrive only in an installed application: this is a development build.",
+        "no-release-key": "New capture agents are off: this build holds no release key to check their signature with.",
+        "no-bundled-agents": "New capture agents are off: the list of the agents installed with the application could not be read."
+      },
+      "idle": "New capture agents for this version of the application are looked for with every check for updates.",
+      "checking": "Looking for new capture agents…",
+      "none": "No newer capture agents for this version of the application.",
+      "available": {
+        "badge": "New agents",
+        "headline": "Capture agents of {{date}}",
+        "checked": "Signature and list checked: they come from the publisher of the application. Every file is checked again before it is used.",
+        "install": "Install the new agents…"
+      },
+      "offer": {
+        "added_one": "Adds {{count}} Minecraft version: {{list}}.",
+        "added_other": "Adds {{count}} Minecraft versions: {{list}}.",
+        "changedAgent": "{{version}} ({{loader}})",
+        "changed_one": "Replaces {{count}} agent: {{list}}.",
+        "changed_other": "Replaces {{count}} agents: {{list}}.",
+        "renderRevision": "Some replaced agents render differently: the next generation of those versions may change images, which you review as usual.",
+        "removed_one": "Removes the agent of {{count}} Minecraft version: {{list}}.",
+        "removed_other": "Removes the agents of {{count}} Minecraft versions: {{list}}.",
+        "download_one": "Downloads {{count}} file ({{size}}); the others are copied from the application.",
+        "download_other": "Downloads {{count}} files ({{size}}); the others are copied from the application.",
+        "noDownload": "Downloads nothing: every file is copied from the application.",
+        "total_one": "Then renders {{formatted}} Minecraft version in all.",
+        "total_other": "Then renders {{formatted}} Minecraft versions in all."
+      },
+      "more_one": "{{list}} and {{formatted}} more",
+      "more_other": "{{list}} and {{formatted}} more",
+      "loader": {
+        "fabric": "Fabric",
+        "ornithe": "Ornithe",
+        "neoforge": "NeoForge"
+      },
+      "confirm": {
+        "title": "Install the capture agents of {{date}}?",
+        "description": "The new agents are downloaded from the release of this version, checked, then the engine restarts on them. Nothing runs while it restarts.",
+        "restart": "The engine restarts once they are installed (a few seconds); the application stays open.",
+        "untouchedLibrary": "Your library and its collections: nothing changes until you generate and approve again.",
+        "untouchedGame": "Your own Minecraft installation, and the agents installed with the application, which stay available.",
+        "confirm": "Install the agents"
+      },
+      "installing": {
+        "badge": "Installing",
+        "text": "Installing the new capture agents",
+        "progress": "{{done}} of {{total}} files"
+      },
+      "installed": {
+        "badge": "Installed",
+        "text": "The capture agents of {{date}} are installed. They are used once the engine restarts, or at the next start of the application.",
+        "restart": "Restart the engine now"
+      },
+      "waiting": {
+        "title": "Not now: work is running",
+        "explain": "Installing new agents restarts the engine and would stop what runs. Try again once it has ended."
+      },
+      "error": {
+        "untouched": "The capture agents in use stay as they are.",
+        "network": {
+          "title": "The release could not be reached",
+          "description": "Check your internet connection. New agents are looked for again with the next check for updates."
+        },
+        "signature": {
+          "title": "The new agents are not signed by the publisher",
+          "description": "Their signature is missing or does not match a key of the publisher: they were refused."
+        },
+        "older": {
+          "title": "The agents of the release are not newer",
+          "description": "The agents published for this version are older than, or as old as, the agents in use: they were refused."
+        },
+        "protocol": {
+          "title": "The new agents need a newer application",
+          "description": "An agent of the release speaks a protocol this version of the application does not speak: update the application instead."
+        },
+        "manifest": {
+          "title": "The list of the new agents is not valid",
+          "description": "The list published with the release could not be read or is not consistent: the agents were refused."
+        },
+        "jar": {
+          "title": "A file of the new agents does not match",
+          "description": "A file is missing, or its fingerprint or size differs from the signed list: the agents were refused."
+        },
+        "host": {
+          "title": "A download led outside the release",
+          "description": "A file was redirected to a host that is not a host of GitHub releases: the download was refused."
+        },
+        "disk": {
+          "title": "The new agents could not be written",
+          "description": "The data folder of the application could not receive them. Check the free space and try again."
+        },
+        "unknown": {
+          "title": "The new agents could not be installed",
+          "description": "An unexpected failure stopped the installation. Try again with the next check for updates."
+        }
+      }
     }
   }
 }

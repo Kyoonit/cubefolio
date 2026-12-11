@@ -1,27 +1,33 @@
 // Publishes a signed release to the public releases repository with the GitHub CLI.
-//   node scripts/release/publish.mjs <version> [--yes] [--dir apps/desktop/dist] [--root <repo>]
+//   node scripts/release/publish.mjs <version> [--yes] [--drop-agents-pack] [--dir apps/desktop/dist] [--root <repo>]
 // Without --yes: a dry run. It prints the plan and runs nothing. With --yes, and GH_TOKEN in the
 // environment (never printed): verify (verify.mjs), extract the notes (notes.mjs), then on
 // PRODUCT.releases create the release as a draft when it is missing (pre-release for a beta), upload
 // ONLY the published files of the release list that the release lacks (lib/releaseFiles.mjs: the
 // installer and the updater's files, never the whole build folder), remove any other file from the
-// release, check that all of them are there, publish the draft, and delete the published releases
+// release but those of an agents pack (agents.json, agents.json.sig and the jars that release:agents
+// uploaded, D-247), check that all of them are there, publish the draft, and delete the published releases
 // older than the KEPT_RELEASES newest, keeping their tags (D-136). It can be run again after any
 // failure: what is already uploaded with the right size is not uploaded again, an upload that stopped
-// halfway is replaced, and nothing is created twice.
+// halfway is replaced, and nothing is created twice. D-247: an agents pack already on the release is
+// kept only while it works with the installer published (the one of --dir, win-unpacked included):
+// later than the agents it bundles, and every jar it names either on the release with its size or
+// bundled by it. Otherwise nothing is changed and the command stops, unless --drop-agents-pack, which
+// removes the pack's files with the other stray files (run release:agents again for this installer).
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { releaseTag } from '../../packages/contracts/src/release.ts'
+import { AGENTS_PACK_FILES, releaseTag } from '../../packages/contracts/src/release.ts'
 import { PRODUCT } from '../../apps/desktop/src/shared/product.ts'
 import { readChangelog, releaseNotes } from './lib/changelog.mjs'
 import { guarded, parseArgs, ReleaseError, runAsScript, UsageError } from './lib/common.mjs'
 import { testConfigFile } from './lib/keys.mjs'
-import { releaseFiles } from './lib/releaseFiles.mjs'
+import { isAgentsPackAsset, releaseFiles } from './lib/releaseFiles.mjs'
+import { readBundle, readPack } from './agentsPack.mjs'
 import { main as verifyMain } from './verify.mjs'
 
-const USAGE = 'node scripts/release/publish.mjs <version> [--yes] [--dir apps/desktop/dist]'
+const USAGE = 'node scripts/release/publish.mjs <version> [--yes] [--drop-agents-pack] [--dir apps/desktop/dist]'
 
 /** The GitHub CLI, run without a shell. Tests inject their own `ctx.gh`. */
 export function runGh(args, options = {}) {
@@ -69,9 +75,36 @@ export function publishPlan(version) {
 
 const NOT_FOUND = /not found|HTTP 404/i
 
+/**
+ * D-247: why an agents pack (its agents.json) would no longer work with the installer whose bundled
+ * agents are `bundle` (readBundle), the release holding `assets` (name -> size); null when it works.
+ * The application refuses a pack that is not later than its bundled agents, and fails on a jar it can
+ * neither copy from its own resources (same SHA-256) nor download from the release.
+ */
+export function stalePackReason(pack, bundle, assets) {
+  const problems = []
+  if (!(Date.parse(pack.generatedAt) > Date.parse(bundle.manifest.generatedAt))) {
+    problems.push(
+      `its agents (generatedAt ${pack.generatedAt}) are not later than the ones this installer bundles (${bundle.manifest.generatedAt})`,
+    )
+  }
+  const jars = new Map(pack.agents.map((agent) => [agent.jar.file, agent.jar]))
+  const missing = [...jars.values()]
+    .filter((jar) => !bundle.sha256s.has(jar.sha256) && assets.get(jar.file) !== jar.size)
+    .map((jar) => jar.file)
+    .sort()
+  if (missing.length > 0) {
+    problems.push(`it relies on ${missing.join(', ')}, which neither the release holds nor this installer bundles`)
+  }
+  return problems.length === 0 ? null : problems.join('; ')
+}
+
 export async function main(argv, ctx) {
   return guarded(USAGE, ctx, async () => {
-    const { positional, values, flags } = parseArgs(argv, { values: ['--dir', '--root'], flags: ['--yes'] })
+    const { positional, values, flags } = parseArgs(argv, {
+      values: ['--dir', '--root'],
+      flags: ['--yes', '--drop-agents-pack'],
+    })
     if (positional.length !== 1) throw new UsageError('give exactly one version')
     const version = positional[0]
     const root = values['--root'] ?? ctx.root
@@ -97,7 +130,12 @@ export async function main(argv, ctx) {
         `  3. gh release view ${plan.tag} ${target.join(' ')}; if missing: gh release create ${plan.tag} --draft${plan.prerelease ? ' --prerelease' : ''} ...`,
       )
       ctx.log(
-        `  4. gh release upload ${plan.tag} <missing files> ${target.join(' ')} (an unfinished upload, and any file not listed above, is deleted first)`,
+        `  4. gh release upload ${plan.tag} <missing files> ${target.join(' ')} (an unfinished upload, and any file not listed above, is deleted first; the files of an agents pack, agents.json, agents.json.sig and the jars, are kept)`,
+      )
+      ctx.log(
+        flags.has('--drop-agents-pack')
+          ? '     --drop-agents-pack: an agents pack on the release is removed with the other files (run release:agents again for this installer)'
+          : '     an agents pack on the release is first checked against the agents of this installer (win-unpacked): one that would no longer work stops the command before any change (--drop-agents-pack removes it)',
       )
       ctx.log(`  5. gh release edit ${plan.tag} --draft=false ${target.join(' ')} (publishes the draft)`)
       ctx.log(
@@ -184,11 +222,42 @@ export async function main(argv, ctx) {
         return { good, broken, absent }
       }
 
-      // Any other file (a screenshot, a build record, a file of an older chain) leaves the release.
-      const extra = (release.assets ?? []).map((asset) => asset.name).filter((name) => !plan.files.includes(name))
+      // D-247: an agents pack on the release must still work with this installer, or go on request.
+      const assets = new Map((release.assets ?? []).map((asset) => [asset.name, asset.size]))
+      const dropPack = flags.has('--drop-agents-pack')
+      if (assets.has(AGENTS_PACK_FILES.manifest) && !dropPack) {
+        const bundle = readBundle(dir, version)
+        const packFolder = join(notesFolder, 'agents-pack')
+        must(
+          run([
+            'release',
+            'download',
+            plan.tag,
+            ...target,
+            '--pattern',
+            AGENTS_PACK_FILES.manifest,
+            '--dir',
+            packFolder,
+          ]),
+          'gh release download agents.json',
+        )
+        const why = stalePackReason(readPack(packFolder).manifest, bundle, assets)
+        if (why !== null) {
+          throw new ReleaseError(
+            `the agents pack on ${plan.tag} would no longer work with this installer: ${why}. Nothing was changed. Publish with --drop-agents-pack to remove it (then run "npm run release:agents -- ${version}" again for this installer), or publish the installer it was made for`,
+          )
+        }
+        ctx.log('    its agents pack still works with this installer: kept')
+      }
+
+      // Any other file (a screenshot, a build record, a file of an older chain) leaves the release,
+      // but those of an agents pack (D-247): release:agents uploads them after the release.
+      const others = (release.assets ?? []).map((asset) => asset.name).filter((name) => !plan.files.includes(name))
+      const extra = others.filter((name) => dropPack || !isAgentsPackAsset(name))
+      const kept = others.length - extra.length
       let { good, broken, absent } = state()
       ctx.log(
-        `4/6 files: ${good.length} already there, ${broken.length} to replace, ${absent.length} to upload, ${extra.length} to remove`,
+        `4/6 files: ${good.length} already there, ${broken.length} to replace, ${absent.length} to upload, ${extra.length} to remove, ${kept} of an agents pack kept`,
       )
       for (const name of [...extra, ...broken])
         must(run(['release', 'delete-asset', plan.tag, name, ...target, '--yes']), `gh release delete-asset ${name}`)

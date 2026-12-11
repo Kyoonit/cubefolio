@@ -71,6 +71,8 @@ export interface MinecraftServicesOptions {
   readonly dataDir: string
   /** Default: defaultAgentsDir(). */
   readonly agentsDir?: string
+  /** D-247: the SHA-256 of agents.json the application checked; the catalog refuses another one. */
+  readonly agentsSha256?: string
   readonly logger?: Logger
   /** Default: the official downloader (tests inject one bound to a local server). */
   readonly downloader?: Downloader
@@ -133,6 +135,7 @@ export async function createMinecraftServices(options: MinecraftServicesOptions)
   }
 
   const loaded = await loadAgentCatalog(options.agentsDir ?? defaultAgentsDir(), {
+    ...(options.agentsSha256 === undefined ? {} : { expectedSha256: options.agentsSha256 }),
     expectedFamily: (gameVersion, loader) =>
       lastSnapshot === null ? null : expectedFamily(gameVersion, lastSnapshot, loader),
   })
