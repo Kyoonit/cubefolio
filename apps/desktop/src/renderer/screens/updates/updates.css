@@ -76,3 +76,12 @@
   display: grid;
   min-inline-size: 0;
 }
+
+/* D-249: the filter and the order of the review, side by side, wrapping onto lines. */
+.mas-updates-review-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mas-space-2) var(--mas-space-3);
+  min-inline-size: 0;
+}

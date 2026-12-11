@@ -430,6 +430,13 @@ above. Choosing two points opens their comparison.
   them in order, one request at a time; a refused decision is removed and its message shown. Every
   action, single or grouped, can be undone (`decisionsStore`).
 - The end of the review leads to the integration. A regeneration is refused while a plan waits.
+- Decide by difference (D-249): the modified elements are ordered by their share of differing pixels
+  (`SegmentedControl` **Plan order / Least different first / Most different first**, in the plan's
+  list of Updates and in the review bar, `orderByDifference`; without a measure, last). The review's
+  card **Decide by difference** takes a threshold among presets, says how many pending modified
+  elements are within it and offers to accept or reject them, confirmed like the grouped decisions
+  (`differenceSummary`, `differenceActions`); the filter **Over X %** walks the others. Only pending
+  elements with a measure are decided (`decideWithin`), as keys through `updates.decide`.
 - The shared render cache (wave U7, D-235): an entry whose staged image came from the cache carries
   the badge "From the render cache" (`isCachedEntry`); one line says how many images were taken from
   the cache and how many the game rendered again to check them (`cacheUseLine`), and a warning banner

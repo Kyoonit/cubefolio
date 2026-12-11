@@ -3,6 +3,8 @@
 // updated elements open the review on themselves; failures say their element and their message.
 // Wave U7 (D-235): how many images the preview took from the render cache shared across collections
 // and how many the game checked again, and a badge on each element taken from it; nothing without cache.
+// D-249: the modified elements in the plan's order or by their share of differing pixels; the review
+// opens in the order shown.
 import { type UpdateShowOutput } from '@mas/contracts'
 import { ListChecks } from 'lucide-react'
 import { useState } from 'react'
@@ -15,6 +17,7 @@ import { SegmentedControl } from '../../components/SegmentedControl.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { useNavigation } from '../../navigation/navigation.ts'
 import { useAppState } from '../../state/appStateContext.ts'
+import { DIFFERENCE_ORDERS, hasDifferences, orderByDifference, type DifferenceOrder } from '../../state/byDifference.ts'
 import { selectOperationsOf } from '../../state/operationsStore.ts'
 import { shallowEqual, useStore } from '../../state/useStore.ts'
 import { formatDate, formatList, formatNumber } from '../collections/format.ts'
@@ -56,6 +59,7 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
   const classes = plan === null ? [] : listedClasses(plan.entries)
   const [chosen, setChosen] = useState<ListedClass | null>(null)
   const [page, setPage] = useState(1)
+  const [order, setOrder] = useState<DifferenceOrder>('plan')
   const app = useAppState()
   // The plan on disk says the use of the cache; this window's operation only until that plan arrives.
   const operations = useStore(app.operations, (state) => selectOperationsOf(state, collectionId), shallowEqual)
@@ -64,7 +68,11 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
 
   const counters = planCounters(plan)
   const shownClass: ListedClass | null = chosen !== null && classes.includes(chosen) ? chosen : (classes[0] ?? null)
-  const entries = shownClass === null ? [] : entriesOfClass(plan.entries, shownClass)
+  const listed = shownClass === null ? [] : entriesOfClass(plan.entries, shownClass)
+  // D-249: the modified elements can be ordered by their share of differing pixels.
+  const orderable = shownClass === 'updated' && hasDifferences(listed)
+  const shownOrder: DifferenceOrder = orderable ? order : 'plan'
+  const entries = orderByDifference(listed, shownOrder)
   const current = pageOf(entries, page)
   const heading = planHeading(plan)
   const sample = controlSampleAlert(plan)
@@ -75,6 +83,7 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
       screen: 'update-review',
       collectionId,
       ...(elementKey === undefined ? {} : { elementKey }),
+      ...(shownOrder === 'plan' ? {} : { order: shownOrder }),
     })
   const opens = reviewable && (shownClass === 'new' || shownClass === 'updated')
 
@@ -238,6 +247,18 @@ export function PlanSection({ collectionId, show, reviewable }: PlanSectionProps
             <StatusBadge status={classBadge(shownClass)}>{t(`plan.classBadge.${shownClass}`)}</StatusBadge>{' '}
             {t(`plan.classHelp.${shownClass}`)}
           </p>
+          {orderable ? (
+            <SegmentedControl
+              label={t('difference.order.label')}
+              value={shownOrder}
+              options={DIFFERENCE_ORDERS.map((value) => ({ value, label: t(`difference.order.${value}`) }))}
+              onChange={(value) => {
+                setOrder(value)
+                setPage(1)
+              }}
+              size="sm"
+            />
+          ) : null}
           <DataList
             caption={t('plan.listCaption', { class: t(`plan.classBadge.${shownClass}`) })}
             columns={columns}

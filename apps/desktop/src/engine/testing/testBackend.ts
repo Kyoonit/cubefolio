@@ -99,9 +99,28 @@ export const TEST_CHANGES = {
   added: ['inventory/minecraft:copper_lantern'],
   /** Listed by 26.2 only. */
   removed: ['inventory/minecraft:wither_rose'],
-  /** Drawn in another colour by 26.3; the diamond also has a new texture in the 26.3 jar. */
+  /**
+   * Drawn in another colour by 26.3; the diamond also has a new texture in the 26.3 jar. D-249: the
+   * diamond is redrawn whole (25 % of its pixels differ), the healing potion only in a corner of its
+   * square (0.391 %), so that the modified elements differ by different shares.
+   */
   redrawn: ['inventory/minecraft:diamond', 'inventory/minecraft:potion#healing'],
 } as const
+
+/** D-249: the redrawn elements that 26.3 changes only in a corner (`touchedUp`). */
+const TOUCHED_UP: ReadonlySet<string> = new Set<string>(['inventory/minecraft:potion#healing'])
+
+/** The square of `iconImage` with its top-left corner, a sixteenth of the side wide, in another colour. */
+function touchedUp(image: ReturnType<typeof iconImage>, corner: Colour): ReturnType<typeof iconImage> {
+  const size = image.width
+  const low = Math.floor(size / 4)
+  const side = Math.max(1, Math.floor(size / 16))
+  const data = Uint8Array.from(image.data)
+  for (let y = low; y < low + side; y++) {
+    for (let x = low; x < low + side; x++) data.set([...corner, 255], (y * size + x) * 4)
+  }
+  return { width: size, height: image.height, data }
+}
 
 const ONLY_IN: Readonly<Record<string, readonly InventoryEntry[]>> = {
   '26.2': [fakeEntry({ kind: 'item', id: 'minecraft:wither_rose', isBlock: true, order: 3 })],
@@ -483,8 +502,12 @@ export function createTestBackend(options: TestBackendOptions = {}): TestBackend
             const size = body.canvas.size
             const key = `${body.target.render}:${body.target.id}#${body.target.variant ?? ''}`
             const asset = assetKey(body.target.render, body.target.id, body.target.variant ?? null, body.camera)
-            const colour = colourOf(redrawn?.has(asset) === true ? `${key}@${request.version}` : key)
-            return { kind: 'image', image: iconImage(size, colour), pixelsPerBlock: size / 2 }
+            const redraw = redrawn?.has(asset) === true
+            const corner = redraw && TOUCHED_UP.has(asset)
+            const colour = colourOf(redraw && !corner ? `${key}@${request.version}` : key)
+            const icon = iconImage(size, colour)
+            const image = corner ? touchedUp(icon, colourOf(`${key}@${request.version}`)) : icon
+            return { kind: 'image', image, pixelsPerBlock: size / 2 }
           },
           ...(options.renderDelayMs === undefined ? {} : { renderDelayMs: options.renderDelayMs }),
         },

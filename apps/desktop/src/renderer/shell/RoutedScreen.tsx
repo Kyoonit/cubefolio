@@ -66,6 +66,7 @@ export function RoutedScreen() {
           key={key}
           collectionId={route.collectionId}
           {...(route.elementKey === undefined ? {} : { elementKey: route.elementKey })}
+          {...(route.order === undefined ? {} : { order: route.order })}
         />
       )
     case 'reports':

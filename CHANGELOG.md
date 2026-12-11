@@ -9,6 +9,18 @@ project's archived private repository.
 
 ## [Unreleased]
 
+### Added
+
+- Decide by difference: in **Updates** and in the review, the modified elements of a preview can be
+  ordered by the share of their pixels that differ (**Least different first**, **Most different
+  first**), and the review opens in the order of the list.
+- The review offers **Decide by difference**: pick a threshold (0.5, 1, 2 or 5 % of the pixels), see
+  how many pending modified elements differ by at most that share, and accept or reject them at once.
+  Decisions already taken and elements whose size changed are left alone; the decision is confirmed
+  first and can be undone.
+- The review's filter **Over X %**, and **Review only these N**, walk only the modified elements
+  that differ by more than the threshold, or whose size changed, to check them by eye.
+
 ## [1.0.0-beta.5] — Undecided elements and older images
 
 Fifth public beta, a fix. Updating from 1.0.0-beta.4: the application offers this update by itself

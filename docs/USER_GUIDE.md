@@ -653,6 +653,21 @@ change.
 - **Grouped decisions**: accept or reject a whole class, or everything still pending. Each grouped
   decision is confirmed and can be undone.
 
+A large release can list hundreds of modified elements. Each one says the share of its pixels that
+differ from the collection's image ("0.391 % of the pixels differ"); you can decide by that share:
+
+- **Order**: the list of modified elements in **Updates** and the review can show **Least different
+  first** or **Most different first** (or **Plan order**). Elements without a measure (new ones, or
+  modified ones whose size changed) come last. **Review N elements** opens the review in the order of
+  the list.
+- **Decide by difference** (in the review): pick a threshold, **0.5 %**, **1 %**, **2 %** or **5 %**.
+  The card says how many pending modified elements differ by at most that share; **Accept these N**
+  or **Reject these N** decides them at once, after a confirmation. Decisions you already took are
+  kept, and elements whose size changed are never decided this way. `U` or `Ctrl+Z` undoes it like
+  any other decision.
+- **Check the rest by eye**: the filter **Over X %** (or **Review only these N** in the card) shows
+  only the modified elements that differ by more than the threshold, or whose size changed.
+
 Decisions are saved in the plan; nothing is written to the collection yet.
 
 ### 3. Integrate

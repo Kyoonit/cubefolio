@@ -499,7 +499,8 @@
       "label": "Elements to review",
       "all": "All · {{formatted}}",
       "new": "New · {{formatted}}",
-      "updated": "Modified · {{formatted}}"
+      "updated": "Modified · {{formatted}}",
+      "beyond": "Over {{percent, number}} % · {{formatted}}"
     },
     "counts": "{{pending}} pending, {{accepted}} accepted, {{rejected}} rejected",
     "previous": "Previous element",
@@ -556,6 +557,12 @@
         "accepted_other": "Undo: {{count, number}} elements accepted",
         "rejected_one": "Undo: {{count, number}} element rejected",
         "rejected_other": "Undo: {{count, number}} elements rejected"
+      },
+      "threshold": {
+        "accepted_one": "Undo: {{count, number}} element within {{percent, number}} % accepted",
+        "accepted_other": "Undo: {{count, number}} elements within {{percent, number}} % accepted",
+        "rejected_one": "Undo: {{count, number}} element within {{percent, number}} % rejected",
+        "rejected_other": "Undo: {{count, number}} elements within {{percent, number}} % rejected"
       }
     },
     "group": {
@@ -595,6 +602,12 @@
           "accepted_other": "Accept the {{count, number}} pending modified elements",
           "rejected_one": "Reject the pending modified element",
           "rejected_other": "Reject the {{count, number}} pending modified elements"
+        },
+        "beyond": {
+          "accepted_one": "Accept the pending element over {{percent, number}} %",
+          "accepted_other": "Accept the {{count, number}} pending elements over {{percent, number}} %",
+          "rejected_one": "Reject the pending element over {{percent, number}} %",
+          "rejected_other": "Reject the {{count, number}} pending elements over {{percent, number}} %"
         }
       }
     },
@@ -669,5 +682,40 @@
     "mismatch_one": "The game rendered {{count, number}} cached image again to check it and {{different, number}} came out different: nothing was taken from the cache, every image was rendered by the game, and that rendering context is never used again.",
     "mismatch_other": "The game rendered {{count, number}} cached images again to check them and {{different, number}} came out different: nothing was taken from the cache, every image was rendered by the game, and that rendering context is never used again.",
     "badge": "From the render cache"
+  },
+  "difference": {
+    "order": {
+      "label": "Order of the modified elements",
+      "plan": "Plan order",
+      "ascending": "Least different first",
+      "descending": "Most different first"
+    },
+    "title": "Decide by difference",
+    "body": "Pick a share of differing pixels: the pending modified elements within it can be accepted or rejected at once, and the others reviewed by eye. Decisions already taken are kept.",
+    "threshold": "Threshold of differing pixels",
+    "preset": "{{percent, number}} %",
+    "within_one": "{{count, number}} pending modified element differs by at most {{percent, number}} % of its pixels.",
+    "within_other": "{{count, number}} pending modified elements differ by at most {{percent, number}} % of their pixels.",
+    "withinNone": "No pending modified element differs by at most {{percent, number}} % of its pixels.",
+    "beyond_one": "{{count, number}} modified element differs by more, or has no measure because its size changed: check it by eye.",
+    "beyond_other": "{{count, number}} modified elements differ by more, or have no measure because their size changed: check them by eye.",
+    "reviewBeyond_one": "Review only this element",
+    "reviewBeyond_other": "Review only these {{count, number}}",
+    "action": {
+      "accepted_one": "Accept this element",
+      "accepted_other": "Accept these {{count, number}}",
+      "rejected_one": "Reject this element",
+      "rejected_other": "Reject these {{count, number}}"
+    },
+    "group": {
+      "accepted_one": "Accept the pending modified element within {{percent, number}} %",
+      "accepted_other": "Accept the {{count, number}} pending modified elements within {{percent, number}} %",
+      "rejected_one": "Reject the pending modified element within {{percent, number}} %",
+      "rejected_other": "Reject the {{count, number}} pending modified elements within {{percent, number}} %"
+    },
+    "impact": {
+      "within": "Only pending modified elements that differ by at most {{percent, number}} % of their pixels",
+      "kept": "Decisions already taken, and the elements without a pixel measure"
+    }
   }
 }

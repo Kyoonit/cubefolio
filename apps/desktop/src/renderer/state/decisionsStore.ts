@@ -8,9 +8,19 @@
 // a refused decision drops out (it is rolled back) and its error is kept. Every action, single or
 // grouped, can be undone: the undo sends back the decision each element had before it (`pending`,
 // or the decision taken earlier).
+//
+// D-249: the review can be ordered by the share of differing pixels of the modified elements, filtered
+// to those beyond a threshold (or without a measure), and the pending ones within it decided at once.
 import { type PlanDecision, type UpdateIntegrateOutput, type UpdateShowOutput } from '@mas/contracts'
 import { type DecisionSelection, type IpcError, type UpdateDecision } from '@mas/contracts/ipc'
 import { type IpcOutcome } from '../ipc/ipcClient.ts'
+import {
+  DEFAULT_DIFFERENCE_THRESHOLD,
+  isBeyond,
+  isWithin,
+  orderByDifference,
+  type DifferenceOrder,
+} from './byDifference.ts'
 import {
   createStore,
   failed,
@@ -29,7 +39,8 @@ type ShowPlan = NonNullable<UpdateShowOutput['plan']>
 export type PlanEntryView = ShowPlan['entries'][number]
 /** The classes reviewed one by one; the other entries (removed, failed) are listed, not decided. */
 export type ReviewClass = 'new' | 'updated'
-export type ReviewFilter = 'all' | ReviewClass
+/** `beyond` (D-249): the modified elements beyond the threshold, or without a measure. */
+export type ReviewFilter = 'all' | ReviewClass | 'beyond'
 export type TakenDecision = 'accepted' | 'rejected'
 
 export interface DecisionCounts {
@@ -44,6 +55,13 @@ export type DecisionAction =
   | { readonly kind: 'one'; readonly key: string; readonly decision: TakenDecision }
   | { readonly kind: 'class'; readonly class: ReviewClass; readonly decision: TakenDecision; readonly count: number }
   | { readonly kind: 'keys'; readonly decision: TakenDecision; readonly count: number }
+  /** D-249: the pending modified elements within a threshold (% of the pixels). */
+  | {
+      readonly kind: 'threshold'
+      readonly threshold: number
+      readonly decision: TakenDecision
+      readonly count: number
+    }
 
 export interface UndoStep {
   readonly id: number
@@ -61,7 +79,11 @@ export interface DecisionsStoreState {
   /** Every entry of the waiting plan, in plan order, with the decisions the window shows. */
   readonly entries: readonly PlanEntryView[]
   readonly filter: ReviewFilter
-  /** The new and updated entries matching `filter`, in plan order. */
+  /** D-249: the order of the review (the plan's, or by the share of differing pixels). */
+  readonly order: DifferenceOrder
+  /** D-249: the threshold of the decision by difference and of the `beyond` filter, in % of the pixels. */
+  readonly threshold: number
+  /** The new and updated entries matching `filter`, in `order`. */
   readonly review: readonly PlanEntryView[]
   /** Index in `review`; `review.length` once the end is reached. */
   readonly position: number
@@ -84,6 +106,10 @@ export interface DecisionsStore extends ReadableStore<DecisionsStoreState> {
   open(collectionId: string): Promise<void>
   close(): void
   setFilter(filter: ReviewFilter): void
+  /** D-249: orders the review; it starts again from its first element. */
+  setOrder(order: DifferenceOrder): void
+  /** D-249: the threshold of the decision by difference; the element under review stays when still shown. */
+  setThreshold(threshold: number): void
   next(): void
   previous(): void
   goTo(index: number): void
@@ -98,6 +124,11 @@ export interface DecisionsStore extends ReadableStore<DecisionsStoreState> {
   decideClass(reviewClass: ReviewClass, decision: TakenDecision): Promise<DecisionOutcome>
   /** The entries of a filter of the screen; keys that are not reviewed here are left out. */
   decideKeys(keys: readonly string[], decision: TakenDecision): Promise<DecisionOutcome>
+  /**
+   * D-249: the keys shown as pending within the threshold. Only those still pending and within it are
+   * decided, so an explicit decision is never overwritten; null when none is left.
+   */
+  decideWithin(keys: readonly string[], threshold: number, decision: TakenDecision): Promise<DecisionOutcome>
   /** Takes back the latest action. */
   undo(): Promise<DecisionOutcome>
   loadIntegrationSummary(): Promise<void>
@@ -169,6 +200,8 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
   let undoSteps: readonly UndoStep[] = []
   let position = 0
   let filter: ReviewFilter = 'all'
+  let order: DifferenceOrder = 'plan'
+  let threshold = DEFAULT_DIFFERENCE_THRESHOLD
   let error: IpcError | null = null
   let summary: Loadable<UpdateIntegrateOutput> = idle()
   let summaryWanted = false
@@ -181,6 +214,8 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
   const beginSummary = latestOnly()
 
   const mine = (op: Op): boolean => op.collectionId === collectionId
+  const shows = (entry: PlanEntryView): boolean =>
+    filter === 'all' || (filter === 'beyond' ? isBeyond(entry, threshold) : entry.class === filter)
 
   function build(): DecisionsStoreState {
     const overrides = new Map<string, PlanDecision>()
@@ -194,13 +229,18 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
               ? entry
               : { ...entry, decision }
           })
-    const review = entries.filter((entry) => isReviewable(entry) && (filter === 'all' || entry.class === filter))
+    const review = orderByDifference(
+      entries.filter((entry) => isReviewable(entry) && shows(entry)),
+      order,
+    )
     position = Math.min(Math.max(0, position), review.length)
     return {
       collectionId,
       staged,
       entries,
       filter,
+      order,
+      threshold,
       review,
       position,
       counts: countsOf(entries),
@@ -220,6 +260,8 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
     undoSteps = []
     position = 0
     filter = 'all'
+    order = 'plan'
+    threshold = DEFAULT_DIFFERENCE_THRESHOLD
     error = null
     summary = idle()
     summaryWanted = false
@@ -409,6 +451,18 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
     publish()
   }
 
+  /** Changes what the review shows, and stays on the element under review when it is still shown. */
+  function reshape(change: () => void): void {
+    const state = store.getState()
+    const key = state.review[state.position]?.key
+    change()
+    position = 0
+    publish()
+    if (key === undefined) return
+    const index = store.getState().review.findIndex((entry) => entry.key === key)
+    if (index > 0) goTo(index)
+  }
+
   const offChanged = context.client.on('library.changed', ({ collectionIds }) => {
     if (collectionId !== null && (collectionIds.length === 0 || collectionIds.includes(collectionId))) void read()
   })
@@ -432,14 +486,19 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
       publish()
     },
     setFilter(next) {
-      const state = store.getState()
-      const key = state.review[state.position]?.key
-      filter = next
+      reshape(() => {
+        filter = next
+      })
+    },
+    setOrder(next) {
+      order = next
       position = 0
       publish()
-      if (key === undefined) return
-      const index = store.getState().review.findIndex((entry) => entry.key === key)
-      if (index > 0) goTo(index)
+    },
+    setThreshold(next) {
+      reshape(() => {
+        threshold = next
+      })
     },
     next: () => goTo(store.getState().position + 1),
     previous: () => goTo(store.getState().position - 1),
@@ -473,6 +532,22 @@ export function createDecisionsStore(context: StoreContext): DecisionsStore {
         .map((entry) => entry.key)
       return act(
         { kind: 'keys', decision, count: chosen.length },
+        chunks(chosen).map((part) => ({ selection: { keys: part }, keys: part })),
+        decision,
+        store.getState().position,
+      )
+    },
+    decideWithin(keys, within, decision) {
+      const wanted = new Set(keys)
+      const chosen = store
+        .getState()
+        .entries.filter(
+          (entry) =>
+            wanted.has(entry.key) && isReviewable(entry) && entry.decision === 'pending' && isWithin(entry, within),
+        )
+        .map((entry) => entry.key)
+      return act(
+        { kind: 'threshold', threshold: within, decision, count: chosen.length },
         chunks(chosen).map((part) => ({ selection: { keys: part }, keys: part })),
         decision,
         store.getState().position,

@@ -7172,6 +7172,85 @@ previewing again several times).** Completes D-245.
     and `verifiedWith` 26.4, 0 elements are behind, no notice remains.
 - **Reversible**: yes.
 
+### D-249 — Decide by difference: modified elements ordered by their share of differing pixels
+
+**Status: Accepted (11 December 2026, the owner's request: a preview of a large release lists
+hundreds of modified elements).** Builds on the decisions of the review (wave 08, D-245, D-246).
+
+- **Context.** A preview of a large Minecraft release can list hundreds of modified elements. The
+  owner decided them by class (every modified element) or one by one. The plan already measures each
+  of them: `comparison.differentPercent`, the share of its pixels that differ from the image in the
+  collection, which the plan's table shows ("0.391 % of the pixels differ"). The window receives
+  every entry of the plan except the unchanged ones, with that share (`collections.get` →
+  `staged.plan.entries`, the output of `mas update show`): it sees every element that can be
+  decided.
+- **Decision.**
+  - **Order.** **Plan order**, **Least different first**, **Most different first**: in the list of
+    modified elements of Updates, and in the review (every filter but New). Measured elements come
+    by their share, equal shares in plan order; elements without a measure (new elements, a size that
+    changed) follow, in plan order. **Review N elements** from the ordered list opens the review in
+    that order (route `update-review`, field `order`).
+  - **Threshold.** Four presets: 0.5, 1, 2 and 5 % of the pixels; 0.5 % by default. 0.1 % is not
+    offered: it is the default profile's own equivalence threshold
+    (`compare.maxDifferentPixelsPercent`), within which an image counts as unchanged and is not
+    listed. A card **Decide by difference** in the review says how many pending modified elements
+    differ by at most the threshold, and offers **Accept these N** and **Reject these N**. Each is
+    confirmed with its impact, as the grouped decisions are; the impact says that decisions already
+    taken and elements without a measure stay as they are. The card also says how many modified
+    elements differ by more or have no measure.
+  - **The share as shown.** The share is compared rounded to three decimals, as the window writes it
+    (`{{percent, number}}`): an element shown at 0.5 % is within 0.5 %.
+  - **Only pending elements.** The keys are those counted when the card is shown. On confirmation,
+    the store keeps only those still pending and within the threshold, so an element decided in
+    between is never overwritten. They go as keys through the existing `updates.decide` (in chunks
+    of 50,000), as the decisions of a filter already do. They are saved in the plan, one undo step
+    takes them back (**Undo: N elements within X % accepted**), and nothing is written to the
+    collection (I-6).
+  - **No contract change.** The window holds every element that can be decided with its share, so
+    the selection is computed there, once (`apps/desktop/src/renderer/state/byDifference.ts`, used by
+    the decisions store, the review and the plan's list). Extending the selection of `updates.decide`
+    would have duplicated it in the engine for nothing.
+  - **Checking by eye.** The review gets a filter **Over X % · N**: the modified elements beyond the
+    threshold or without a measure, whatever their decision. **Review only these N** in the card
+    selects it, from its first element.
+  - The test backend of the e2e build redraws 26.3's healing potion only in a corner (0.391 % of its
+    pixels) and the diamond whole (25 %), so that the two modified elements differ by different
+    shares.
+- **Limits.**
+  - The decision by threshold is offered in the review only: Updates lists and orders the modified
+    elements, while the decisions and their undo live in the review.
+  - The order and the threshold last as long as the open collection, in the session. They come back
+    to plan order and 0.5 % on another collection or after a restart.
+  - Only presets are offered, no threshold typed in.
+  - The share is the plan's: the whole image, transparent pixels included.
+  - The keys come from the window's view of the plan. A decision taken elsewhere in between, with
+    `mas update accept` before the window reads the plan again, could be replaced, as with the
+    existing decisions of a filter.
+- **Proof.**
+  - `apps/desktop/test/unit/reviewByDifference.test.ts` (11 tests): the rules (rounding, order,
+    selection, bounds), the lines of the review, and the decisions store on the simulated engine
+    (hundreds of modified elements): the review in order, a threshold decision that keeps an explicit
+    decision, is saved by the engine and undone, a stale selection that decides nothing twice, the
+    filter beyond the threshold.
+  - `apps/desktop/test/unit/engine/decideByDifference.test.ts` (2 tests, the real engine over the fake
+    agent): the window reads 25 and 0.391 %, orders them, and the potion alone is decided and undone
+    in the plan, the collection's revision unchanged.
+  - `apps/desktop/test/layout/reviewByDifference.spec.ts` (11 tests): the plan ordered, the review,
+    the confirmation, the decision applied and the filter beyond the threshold at 375 to 1440 px, 100
+    and 150 % text; the order followed by the plan and the review, the decision undone.
+  - Trial of the e2e build (`electron-vite build --mode e2e`, fake agent, trial data folder): a
+    collection generated in 26.2, then 26.3 previewed.
+    - **Least different first** lists the potion (0.391 %), then the diamond (25 %).
+    - **Most different first**, then **Review 3 elements**, opens the review on the diamond in
+      that order.
+    - At 0.5 %, **Accept this element** says 1 element and the kept decisions. Once applied,
+      `update-plan.json` holds the potion accepted and the diamond and the copper lantern pending.
+    - **Review only this element** shows the diamond, **1 of 1**.
+    - **Undo: 1 element within 0.5 % accepted** brings the three back to pending. A potion rejected
+      by hand leaves nothing within 0.5 or 5 %.
+    - The collection stays at revision 1, Minecraft 26.2.
+- **Reversible**: yes.
+
 ---
 
 ## Part 3 — Tool versions at design time

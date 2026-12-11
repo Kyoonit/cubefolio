@@ -7,6 +7,7 @@ import type { ExplorerFilters, ReportResult } from '@mas/contracts/ipc'
 import type { ReportKind } from '@mas/contracts'
 import { createContext, useContext } from 'react'
 import type { SectionId } from '../layout/sections.ts'
+import type { DifferenceOrder } from '../state/byDifference.ts'
 
 /** What the explorer opens with; everything optional, the store keeps what the user changes. */
 export interface ExplorerPreset {
@@ -79,8 +80,16 @@ export type Route =
   | { readonly screen: 'studio-log'; readonly sessionId: string | null }
   /** Updates of the collections; with a collection, its state, its plan and its actions. */
   | { readonly screen: 'updates'; readonly collectionId: string | null }
-  /** The review of the staged elements of a collection, with the comparator. */
-  | { readonly screen: 'update-review'; readonly collectionId: string; readonly elementKey?: string }
+  /**
+   * The review of the staged elements of a collection, with the comparator; with an order (D-249), the
+   * one the plan's list was shown in.
+   */
+  | {
+      readonly screen: 'update-review'
+      readonly collectionId: string
+      readonly elementKey?: string
+      readonly order?: DifferenceOrder
+    }
   | { readonly screen: 'reports'; readonly preset?: ReportsPreset }
   | { readonly screen: 'report'; readonly collectionId: string; readonly reportId: string }
 
