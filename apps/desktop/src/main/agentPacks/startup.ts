@@ -56,7 +56,7 @@ export async function prepareAgentPacks(options: AgentPacksStartOptions): Promis
       kind: 'ready',
       rules,
       bundled,
-      choice: { dir: bundledDir, source: 'bundled', manifest: bundled.manifest, fallback },
+      choice: { dir: bundledDir, source: 'bundled', manifest: bundled.manifest, sha256: bundled.sha256, fallback },
     }
   }
 }

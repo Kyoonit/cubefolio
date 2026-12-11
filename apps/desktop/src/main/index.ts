@@ -222,6 +222,8 @@ function startApplication(): void {
       init: {
         appVersion: app.getVersion(),
         agentsDir: agentsSetup.kind === 'ready' ? agentsSetup.choice.dir : agentsSetup.dir,
+        // The engine compares agents.json with the bytes checked here, at this start and every later one.
+        ...(agentsSetup.kind === 'ready' ? { agentsSha256: agentsSetup.choice.sha256 } : {}),
         testMode: __MAS_E2E__,
       },
       emit: (event, payload) => {
@@ -247,12 +249,13 @@ function startApplication(): void {
       dataDir,
       fetchFile: (file, maxBytes) => fetchPackFile(packSource(feed, app.getVersion()), file, maxBytes),
       busy: busyNow,
-      // The engine stops cleanly, then starts again on the new agents. Checked again in the same tick as
-      // the shutdown is sent, so that no operation can start in between.
-      restartEngine: (dir) => {
+      // The engine stops cleanly, then starts again on the new agents. The host refuses while a request
+      // is in flight, and the engine itself refuses while it answers one, runs an operation or has a game
+      // client open (reload handshake): an operation started meanwhile is never cut.
+      restartEngine: (agents) => {
         const now = busyNow()
         if (now.operations.length > 0 || now.studio) return Promise.resolve(false)
-        return host.reload({ agentsDir: dir }, SHUTDOWN_GRACE_MS)
+        return host.reload({ agentsDir: agents.dir, agentsSha256: agents.sha256 }, SHUTDOWN_GRACE_MS)
       },
       now: () => new Date(),
       emit: (state) => sendEvent('agentsPack.state', state),

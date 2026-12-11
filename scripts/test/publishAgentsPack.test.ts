@@ -1,7 +1,10 @@
 // `npm run release:publish` and an agents pack (D-247): the release of a version may hold the files
 // of a pack (agents.json, agents.json.sig, jars) that release:agents uploaded after it. Publishing
-// again removes any file that is not a file of the release (D-136), but never those. Run on a real
-// signed release folder made here (verified by verify.mjs as in production) and a fake GitHub CLI.
+// again removes any file that is not a file of the release (D-136), but never those, as long as the
+// pack still works with the installer published: later than the agents it bundles, every jar on the
+// release or bundled. A pack that would not is refused (nothing changes), or removed on request
+// (--drop-agents-pack). Run on a real signed release folder made here (verified by verify.mjs as in
+// production) and a fake GitHub CLI.
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,6 +17,8 @@ import { releaseFiles, SUMS_FILE, writeChannelFiles } from '../release/lib/relea
 import { buildSignature } from '../release/lib/signature.mjs'
 
 const VERSION = '1.0.0'
+const BUNDLED_AT = '2026-12-01T00:00:00.000Z'
+const PACK_JAR = 'mas-agent-fabric-26-1.0.0+26.2.jar'
 const CHANGELOG = `# Changelog\n\n## [${VERSION}] — First\n\n- The first version.\n`
 
 interface Asset {
@@ -74,6 +79,11 @@ beforeAll(async () => {
       feed: { provider: 'github', owner: 'Kyoonit', repo: 'cubefolio' },
     }),
   )
+  // The agents this installer bundles (none here): what an agents pack on the release is checked against.
+  write(
+    join(dir, 'win-unpacked', 'resources', 'agents', 'agents.json'),
+    JSON.stringify({ schema: 1, generatedAt: BUNDLED_AT, agents: [] }),
+  )
   write(join(dir, 'sbom.cdx.json'), '{"bomFormat":"CycloneDX"}\n')
   const lines: string[] = []
   for (const name of files.summed) lines.push(`${await sha256Hex(join(dir, name))}  ${name}`)
@@ -84,8 +94,27 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** A published release in memory, every call recorded. */
-function fakeGh(initial: Asset[]) {
+/** agents.json of a pack naming one jar ('a'.repeat(64), 42 bytes) for Minecraft 26.2. */
+function packManifest(generatedAt: string, jar = PACK_JAR): string {
+  return JSON.stringify({
+    schema: 1,
+    generatedAt,
+    agents: [
+      {
+        family: 'fabric-26',
+        agentVersion: '1.0.0',
+        renderRevision: 1,
+        protocol: [1],
+        gameVersions: ['26.2'],
+        loader: { kind: 'fabric', version: '0.18.0' },
+        jar: { file: jar, sha256: 'a'.repeat(64), size: 42 },
+      },
+    ],
+  })
+}
+
+/** A published release in memory, every call recorded; `pack` is the agents.json it serves. */
+function fakeGh(initial: Asset[], pack: string = packManifest('2026-12-10T00:00:00.000Z')) {
   let assets = [...initial]
   const calls: string[][] = []
   const ok = (stdout = ''): GhResult => ({ status: 0, stdout, stderr: '' })
@@ -100,6 +129,13 @@ function fakeGh(initial: Asset[]) {
           assets = [...assets.filter((asset) => asset.name !== name), { name, size: statSync(file).size }]
         }
         return ok()
+      case 'download': {
+        const folder = args[args.indexOf('--dir') + 1] ?? ''
+        if (args[args.indexOf('--pattern') + 1] !== 'agents.json')
+          return { status: 1, stdout: '', stderr: 'no match\n' }
+        write(join(folder, 'agents.json'), pack)
+        return ok()
+      }
       case 'delete-asset':
         assets = assets.filter((asset) => asset.name !== args[3])
         return ok()
@@ -125,7 +161,7 @@ async function publish(argv: string[], gh: (args: string[]) => GhResult) {
   return { code, out: out.join('\n'), err: err.join('\n') }
 }
 
-const PACK_FILES = ['agents.json', 'agents.json.sig', 'mas-agent-fabric-26-1.0.0+26.2.jar']
+const PACK_FILES = ['agents.json', 'agents.json.sig', PACK_JAR]
 
 describe('release:publish beside an agents pack', () => {
   it('says in its dry run that the files of a pack stay', async () => {
@@ -150,5 +186,49 @@ describe('release:publish beside an agents pack', () => {
     expect(github.calls.some((args) => args[1] === 'upload')).toBe(false)
     expect(github.names()).toEqual([...files.published, ...PACK_FILES].sort())
     expect(out).toMatch(/1 to remove, 3 of an agents pack kept/)
+  })
+  const releaseWithPack = (pack: string, jars = [PACK_JAR]) => {
+    const files = releaseFiles(VERSION) as { published: string[] }
+    const sized = (name: string): Asset => ({ name, size: statSync(join(dir, name)).size, state: 'uploaded' })
+    return fakeGh(
+      [
+        ...files.published.map(sized),
+        ...['agents.json', 'agents.json.sig'].map((name) => ({ name, size: 900, state: 'uploaded' })),
+        ...jars.map((name) => ({ name, size: 42, state: 'uploaded' })),
+      ],
+      pack,
+    )
+  }
+  const changes = (calls: string[][]) =>
+    calls.filter((args) => ['upload', 'delete-asset', 'edit'].includes(args[1] ?? ''))
+
+  it('refuses, changing nothing, a pack that is not later than the agents of this installer', async () => {
+    const github = releaseWithPack(packManifest(BUNDLED_AT))
+    const { code, err } = await publish(['--yes'], github.gh)
+    expect(code).not.toBe(0)
+    expect(err).toMatch(/not later than the ones this installer bundles/)
+    expect(err).toContain('--drop-agents-pack')
+    expect(changes(github.calls)).toEqual([])
+  })
+
+  it('refuses a pack that relies on a jar neither the release holds nor this installer bundles', async () => {
+    const github = releaseWithPack(packManifest('2026-12-10T00:00:00.000Z', 'mas-agent-fabric-26-1.0.0+26.1.jar'))
+    const { code, err } = await publish(['--yes'], github.gh)
+    expect(code).not.toBe(0)
+    expect(err).toMatch(
+      /mas-agent-fabric-26-1\.0\.0\+26\.1\.jar, which neither the release holds nor this installer bundles/,
+    )
+    expect(changes(github.calls)).toEqual([])
+  })
+
+  it('removes the pack with --drop-agents-pack, then publishes', async () => {
+    const github = releaseWithPack(packManifest(BUNDLED_AT))
+    const { code, out, err } = await publish(['--yes', '--drop-agents-pack'], github.gh)
+    expect(err).toBe('')
+    expect(code).toBe(0)
+    const files = releaseFiles(VERSION) as { published: string[] }
+    expect(github.names()).toEqual([...files.published].sort())
+    expect(out).toMatch(/3 to remove, 0 of an agents pack kept/)
+    expect(github.calls.some((args) => args[1] === 'download')).toBe(false)
   })
 })

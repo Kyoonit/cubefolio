@@ -10,9 +10,11 @@
 // window. Only the folder in use is kept: older packs, a pack that failed, leftovers of an
 // installation and the packs of other application versions are removed at start and after the
 // engine moved to another pack (they can never be used again; a pack can be installed again).
+// A link or junction is never followed: when the packs folder or the version folder is one, no pack is
+// read, written or removed there (the bundled agents are used), and an entry that is one is left alone.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import {
@@ -61,12 +63,14 @@ export function stampOf(generatedAt: string): string {
 export interface BundledAgents {
   readonly dir: string
   readonly manifest: AgentsManifest
+  /** SHA-256 of the agents.json read: the engine is given it and refuses another manifest. */
+  readonly sha256: string
 }
 
 /** The agents of the installer (resources/agents): their manifest. Throws when it is missing or invalid. */
 export async function readBundled(dir: string): Promise<BundledAgents> {
-  const text = await readFile(path.join(dir, AGENTS_MANIFEST_FILE_NAME), 'utf8')
-  return { dir, manifest: AgentsManifestSchema.parse(JSON.parse(text)) }
+  const bytes = await readFile(path.join(dir, AGENTS_MANIFEST_FILE_NAME))
+  return { dir, manifest: AgentsManifestSchema.parse(JSON.parse(bytes.toString('utf8'))), sha256: sha256Hex(bytes) }
 }
 
 async function sha256OfFile(file: string): Promise<string> {
@@ -125,16 +129,51 @@ export interface AgentsChoice {
   readonly dir: string
   readonly source: 'bundled' | 'pack'
   readonly manifest: AgentsManifest
+  /**
+   * SHA-256 of the agents.json checked (its signature, for a pack): given to the engine at every
+   * start, which compares the bytes it reads with it before it uses them (D-247).
+   */
+  readonly sha256: string
   /** The newest installed pack failed its check: why (the bundled agents are used). */
   readonly fallback: AgentsPackError | null
 }
 
-async function listFolder(dir: string): Promise<string[]> {
+/** The entries of a folder that are not links or junctions (those are never followed nor removed). */
+async function listOwnEntries(dir: string, log?: (message: string) => void): Promise<string[]> {
   try {
-    return await readdir(dir)
+    const entries = await readdir(dir, { withFileTypes: true })
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) log?.(`left alone: ${path.join(dir, entry.name)} is a link`)
+    }
+    return entries.filter((entry) => !entry.isSymbolicLink()).map((entry) => entry.name)
   } catch {
     return []
   }
+}
+
+/**
+ * The packs folder or the version folder that is not a plain folder (a link, a junction, a file),
+ * or null when both are plain folders or absent. Packs are never read, written or removed through one.
+ */
+async function linkedFolder(dataDir: string, appVersion: string): Promise<string | null> {
+  for (const folder of [packsRoot(dataDir), versionFolder(dataDir, appVersion)]) {
+    try {
+      const info = await lstat(folder)
+      if (info.isSymbolicLink() || !info.isDirectory()) return folder
+    } catch {
+      return null // absent: nothing below it either
+    }
+  }
+  return null
+}
+
+const linkedMessage = (folder: string) =>
+  `${folder} is a link or not a folder: agents packs are never read, written or removed through it`
+
+/** Throws PackInstallError(disk) when the packs folder or the version folder is a link. */
+async function assertPlainFolders(dataDir: string, appVersion: string): Promise<void> {
+  const linked = await linkedFolder(dataDir, appVersion)
+  if (linked !== null) throw new PackInstallError('disk', linkedMessage(linked))
 }
 
 /**
@@ -156,11 +195,19 @@ export async function removeOtherPacks(
       log?.(`an agents pack could not be removed: ${target}`, error instanceof Error ? error.message : error)
     }
   }
-  for (const name of await listFolder(root)) {
+  const linked = await linkedFolder(dataDir, appVersion)
+  if (linked !== null) {
+    log?.(`agents packs left alone: ${linkedMessage(linked)}`)
+    // The packs folder itself is a link: nothing below it is ours to remove.
+    if (linked === root) return
+  }
+  const say = (message: string) => log?.(message)
+  for (const name of await listOwnEntries(root, say)) {
     if (name !== appVersion) await remove(path.join(root, name))
   }
+  if (linked !== null) return
   const versionDir = versionFolder(dataDir, appVersion)
-  for (const name of await listFolder(versionDir)) {
+  for (const name of await listOwnEntries(versionDir, say)) {
     if (name !== keep) await remove(path.join(versionDir, name))
   }
 }
@@ -178,14 +225,26 @@ export async function chooseAgents(options: {
 }): Promise<AgentsChoice> {
   const { dataDir, appVersion, bundled, rules, log } = options
   const versionDir = versionFolder(dataDir, appVersion)
-  const stamps = (await listFolder(versionDir)).filter((name) => STAMP.test(name)).sort()
+  const bundledChoice: AgentsChoice = {
+    dir: bundled.dir,
+    source: 'bundled',
+    manifest: bundled.manifest,
+    sha256: bundled.sha256,
+    fallback: null,
+  }
+  const linked = await linkedFolder(dataDir, appVersion)
+  if (linked !== null) {
+    log?.(`the installed agents packs are not used: ${linkedMessage(linked)}`)
+    return { ...bundledChoice, fallback: { code: 'disk', message: linkedMessage(linked) } }
+  }
+  const stamps = (await listOwnEntries(versionDir)).filter((name) => STAMP.test(name)).sort()
   const newest = stamps.at(-1)
-  let choice: AgentsChoice = { dir: bundled.dir, source: 'bundled', manifest: bundled.manifest, fallback: null }
+  let choice: AgentsChoice = bundledChoice
   if (newest !== undefined) {
     const dir = path.join(versionDir, newest)
     const check = await verifyPackFolder(dir, rules)
     if (check.ok && stampOf(check.manifest.generatedAt) === newest) {
-      choice = { dir, source: 'pack', manifest: check.manifest, fallback: null }
+      choice = { dir, source: 'pack', manifest: check.manifest, sha256: check.sha256, fallback: null }
     } else {
       const error = check.ok
         ? { code: 'manifest' as const, message: 'the folder of the pack does not match its date' }
@@ -237,10 +296,13 @@ export interface InstallInput {
 export async function installPack(input: InstallInput): Promise<string> {
   const versionDir = versionFolder(input.dataDir, input.appVersion)
   let temp: string
+  await assertPlainFolders(input.dataDir, input.appVersion)
   try {
     await mkdir(versionDir, { recursive: true })
+    await assertPlainFolders(input.dataDir, input.appVersion)
     temp = await mkdtemp(path.join(versionDir, TEMP_PREFIX))
   } catch (error) {
+    if (error instanceof PackInstallError) throw error
     throw new PackInstallError('disk', `the agents could not be written: ${describe(error)}`)
   }
   try {

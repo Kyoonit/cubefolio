@@ -99,10 +99,10 @@ describe('agents packs against the local test feed', () => {
     const manager = new AgentPackManager({
       setup,
       dataDir,
-      fetchFile: (file, maxBytes) => fetchPackFile(source, file, maxBytes, 5_000),
+      fetchFile: (file, maxBytes) => fetchPackFile(source, file, maxBytes, { idleMs: 5_000 }),
       busy: () => ({ operations: [], studio: false }),
-      restartEngine: (dir) => {
-        restarts.push(dir)
+      restartEngine: (agents) => {
+        restarts.push(agents.dir)
         return Promise.resolve(true)
       },
       now: () => new Date('2026-12-11T10:00:00.000Z'),

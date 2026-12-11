@@ -1,5 +1,6 @@
-// D-247: the engine restarts on other capture agents. It stops cleanly (shutdown, as at quit), a new
-// process receives the new agents folder, and the window sees starting then ready: never a crash.
+// D-247: the engine restarts on other capture agents. It is asked to stop (reload: as a shutdown at
+// quit, but only when nothing runs), a new process receives the new agents folder, and the window sees
+// starting then ready: never a crash. A request in flight, or the engine's own refusal, keeps it.
 import { describe, expect, it } from 'vitest'
 import type { EngineInbound } from '@mas/contracts/ipc'
 import { EngineHost, type EngineChild } from '../../src/main/engineHost.ts'
@@ -20,7 +21,7 @@ function fakeChild(onShutdown: (child: FakeChild) => void): FakeChild {
     postMessage(message) {
       child.received.push(message)
       if (message.type === 'init') queueMicrotask(() => child.send({ type: 'ready' }))
-      if (message.type === 'shutdown') onShutdown(child)
+      if (message.type === 'shutdown' || message.type === 'reload') onShutdown(child)
     },
     onMessage: (listener) => void (messageListener = listener),
     onExit: (listener) => void (exitListener = listener),
@@ -63,15 +64,18 @@ describe('EngineHost.reload', () => {
     expect(host.status().state).toBe('ready')
     const restarts = host.status().restarts
 
-    expect(await host.reload({ agentsDir: 'D:/data/agent-packs/1.0.0-beta.5/2026-12-10T09-30-00-000Z' }, 1000)).toBe(
-      true,
-    )
+    const agents = {
+      agentsDir: 'D:/data/agent-packs/1.0.0-beta.5/2026-12-10T09-30-00-000Z',
+      agentsSha256: 'a'.repeat(64),
+    }
+    expect(await host.reload(agents, 1000)).toBe(true)
     await settle()
     expect(children).toHaveLength(2)
-    expect(children[0]?.received.map((message) => message.type)).toEqual(['init', 'shutdown'])
+    expect(children[0]?.received.map((message) => message.type)).toEqual(['init', 'reload'])
     expect(children[1]?.received[0]).toMatchObject({
       type: 'init',
       agentsDir: 'D:/data/agent-packs/1.0.0-beta.5/2026-12-10T09-30-00-000Z',
+      agentsSha256: 'a'.repeat(64),
       appVersion: '1.0.0-beta.5',
     })
     expect(host.init().agentsDir).toBe('D:/data/agent-packs/1.0.0-beta.5/2026-12-10T09-30-00-000Z')
@@ -90,6 +94,37 @@ describe('EngineHost.reload', () => {
     expect(children[0]?.killed).toBe(true)
     await settle()
     expect(host.status().state).toBe('ready')
+  })
+
+  it('refuses while a request is in flight, without asking the engine', async () => {
+    const { host, children } = hostWith((child) => queueMicrotask(() => child.exit(0)))
+    host.start()
+    await settle()
+    const status = host.request('library.status', {})
+    expect(await host.reload({ agentsDir: 'D:/pack' }, 10)).toBe(false)
+    expect(children).toHaveLength(1)
+    expect(children[0]?.received.map((message) => message.type)).toEqual(['init', 'request'])
+    expect(host.status().state).toBe('ready')
+    expect(host.init().agentsDir).toBe('C:/bundled/agents')
+    const id = (children[0]?.received[1] as { request: { id: string } }).request.id
+    children[0]?.send({ type: 'response', response: { id, ok: true, result: { state: 'absent' } } })
+    await status
+  })
+
+  it('keeps the engine when it refuses the reload', async () => {
+    const { host, children, states } = hostWith((child) =>
+      queueMicrotask(() => child.send({ type: 'reload-refused', reason: 'an operation runs' })),
+    )
+    host.start()
+    await settle()
+    const before = states.length
+    expect(await host.reload({ agentsDir: 'D:/pack' }, 1000)).toBe(false)
+    await settle()
+    expect(children).toHaveLength(1)
+    expect(children[0]?.killed).toBe(false)
+    expect(host.status().state).toBe('ready')
+    expect(states.slice(before)).toEqual([])
+    expect(host.init().agentsDir).toBe('C:/bundled/agents')
   })
 
   it('does nothing unless the engine is ready', async () => {

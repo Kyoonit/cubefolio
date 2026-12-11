@@ -1,16 +1,17 @@
 // D-247: the installed packs in the data folder. A pack is written whole or not at all, checked again
 // at every start, and only the folder in use is kept.
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { checkPack } from '../../../src/main/agentPacks/packCheck.ts'
+import { checkPack, sha256Hex } from '../../../src/main/agentPacks/packCheck.ts'
 import { planPack } from '../../../src/main/agentPacks/packPlan.ts'
 import {
   chooseAgents,
   installPack,
   PackInstallError,
   readBundled,
+  removeOtherPacks,
   stampOf,
   versionFolder,
 } from '../../../src/main/agentPacks/packStore.ts'
@@ -114,6 +115,9 @@ describe('chooseAgents', () => {
     const bundled = await readBundled(bundledDir)
     const choice = await chooseAgents({ dataDir, appVersion: APP_VERSION, bundled, rules })
     expect(choice).toMatchObject({ dir: bundledDir, source: 'bundled', fallback: null })
+    // The engine is given the SHA-256 of the manifest read (D-247): it refuses another one.
+    expect(bundled.sha256).toBe(sha256Hex(await readFile(path.join(bundledDir, 'agents.json'))))
+    expect(choice.sha256).toBe(bundled.sha256)
   })
 
   it('gives the newest installed pack once checked again, and removes the others', async () => {
@@ -128,6 +132,7 @@ describe('chooseAgents', () => {
     const choice = await chooseAgents({ dataDir, appVersion: APP_VERSION, bundled, rules })
     expect(choice).toMatchObject({ dir, source: 'pack', fallback: null })
     expect(choice.manifest.generatedAt).toBe(PACK_AT)
+    expect(choice.sha256).toBe(sha256Hex(await readFile(path.join(dir, 'agents.json'))))
     expect(await readdir(versionDir)).toEqual([stampOf(PACK_AT)])
     expect(await readdir(path.join(dataDir, 'agent-packs'))).toEqual([APP_VERSION])
   })
@@ -152,5 +157,56 @@ describe('chooseAgents', () => {
       rules: rulesFor([createSigner().publicKey]),
     })
     expect(choice).toMatchObject({ source: 'bundled', fallback: { code: 'signature' } })
+  })
+})
+
+// Audit: the clean-up removes what the packs folder holds. A packs folder (or a version folder, or
+// an entry) that is a link or a junction is never followed: what it points to is never emptied, and
+// no pack is read from it or written through it.
+describe('links in the packs folder', () => {
+  /** A folder outside the packs, holding files that must survive. */
+  async function precious(): Promise<string> {
+    const target = path.join(path.dirname(dataDir), 'precious')
+    await mkdir(path.join(target, APP_VERSION, stampOf('2026-12-01T00:00:00.000Z')), { recursive: true })
+    await writeFile(path.join(target, 'keep.txt'), 'mine')
+    await writeFile(path.join(target, APP_VERSION, 'keep.txt'), 'mine too')
+    return target
+  }
+  const contents = async (target: string) => [
+    ...(await readdir(target)).sort(),
+    ...(await readdir(path.join(target, APP_VERSION))).sort(),
+  ]
+
+  it('leaves alone a packs folder that is a junction, and what it points to', async () => {
+    const target = await precious()
+    const before = await contents(target)
+    await mkdir(dataDir, { recursive: true })
+    await symlink(target, path.join(dataDir, 'agent-packs'), 'junction')
+    const logs: string[] = []
+    await removeOtherPacks(dataDir, APP_VERSION, null, (message) => logs.push(message))
+    expect(await contents(target)).toEqual(before)
+    expect(logs.join('\n')).toMatch(/is a link/)
+  })
+
+  it('leaves alone a version folder or an entry that is a junction', async () => {
+    const target = await precious()
+    const before = await contents(target)
+    await mkdir(path.join(dataDir, 'agent-packs'), { recursive: true })
+    await symlink(target, path.join(dataDir, 'agent-packs', APP_VERSION), 'junction')
+    await symlink(target, path.join(dataDir, 'agent-packs', '1.0.0-beta.4'), 'junction')
+    await removeOtherPacks(dataDir, APP_VERSION, null)
+    expect(await contents(target)).toEqual(before)
+  })
+
+  it('uses the bundled agents and installs nothing when the packs folder is a junction', async () => {
+    const target = await precious()
+    const before = await contents(target)
+    await mkdir(dataDir, { recursive: true })
+    await symlink(target, path.join(dataDir, 'agent-packs'), 'junction')
+    const bundled = await readBundled(bundledDir)
+    const choice = await chooseAgents({ dataDir, appVersion: APP_VERSION, bundled, rules })
+    expect(choice).toMatchObject({ dir: bundledDir, source: 'bundled', fallback: { code: 'disk' } })
+    await expect(install()).rejects.toMatchObject({ code: 'disk' })
+    expect(await contents(target)).toEqual(before)
   })
 })

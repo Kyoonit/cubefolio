@@ -25,6 +25,11 @@ export interface AgentCatalogOptions {
    * Wave U6C: `loader` `neoforge` asks for the NeoForge family of the version.
    */
   readonly expectedFamily?: (gameVersion: string, loader?: 'neoforge') => string | null
+  /**
+   * D-247: the SHA-256 of agents.json as the application checked it (its signature, for an agents
+   * pack) before it started the engine. Another manifest, or none, is refused: never read.
+   */
+  readonly expectedSha256?: string
 }
 
 export interface AgentCatalog {
@@ -61,14 +66,28 @@ const REBUILD = 'run "npm run agents:build"'
 const missingManifestNotice = (file: string) =>
   `no agents manifest at ${file}: run "npm run agents:build" to build the capture agents`
 
-async function readManifest(file: string): Promise<AgentEntry[] | null> {
-  let text: string
+const notChecked = (file: string) =>
+  new AgentCatalogError(
+    file,
+    `the agents manifest ${file} is not the one Cubefolio checked when it started (it changed or is missing): restart Cubefolio, which checks its capture agents again`,
+  )
+
+async function readManifest(file: string, expectedSha256: string | undefined): Promise<AgentEntry[] | null> {
+  let bytes: Buffer
   try {
-    text = await readFile(file, 'utf8')
+    bytes = await readFile(file)
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return null
+    if (errorCode(error) === 'ENOENT') {
+      if (expectedSha256 !== undefined) throw notChecked(file)
+      return null
+    }
     throw new AgentCatalogError(file, `cannot read the agents manifest ${file}: ${String(error)}`, { cause: error })
   }
+  // The bytes compared are the bytes parsed: nothing can change between the two.
+  if (expectedSha256 !== undefined && createHash('sha256').update(bytes).digest('hex') !== expectedSha256) {
+    throw notChecked(file)
+  }
+  const text = bytes.toString('utf8')
   let json: unknown
   try {
     json = JSON.parse(text)
@@ -197,7 +216,7 @@ const byNumericVersion = (a: string, b: string) => a.localeCompare(b, 'en', { nu
 /** Reads agents/dist/agents.json. An absent manifest gives an empty catalog; an invalid one throws. */
 export async function loadAgentCatalog(agentsDir: string, options: AgentCatalogOptions = {}): Promise<AgentCatalog> {
   const file = safeJoin(agentsDir, AGENTS_MANIFEST_FILE_NAME)
-  const agents = await readManifest(file)
+  const agents = await readManifest(file, options.expectedSha256)
   // The version's own agent (Fabric or Ornithe), and its NeoForge agent (wave U6C, D-228): at most one
   // of each. The build script refuses two agents for one version and loader; the engine refuses it
   // too, never picks one.

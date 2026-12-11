@@ -4,12 +4,18 @@ import { describe, expect, it } from 'vitest'
 import type { AgentsPackState, UpdateBusy } from '@mas/contracts/ipc'
 import { AgentPackManager, type AgentPackManagerDeps } from '../../../src/main/agentPacks/agentPackManager.ts'
 import { PackFetchError } from '../../../src/main/agentPacks/packFetch.ts'
+import { sha256Hex } from '../../../src/main/agentPacks/packCheck.ts'
 import { inUseOf } from '../../../src/main/agentPacks/packPlan.ts'
 import { BUNDLED_AT, PACK_AT, agent, bytesOf, createSigner, jarBytes, manifestOf, rulesFor } from './harness.ts'
 
 const signer = createSigner()
 const rules = rulesFor([signer.publicKey])
-const bundled = { dir: 'C:/app/resources/agents', manifest: manifestOf(BUNDLED_AT, [agent('26.3')]) }
+const bundledManifest = manifestOf(BUNDLED_AT, [agent('26.3')])
+const bundled = {
+  dir: 'C:/app/resources/agents',
+  manifest: bundledManifest,
+  sha256: sha256Hex(bytesOf(bundledManifest)),
+}
 const pack = manifestOf(PACK_AT, [agent('26.3'), agent('26.4')])
 const packBytes = bytesOf(pack)
 
@@ -30,7 +36,13 @@ function managerWith(overrides: Partial<AgentPackManagerDeps> = {}) {
       kind: 'ready',
       rules,
       bundled,
-      choice: { dir: bundled.dir, source: 'bundled', manifest: bundled.manifest, fallback: null },
+      choice: {
+        dir: bundled.dir,
+        source: 'bundled',
+        manifest: bundled.manifest,
+        sha256: bundled.sha256,
+        fallback: null,
+      },
     },
     dataDir: 'C:/data',
     fetchFile: release({
@@ -86,10 +98,10 @@ describe('AgentPackManager', () => {
 
   it('waits for the engine when it cannot restart now, then restarts it on request', async () => {
     let allow = false
-    const restarted: string[] = []
+    const restarted: Array<{ dir: string; sha256: string }> = []
     const { manager } = managerWith({
-      restartEngine: (dir) => {
-        if (allow) restarted.push(dir)
+      restartEngine: (agents) => {
+        if (allow) restarted.push(agents)
         return Promise.resolve(allow)
       },
     })
@@ -109,7 +121,8 @@ describe('AgentPackManager', () => {
       installed: null,
       inUse: { source: 'pack', generatedAt: PACK_AT },
     })
-    expect(restarted).toEqual(['C:/data/agent-packs/1.0.0-beta.5/pack'])
+    // The engine is given the SHA-256 of the manifest checked and installed (D-247).
+    expect(restarted).toEqual([{ dir: 'C:/data/agent-packs/1.0.0-beta.5/pack', sha256: sha256Hex(packBytes) }])
     expect(manager.agentsDir()).toBe('C:/data/agent-packs/1.0.0-beta.5/pack')
   })
 

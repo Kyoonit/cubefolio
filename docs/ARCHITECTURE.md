@@ -509,9 +509,13 @@ from the GitHub release of that version with every update check: `agents.json`, 
 `.sig` (the keys of the updates, a message rebuilt by the application) and the jars its installer
 lacks (`packCheck.ts`, `packPlan.ts`; downloads on the allow-list of `@mas/core/hosts`,
 `packFetch.ts`). Installed on the user's click under `agent-packs\` of the data folder
-(`packStore.ts`), checked again in full at every start before the engine is given the folder as
-`agentsDir` (`startup.ts`), the bundled agents otherwise. After an installation the engine
-restarts on the new folder (`EngineHost.reload`: a clean `shutdown`, then `init` with the new
+(`packStore.ts`; never through a link or junction), checked again in full at every start before
+the engine is given the folder as `agentsDir` with the SHA-256 of the `agents.json` checked
+(`agentsSha256`: the engine's catalog refuses any other manifest, at that start and every later
+one), the bundled agents otherwise (`startup.ts`). After an installation the engine restarts on
+the new folder (`EngineHost.reload`: the `reload` message, which the engine refuses with
+`reload-refused` while it answers a request, runs an operation or has a game client open, and the
+host does not send while a request is in flight; otherwise a clean stop, then `init` with the new
 folder; the window sees `starting`, never a crash), never while work runs
 (`agentPackManager.ts`).
 
@@ -546,14 +550,14 @@ folder; the window sees `starting`, never a crash), never while work runs
 - *Engine host* (`engineHost.ts`, `restartPolicy.ts`): starts the engine, relays its messages,
   restarts it after its death with a delay that doubles (500 ms to 8 s); beyond three deaths in two
   minutes it stays in the `crashed` state and waits for `engine.restart`. `reload` stops a ready
-  engine cleanly and starts it again with another `agentsDir` (D-247).
+  engine that works on nothing (reload handshake) and starts it again with another `agentsDir` (D-247).
 
 **Bridge.** `src/preload/` imports only `electron` and `@mas/contracts/ipc/channels` (constants without
 zod). It exposes `window.mas` through `contextBridge`; `ipcRenderer` never reaches the page.
 
 **Engine.** `src/engine/` loads `@mas/core`, revalidates everything it receives and runs the commands
 and long operations: a single game session at a time, cancellation through `operations.cancel`,
-clean shutdown on `shutdown`. `src/engine/testing/` is the test entry point (fake agent of
+clean shutdown on `shutdown`, and on `reload` only when nothing runs (D-247). `src/engine/testing/` is the test entry point (fake agent of
 `@mas/core/testing`, synthetic jar written under `<data>/e2e-synthetic/`): it is built only
 by `electron-vite build --mode e2e` and accepts only `testMode: true`; the production entry point
 refuses `testMode`.

@@ -7207,18 +7207,30 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
     `assertUrlOnHosts`, the rule of the engine's `Downloader`, now exported as `@mas/core/hosts` (the
     main process may import it: ESLint `MAIN_CORE_IMPORTS`). Redirects are followed by hand; any other
     host is refused before it is contacted. A pack is never read from the mirror. A test build reads
-    the exact origin of its local feed only.
+    the exact origin of its local feed only. Each file has an idle timeout (30 s) and an overall
+    deadline (`packDeadlineMs`: 60 s plus its largest allowed size at 32 KiB/s), so a server that
+    trickles bytes cannot keep an installation going.
   - **Installation.** `%LOCALAPPDATA%\Cubefolio\agent-packs\<appVersion>\<generatedAt>\` (never the
     library, never the resources), written in `.tmp-*` beside it, checked again in full, then renamed
-    (`packStore.ts`). Only on the owner's click, after a confirmation that lists the versions added,
+    (`packStore.ts`). When `agent-packs` or its version folder is a link or junction, no pack is
+    read, written or removed through it (the bundled agents are used, with the reason), and the
+    clean-up leaves alone any entry that is one. Only on the owner's click, after a confirmation that lists the versions added,
     the agents replaced (and whether their render revision changes), the versions removed and the
     download; refused while an operation runs or a studio game client is open (F-707), saying which.
   - **Use.** At every start, before the engine starts, the main process checks the newest pack of its
     version again in full (signature, manifest, every jar) and gives its folder as `agentsDir`;
-    otherwise the bundled folder, with the reason shown in Settings → Updates. After an installation,
-    when nothing runs, the engine restarts on the new folder: `EngineHost.reload` sends `shutdown` as
-    at quit, starts a new process with the new `agentsDir`, and the window sees `starting` then
-    `ready`, never a crash; its stores are read again. Otherwise the pack waits (**Restart the engine
+    otherwise the bundled folder, with the reason shown in Settings → Updates. With the folder, the
+    engine's `init` carries `agentsSha256`, the SHA-256 of the `agents.json` bytes checked: the
+    engine's catalog compares the bytes it reads with it and refuses any other manifest (or none), at
+    that start and at every later one (a restart after a crash, a reload); each jar is then checked
+    against that manifest before every launch, as before. After an installation, when nothing runs,
+    the engine restarts on the new folder: `EngineHost.reload` sends `reload` (not while a request
+    is in flight), which the engine itself refuses (`reload-refused`) while it answers a request,
+    runs an operation, holds a collection or has a game client open, all of which the main process
+    may not know yet; otherwise it stops as at quit, in the same turn as its check, and a request sent
+    meanwhile is answered `engine-unavailable`, never cut. A new process starts with the new
+    `agentsDir`, and the window sees `starting` then `ready`, never a crash; its stores are read
+    again. Otherwise the pack waits (**Restart the engine
     now**) and is used at the next start anyway.
   - **Older folders.** Only the folder in use is kept: at start and after the engine moved to a new
     pack, older packs, a pack that failed its check, leftovers of an installation and the packs of
@@ -7233,7 +7245,10 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
   - **Release side.** `npm run release:agents -- <appVersion> [--yes]` (`scripts/release/agentsPack.mjs`,
     dry run without `--yes`) builds the pack from `agents/dist` against that version's build folder,
     signs it with `MAS_UPDATE_SIGNING_KEY_FILE` (a key the version's `build-info.json` trusts), and
-    uploads it with `gh` (jars first, then `agents.json` and its `.sig`). `npm run release:test-feed`
+    uploads it with `gh` (jars first, then `agents.json` and its `.sig`). `release:publish` run
+    again on a version keeps its pack only while it works with the installer published (`generatedAt`
+    later than that installer's agents, every jar on the release or bundled): otherwise it stops
+    before any change, or removes the pack with `--drop-agents-pack`. `npm run release:test-feed`
     serves a test pack with faults: `agents-signature`, `agents-older`, `agents-protocol`,
     `agents-redirect`, and `corrupt --target .jar` (D-151).
 - **Limits.**
@@ -7247,8 +7262,21 @@ beta.4). Builds on D-100, D-143 to D-152 (update signatures) and D-37 (allowed h
     from the bundled one and be downloaded (about 33 MB for 105 agents) rather than copied.
   - A pack replaces the whole agents list of its version: a pack that drops an agent removes that
     version until the next pack (the confirmation lists it).
+  - A local program that can write the data folder can still swap a jar between its check and the
+    game's launch (as for the bundled agents); it cannot make the engine read another manifest.
+  - A refused engine restart (work started meanwhile) leaves the pack waiting: **Restart the engine
+    now** tries again, and the next start uses it anyway.
 - **Proof.** Unit tests: `apps/desktop/test/unit/agentPacks/` (`packCheck`, `packStore`,
-  `packFetch`, `agentPackManager`), `apps/desktop/test/unit/engineReload.test.ts`, and
+  `packFetch`, `agentPackManager`), `apps/desktop/test/unit/engineReload.test.ts`, and after an
+  independent security audit (five points, each with a test written failing first): the reload
+  handshake (`engine/reloadHandshake.test.ts`: refused while a request is answered or an operation
+  runs, a later request answered `engine-unavailable`; `engineReload.test.ts`: not sent while a
+  request is in flight, an engine that refuses is kept), the manifest bound to its hash
+  (`packages/core/test/minecraft/agentCatalog.test.ts`, `engine/environmentErrors.test.ts`), the
+  publish check (`publishAgentsPack.test.ts`: an older pack, a jar neither on the release nor
+  bundled, `--drop-agents-pack`), the deadline (`packFetch.test.ts`: a local server sending a byte
+  every 20 ms is cut) and links (`packStore.test.ts`: junctions as the packs folder, the version
+  folder or an entry leave their target untouched); and
   `scripts/test/agentPacksFeed.test.ts`: the manager of the main process against the real test feed
   offers, installs and uses a signed pack, uses it again at the next start, and refuses each fault
   (signature, older, protocol, corrupted jar, redirect to another host) with the bundled agents kept;

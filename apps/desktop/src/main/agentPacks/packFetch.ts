@@ -2,7 +2,9 @@
 // from an allow-list of hosts checked on the first address and on every redirect hop, as the
 // engine's downloads are (assertUrlOnHosts of @mas/core/hosts). Redirects are followed by hand,
 // never by the HTTP client; a hop to any other host is refused before it is contacted. Sizes are
-// bounded before and while reading. A local test build reads its test feed instead: only the exact
+// bounded before and while reading, and so is time: a request idle for PACK_IDLE_TIMEOUT_MS is cut,
+// and so is a file still not complete at its deadline (packDeadlineMs: a server that trickles bytes is
+// never idle, yet never keeps an installation going for ever). A local test build reads its test feed instead: only the exact
 // origin of that feed, on this computer (channels.ts, parseUpdateTestConfig).
 import { get as httpGet, type IncomingMessage } from 'node:http'
 import { get as httpsGet } from 'node:https'
@@ -25,6 +27,22 @@ export const AGENT_PACK_HOSTS: ReadonlySet<string> = new Set([
 export const MAX_PACK_REDIRECTS = 5
 /** A request that receives nothing for this long is cut. */
 export const PACK_IDLE_TIMEOUT_MS = 30_000
+/** Every file has at least this long, redirects included... */
+export const PACK_DEADLINE_BASE_MS = 60_000
+/** ...plus the time its largest allowed size takes at this rate (32 KiB/s: about 35 min for 64 MiB). */
+export const PACK_MIN_BYTES_PER_SECOND = 32 * 1024
+
+/** The time one file of at most `maxBytes` may take in all, from its first request to its last byte. */
+export function packDeadlineMs(maxBytes: number): number {
+  return PACK_DEADLINE_BASE_MS + Math.ceil((maxBytes / PACK_MIN_BYTES_PER_SECOND) * 1000)
+}
+
+export interface PackFetchTimes {
+  /** Default PACK_IDLE_TIMEOUT_MS. */
+  readonly idleMs?: number
+  /** Default packDeadlineMs(maxBytes). */
+  readonly deadlineMs?: number
+}
 
 export type PackFetchFailure = 'network' | 'not-found' | 'host' | 'too-large'
 
@@ -89,8 +107,15 @@ type Answer =
   | { readonly kind: 'redirect'; readonly location: string; readonly status: number }
   | { readonly kind: 'body'; readonly body: Buffer }
 
-function getOnce(url: URL, maxBytes: number, timeoutMs: number): Promise<Answer> {
+function getOnce(url: URL, maxBytes: number, idleMs: number, deadline: number, deadlineMs: number): Promise<Answer> {
   return new Promise((resolve, reject) => {
+    const late = () =>
+      new PackFetchError('network', `the download took longer than ${String(Math.round(deadlineMs / 1000))} s: cut`)
+    const left = deadline - Date.now()
+    if (left <= 0) {
+      reject(late())
+      return
+    }
     const get = url.protocol === 'https:' ? httpsGet : httpGet
     const request = get(url, { headers: { 'user-agent': 'Cubefolio', accept: '*/*' } }, (response: IncomingMessage) => {
       const status = response.statusCode ?? 0
@@ -133,7 +158,9 @@ function getOnce(url: URL, maxBytes: number, timeoutMs: number): Promise<Answer>
         reject(error instanceof PackFetchError ? error : new PackFetchError('network', error.message)),
       )
     })
-    request.setTimeout(timeoutMs, () => request.destroy(new PackFetchError('network', 'the request timed out')))
+    request.setTimeout(idleMs, () => request.destroy(new PackFetchError('network', 'the request timed out')))
+    const timer = setTimeout(() => request.destroy(late()), left)
+    request.on('close', () => clearTimeout(timer))
     request.on('error', (error) =>
       reject(error instanceof PackFetchError ? error : new PackFetchError('network', error.message)),
     )
@@ -141,16 +168,20 @@ function getOnce(url: URL, maxBytes: number, timeoutMs: number): Promise<Answer>
 }
 
 /**
- * The bytes of one file of the pack, at most `maxBytes`. Every address, the first included, passes
- * `source.allow` before it is contacted. Throws PackFetchError: `not-found` (HTTP 404), `host` (an
- * address outside the allow-list), `too-large`, `network` (anything else).
+ * The bytes of one file of the pack, at most `maxBytes`, within its deadline. Every address, the
+ * first included, passes `source.allow` before it is contacted. Throws PackFetchError: `not-found`
+ * (HTTP 404), `host` (an address outside the allow-list), `too-large`, `network` (anything else,
+ * an idle request and a missed deadline included).
  */
 export async function fetchPackFile(
   source: PackSource,
   file: string,
   maxBytes: number,
-  timeoutMs = PACK_IDLE_TIMEOUT_MS,
+  times: PackFetchTimes = {},
 ): Promise<Buffer> {
+  const idleMs = times.idleMs ?? PACK_IDLE_TIMEOUT_MS
+  const deadlineMs = times.deadlineMs ?? packDeadlineMs(maxBytes)
+  const deadline = Date.now() + deadlineMs
   let current = source.urlOf(file)
   for (let hop = 0; ; hop++) {
     let url: URL
@@ -160,7 +191,7 @@ export async function fetchPackFile(
       const message = error instanceof DisallowedHostError ? error.message : `Refusing to contact ${current}`
       throw new PackFetchError('host', message)
     }
-    const answer = await getOnce(url, maxBytes, timeoutMs)
+    const answer = await getOnce(url, maxBytes, idleMs, deadline, deadlineMs)
     if (answer.kind === 'body') return answer.body
     if (hop >= MAX_PACK_REDIRECTS)
       throw new PackFetchError('network', `more than ${String(MAX_PACK_REDIRECTS)} redirects`)

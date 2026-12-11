@@ -3,7 +3,7 @@
 // it the version's own agent is chosen as before, and a version without a NeoForge agent is refused
 // with its NeoForge family named, never given the Fabric agent instead.
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -141,5 +141,42 @@ describe('agent catalog with NeoForge agents', () => {
     ])
     await expect(prepareVersion(services, '1.21', { loader: 'neoforge' })).rejects.toThrow(UnsupportedVersionError)
     expect(installs).toHaveLength(2)
+  })
+})
+
+// D-247 (audit): the main process checks agents.json (its signature, for an agents pack) before it
+// starts the engine, and gives the engine the SHA-256 of the bytes it checked. The catalog compares
+// the bytes it reads with it, so a manifest changed on disk after the check is never used.
+describe('agent catalog bound to the manifest the application checked', () => {
+  const sha256Of = async (dir: string) =>
+    createHash('sha256')
+      .update(await readFile(path.join(dir, 'agents.json')))
+      .digest('hex')
+
+  it('reads the manifest when its SHA-256 is the one expected', async () => {
+    const dir = await agentsDir([FABRIC])
+    const catalog = await loadAgentCatalog(dir, { expectedSha256: await sha256Of(dir) })
+    expect(catalog.supportedVersions()).toEqual(['1.21', '1.21.1'])
+  })
+
+  it('refuses a manifest changed after the check', async () => {
+    const dir = await agentsDir([FABRIC])
+    const expected = await sha256Of(dir)
+    await writeFile(
+      path.join(dir, 'agents.json'),
+      (await readFile(path.join(dir, 'agents.json'), 'utf8')).replace('2026-12-05', '2026-12-06'),
+    )
+    const error = await loadAgentCatalog(dir, { expectedSha256: expected }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(AgentCatalogError)
+    expect((error as Error).message).toMatch(/not the one Cubefolio checked/)
+  })
+
+  it('refuses a missing manifest instead of an empty catalog when one was checked', async () => {
+    const dir = await agentsDir([FABRIC])
+    const expected = await sha256Of(dir)
+    await rm(path.join(dir, 'agents.json'))
+    const error = await loadAgentCatalog(dir, { expectedSha256: expected }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(AgentCatalogError)
+    expect((error as Error).message).toMatch(/not the one Cubefolio checked/)
   })
 })

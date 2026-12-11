@@ -54,8 +54,11 @@ export interface AgentPackManagerDeps {
   readonly fetchFile: (file: string, maxBytes: number) => Promise<Uint8Array>
   /** What keeps an installation or an engine restart from happening now. */
   readonly busy: () => UpdateBusy
-  /** Restarts the engine on another agents folder; false when it could not (it is then used at the next start). */
-  readonly restartEngine: (agentsDir: string) => Promise<boolean>
+  /**
+   * Restarts the engine on another agents folder, with the SHA-256 of the agents.json checked (the
+   * engine refuses another manifest); false when it could not (it is then used at the next start).
+   */
+  readonly restartEngine: (agents: { readonly dir: string; readonly sha256: string }) => Promise<boolean>
   readonly now: () => Date
   readonly emit: (state: AgentsPackState) => void
   /** Replaced by the tests. */
@@ -75,6 +78,8 @@ interface Offer {
 interface Installed {
   readonly dir: string
   readonly manifest: AgentsManifest
+  /** SHA-256 of its agents.json, the bytes checked and written. */
+  readonly sha256: string
 }
 
 class Refusal extends Error {
@@ -283,7 +288,7 @@ export class AgentPackManager {
       return
     }
     this.#offer = null
-    this.#installed = { dir, manifest: offer.manifest }
+    this.#installed = { dir, manifest: offer.manifest, sha256: offer.sha256 }
     this.#deps.log?.(`agents pack of ${offer.manifest.generatedAt} installed in ${dir}`)
     this.#patch({
       phase: 'installed',
@@ -301,7 +306,7 @@ export class AgentPackManager {
     if (installed === null || setup === null) return
     let restarted: boolean
     try {
-      restarted = await this.#deps.restartEngine(installed.dir)
+      restarted = await this.#deps.restartEngine({ dir: installed.dir, sha256: installed.sha256 })
     } catch (error) {
       this.#deps.log?.('the engine could not restart on the new agents', error instanceof Error ? error.message : error)
       restarted = false

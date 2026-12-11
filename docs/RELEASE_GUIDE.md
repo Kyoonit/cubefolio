@@ -114,7 +114,8 @@ publication all read it. **A release holds only the installer and the files the 
 (D-136): publication uploads these files, never the whole build folder (which also holds the
 unpacked application), and removes any other file from the release (a screenshot, a build record).
 The one exception is an agents pack, attached to the release afterwards (section 6.2, D-247):
-publication keeps `agents.json`, `agents.json.sig` and the jars.
+publication keeps `agents.json`, `agents.json.sig` and the jars, as long as the pack still works
+with the installer published.
 
 | File | Published | Role |
 |---|---|---|
@@ -397,7 +398,7 @@ npm run release:publish -- 1.0.0 --yes
   creates the release in `Kyoonit/cubefolio` as a draft if it does not exist (a pre-release for a
   beta), titled `Cubefolio X.Y.Z` or `Cubefolio X.Y.Z Beta N`, uploads **only** the published files
   of section 3 that it lacks, removes any other file from the release but those of an agents pack
-  (section 6.2), checks that they are all there, then publishes the draft. Last, it deletes every published release but the two newest,
+  that still works with this installer (section 6.2), checks that they are all there, then publishes the draft. Last, it deletes every published release but the two newest,
   keeping their tags (section 3, D-136); a draft is never deleted. It can be run again after any
   failure: what is already uploaded with the right size is not uploaded again.
 - The key file and the token stay outside the repository. Close the PowerShell session afterwards, or
@@ -509,8 +510,14 @@ Remove-Item Env:GH_TOKEN, Env:MAS_UPDATE_SIGNING_KEY_FILE
 ```
 
 **What publication keeps.** `release:publish` run again on a version keeps `agents.json`,
-`agents.json.sig` and every jar of its release. When the release itself is deleted (two releases at
-most, D-136), its pack goes with it.
+`agents.json.sig` and every jar of its release, once it has checked that the pack still works with
+the installer it publishes (the one of `--dir`, whose `win-unpacked` it reads): its `generatedAt`
+later than the agents that installer bundles, and every jar it names either on the release with its
+size or bundled by that installer. A pack that fails (a rebuilt installer with newer agents, or
+without a jar the pack copies from it) stops the command before any change, with the reason. Then
+either publish the installer the pack was made for, or add `--drop-agents-pack`: the pack's files
+leave the release with the other stray files, and `release:agents` can make a new pack for this
+installer. When the release itself is deleted (two releases at most, D-136), its pack goes with it.
 
 **While the upload runs.** `--clobber` replaces one file after the other. A check made by an
 installed application during the upload may see the new `agents.json` with the old signature, or

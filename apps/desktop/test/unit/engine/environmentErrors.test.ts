@@ -264,12 +264,24 @@ describe('the production backend', () => {
   it('gives the client jar of a version only once the store holds it', async () => {
     const dataDir = await mkdtemp(path.join(tmpdir(), 'cubefolio-backend-test-'))
     // Nothing is read from the agents: the folder does not even exist.
-    const backend = createSystemBackend(path.join(dataDir, 'no-agents'))
+    const backend = createSystemBackend(path.join(dataDir, 'no-agents'), undefined)
     expect(await backend.installedClientJar(dataDir, '1.21.4')).toBeNull()
     expect(await backend.installedClientJar(dataDir, '../escape')).toBeNull()
     const jar = storePaths(dataFolders(dataDir).store).clientJar('1.21.4')
     await mkdir(path.dirname(jar), { recursive: true })
     await writeFile(jar, 'not a real jar: only its presence counts here')
     expect(await backend.installedClientJar(dataDir, '1.21.4')).toBe(jar)
+  })
+
+  it('refuses an agents.json that is not the one the main process checked (D-247)', async () => {
+    const dataDir = await mkdtemp(path.join(tmpdir(), 'cubefolio-backend-test-'))
+    const agentsDir = path.join(dataDir, 'agents')
+    await mkdir(agentsDir, { recursive: true })
+    await writeFile(
+      path.join(agentsDir, 'agents.json'),
+      JSON.stringify({ schema: 1, generatedAt: '2026-12-05T00:00:00Z', agents: [] }),
+    )
+    const backend = createSystemBackend(agentsDir, '0'.repeat(64))
+    await expect(backend.services(dataDir)).rejects.toThrow(/not the one Cubefolio checked/)
   })
 })

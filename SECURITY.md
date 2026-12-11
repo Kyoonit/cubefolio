@@ -176,10 +176,15 @@ checks the Ed25519 signature on a message it rebuilds itself (product, its own v
 updates; refuses agents not newer than those bundled and those in use, agents of a protocol it does
 not speak, and an inconsistent or oversized list. Jars are copied from the installed agents when
 identical, otherwise downloaded from `github.com` and GitHub's release-asset hosts only (exact names,
-every redirect hop checked before it is contacted, never the mirror), and each is checked against
-its SHA-256 and size before it is written. A pack is installed only on the user's click, never
-while an operation or a game client runs, under the application's data folder; it is checked again
-in full at every start, and the bundled agents are used when it fails.
+every redirect hop checked before it is contacted, never the mirror, each file within an idle timeout
+and an overall deadline), and each is checked against its SHA-256 and size before it is written. A
+pack is installed only on the user's click, under the application's data folder (never through a
+link or junction; the clean-up never follows one). The engine restarts on it only when it works on
+nothing: the engine itself refuses the restart while it answers a request, runs an operation or has
+a game client open. The pack is checked again in full at every start of the application, and the
+bundled agents are used when it fails; the engine is given the SHA-256 of the `agents.json` checked
+and refuses any other manifest at each of its own starts, and each jar is checked against that
+manifest before every launch.
 
 ### Signing keys
 
