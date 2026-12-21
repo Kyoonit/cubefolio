@@ -4,7 +4,7 @@ import java.util.zip.ZipFile
 plugins {
     // NeoForge's ModDevGradle: compiles against the game in Mojang's names, which NeoForge runs from
     // 1.20.5 on (D-228): the jar is not remapped and its mixins need no refmap.
-    id("net.neoforged.moddev") version "2.0.149"
+    id("net.neoforged.moddev") version "2.0.151"
 }
 
 group = "io.github.kyoonit.mas"
